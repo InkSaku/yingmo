@@ -69,6 +69,69 @@
   }
 }
 
+/* Paper Story 组件（paper.css）用的 --ps-* token：映射到上面的主题 token，跟着浅色 / 深色走。
+   叙事页 .story 在 story.css 里另有一套固定浅色的值。 */
+:root {
+  --ps-paper: var(--paper);
+  --ps-paper-raised: var(--raised);
+  --ps-paper-sticker: var(--sticker);
+  --ps-paper-veil: rgb(255 255 255 / 36%);
+  --ps-photo-wait: var(--photo-wait);
+  --ps-ink: var(--ink);
+  --ps-ink-raised: #1f1f1e;
+  --ps-ink-media: #222220;
+  --ps-text: var(--ink);
+  --ps-text-body: var(--body);
+  --ps-text-muted: var(--muted);
+  --ps-text-unlit: #ccc8bd;
+  --ps-text-on-ink: #f5f3eb;
+  --ps-text-on-ink-muted: #8a867e;
+  --ps-hairline: var(--line);
+  --ps-hairline-on-ink: rgb(245 243 235 / 14%);
+  --ps-crayon-red: #df3e2d;
+  --ps-crayon-yellow: #eab916;
+  --ps-crayon-blue: #2968d8;
+  --ps-crayon-green: #23884c;
+  --ps-sticker-rim-yellow: #ecd053;
+  --ps-signal-ok: var(--ok);
+  --ps-signal-error-on-ink: #f28b7b;
+  --ps-font-sans: var(--font-sans);
+  --ps-font-serif: var(--font-serif);
+  --ps-gutter: clamp(20px, 4.2vw, 56px);
+  --ps-max: 1440px;
+  --ps-radius-xl: 24px;
+  --ps-radius-lg: 18px;
+  --ps-radius-md: 12px;
+  --ps-radius-sm: 14px;
+  --ps-radius-pill: 999px;
+  --ps-shadow-photo: 0 22px 54px rgb(20 20 20 / 9%);
+  --ps-shadow-snap: 0 16px 34px rgb(20 20 20 / 11%);
+  --ps-shadow-card: 0 22px 48px rgb(20 20 20 / 13%);
+  --ps-shadow-pill: 0 8px 24px rgb(20 20 20 / 14%);
+  --ps-shadow-on-ink: 0 20px 52px rgb(0 0 0 / 42%);
+  --ps-sticker-drop: drop-shadow(0 12px 20px rgb(20 20 20 / 15%));
+  --ps-ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ps-ease-spring: cubic-bezier(.34, 1.42, .64, 1);
+  --ps-dur-reveal: .85s;
+  --ps-dur-hero: .95s;
+}
+
+:root[data-theme="dark"] {
+  --ps-paper-veil: rgb(255 255 255 / 4%);
+  --ps-text-unlit: #4b4842;
+  --ps-shadow-photo: 0 22px 54px rgb(0 0 0 / 34%);
+  --ps-shadow-pill: 0 8px 24px rgb(0 0 0 / 40%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --ps-paper-veil: rgb(255 255 255 / 4%);
+    --ps-text-unlit: #4b4842;
+    --ps-shadow-photo: 0 22px 54px rgb(0 0 0 / 34%);
+    --ps-shadow-pill: 0 8px 24px rgb(0 0 0 / 40%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root { --dur-theme: 0s; }
 }
