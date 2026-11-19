@@ -1,14 +1,25 @@
 // 时间流的展示规则：摘要清洗、按天分组、时间与可见范围的说法、图片比例分档。
 // 摘要清洗与日期说法移植自旧前端 lib/homeFeed.js，补上了代码块与公式的剔除。
 
-const dayFormat = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric' })
-const yearDayFormat = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
-const weekdayFormat = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' })
-const timeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+// 映墨的日历按北京时间（D-029）：朋友大多在中国，人在别的时区看到的“今天”、分组和钟点也和他们一致。
+export const COMMUNITY_TIME_ZONE = 'Asia/Shanghai'
+const zone = { timeZone: COMMUNITY_TIME_ZONE }
+
+const dayFormat = new Intl.DateTimeFormat('zh-CN', { ...zone, month: 'long', day: 'numeric' })
+const yearDayFormat = new Intl.DateTimeFormat('zh-CN', { ...zone, year: 'numeric', month: 'long', day: 'numeric' })
+const weekdayFormat = new Intl.DateTimeFormat('zh-CN', { ...zone, weekday: 'long' })
+const timeFormat = new Intl.DateTimeFormat('zh-CN', { ...zone, hour: '2-digit', minute: '2-digit', hour12: false })
+const partsFormat = new Intl.DateTimeFormat('en-US', { ...zone, year: 'numeric', month: 'numeric', day: 'numeric' })
 
 function toDate(value) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? null : date
+}
+
+// 北京时间的年、月、日
+function calendarDay(date) {
+  const parts = Object.fromEntries(partsFormat.formatToParts(date).map(({ type, value }) => [type, Number(value)]))
+  return { year: parts.year, month: parts.month, day: parts.day }
 }
 
 export function postTime(post) {
@@ -17,19 +28,21 @@ export function postTime(post) {
 
 export function dayKey(value) {
   const date = toDate(value)
-  return date ? `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}` : 'unknown'
+  if (!date) return 'unknown'
+  const { year, month, day } = calendarDay(date)
+  return `${year}-${month}-${day}`
 }
 
 // 今天 / 昨天 / 11月17日 / 2024年3月2日
 export function dayLabel(value, now = new Date()) {
   const date = toDate(value)
   if (!date) return '时间未记录'
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-  const days = Math.round((start - target) / 86_400_000)
+  const today = calendarDay(now)
+  const target = calendarDay(date)
+  const days = Math.round((Date.UTC(today.year, today.month - 1, today.day) - Date.UTC(target.year, target.month - 1, target.day)) / 86_400_000)
   if (days === 0) return '今天'
   if (days === 1) return '昨天'
-  return date.getFullYear() === now.getFullYear() ? dayFormat.format(date) : yearDayFormat.format(date)
+  return target.year === today.year ? dayFormat.format(date) : yearDayFormat.format(date)
 }
 
 // 分组标题旁边的小字：今天、昨天补上日期，其余补星期
