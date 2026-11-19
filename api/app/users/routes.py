@@ -1,70 +1,12 @@
 from flask import Blueprint, request
 from flask_jwt_extended import jwt_required
-from sqlalchemy import func
 
-from app.access import readable_post_predicate
 from app.common.auth import current_user
 from app.common.responses import error_response, success_response
 from app.extensions import db
-from app.common.pagination import pagination_meta, parse_pagination
-from app.models import Post, User, UserStatus
-from app.posts.browsing import serialize_browse_posts
+from app.models import Media
 
 bp = Blueprint("users", __name__)
-
-
-def _profile_pagination():
-    try:
-        posts_page = int(request.args.get("posts_page", 1))
-        page_size = int(request.args.get("page_size", 20))
-    except (TypeError, ValueError):
-        return None
-    if posts_page < 1 or page_size < 1 or page_size > 50:
-        return None
-    return posts_page, page_size
-
-
-@bp.get("/<username>")
-@jwt_required(locations=["headers"])
-def profile(username):
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    normalized = username.strip().lower()
-    user = db.session.scalar(
-        db.select(User).where(
-            User.username_normalized == normalized,
-            User.status == UserStatus.ACTIVE.value,
-        )
-    )
-    if user is None:
-        return error_response("RESOURCE_NOT_FOUND", "用户不存在。", 404)
-
-    pagination = _profile_pagination()
-    if pagination is None:
-        return error_response("VALIDATION_ERROR", "分页参数不合法。", 422)
-    posts_page, page_size = pagination
-
-    post_stmt = db.select(Post).where(
-        Post.author_id == user.id,
-        readable_post_predicate(None),
-    )
-    visible_post_count = db.session.scalar(
-        db.select(func.count()).select_from(post_stmt.order_by(None).subquery())
-    ) or 0
-    posts = db.session.scalars(
-        post_stmt.order_by(Post.published_at.desc(), Post.id.desc())
-        .offset((posts_page - 1) * page_size).limit(page_size)
-    ).all()
-
-    serialized_posts = serialize_browse_posts(posts)
-    return success_response({
-        "user": user.public_dict(),
-        "posts": serialized_posts,
-        "visible_post_count": visible_post_count,
-    }, meta={
-        "posts_pagination": pagination_meta(posts_page, page_size, visible_post_count)["pagination"],
-    })
 
 
 @bp.patch("/me")
@@ -91,7 +33,6 @@ def update_me():
                 return error_response("VALIDATION_ERROR", f"{key} 不合法。", 422)
             setattr(actor, key, value.strip() if isinstance(value, str) else None)
     if "avatar_media_id" in data:
-        from app.models import Media
         value = data["avatar_media_id"]
         if value is None:
             actor.avatar_media_id = None
@@ -116,18 +57,3 @@ def my_settings():
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
     return success_response(actor.self_dict())
-
-
-@bp.get("/me/overview")
-@jwt_required(locations=["headers"])
-def my_overview():
-    actor=current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
-    return success_response({
-        "user":actor.self_dict(),
-        "counts":{
-            "posts":db.session.scalar(db.select(func.count(Post.id)).where(Post.author_id==actor.id,Post.deleted_at.is_(None))) or 0,
-            "drafts":db.session.scalar(db.select(func.count(Post.id)).where(Post.author_id==actor.id,Post.status=="draft",Post.deleted_at.is_(None))) or 0,
-        },
-    })

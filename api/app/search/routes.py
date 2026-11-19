@@ -7,7 +7,7 @@ from app.common.auth import current_user
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db
-from app.models import Category, Post, Tag, User, UserStatus, post_tags
+from app.models import Category, Post, Tag, post_tags
 from app.posts.browsing import serialize_browse_posts
 
 bp = Blueprint("search", __name__)
@@ -46,13 +46,6 @@ def search():
         post_stmt.order_by(semantic_time_expression().desc(), Post.id.desc())
         .offset((page - 1) * size).limit(size)
     ).all()
-    users = db.session.scalars(
-        db.select(User).where(
-            User.status == UserStatus.ACTIVE.value,
-            or_(User.username_normalized.ilike(like), User.nickname.ilike(like)),
-        ).order_by(User.nickname.asc(), User.id.asc()).limit(20)
-    ).all()
-
     category_rows = db.session.execute(
         db.select(Category.id, Category.name, Category.slug, func.count(Post.id).label("count"))
         .join(Post, Post.category_id == Category.id)
@@ -74,7 +67,6 @@ def search():
     ).all()
     return success_response({
         "posts": serialize_browse_posts(posts),
-        "users": [user.public_dict() for user in users],
         "category_facets": [dict(row._mapping) for row in category_rows],
         "tag_facets": [dict(row._mapping) for row in tag_rows],
     }, meta=pagination_meta(page, size, total))
