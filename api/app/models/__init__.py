@@ -8,7 +8,6 @@ from .post import (
     Post, PostType, PostStatus, PostVisibility, PostModerationStatus,
     ArticleSlug, post_tags,
 )
-from .reading import PostReadEvent
 from .revision import PostRevision
 from .session import RefreshSession
 from .admin import AdminLog, SiteSetting
@@ -23,7 +22,7 @@ __all__ = [
     "Collection", "CollectionFolder", "CollectionMember", "CollectionStatus",
     "Post", "PostType", "PostStatus", "PostVisibility", "PostModerationStatus",
     "ArticleSlug", "post_tags",
-    "PostReadEvent", "PostRevision",
+    "PostRevision",
     "RefreshSession",
     "AdminLog", "SiteSetting",
     "PostMemoryLink", "PostContinuation", "PostLink",
