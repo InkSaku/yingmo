@@ -64,53 +64,33 @@ def collection_member_predicate(user_id):
 
 
 def readable_post_predicate(user_id, *, include_archived=True):
-    statuses = [PostStatus.PUBLISHED.value]
-    if include_archived:
-        statuses.append(PostStatus.ARCHIVED.value)
-
-    independent = and_(
+    public = and_(
         Post.collection_id.is_(None),
-        or_(
-            Post.visibility == PostVisibility.LOGIN_ONLY.value,
-            Post.author_id == user_id,
-        ),
-    )
-    collection_bound = and_(
-        Post.collection_id.is_not(None),
-        exists().where(
-            Collection.id == Post.collection_id,
-            Collection.deleted_at.is_(None),
-            Collection.status == CollectionStatus.ACTIVE.value,
-            or_(
-                Collection.creator_id == user_id,
-                exists().where(
-                    CollectionMember.collection_id == Collection.id,
-                    CollectionMember.user_id == user_id,
-                ),
-            ),
-        ),
-    )
-    return and_(
-        Post.deleted_at.is_(None),
+        Post.visibility == PostVisibility.PUBLIC.value,
+        Post.status == PostStatus.PUBLISHED.value,
+        Post.published_at.is_not(None),
         Post.moderation_status == PostModerationStatus.ACTIVE.value,
-        Post.status.in_(statuses),
-        or_(independent, collection_bound),
     )
+    if user_id is None:
+        return and_(Post.deleted_at.is_(None), public)
+    own = Post.author_id == user_id
+    if not include_archived:
+        own = and_(own, Post.status != PostStatus.ARCHIVED.value)
+    return and_(Post.deleted_at.is_(None), or_(own, public))
 
 
 def can_read_post(user_id, post, *, include_archived=True):
     if post is None or post.deleted_at is not None:
         return False
-    if post.moderation_status != PostModerationStatus.ACTIVE.value:
-        return False
-    allowed = {PostStatus.PUBLISHED.value}
-    if include_archived:
-        allowed.add(PostStatus.ARCHIVED.value)
-    if post.status not in allowed:
-        return False
-    if post.collection_id is None:
-        return post.visibility == PostVisibility.LOGIN_ONLY.value or post.author_id == user_id
-    return is_collection_member(user_id, post.collection)
+    if user_id is not None and post.author_id == user_id:
+        return include_archived or post.status != PostStatus.ARCHIVED.value
+    return (
+        post.collection_id is None
+        and post.visibility == PostVisibility.PUBLIC.value
+        and post.status == PostStatus.PUBLISHED.value
+        and post.published_at is not None
+        and post.moderation_status == PostModerationStatus.ACTIVE.value
+    )
 
 
 def can_manage_post_as_author(user_id, post):

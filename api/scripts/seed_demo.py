@@ -142,7 +142,7 @@ $$
 $$
 
 雨停的时候，我们已经绕到了以前上学会经过的桥。""",
-        visibility=PostVisibility.LOGIN_ONLY,
+        visibility=PostVisibility.PUBLIC,
     ),
     PostExample(author="demo_xiaoyu", body="关灯以后还能听见楼下有人在收伞。"),
     PostExample(
@@ -311,7 +311,7 @@ def timeline_example(index, rng, users) -> PostExample:
     collection = collection_keys[index % len(collection_keys)] if index % 6 >= 2 else None
     candidates = COLLECTIONS[collection].members if collection else users
     author = rng.choice([username for username in candidates if username != NEW_MEMBER])
-    visibility = PostVisibility.LOGIN_ONLY if index % 6 == 0 else PostVisibility.PRIVATE
+    visibility = PostVisibility.PUBLIC if index % 6 == 0 else PostVisibility.PRIVATE
     photo = rng.choice(tuple(PHOTO_ALT)) if index % 8 == 0 else None
     if rng.random() < 0.42:
         return PostExample(
@@ -379,7 +379,7 @@ def create_posts(count, rng, users, collections, category, tags, batch, now, wri
 def create_interactions(posts, users):
     shared = [
         post for post in posts[:len(POST_EXAMPLES)]
-        if post.collection_id is not None or post.visibility == PostVisibility.LOGIN_ONLY
+        if post.visibility == PostVisibility.PUBLIC and post.collection_id is None
     ]
     for index, (post, (comment_text, reply_text)) in enumerate(zip(shared, CONVERSATIONS)):
         reader = next(user for user in users.values() if user.id != post.author_id and can_read_post(user.id, post))

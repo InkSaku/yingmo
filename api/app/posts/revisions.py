@@ -8,7 +8,7 @@ from app.posts.service import DomainError, current_article_slug, update_article_
 
 SNAPSHOT_FIELDS = (
     "title", "summary", "body", "content_format", "cover_media_id", "category_id",
-    "tag_ids", "collection_id", "visibility", "occurred_at", "location", "mood",
+    "tag_ids", "collection_id", "visibility", "occurred_at", "location", "mood", "show_location",
     "external_video_url", "slug",
 )
 
@@ -40,6 +40,7 @@ def snapshot_post(post):
         "occurred_at": post.to_dict(include_body=False)["occurred_at"],
         "location": post.location,
         "mood": post.mood,
+        "show_location": post.show_location,
         "external_video_url": post.external_video_url,
         "slug": slug,
     }
@@ -97,6 +98,7 @@ def restore_revision_snapshot(post, revision, actor):
     warnings = []
     for field in ("title", "summary", "body", "content_format", "location", "mood", "external_video_url"):
         setattr(post, field, snapshot.get(field))
+    post.show_location = snapshot.get("show_location") is True
     from app.posts.links import sync_post_links
     sync_post_links(post)
     occurred_at = snapshot.get("occurred_at")
@@ -144,7 +146,7 @@ def restore_revision_snapshot(post, revision, actor):
                 warnings.append("这篇接在一串记录里，阅读范围保持和这一串一致。")
         else:
             post.visibility = (
-                visibility if visibility in {PostVisibility.LOGIN_ONLY.value, PostVisibility.PRIVATE.value}
+                visibility if visibility in {PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value}
                 else PostVisibility.PRIVATE.value
             )
 

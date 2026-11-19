@@ -274,7 +274,7 @@ def _apply_patch(post, actor, data):
     allowed = {
         "post_type", "title", "summary", "body", "content_format", "cover_media_id",
         "category_id", "tag_names", "collection_id", "collection_folder_id", "visibility", "occurred_at",
-        "location", "mood", "external_video_url", "slug",
+        "location", "mood", "show_location", "external_video_url", "slug",
     }
     unknown = sorted(set(data) - allowed)
     if unknown:
@@ -293,17 +293,18 @@ def _apply_patch(post, actor, data):
             post.category = None
         else:
             post.occurred_at = None
-            post.location = None
-            post.mood = None
 
     for key, max_len in (("title", 240), ("summary", 500), ("location", 255), ("mood", 100)):
         if key in data:
-            if key in {"location", "mood"} and post.post_type != PostType.NOTE.value:
-                raise DomainError("VALIDATION_ERROR", f"{key} 仅 Note 支持。", 422)
             value = data[key]
             if value is not None and (not isinstance(value, str) or len(value) > max_len):
                 raise DomainError("VALIDATION_ERROR", f"{key} 字段不合法。", 422)
             setattr(post, key, value.strip() if isinstance(value, str) else None)
+
+    if "show_location" in data:
+        if not isinstance(data["show_location"], bool):
+            raise DomainError("VALIDATION_ERROR", "show_location 必须是布尔值。", 422)
+        post.show_location = data["show_location"]
 
     if "body" in data:
         if data["body"] is not None and not isinstance(data["body"], str):
@@ -334,8 +335,8 @@ def _apply_patch(post, actor, data):
 
     if "visibility" in data:
         visibility = data["visibility"]
-        if visibility not in {PostVisibility.LOGIN_ONLY.value, PostVisibility.PRIVATE.value}:
-            raise DomainError("VALIDATION_ERROR", "visibility 仅支持 login_only/private。", 422)
+        if visibility not in (PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value):
+            raise DomainError("VALIDATION_ERROR", "visibility 仅支持 public/private。", 422)
         if post.collection_id is None:
             post.visibility = visibility
 
@@ -859,7 +860,7 @@ def create_post():
     post_type = data.get("post_type", PostType.ARTICLE.value)
     if post_type not in {PostType.ARTICLE.value, PostType.NOTE.value}:
         return error_response("VALIDATION_ERROR", "post_type 必须是 article 或 note。", 422)
-    post = Post(author_id=actor.id, post_type=post_type, status=PostStatus.DRAFT.value, visibility=PostVisibility.PRIVATE.value)
+    post = Post(author_id=actor.id, post_type=post_type)
     db.session.add(post)
     db.session.flush()
     try:

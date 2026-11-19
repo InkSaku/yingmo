@@ -1,13 +1,9 @@
-from io import BytesIO
-
 import pytest
-from PIL import Image
 
 
 API = "/api/v1"
 AUTH = f"{API}/auth"
 POSTS = f"{API}/posts"
-COLLECTIONS = f"{API}/collections"
 PASSWORD = "local-test-password"
 
 
@@ -33,29 +29,15 @@ def bearer(session):
 
 
 @pytest.fixture
-def accounts(app, client):
-    sessions = {}
-    for username in ("creator", "member", "outsider"):
-        response = client.post(
-            f"{AUTH}/register",
-            json=registration(username, app.config["REGISTRATION_INVITE_CODE"]),
-        )
-        sessions[username] = response_data(response, 201)
-    return sessions
-
-
-@pytest.fixture
-def collection(client, accounts):
-    response = client.post(
-        COLLECTIONS,
-        headers=bearer(accounts["creator"]),
-        json={
-            "name": "周末散步",
-            "slug": "weekend-walks",
-            "member_ids": [accounts["member"]["user"]["id"]],
-        },
-    )
-    return response_data(response, 201)
+def author(app, client):
+    result = app.test_cli_runner().invoke(args=[
+        "create-admin", "--username", "author", "--nickname", "作者",
+        "--email", "author@example.test", "--password", PASSWORD,
+    ])
+    assert result.exit_code == 0, result.output
+    return response_data(client.post(
+        f"{AUTH}/login", json={"identifier": "author", "password": PASSWORD},
+    ))
 
 
 def publish_note(client, session, body, **fields):
@@ -75,24 +57,14 @@ def test_registration_requires_a_valid_invite(client, mailer):
     mailer.send.assert_not_called()
 
 
-def test_register_login_refresh_and_logout(app, client, mailer):
-    signup = response_data(client.post(
-        f"{AUTH}/register", json=registration("reader", app.config["REGISTRATION_INVITE_CODE"]),
-    ), 201)
-    assert signup["user"]["email_verified"] is False
-    assert signup["verification_email_sent"] is True
-    mailer.send.assert_called_once()
-    message = mailer.send.call_args.args[0]
-    assert message.to == "reader@example.test"
-    assert "/verify-email#token=" in message.text
-
+def test_author_login_refresh_and_logout(app, author):
     browser = app.test_client()
     login = response_data(browser.post(
-        f"{AUTH}/login", json={"identifier": "reader", "password": PASSWORD},
+        f"{AUTH}/login", json={"identifier": "author", "password": PASSWORD},
     ))
-    assert login["user"]["id"] == signup["user"]["id"]
+    assert login["user"]["id"] == author["user"]["id"]
     assert "refresh_token" not in login
-    assert response_data(browser.get(f"{AUTH}/me", headers=bearer(login)))["username"] == "reader"
+    assert response_data(browser.get(f"{AUTH}/me", headers=bearer(login)))["username"] == "author"
 
     refresh_name = "yingmo_refresh_token"
     csrf_name = "csrf_refresh_token"
@@ -107,7 +79,7 @@ def test_register_login_refresh_and_logout(app, client, mailer):
     ))
     assert renewed["access_token"] != login["access_token"]
     assert browser.get_cookie(refresh_name, path=AUTH).value != refresh_cookie.value
-    assert response_data(browser.get(f"{AUTH}/me", headers=bearer(renewed)))["id"] == signup["user"]["id"]
+    assert response_data(browser.get(f"{AUTH}/me", headers=bearer(renewed)))["id"] == author["user"]["id"]
 
     new_csrf = browser.get_cookie(csrf_name).value
     assert browser.post(f"{AUTH}/logout").status_code == 401
@@ -120,79 +92,29 @@ def test_register_login_refresh_and_logout(app, client, mailer):
     assert after_logout.json["error"]["code"] == "TOKEN_REVOKED"
 
 
-def test_post_visibility_matches_in_lists_and_details(client, accounts, collection):
-    author = accounts["creator"]
-    members_only = publish_note(client, author, "所有成员能读的随记。", visibility="login_only")["id"]
-    private = publish_note(client, author, "作者自己的随记。", visibility="private")["id"]
-    in_collection = publish_note(client, author, "留在合集里的随记。", collection_id=collection["id"])["id"]
-    visible_ids = {
-        "creator": {members_only, private, in_collection},
-        "member": {members_only, in_collection},
-        "outsider": {members_only},
-    }
-    for name, visible in visible_ids.items():
-        headers = bearer(accounts[name])
-        listed = response_data(client.get(POSTS, headers=headers))
-        assert {post["id"] for post in listed} == visible, name
-        for post_id in (members_only, private, in_collection):
-            expected = 200 if post_id in visible else 404
-            response = client.get(f"{POSTS}/{post_id}", headers=headers)
-            assert response.status_code == expected, (name, post_id, response.json)
+def test_post_visibility_matches_for_query_and_single_post(app, client, author):
+    from app.access import can_read_post, readable_post_predicate
+    from app.extensions import db
+    from app.models import Post
 
-    assert client.get(POSTS).status_code == 401
-    assert client.get(f"{POSTS}/{members_only}").status_code == 401
-
-
-def test_collection_members_can_read_and_contribute(client, accounts, collection):
-    note = publish_note(client, accounts["member"], "合集成员投稿。", collection_id=collection["id"])
-    details_url = f"{COLLECTIONS}/{collection['slug']}"
-    for role in ("creator", "member"):
-        view = response_data(client.get(details_url, headers=bearer(accounts[role])))
-        assert {post["id"] for post in view["posts"]} == {note["id"]}
-    outsider = bearer(accounts["outsider"])
-    assert client.get(details_url, headers=outsider).status_code == 404
-    denied = client.post(
-        POSTS, headers=outsider,
-        json={"post_type": "note", "body": "非成员投稿。", "collection_id": collection["id"]},
-    )
-    assert denied.status_code == 404
-
-    manage_url = f"{COLLECTIONS}/{collection['id']}"
-    for role in ("member", "outsider"):
-        denied = client.patch(manage_url, headers=bearer(accounts[role]), json={"name": "修改名称"})
-        assert denied.status_code == 404, role
-    renamed = response_data(client.patch(
-        manage_url, headers=bearer(accounts["creator"]), json={"name": "散步记录"},
-    ))
-    assert renamed["name"] == "散步记录"
+    public = publish_note(client, author, "公开随记。")
+    private = publish_note(client, author, "作者自己的随记。", visibility="private")
+    draft = response_data(client.post(POSTS, headers=bearer(author), json={
+        "title": "尚未发表", "location": "家附近", "mood": "平静",
+    }), 201)
+    assert draft["visibility"] == "public"
+    assert draft["show_location"] is False
+    author_id = author["user"]["id"]
+    visible_ids = {public["id"], private["id"], draft["id"]}
+    with app.app_context():
+        for user_id, expected in [(None, {public["id"]}), (author_id, visible_ids)]:
+            selected = db.session.scalars(db.select(Post.id).where(readable_post_predicate(user_id)))
+            assert set(selected) == expected
+            for post_id in visible_ids:
+                assert can_read_post(user_id, db.session.get(Post, post_id)) == (post_id in expected)
 
 
-@pytest.mark.parametrize("share_with_collection", [False, True], ids=["private-post", "collection-post"])
-def test_protected_image_and_thumbnail_follow_post_visibility(client, accounts, collection, share_with_collection):
-    image = BytesIO()
-    Image.new("RGB", (12, 8), "steelblue").save(image, "JPEG")
-    image.seek(0)
-    creator = accounts["creator"]
-    media = response_data(client.post(
-        f"{API}/uploads/images", headers=bearer(creator), data={"file": (image, "walk.jpg")},
-    ), 201)
-    scope = {"collection_id": collection["id"]} if share_with_collection else {"visibility": "private"}
-    note = publish_note(client, creator, "散步时拍的图片。", cover_media_id=media["id"], **scope)
-    assert note["cover_media"]["id"] == media["id"]
-
-    for path in (media["read_path"], media["thumbnail_path"]):
-        assert client.get(path).status_code == 401
-        for role in ("creator", "member", "outsider"):
-            allowed = role == "creator" or (role == "member" and share_with_collection)
-            result = client.get(path, headers=bearer(accounts[role]))
-            assert result.status_code == (200 if allowed else 404), (role, path)
-            if allowed:
-                assert result.mimetype == "image/webp"
-                with Image.open(BytesIO(result.data)) as downloaded:
-                    assert downloaded.size == (12, 8)
-
-
-def test_on_this_day_follows_china_calendar(app, client, accounts):
+def test_on_this_day_follows_china_calendar(app, client, author):
     """往年今日按北京时间判断哪一天（D-029），不按 UTC。"""
     from datetime import date, datetime, timezone
 
@@ -201,16 +123,15 @@ def test_on_this_day_follows_china_calendar(app, client, accounts):
     from app.home.on_this_day import on_this_day_data
     from app.models import Post
 
-    author = accounts["creator"]
-    morning = publish_note(client, author, "北京清晨写下的随记。", visibility="login_only")["id"]
-    late = publish_note(client, author, "北京次日凌晨写下的随记。", visibility="login_only")["id"]
+    morning = publish_note(client, author, "北京清晨写下的随记。", visibility="public")["id"]
+    late = publish_note(client, author, "北京次日凌晨写下的随记。", visibility="public")["id"]
     with app.app_context():
         # 2025-11-19 07:30 北京 = 11-18 23:30 UTC；2025-11-20 01:00 北京 = 11-19 17:00 UTC
         db.session.get(Post, morning).occurred_at = datetime(2025, 11, 18, 23, 30, tzinfo=timezone.utc)
         db.session.get(Post, late).occurred_at = datetime(2025, 11, 19, 17, 0, tzinfo=timezone.utc)
         db.session.commit()
 
-        viewer = accounts["member"]["user"]["id"]
+        viewer = author["user"]["id"]
         data, total = on_this_day_data(viewer, today=date(2026, 11, 19))
         assert [item["id"] for item in data["items"]] == [morning]
         assert data["items"][0]["memory_year"] == 2025

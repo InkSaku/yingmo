@@ -63,7 +63,7 @@ def _published_chain_members(post):
 
 def _open_to_all(posts):
     return any(
-        item.collection_id is None and item.visibility == PostVisibility.LOGIN_ONLY.value
+        item.collection_id is None and item.visibility == PostVisibility.PUBLIC.value
         for item in posts
     )
 
@@ -158,7 +158,7 @@ def continuation_management(post):
         "is_continuation": link is not None,
         "source": post_preview(link.source_post, post.author_id) if link else None,
         "chain_visibility": (
-            PostVisibility.LOGIN_ONLY.value if _open_to_all(members) else PostVisibility.PRIVATE.value
+            PostVisibility.PUBLIC.value if _open_to_all(members) else PostVisibility.PRIVATE.value
         ),
         "chain_posts": [{**post_reference(item), "visibility": item.visibility} for item in members],
     }
@@ -204,7 +204,7 @@ def create_continuation_draft(source, actor):
 
     visibility = PostVisibility.PRIVATE.value
     if source.collection_id is None and _open_to_all([source, *_published_chain_members(source)]):
-        visibility = PostVisibility.LOGIN_ONLY.value
+        visibility = PostVisibility.PUBLIC.value
     draft = Post(
         author_id=actor.id,
         post_type=source.post_type,
@@ -244,7 +244,7 @@ def guard_continuation_patch(post, data):
         and data.get("visibility") == PostVisibility.PRIVATE.value
         and _open_to_all(_published_chain_members(post))
     ):
-        data["visibility"] = PostVisibility.LOGIN_ONLY.value
+        data["visibility"] = PostVisibility.PUBLIC.value
 
 
 def _set_visibility(post, visibility):
@@ -276,9 +276,9 @@ def prepare_continuation_publish(post, *, confirm_widen=False):
         return
     members = [item for item in _published_chain_members(post) if item.collection_id is None]
     if _open_to_all(members):
-        post.visibility = PostVisibility.LOGIN_ONLY.value
+        post.visibility = PostVisibility.PUBLIC.value
         return
-    if post.visibility != PostVisibility.LOGIN_ONLY.value or not members:
+    if post.visibility != PostVisibility.PUBLIC.value or not members:
         return
     if confirm_widen is not True:
         raise DomainError(
@@ -288,12 +288,12 @@ def prepare_continuation_publish(post, *, confirm_widen=False):
             details={"posts": [_chain_label(item) for item in members]},
         )
     for item in members:
-        _set_visibility(item, PostVisibility.LOGIN_ONLY.value)
+        _set_visibility(item, PostVisibility.PUBLIC.value)
 
 
 def set_chain_visibility(post, actor_id, visibility):
     """整串一起改读者范围；调用方已按 ID 升序锁住这一串的帖子。"""
-    if visibility not in {PostVisibility.LOGIN_ONLY.value, PostVisibility.PRIVATE.value}:
+    if visibility not in {PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value}:
         raise DomainError("VALIDATION_ERROR", "visibility 仅支持 login_only/private。", 422)
     if post.collection_id is not None:
         raise DomainError("VALIDATION_ERROR", "合集内容由合集成员阅读，不能单独设置范围。", 422)
@@ -430,7 +430,7 @@ def link_existing(post, target, actor_id, *, confirm_widen=False):
     if post.collection_id is None:
         members = _published_posts(chain | chain_post_ids(target.id))
         if _open_to_all(members):
-            narrow = [item for item in members if item.visibility != PostVisibility.LOGIN_ONLY.value]
+            narrow = [item for item in members if item.visibility != PostVisibility.PUBLIC.value]
             if narrow and confirm_widen is not True:
                 raise DomainError(
                     "CONTINUATION_WIDEN_CONFIRM",
@@ -439,7 +439,7 @@ def link_existing(post, target, actor_id, *, confirm_widen=False):
                     details={"posts": [_chain_label(item) for item in narrow]},
                 )
             for item in narrow:
-                _set_visibility(item, PostVisibility.LOGIN_ONLY.value)
+                _set_visibility(item, PostVisibility.PUBLIC.value)
 
     # 换合集断开的旧关系仍占着唯一位置；它只是历史，接上新的来源时清掉。
     db.session.execute(db.delete(PostContinuation).where(

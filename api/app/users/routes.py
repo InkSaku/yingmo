@@ -54,7 +54,7 @@ def profile(username):
 
     public_profile_post = or_(
         Post.collection_id.is_not(None),
-        Post.visibility == PostVisibility.LOGIN_ONLY.value,
+        Post.visibility == PostVisibility.PUBLIC.value,
     )
 
     post_stmt = db.select(Post).where(

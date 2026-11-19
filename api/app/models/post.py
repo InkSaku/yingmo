@@ -23,7 +23,7 @@ class PostStatus(StrEnum):
 
 
 class PostVisibility(StrEnum):
-    LOGIN_ONLY = "login_only"
+    PUBLIC = "public"
     PRIVATE = "private"
 
 
@@ -44,7 +44,7 @@ class Post(db.Model):
     __table_args__ = (
         db.CheckConstraint("post_type IN ('article', 'note')", name="ck_posts_type"),
         db.CheckConstraint("status IN ('draft', 'published', 'archived')", name="ck_posts_status"),
-        db.CheckConstraint("visibility IN ('login_only', 'private')", name="ck_posts_visibility"),
+        db.CheckConstraint("visibility IN ('public', 'private')", name="ck_posts_visibility"),
         db.CheckConstraint("moderation_status IN ('active', 'hidden')", name="ck_posts_moderation"),
         db.CheckConstraint("edit_version >= 1", name="ck_posts_edit_version"),
         db.CheckConstraint(
@@ -73,12 +73,13 @@ class Post(db.Model):
     cover_media_id = db.Column(db.Integer, db.ForeignKey("media.id", ondelete="SET NULL"), nullable=True)
     category_id = db.Column(db.Integer, db.ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
     status = db.Column(db.String(20), nullable=False, default=PostStatus.DRAFT.value, server_default=PostStatus.DRAFT.value)
-    visibility = db.Column(db.String(20), nullable=False, default=PostVisibility.PRIVATE.value, server_default=PostVisibility.PRIVATE.value)
+    visibility = db.Column(db.String(20), nullable=False, default=PostVisibility.PUBLIC.value, server_default=PostVisibility.PUBLIC.value)
     moderation_status = db.Column(db.String(20), nullable=False, default=PostModerationStatus.ACTIVE.value, server_default=PostModerationStatus.ACTIVE.value)
     published_at = db.Column(db.DateTime(timezone=True), nullable=True)
     occurred_at = db.Column(db.DateTime(timezone=True), nullable=True)
     location = db.Column(db.String(255), nullable=True)
     mood = db.Column(db.String(100), nullable=True)
+    show_location = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     external_video_url = db.Column(db.String(1000), nullable=True)
     slug_candidate = db.Column(db.String(180), nullable=True)
     collection_sort_order = db.Column(db.Integer, nullable=True)
@@ -141,6 +142,7 @@ class Post(db.Model):
             "semantic_time": isoformat_utc(self.semantic_time),
             "location": self.location,
             "mood": self.mood,
+            "show_location": self.show_location,
             "external_video_url": self.external_video_url,
             "slug_candidate": self.slug_candidate if not self.was_published else None,
             "collection_sort_order": self.collection_sort_order,
