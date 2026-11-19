@@ -1,3 +1,8 @@
-数据库迁移操作统一见根 README.md 的“数据库迁移”章节。
-在 backend/ 中运行 flask --app run.py db heads 查看代码迁移头；运行 db current 查看目标数据库版本。
-本目录包含连续增量迁移，不是单一 V3.2 基线。部署前备份，随后运行 flask --app run.py db upgrade。
+映墨的数据库迁移（Flask-Migrate / Alembic）。
+
+迁移链从 S0 重新生成的初始迁移 "initial schema" 开始（D-003），之后保持连续，不再引用 Ying-Mo V3.2 的旧迁移。
+在 api/ 中运行：
+  flask --app run.py db heads      查看代码里的迁移头（应只有一个）
+  flask --app run.py db current    查看本地数据库所处版本
+  flask --app run.py db upgrade    把本地数据库升级到最新
+表结构变化时：flask --app run.py db migrate -m "说明"，检查生成的脚本后与模型改动一起提交。
