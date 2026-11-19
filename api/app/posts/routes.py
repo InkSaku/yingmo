@@ -29,7 +29,6 @@ from app.posts.revisions import (
 )
 from app.posts.related import related_articles
 from app.posts.note_experience import note_experience
-from app.posts.links import discard_post_links, link_preview, mentions_of, sync_post_links
 from app.posts.continuations import (
     CANDIDATE_DIRECTIONS, can_continue, chain_post_ids, continuation_detail,
     continuation_management, create_continuation_draft, discard_draft_link, guard_continuation_patch,
@@ -139,10 +138,6 @@ def _detail(post,actor):
     data["canonical"]=(f"/articles/{current_article_slug(post.id)}" if post.post_type=="article" else f"/notes/{post.id}")
     data["previous"]=None; data["next"]=None; data["related"]=[]; data["experience"]=None
     data["continuation"] = continuation_detail(post, actor.id)
-    # 已经在“后来”里的续写不再重复列进“提到这篇的”。
-    data["mentions"] = mentions_of(
-        post, actor.id, exclude_ids={item["id"] for item in data["continuation"]["later"]},
-    )
     if post.post_type==PostType.ARTICLE.value and post.published_at is not None:
         base=(
             db.select(Post).where(
@@ -208,7 +203,6 @@ def _apply_patch(post, actor, data):
         if isinstance(data["body"], str) and len(data["body"].encode("utf-8")) > MAX_POST_BODY_BYTES:
             raise DomainError("VALIDATION_ERROR", "正文超过 16 MB，请拆分为多篇后保存。", 422)
         post.body = data["body"]
-        sync_post_links(post)
 
     if "content_format" in data:
         if data["content_format"] not in {"markdown", "plain"}:
@@ -347,46 +341,6 @@ def list_posts():
     )
 
 
-@bp.get("/link-options")
-@jwt_required(locations=["headers"])
-def link_options():
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    args = parse_pagination(default_size=8, max_size=20)
-    query = (request.args.get("q") or "").strip()
-    excluded = request.args.get("exclude")
-    if not args or len(query) > 100 or (excluded is not None and (
-        len(excluded) > 19 or not excluded.isascii() or not excluded.isdigit()
-        or not 1 <= int(excluded) <= 9223372036854775807
-    )):
-        return error_response("VALIDATION_ERROR", "文章查询或分页参数不合法。", 422)
-    page, size = args
-    stmt = db.select(Post).where(
-        readable_post_predicate(actor.id, include_archived=True),
-        Post.post_type == PostType.ARTICLE.value,
-    )
-    if query:
-        stmt = stmt.where(Post.title.contains(query, autoescape=True))
-    if excluded:
-        stmt = stmt.where(Post.id != int(excluded))
-    total = db.session.scalar(db.select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
-    rows = db.session.scalars(
-        stmt.order_by(Post.published_at.desc(), Post.id.desc())
-        .offset((page - 1) * size).limit(size)
-    ).all()
-    return success_response([
-        {
-            "id": post.id,
-            "title": post.title,
-            "href": f"/articles/{current_article_slug(post.id) or post.slug_candidate}",
-            "author_name": post.author.nickname,
-            "visibility": post.visibility,
-        }
-        for post in rows
-    ], meta=pagination_meta(page, size, total))
-
-
 @bp.get("/filter-options")
 @jwt_required(locations=["headers"])
 def filter_options():
@@ -434,22 +388,6 @@ def get_post(post_id):
     if not can_read_post(actor.id, post, include_archived=True):
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     return success_response(_detail(post,actor))
-
-
-@bp.get("/link-preview")
-@jwt_required(locations=["headers"])
-def get_link_preview():
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    path = request.args.get("path") or ""
-    if len(path) > 300:
-        return error_response("VALIDATION_ERROR", "path 不合法。", 422)
-    preview = link_preview(path, actor.id)
-    # 不存在和无权阅读用同一个回应，不让链接泄露帖子是否存在。
-    if preview is None:
-        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    return success_response(preview)
 
 
 @bp.post("/<int:post_id>/continuations")
@@ -743,7 +681,6 @@ def delete_post(post_id):
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     if not post.was_published:
         discard_draft_link(post.id)
-        discard_post_links(post.id)
         db.session.delete(post)
     else:
         post.deleted_at = utcnow()
