@@ -1,0 +1,140 @@
+.button.ui-capsule {
+  display: inline-flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  min-inline-size: min(15rem, 100%);
+  max-inline-size: 100%;
+  padding-inline-end: .375rem;
+  background: var(--sticker);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.ui-capsule__arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: var(--radius-pill);
+}
+
+.ui-select-field {
+  display: grid;
+  gap: .375rem;
+}
+
+.ui-select {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: .375rem .875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--sticker);
+  color: var(--ink);
+  font: inherit;
+}
+
+.ui-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+}
+
+.button.ui-tab[aria-selected='true'] {
+  border-color: transparent;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.ui-tab-panel {
+  padding-block-start: .875rem;
+}
+
+.ui-dialog {
+  inline-size: min(32rem, calc(100% - 2rem));
+  max-block-size: min(42rem, calc(100dvh - 2rem));
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.ui-dialog::backdrop {
+  background: var(--shade);
+}
+
+.ui-dialog__body {
+  padding: clamp(1rem, 5vw, 2rem);
+}
+
+.ui-dialog__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .875rem;
+  margin-block-end: 1rem;
+}
+
+.ui-dialog__header h2 {
+  align-self: center;
+  margin: 0;
+  font-size: 1.375rem;
+  overflow-wrap: anywhere;
+}
+
+.ui-dialog__header .button,
+.ui-toast .button {
+  flex: none;
+  inline-size: 2.75rem;
+  padding: 0;
+  font-size: 1.25rem;
+}
+
+@media (max-width: 40rem) {
+  .ui-dialog--sheet {
+    inset-block: auto 0;
+    inline-size: 100%;
+    max-inline-size: none;
+    margin: 0 auto;
+    border-radius: var(--radius-large) var(--radius-large) 0 0;
+  }
+
+  .ui-dialog--sheet .ui-dialog__body {
+    padding-block-end: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.ui-toast:not(.ui-toast--visible) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.ui-toast--visible {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding: .25rem .375rem .25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--sticker);
+  color: var(--ink);
+}
+
+.ui-toast p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

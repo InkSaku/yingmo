@@ -52,8 +52,11 @@
 - [ ] 移植接口客户端与认证（FM: 认证与会话）：`lib/api.js`、`lib/authInvalidation.js`、`lib/mobileSession.js`、`contexts/AuthContext.jsx` 的逻辑、`components/RouteGuards.jsx` 的逻辑。
 - [ ] 样式地基：从 `paper-story-ui` 的 `assets/theme.css` 改写出 `styles/tokens.css`（浅色 + 深色，D-022）、`styles/base.css`；字体用 `@fontsource` 自托管并非阻塞加载（D-021）。
 - [ ] 外壳：桌面顶栏（字标 + 导航 + 写作 + 通知 + 我的；下滚收起、上滚带纱幕回来）、手机底栏（首页 / 发现 / 写作 / 我的，含安全区）、主题切换（约 0.3s 淡入）。导航只放已经做好的页面。
+  - 登录入口的唯一任务是用已有账号进入映墨。首屏放字标、登录表单和主题切换，其余认证流程在 S1 接通。
+  - 登录后的基础页用于确认会话。首屏放问候、首页导航和账号操作，内容阅读在 S1 接通，组件预览从开发环境的顶栏进入。
 - [ ] `ui/` 基础组件：Button、Pill、Chip、Capsule、TextField、Select、Tabs、Row（目录行）、PhotoFrame（按比例分档：横 / 竖 / 方 / 多图）、Sheet（手机底部面板）、Dialog、Toast、Sticker、加载 / 空 / 错误状态。
 - [ ] 组件页 `/dev/kit`（只在开发环境）：所有组件的浅色与深色，并放“难看内容”样例：超长标题、无图、竖图、9 张图、一句话随记、空状态、报错。
+  - 唯一任务是检查组件在两套主题下的排版和交互。首屏放页面标题、主题和控件，从下方查看照片与各状态，弹层从对应控件打开。
 - [ ] 移植 story-motion 引擎为 `motion/`（React 钩子 + 剧场组件），只在用到的页面按需加载。
 - [ ] 质检脚本：在 `web/scripts/qa/` 放一份 `paper-story-ui` 的 `shoot.mjs`，扩展“先用演示账号在 `/login` 登录再截图”的步骤；输出到 `qa-output/`。
 

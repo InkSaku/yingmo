@@ -1,0 +1,52 @@
+import { lazy, Suspense, useEffect } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { RequireSession, PublicOnly } from './auth/RouteGuards.jsx'
+import { useAuth } from './auth/use-auth.js'
+import { Header, MemberShell } from './Shell.jsx'
+import { HomePage } from '../pages/HomePage.jsx'
+import { LoginPage } from '../pages/LoginPage.jsx'
+import { Button, State } from '../ui/Primitives.jsx'
+
+const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
+
+function SessionStatus({ failed = false }) {
+  const { error, retry } = useAuth()
+  return (
+    <>
+      <Header />
+      <main className="wrap session-status">
+        <h1>{failed ? '暂时无法连接映墨' : '正在打开映墨'}</h1>
+        {failed && <State kind="error">{error?.message || '请稍后再试。'}</State>}
+        {failed && <Button onClick={retry}>重试</Button>}
+      </main>
+    </>
+  )
+}
+
+export function App() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const label = { '/login': '登录', '/home': '首页', '/dev/kit': '组件预览' }[pathname]
+    document.title = label ? `${label} · 映墨` : '映墨'
+  }, [pathname])
+  const pending = <SessionStatus />
+  const failed = <SessionStatus failed />
+
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route element={<PublicOnly pending={pending} failed={failed} />}>
+        <Route path="/login" element={<LoginPage />} />
+      </Route>
+      <Route element={<RequireSession pending={pending} failed={failed} />}>
+        <Route element={<MemberShell />}>
+          <Route path="/home" element={<HomePage />} />
+          {DevKit && (
+            <Route path="/dev/kit" element={<Suspense fallback={<p className="wrap" role="status">正在打开组件预览…</p>}><DevKit /></Suspense>} />
+          )}
+        </Route>
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}

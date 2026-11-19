@@ -1,0 +1,16 @@
+.kit { padding-block: clamp(34px, 6vw, 78px) 56px; }
+.kit-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.kit-heading h1 { font-size: clamp(2.2rem, 5vw, 4rem); }
+.kit-section { margin-top: clamp(32px, 5vw, 62px); padding-top: 18px; border-top: 1px solid var(--line); }
+.kit-section h2 { margin-bottom: 20px; font-size: clamp(1.3rem, 3vw, 2rem); }
+.kit-controls { display: grid; align-items: start; gap: 22px 36px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kit-actions { display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1; }
+.kit-rows { padding: 0; list-style: none; margin: 0; }
+.kit-photos, .kit-states { display: grid; align-items: start; gap: 18px; }
+.kit-photos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kit-states { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kit-photos figcaption { padding-top: 6px; color: var(--muted); font-size: .86rem; }
+@media (max-width: 760px) {
+  .kit-controls, .kit-states { grid-template-columns: minmax(0, 1fr); }
+  .kit-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
