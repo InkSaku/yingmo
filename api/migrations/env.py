@@ -25,6 +25,7 @@ def run_migrations_offline():
         target_metadata=target_metadata,
         literal_binds=True,
         compare_type=True,
+        render_as_batch=True,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -33,7 +34,13 @@ def run_migrations_offline():
 def run_migrations_online():
     connectable = current_app.extensions["migrate"].db.engine
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+        # SQLite 不能直接改列、删列；批处理模式会改为“建新表、拷数据”。MySQL 上仍是普通 ALTER。
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            compare_type=True,
+            render_as_batch=True,
+        )
         with context.begin_transaction():
             context.run_migrations()
 
