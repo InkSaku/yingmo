@@ -32,9 +32,6 @@ def _safe_notification(item,actor,posts,collections,comments=None):
     data=item.to_dict()
     data["target_url"]=None
     data["summary"]=None
-    if item.kind == "spark_send_result":
-        data["target_url"] = "/tools/spark"
-        return data
     if item.kind == "site_member_joined":
         # 新朋友来了：链接到 TA 的主页，并列出当前成员作为创建者可以把 TA 加进去的合集（每次读取时重新计算）。
         member = item.actor
