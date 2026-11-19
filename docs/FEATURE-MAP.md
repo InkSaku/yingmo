@@ -24,7 +24,7 @@
 
 | 功能 | 级 | 旧前端 | 旧后端与接口 | 新版处理 |
 |---|---|---|---|---|
-| 游客首页 | P0 | `fe:pages/LandingPage.jsx`、`components/LandingBrandFilm.jsx` | 不请求数据；只读取认证状态 | **重做**为 Paper Story 叙事页（ROADMAP S1）。已登录访客直接进 `/home`，不播放翻页。旧品牌影片不用（D-024）。不得出现任何成员内容 |
+| 游客首页 | P0 | `fe:pages/LandingPage.jsx`、`components/LandingBrandFilm.jsx` | 不请求数据；只读取认证状态 | **已重做**：`web/src/pages/WelcomePage.jsx`，照搬 starter 样板只换中文（D-027）；巨字收尾的胶囊是登录入口，注册入口等认证页。已登录访客直接进 `/home`，不播放翻页。旧品牌影片不用（D-024）。不得出现任何成员内容 |
 | 关于 | P0 | `fe:pages/AboutPage.jsx`、`components/PublicHeader.jsx` | 无 | 重做；静态内容可沿用文案 |
 | 认证与会话 | P0 | `fe:pages/LoginPage.jsx`、`RegisterPage.jsx`、`ForgotPasswordPage.jsx`、`ResetPasswordPage.jsx`、`VerifyEmailPage.jsx`；`components/AccountSecurityLayout.jsx`、`RouteGuards.jsx`；`contexts/AuthContext.jsx`；`lib/api.js`、`authInvalidation.js`、`mobileSession.js`、`accountSecurity.js` | `be:auth/routes.py`、`auth/service.py`、`common/auth.py`、`models/account.py`、`session.py`、`user.py`；`POST /auth/register`、`/login`、`/refresh`、`/logout`、`GET /auth/me`、`/auth/email-verification/*`、`/auth/password-reset/*` | 逻辑**移植**（令牌只在内存、CSRF、URL 片段令牌）；界面重做。丢弃 `LoginCompanion`、`lib/pageTear.js`、`lib/loginPageTurn.js`。没有单独的修改密码接口 |
 | 深色模式 | P0 | `fe:contexts/ThemeContext.jsx`、`components/ThemeControl.jsx` | 无 | 跟随系统 / 浅色 / 深色的逻辑**移植**；丢弃 `lib/themeInk.js`、`themeInkGeometry.js`，换成约 0.3s 淡入（D-022） |

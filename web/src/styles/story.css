@@ -1,0 +1,878 @@
+/* ==========================================================================
+   story.css：Paper Story 叙事页的样式（游客首页 /，以后的年度回顾）
+   移植自 paper-story-ui 的 assets/theme.css，类名与参数不变（D-027）。改动：
+   - token 收在 .story 上，叙事页固定“昼—夜—昼”，不跟随深色模式；
+   - 去掉原版对 html/body/img 的全局重置（由 base.css 负责），只在 .story 内清零边距；
+   - 首屏入场的触发从 html.is-loaded 换成 .story.is-ready（story-motion 加上）；
+   - 字体沿用 tokens.css 的 --font-sans / --font-serif（D-021），并补中文字距。
+   ========================================================================== */
+
+
+/* ---------- 0. Tokens ---------- */
+.story {
+  /* 纸（昼） */
+  --ps-paper: #F5F3EB;            /* 主底色：米白，不是白 */
+  --ps-paper-raised: #ECE9DE;     /* 预览框、输入底 */
+  --ps-paper-sticker: #FAF8F0;    /* 贴纸的模切白边 */
+  --ps-paper-veil: rgba(255, 255, 255, 0.36); /* 纸上的浮卡 */
+  --ps-photo-wait: #E5E1D6;       /* 图片加载前的占位色 */
+
+  /* 墨（夜） */
+  --ps-ink: #141414;              /* 主墨色 & 夜章底色，不是纯黑 */
+  --ps-ink-raised: #1F1F1E;
+  --ps-ink-media: #222220;        /* 夜章里的图片占位 */
+
+  /* 文字层级 */
+  --ps-text: #141414;
+  --ps-text-body: #3D3B36;        /* 纸上正文（10:1） */
+  --ps-text-muted: #6E6A61;       /* 纸上次要文字（4.85:1，原作 #757168 只有 4.38） */
+  --ps-text-unlit: #CCC8BD;       /* 尚未被“点亮”的字 */
+  --ps-text-on-ink: #F5F3EB;
+  --ps-text-on-ink-muted: #8A867E;/* 夜章次要文字（5.08:1） */
+
+  /* 发丝线 */
+  --ps-hairline: rgba(20, 20, 20, 0.12);
+  --ps-hairline-on-ink: rgba(245, 243, 235, 0.14);
+
+  /* 蜡笔盒（只给工具、贴纸、涂鸦用，不给版面大面积用） */
+  --ps-crayon-red: #DF3E2D;
+  --ps-crayon-yellow: #EAB916;
+  --ps-crayon-blue: #2968D8;
+  --ps-crayon-green: #23884C;
+  --ps-sticker-rim-yellow: #ECD053;
+  --ps-signal-ok: #244B35;        /* 成功/确认：深苔绿 */
+  --ps-signal-error-on-ink: #F28B7B;
+
+  /* 字体 */
+  --ps-font-sans: var(--font-sans);
+  --ps-font-serif: var(--font-serif);
+
+  /* 尺寸 */
+  --ps-gutter: clamp(20px, 4.2vw, 56px);
+  --ps-max: 1440px;
+  --ps-radius-xl: 24px;   /* 大图、视频卡、文章卡、弹窗 */
+  --ps-radius-lg: 18px;   /* 普通照片 */
+  --ps-radius-md: 12px;   /* 预览框、小卡 */
+  --ps-radius-sm: 14px;   /* 拼贴小照片 */
+  --ps-radius-pill: 999px;
+
+  /* 阴影：暖、软、远，只给“实物感”的东西 */
+  --ps-shadow-photo: 0 22px 54px rgba(20, 20, 20, 0.09);
+  --ps-shadow-snap: 0 16px 34px rgba(20, 20, 20, 0.11);
+  --ps-shadow-card: 0 22px 48px rgba(20, 20, 20, 0.13);
+  --ps-shadow-pill: 0 8px 24px rgba(20, 20, 20, 0.14);
+  --ps-shadow-on-ink: 0 20px 52px rgba(0, 0, 0, 0.42);
+  --ps-sticker-drop: drop-shadow(0 12px 20px rgba(20, 20, 20, 0.15));
+
+  /* 动效 */
+  --ps-ease-out: cubic-bezier(0.22, 1, 0.36, 1);       /* 一切位移、展开 */
+  --ps-ease-spring: cubic-bezier(0.34, 1.42, 0.64, 1);  /* 只给贴纸、圆钮、胶囊 */
+  --ps-dur-reveal: 0.85s;
+  --ps-dur-hero: 0.95s;
+}
+
+/* ---------- 1. Base（只作用于 .story 内） ---------- */
+:where(.story, .story *, .story *::before, .story *::after) { margin: 0; padding: 0; }
+
+.story {
+  position: relative;
+  min-height: 100vh;
+  color-scheme: light;
+  background: var(--ps-paper);
+  color: var(--ps-text);
+  font-family: var(--ps-font-sans);
+  line-height: 1.5;
+  overflow-x: clip;           /* clip 不建立滚动容器，sticky 剧场照常工作 */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.story img { user-select: none; -webkit-user-drag: none; }
+.story a { text-decoration: none; }
+:where(.story) :focus-visible {   /* 优先级与原版 :focus-visible 相同，胶囊输入框的 outline:0 才盖得住 */
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.ps-container {
+  width: 100%;
+  max-width: var(--ps-max);
+  margin: 0 auto;
+  padding-inline: var(--ps-gutter);
+}
+
+.ps-sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* ---------- 2. Typography ---------- */
+/* 规则：字越大，字距越紧；无衬线扛全部层级，衬线只在“换气处”出现 */
+.ps-display {            /* 首屏巨字 */
+  font-size: clamp(3.3rem, 9.2vw, 8.3rem);
+  font-weight: 600;
+  line-height: 0.92;
+  letter-spacing: -0.048em;
+}
+.ps-monument {           /* 收尾 CTA 巨字 */
+  font-size: clamp(3.5rem, 9.8vw, 9rem);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.048em;
+}
+.ps-page-title {         /* 二级页（Blog/列表）巨字 */
+  font-size: clamp(3.2rem, 8.6vw, 7.6rem);
+  font-weight: 600;
+  line-height: 0.94;
+  letter-spacing: -0.046em;
+}
+.ps-article-title {
+  font-size: clamp(2.1rem, 4.4vw, 3.5rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.038em;
+}
+.ps-quote {              /* 被逐词点亮的居中信念句 */
+  font-size: clamp(1.65rem, 3.25vw, 2.95rem);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.034em;
+  max-width: 680px;
+  text-align: center;
+}
+.ps-h2 {
+  font-size: clamp(1.85rem, 3.3vw, 2.9rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.036em;
+}
+.ps-h2-pair {            /* 两行标题：第一行墨色，第二行灰 */
+  font-size: clamp(1.55rem, 2.5vw, 2.25rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.ps-h2-pair > span { display: block; color: var(--ps-text-muted); font-weight: 500; }
+.ps-h3 {
+  font-size: clamp(1.18rem, 1.5vw, 1.42rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.ps-serif-bridge {       /* 衬线过渡段：一口长气 */
+  font-family: var(--ps-font-serif);
+  font-weight: 400;
+  font-size: clamp(2.05rem, 4.3vw, 3.85rem);
+  line-height: 1.14;
+  letter-spacing: -0.015em;
+  max-width: 1060px;
+}
+.ps-serif-lead {         /* 文章导语 */
+  font-family: var(--ps-font-serif);
+  font-size: clamp(1.5rem, 2.3vw, 1.95rem);
+  line-height: 1.32;
+}
+.ps-lede {               /* 大正文：宣言段落 */
+  font-size: clamp(1.08rem, 1.55vw, 1.38rem);
+  line-height: 1.48;
+  letter-spacing: -0.02em;
+  max-width: 650px;
+}
+.ps-body { font-size: 0.96rem; line-height: 1.5; color: var(--ps-text-body); max-width: 480px; }
+.ps-prose p { font-size: 1.06rem; line-height: 1.72; color: #2C2B28; margin-bottom: 24px; }
+.ps-eyebrow {            /* 段落小标：不大写、不加字距，只靠字重和灰度 */
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.ps-caption-kicker { font-size: 0.85rem; font-weight: 500; color: var(--ps-text-muted); margin-bottom: 8px; }
+.ps-caption { font-size: clamp(0.98rem, 1.15vw, 1.1rem); line-height: 1.46; letter-spacing: -0.015em; }
+.ps-muted { color: var(--ps-text-muted); }
+.ps-dim { color: var(--ps-text-on-ink-muted); }   /* 夜章里一句话中的“压低”词组 */
+
+/* ---------- 3. Day / Night chapters ---------- */
+.ps-day { background: var(--ps-paper); color: var(--ps-text); }
+.ps-night {
+  position: relative;
+  background: var(--ps-ink);
+  color: var(--ps-text-on-ink);
+  padding-block: clamp(84px, 10vw, 140px) clamp(88px, 11vw, 152px);
+}
+.ps-night .ps-muted { color: var(--ps-text-on-ink-muted); }
+
+.ps-rule-head {          /* 发丝线 + 小标 + 右侧控件：每个章节的“页眉” */
+  border-top: 1px solid var(--ps-hairline);
+  padding-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;            /* 窄屏时控件换到下一行，小标不被挤成四行 */
+  gap: 10px 16px;
+}
+.ps-night .ps-rule-head { border-top-color: var(--ps-hairline-on-ink); }
+
+/* ---------- 4. Header（会收起的边角导航） ---------- */
+.ps-header {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 70;
+  padding: 18px var(--ps-gutter) 22px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+  color: var(--ps-text);
+  transition: color .35s var(--ps-ease-out), transform .45s var(--ps-ease-out), opacity .35s ease, background-color .35s ease;
+}
+.ps-header > * { pointer-events: auto; }
+.ps-header.is-tucked { transform: translate3d(0, -100%, 0); opacity: 0; }
+.ps-header.has-veil {
+  background: linear-gradient(to bottom, rgba(245, 243, 235, .92) 55%, rgba(245, 243, 235, 0));
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.ps-header.on-ink { color: var(--ps-text-on-ink); }
+.ps-header.on-ink.has-veil { background: linear-gradient(to bottom, rgba(20, 20, 20, .88) 55%, rgba(20, 20, 20, 0)); }
+
+.ps-logo {               /* 衬线三行堆叠字标 */
+  display: inline-flex;
+  flex-direction: column;
+  font-family: var(--ps-font-serif);
+  font-size: clamp(1.08rem, 1.35vw, 1.28rem);
+  line-height: .86;
+  letter-spacing: -.01em;
+  padding: 2px 0;
+  transition: opacity .25s ease;
+}
+.ps-logo:hover { opacity: .72; }
+
+.ps-nav { display: flex; align-items: center; gap: clamp(16px, 2.2vw, 28px); padding-top: 4px; }
+.ps-nav-link {
+  position: relative;
+  font-size: .9rem;
+  font-weight: 500;
+  letter-spacing: -.015em;
+  padding: 10px 4px;      /* 视觉小、点击区 ≥ 40px */
+  margin: -6px -4px;
+  opacity: .72;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: opacity .22s ease;
+}
+.ps-nav-link:hover, .ps-nav-link[aria-current="page"] { opacity: 1; }
+.ps-nav-link[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 4px; right: 4px; bottom: 6px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+/* ---------- 5. Buttons & pills ---------- */
+.ps-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 7px 8px 7px 18px;
+  border-radius: var(--ps-radius-pill);
+  border: 1px solid rgba(20, 20, 20, .08);
+  background: var(--ps-ink);
+  color: var(--ps-paper);
+  font-size: .86rem;
+  font-weight: 500;
+  letter-spacing: -.015em;
+  cursor: pointer;
+  box-shadow: var(--ps-shadow-pill);
+  transition: background-color .35s var(--ps-ease-out), color .35s var(--ps-ease-out), transform .45s var(--ps-ease-out), opacity .32s ease;
+}
+.ps-pill:hover { transform: translateY(-1px) scale(1.03); }
+.ps-pill .ps-arrow,
+.ps-arrow {
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ps-paper);
+  color: var(--ps-ink);
+  font-size: .85rem;
+  transition: transform .25s ease, background-color .35s var(--ps-ease-out), color .35s var(--ps-ease-out);
+}
+.ps-pill:hover .ps-arrow { transform: translateX(2px); }
+.ps-pill--light { background: var(--ps-paper); color: var(--ps-ink); box-shadow: 0 10px 30px rgba(0, 0, 0, .4); border-color: rgba(245, 243, 235, .28); }
+.ps-pill--light .ps-arrow { background: var(--ps-ink); color: var(--ps-paper); }
+
+.ps-chip {               /* 次级小按钮：描边药丸 */
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 5px 13px;
+  border-radius: var(--ps-radius-pill);
+  border: 1px solid var(--ps-hairline);
+  background: transparent;
+  font-size: .8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .2s ease, color .2s ease;
+}
+.ps-chip:hover { background: var(--ps-ink); color: var(--ps-paper); }
+.ps-night .ps-chip { border-color: rgba(245, 243, 235, .28); background: rgba(20, 20, 20, .72); }
+.ps-night .ps-chip:hover { background: var(--ps-paper); color: var(--ps-ink); }
+
+.ps-glass-tag {          /* 照片角标：深色毛玻璃小药丸 */
+  position: absolute;
+  left: 14px; bottom: 14px;
+  padding: 5px 11px;
+  border-radius: var(--ps-radius-pill);
+  background: rgba(20, 20, 20, .7);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--ps-paper);
+  font-size: .73rem;
+  font-weight: 500;
+  letter-spacing: -.01em;
+  transition: opacity .25s ease;
+}
+
+/* 悬浮主 CTA：整站唯一常驻的东西。过深色区反相，到收尾 CTA 时“停靠”消失 */
+.ps-float {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  z-index: 76;
+  transform: translate3d(-50%, 0, 0);
+}
+.ps-float:hover { transform: translate3d(-50%, -1px, 0) scale(1.03); }
+.ps-float.is-inverted { background: var(--ps-paper); color: var(--ps-ink); border-color: rgba(245, 243, 235, .28); box-shadow: 0 10px 30px rgba(0, 0, 0, .4); }
+.ps-float.is-inverted .ps-arrow { background: var(--ps-ink); color: var(--ps-paper); }
+.ps-float.is-docked { opacity: 0; pointer-events: none; transform: translate3d(-50%, 28px, 0) scale(.86); }
+
+/* ---------- 6. Hero：瑞士不对称两行锁排 ---------- */
+.ps-hero { padding-block: clamp(86px, 9.4vw, 120px) clamp(48px, 6vw, 84px); }
+.ps-hero-lockup { display: flex; flex-direction: column; gap: clamp(4px, .8vw, 12px); margin-bottom: clamp(22px, 3vw, 36px); }
+.ps-hero-top { display: flex; align-items: center; gap: clamp(16px, 2.4vw, 34px); flex-wrap: wrap; }
+.ps-hero-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; }
+.ps-hero-sub {
+  max-width: 335px;
+  font-size: clamp(.94rem, 1.08vw, 1.05rem);
+  line-height: 1.44;
+  letter-spacing: -.015em;
+  color: var(--ps-text-body);
+  padding-bottom: .35em;
+}
+
+/* 遮罩升起：font-size 必须与里面的巨字一致，em 才按巨字计算（否则 y/g/p 会被裁掉） */
+.ps-line-mask {
+  overflow: hidden;
+  display: flex;
+  justify-content: flex-end;
+  font-size: clamp(3.3rem, 9.2vw, 8.3rem);
+  padding-bottom: .2em;
+  margin-bottom: calc(.08rem - .2em);
+  margin-left: auto;
+}
+.ps-line-mask > * { display: inline-block; white-space: nowrap; }   /* 第二行必须一行排完：≤ 17 个字符 / ≤ 6 个汉字 */
+
+.ps-media {              /* 大图框：圆角 24、暖色占位、极淡远阴影 */
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--ps-radius-xl);
+  aspect-ratio: 16 / 9;
+  background: var(--ps-photo-wait);
+  box-shadow: var(--ps-shadow-photo);
+}
+.ps-media > img { width: 100%; height: 100%; object-fit: cover; }
+.ps-media > img[data-ps-parallax] { transform: scale(1.055); will-change: transform; }
+
+/* ---------- 7. Stickers：唯一的顽皮 ---------- */
+.ps-sticker {
+  display: inline-flex;
+  width: var(--ps-sticker-w, clamp(74px, 8.6vw, 130px));
+  transform: rotate(var(--ps-tilt, -8deg)) translateY(var(--ps-lift, 6px));
+  filter: var(--ps-sticker-drop);
+  transition: transform .48s var(--ps-ease-spring);
+}
+.ps-sticker > svg { width: 100%; height: auto; }
+.ps-sticker:hover { transform: rotate(calc(var(--ps-tilt, -8deg) * .25)) translateY(2px) scale(1.06); }
+
+/* 骑在昼/夜分界线上的贴纸（放在 .ps-night 的第一个子元素） */
+.ps-sticker--boundary {
+  position: absolute;
+  top: 0;
+  right: clamp(28px, 9vw, 148px);
+  z-index: 12;
+  --ps-sticker-w: clamp(82px, 8.8vw, 126px);
+  transform: translateY(-52%) rotate(var(--ps-tilt, 8deg));
+  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, .28));
+  transition: transform .55s var(--ps-ease-spring);
+}
+.ps-sticker--boundary:hover { transform: translateY(-52%) rotate(calc(var(--ps-tilt, 8deg) * 3)) scale(1.07); }
+
+/* ---------- 8. Sticky 剧场（滚动 = 翻页） ---------- */
+.ps-stage { position: relative; height: var(--ps-stage-length, 270vh); }
+.ps-stage-viewport {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  /* 只给上下留白；左右交给里面的 .ps-container，避免“双重页边距” */
+  padding-block: 68px 32px;
+}
+.ps-stage-viewport--center { align-items: center; justify-content: center; padding-inline: var(--ps-gutter); }
+
+/* 逐词点亮 */
+.ps-word { color: var(--ps-text-unlit); will-change: color; }
+
+/* 拼贴记忆：围绕中心句的小照片，位置/尺寸/角度全部用变量 */
+.ps-collage { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.ps-snap {
+  position: absolute;
+  top: var(--y, auto); left: var(--x, auto); right: var(--r, auto); bottom: var(--b, auto);
+  width: var(--w, clamp(104px, 12vw, 174px));
+  aspect-ratio: var(--ratio, 4 / 3);
+  border-radius: var(--ps-radius-sm);
+  overflow: hidden;
+  background: #E6E2D7;
+  box-shadow: var(--ps-shadow-snap);
+  opacity: 0;
+  pointer-events: auto;
+  will-change: transform, opacity;
+}
+.ps-snap > img { width: 100%; height: 100%; object-fit: cover; transition: transform .45s var(--ps-ease-out); }
+.ps-snap:hover > img { transform: scale(1.05); }
+.ps-stage-center-text { position: relative; z-index: 5; }
+
+/* 双视角对照（What we see / What they feel） */
+.ps-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 3px;
+  border-radius: var(--ps-radius-pill);
+  background: rgba(20, 20, 20, .055);
+}
+.ps-tab {
+  border: 0;
+  background: transparent;
+  min-height: 30px;
+  padding: 5px 13px;
+  border-radius: var(--ps-radius-pill);
+  font-size: .78rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ps-text-muted);
+  cursor: pointer;
+  transition: background-color .25s ease, color .25s ease;
+}
+.ps-tab[aria-selected="true"] { background: var(--ps-ink); color: var(--ps-paper); }
+
+.ps-dual { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; margin-top: 14px; min-height: 0; }
+.ps-dual-card {
+  position: absolute;
+  width: min(560px, 50vw);
+  aspect-ratio: 4 / 3;
+  border-radius: var(--ps-radius-lg);
+  overflow: hidden;
+  background: #E3DFD3;
+  box-shadow: var(--ps-shadow-card);
+  cursor: pointer;
+  will-change: transform, opacity;
+}
+.ps-dual-card > img { width: 100%; height: 100%; object-fit: cover; }
+.ps-dual-card[data-ps-dual="b"] { width: min(580px, 52vw); box-shadow: 0 24px 54px rgba(20, 20, 20, .16); }
+.ps-dual-copy { position: absolute; z-index: 6; max-width: 325px; will-change: opacity, transform; }
+.ps-dual-copy[data-ps-dual="copy-a"] { left: 0; bottom: 18px; }
+.ps-dual-copy[data-ps-dual="copy-b"] {
+  right: 0; top: 50%;
+  transform: translateY(-42%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .42s ease, transform .48s var(--ps-ease-out);
+}
+.ps-dual-copy[data-ps-dual="copy-b"].is-visible { opacity: 1; pointer-events: auto; transform: translateY(-50%); }
+
+/* 想象层：同一张照片 + 蜡笔涂鸦覆盖（保证“同一刻”） */
+.ps-imagine-layer { position: absolute; inset: 0; pointer-events: none; }
+.ps-imagine-layer svg { width: 100%; height: 100%; }
+
+/* 翻相册（deck）：左 7 右 5，左边一叠照片，右边旁白随每一拍交接 */
+.ps-deck-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 7fr 5fr; gap: clamp(24px, 5vw, 72px); align-items: center; }
+.ps-deck { position: relative; width: min(560px, 100%); aspect-ratio: 4 / 3; justify-self: center; }
+.ps-deck-card {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ps-radius-lg);
+  overflow: hidden;
+  background: var(--ps-photo-wait);
+  box-shadow: var(--ps-shadow-card);
+  transform: rotate(var(--rot, 0deg));
+  will-change: transform, opacity;
+}
+.ps-deck-card > img { width: 100%; height: 100%; object-fit: cover; }
+.ps-deck-captions { position: relative; min-height: 9em; }
+.ps-deck-caption { position: absolute; inset: 0 0 auto 0; opacity: 0; will-change: opacity, transform; }
+.ps-deck-caption:first-child { opacity: 1; }
+
+/* 走进画面（zoom）：满屏剧场，画框用 clip-path 从居中小框长到满屏 */
+.ps-stage-viewport--bleed { padding: 0; }
+.ps-zoom { position: absolute; inset: 0; overflow: hidden; clip-path: inset(20% 30% round 18px); will-change: clip-path; background: var(--ps-photo-wait); }
+/* 满屏图在竖屏手机上会被裁掉两侧：用 --ps-focus 指定焦点，或用 <picture> 给手机一张竖版裁切 */
+.ps-zoom > img { width: 100%; height: 100%; object-fit: cover; object-position: var(--ps-focus, 50% 50%); transform: scale(1.18); transform-origin: var(--ps-focus, 50% 50%); will-change: transform; }
+.ps-zoom::after {        /* 底部压暗，旁白出现时才浮上来 */
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 55%;
+  background: linear-gradient(to top, rgba(20, 20, 20, .62), rgba(20, 20, 20, 0));
+  opacity: var(--ps-scrim, 0);
+  pointer-events: none;
+}
+.ps-zoom-lead { position: absolute; z-index: 2; left: 0; right: 0; top: 9vh; text-align: center; will-change: opacity, transform; }
+.ps-zoom-text {
+  position: absolute;
+  z-index: 3;
+  left: var(--ps-gutter);
+  right: var(--ps-gutter);
+  bottom: clamp(48px, 9vh, 96px);
+  max-width: 760px;
+  color: var(--ps-text-on-ink);
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+/* 旁白轨（steps）：左边旁白逐条点亮，右边画框换片 */
+.ps-steps { flex: 1; min-height: 0; display: grid; grid-template-columns: 5fr 7fr; gap: clamp(24px, 5vw, 72px); align-items: center; margin-top: 14px; }
+.ps-steps-lines { display: flex; flex-direction: column; gap: clamp(14px, 2vw, 24px); list-style: none; }
+.ps-step { font-size: clamp(1.3rem, 2.3vw, 2rem); font-weight: 600; letter-spacing: -.03em; line-height: 1.15; color: var(--ps-text-unlit); }
+.ps-step small { display: block; margin-top: 6px; font-size: .95rem; font-weight: 400; letter-spacing: -.01em; line-height: 1.45; color: inherit; max-width: 34ch; }
+.ps-steps-frame { position: relative; aspect-ratio: 4 / 3; border-radius: var(--ps-radius-lg); overflow: hidden; background: var(--ps-photo-wait); box-shadow: var(--ps-shadow-card); }
+.ps-steps-frame > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: opacity, transform; }
+.ps-steps-frame > img:first-of-type { opacity: 1; }
+.ps-step-index { position: absolute; z-index: 2; right: 14px; bottom: 14px; font-variant-numeric: tabular-nums; }
+
+/* 调试 HUD（?ps-debug）：当前剧场 · 进度 · 节拍条 */
+.ps-hud {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 200;
+  min-width: 240px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(20, 20, 20, .86);
+  color: #F5F3EB;
+  font: 500 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  pointer-events: none;
+}
+.ps-hud b { color: #EAB916; font-weight: 600; }
+.ps-hud-bar { position: relative; display: block; height: 6px; margin: 4px 0 6px; background: rgba(245, 243, 235, .12); border-radius: 3px; }
+.ps-hud-bar i { position: absolute; top: 0; bottom: 0; border-right: 1px solid rgba(20, 20, 20, .9); background: rgba(245, 243, 235, .22); }
+.ps-hud-bar em { position: absolute; top: -3px; width: 2px; height: 12px; background: #DF3E2D; }
+
+/* ---------- 9. 衬线过渡段 ---------- */
+.ps-bridge { padding-block: clamp(88px, 12vw, 168px) clamp(112px, 14vw, 188px); }
+
+/* ---------- 10. 夜章：宣言行 / 影片卡 / 三栏 / 巨字 CTA ---------- */
+.ps-manifesto { display: flex; flex-direction: column; margin-bottom: clamp(64px, 8vw, 112px); }
+.ps-manifesto-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 4fr) minmax(280px, 8fr);
+  gap: clamp(20px, 4vw, 56px);
+  padding-block: clamp(32px, 4.5vw, 56px);
+}
+.ps-manifesto-row + .ps-manifesto-row { border-top: 1px solid var(--ps-hairline-on-ink); }
+.ps-manifesto-label { font-size: .94rem; font-weight: 500; letter-spacing: -.01em; color: var(--ps-text-on-ink-muted); padding-top: 6px; }
+.ps-manifesto-row .ps-h2 { margin-bottom: 16px; }
+
+.ps-film {               /* 可展开的影片卡：94% → 100% */
+  position: relative;
+  width: 94%;
+  margin: 0 auto clamp(80px, 10vw, 140px);
+  border-radius: var(--ps-radius-xl);
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: #1D1D1C;
+  border: 1px solid rgba(245, 243, 235, .08);
+  transition: width .62s var(--ps-ease-out), border-color .45s ease, box-shadow .5s ease;
+}
+.ps-film.is-expanded { width: 100%; border-color: rgba(245, 243, 235, .76); box-shadow: 0 32px 84px rgba(0, 0, 0, .66); }
+.ps-film-cover { position: absolute; inset: 0; z-index: 3; transition: opacity .45s ease, visibility .45s ease; }
+.ps-film.is-expanded .ps-film-cover { opacity: 0; visibility: hidden; pointer-events: none; }
+.ps-film-cover > img { width: 100%; height: 100%; object-fit: cover; transition: transform .8s var(--ps-ease-out); }
+.ps-film-cover:hover > img { transform: scale(1.025); }
+.ps-film-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(20, 20, 20, .06) 0%, rgba(20, 20, 20, .48) 100%);
+  pointer-events: none;
+}
+.ps-play {
+  position: absolute;
+  z-index: 2;
+  left: 50%; top: 50%;
+  width: clamp(68px, 6.8vw, 90px);
+  height: clamp(68px, 6.8vw, 90px);
+  margin: calc(clamp(68px, 6.8vw, 90px) / -2) 0 0 calc(clamp(68px, 6.8vw, 90px) / -2);
+  border-radius: 50%;
+  border: 1px solid rgba(245, 243, 235, .44);
+  background: rgba(245, 243, 235, .22);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: var(--ps-text-on-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform .35s var(--ps-ease-spring), background-color .25s ease;
+}
+.ps-play:hover { transform: scale(1.08); background: rgba(245, 243, 235, .34); }
+.ps-film-badge { position: absolute; z-index: 2; left: clamp(20px, 3vw, 38px); bottom: clamp(18px, 2.8vw, 34px); display: flex; flex-direction: column; gap: 2px; }
+.ps-film-badge small { font-size: .84rem; color: rgba(245, 243, 235, .74); }
+.ps-film-badge strong { font-size: clamp(1.5rem, 2.6vw, 2.3rem); font-weight: 600; letter-spacing: -.035em; }
+.ps-film-stage { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: space-between; background: #101110; }
+.ps-film-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ps-film-bar { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; }
+.ps-film-bar--bottom { background: linear-gradient(to top, rgba(12, 12, 12, .84), transparent); flex-wrap: wrap; }
+.ps-film-label { font-size: .8rem; color: rgba(245, 243, 235, .82); background: rgba(20, 20, 20, .58); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); padding: 6px 14px; border-radius: var(--ps-radius-pill); border: 1px solid rgba(245, 243, 235, .16); }
+.ps-film-time { font-size: .76rem; font-variant-numeric: tabular-nums; color: rgba(245, 243, 235, .78); white-space: nowrap; }
+.ps-film-scrub { flex: 1 1 120px; accent-color: var(--ps-crayon-yellow); cursor: pointer; }
+
+/* 三栏不等宽：图片底边对齐，标题落在同一条线上（subgrid） */
+.ps-trio {
+  display: grid;
+  grid-template-columns: 5.2fr 2.5fr 3.3fr;
+  grid-template-rows: auto auto auto;
+  column-gap: clamp(20px, 2.8vw, 40px);
+  row-gap: 14px;
+  align-items: end;
+  margin-bottom: clamp(96px, 13vw, 180px);
+}
+.ps-trio-card { grid-row: span 3; display: grid; grid-template-rows: subgrid; row-gap: 14px; }
+.ps-trio-media { border-radius: var(--ps-radius-lg); overflow: hidden; background: var(--ps-ink-media); aspect-ratio: var(--ratio, 4 / 3); align-self: end; }
+.ps-trio-media > img { width: 100%; height: 100%; object-fit: cover; }
+.ps-trio-card p { align-self: start; font-size: .95rem; line-height: 1.48; color: var(--ps-text-on-ink-muted); max-width: 380px; }
+.ps-trio-card .ps-h3 { align-self: start; }
+
+.ps-monument-cta { border-top: 1px solid var(--ps-hairline-on-ink); padding-top: clamp(56px, 8vw, 108px); display: flex; flex-direction: column; gap: clamp(12px, 1.8vw, 24px); }
+.ps-monument-cta .ps-right { text-align: right; }
+.ps-capsule-row { display: flex; justify-content: center; padding: 8px 0; }
+.ps-capsule {            /* 胶囊表单：按钮 → 输入框 → 完成，三态同一个容器 */
+  position: relative;
+  width: min(460px, 90vw);
+  min-height: 74px;
+  border-radius: var(--ps-radius-pill);
+  background: var(--ps-paper);
+  color: var(--ps-ink);
+  display: flex;
+  align-items: center;
+  padding: 8px 10px 8px 28px;
+  box-shadow: var(--ps-shadow-on-ink);
+  transition: width .55s var(--ps-ease-out), box-shadow .35s ease, transform .35s var(--ps-ease-spring);
+}
+.ps-capsule:not(.is-expanded):not(.is-done):hover { transform: scale(1.018); }
+.ps-capsule.is-expanded { width: min(620px, 94vw); box-shadow: 0 24px 64px rgba(0, 0, 0, .52), 0 0 0 3px rgba(245, 243, 235, .2); }
+.ps-capsule-trigger { width: 100%; border: 0; background: transparent; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: .98rem; font-weight: 500; letter-spacing: -.015em; cursor: pointer; padding: 8px 0; text-align: left; }
+.ps-capsule-form, .ps-capsule-done { display: none; width: 100%; align-items: center; gap: 12px; }
+.ps-capsule.is-expanded .ps-capsule-trigger, .ps-capsule.is-done .ps-capsule-trigger, .ps-capsule.is-done .ps-capsule-form { display: none; }
+.ps-capsule.is-expanded .ps-capsule-form, .ps-capsule.is-done .ps-capsule-done { display: flex; }
+.ps-capsule-done { justify-content: space-between; color: var(--ps-signal-ok); font-weight: 500; padding-right: 12px; }
+.ps-capsule input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 1.05rem; }
+.ps-capsule input::placeholder { color: #7A766D; }
+.ps-round {              /* 52px 墨色圆钮（胶囊右端） */
+  width: 52px; height: 52px; flex-shrink: 0;
+  border-radius: 50%;
+  border: 0;
+  background: var(--ps-ink);
+  color: var(--ps-paper);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  cursor: pointer;
+  transition: transform .25s var(--ps-ease-spring);
+}
+.ps-capsule-trigger:hover .ps-round, .ps-round:hover { transform: scale(1.06) translateX(2px); }
+.ps-capsule-error { text-align: center; min-height: 20px; margin-top: 8px; font-size: .82rem; color: var(--ps-signal-error-on-ink); }
+
+/* ---------- 11. People：哑光黏土半身像 ---------- */
+.ps-people { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(28px, 4vw, 56px); }
+.ps-person {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  /* 卡片会被 .ps-reveal 的 transform 单独成层，multiply 只能和卡片自己混合；
+     所以卡片必须铺上纸色，白底头像才会“消失” */
+  background: var(--ps-paper);
+}
+.ps-person-bust { width: min(260px, 68%); aspect-ratio: 1; margin: 0 0 20px -4%; }   /* 与文字同一左线（-4% 是光学补偿） */
+.ps-person-bust > img, .ps-person-bust > svg { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+.ps-person-name { font-size: 1.16rem; font-weight: 600; letter-spacing: -.02em; margin-bottom: 3px; }
+.ps-person-role { font-size: .86rem; color: var(--ps-text-muted); margin-bottom: 16px; }
+.ps-person-bio { font-size: .94rem; line-height: 1.54; color: #3F3D38; max-width: 360px; }
+
+/* ---------- 12. Playground：手绘画板 ---------- */
+.ps-sketch {
+  position: relative;
+  min-height: 470px;
+  border-top: 1px solid var(--ps-hairline);
+  border-radius: 0 0 var(--ps-radius-xl) var(--ps-radius-xl);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 黄色铅笔光标 */
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg transform='rotate(18 14 14)'%3E%3Crect x='11' y='3' width='6' height='17' rx='1' fill='%23F0C419' stroke='%23141414' stroke-width='1.5'/%3E%3Crect x='11' y='3' width='6' height='3.5' fill='%23E57373' stroke='%23141414' stroke-width='1.2'/%3E%3Cpolygon points='11,20 17,20 14,26' fill='%23F5DEB3' stroke='%23141414' stroke-width='1.4'/%3E%3Cpolygon points='13,24 15,24 14,26.4' fill='%23141414'/%3E%3C/g%3E%3C/svg%3E") 6 25, crosshair;
+}
+.ps-sketch canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; touch-action: none; }
+.ps-sketch-prompt { position: relative; z-index: 2; pointer-events: none; text-align: center; max-width: 390px; padding: 20px; color: var(--ps-text-muted); transition: opacity .3s ease, transform .3s ease; }
+.ps-sketch-prompt.is-hidden { opacity: 0; transform: scale(.96); }
+.ps-sketch-prompt small { display: block; margin-top: 10px; font-size: .8rem; color: var(--ps-text-muted); }
+.ps-sketch-tools {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-radius: var(--ps-radius-pill);
+  background: var(--ps-ink);
+  color: var(--ps-paper);
+  box-shadow: 0 14px 36px rgba(20, 20, 20, .24);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-50%, 24px, 0) scale(.92);
+  transition: opacity .3s ease, transform .38s var(--ps-ease-spring);
+}
+.ps-sketch-tools.is-visible { opacity: 1; pointer-events: auto; transform: translate3d(-50%, 0, 0) scale(1); }
+.ps-swatch {
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(245, 243, 235, .25);
+  cursor: pointer;
+  background: var(--c);
+  transition: transform .2s var(--ps-ease-spring), border-color .2s ease;
+}
+.ps-swatch[aria-checked="true"] { transform: scale(1.2); border-color: #fff; box-shadow: 0 0 0 2px rgba(245, 243, 235, .35); }
+.ps-tool-btn { min-height: 32px; border: 0; padding: 6px 13px; border-radius: var(--ps-radius-pill); font-size: .8rem; font-weight: 600; cursor: pointer; white-space: nowrap; background: var(--ps-paper); color: var(--ps-ink); }
+.ps-tool-btn--soft { background: rgba(245, 243, 235, .14); color: var(--ps-paper); font-weight: 500; }
+
+/* ---------- 13. Footer / Article / Feature card / Modal ---------- */
+.ps-footer {
+  border-top: 1px solid var(--ps-hairline);
+  padding: 20px 0 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: .85rem;
+  color: var(--ps-text-muted);
+}
+.ps-footer a, .ps-footer button { padding: 10px 2px; background: none; border: 0; cursor: pointer; color: inherit; transition: color .2s ease; }
+.ps-footer a:hover, .ps-footer button:hover { color: var(--ps-text); }
+
+.ps-feature-card {       /* 用 <a> 写：键盘可达、可新标签打开 */
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: clamp(24px, 4vw, 48px);
+  align-items: center;
+  padding: clamp(18px, 2.4vw, 28px);
+  border-radius: var(--ps-radius-xl);
+  border: 1px solid var(--ps-hairline);
+  background: var(--ps-paper-veil);
+  transition: transform .38s var(--ps-ease-out), box-shadow .38s ease;
+}
+.ps-feature-card:hover { transform: translateY(-3px); box-shadow: 0 22px 46px rgba(20, 20, 20, .08); }
+.ps-feature-card .ps-media { box-shadow: none; border-radius: var(--ps-radius-lg); }
+.ps-feature-card:hover .ps-media > img { transform: scale(1.03); }
+.ps-feature-card .ps-media > img { transition: transform .6s var(--ps-ease-out); }
+
+.ps-article { padding-block: clamp(96px, 11vw, 140px) clamp(80px, 10vw, 132px); }
+.ps-narrow { max-width: 720px; margin: 0 auto; }
+
+.ps-modal { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(20, 20, 20, .48); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.ps-modal.is-open { display: flex; }
+.ps-modal-card { width: min(520px, 100%); max-height: 86vh; overflow-y: auto; background: var(--ps-paper); color: var(--ps-ink); border-radius: var(--ps-radius-xl); border: 1px solid var(--ps-hairline); padding: 28px; box-shadow: 0 28px 70px rgba(0, 0, 0, .25); }
+
+/* ---------- 14. Motion states ---------- */
+.ps-reveal { opacity: 0; transform: translate3d(0, 22px, 0); transition: opacity var(--ps-dur-reveal) var(--ps-ease-out), transform var(--ps-dur-reveal) var(--ps-ease-out); }
+.ps-reveal.is-in { opacity: 1; transform: none; }
+
+/* 首屏入场：遮罩里的巨字从下方升起（125% 保证完全藏在加了底部留白的遮罩外） */
+.ps-rise { transform: translateY(125%); opacity: 0; transition: transform var(--ps-dur-hero) var(--ps-ease-out), opacity .7s ease; }
+.ps-fade-up { opacity: 0; transform: translateY(14px); transition: opacity .85s ease .28s, transform .85s var(--ps-ease-out) .28s; }
+.story.is-ready .ps-rise, .story.is-ready .ps-fade-up { transform: none; opacity: 1; }
+/* 保险：JS 没跑（脚本被慢样式表阻塞、报错、被禁用）时，3 秒后首屏照样显示 */
+@keyframes ps-failsafe { to { transform: none; opacity: 1; } }
+.ps-rise, .ps-fade-up { animation: ps-failsafe 0s 3s forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-reveal, .ps-rise, .ps-fade-up { opacity: 1; transform: none; transition: none; }
+  .ps-snap { opacity: 1; }
+  .ps-word { color: var(--ps-text); }
+  .ps-sticker, .ps-film, .ps-capsule { transition: none; }
+}
+
+/* ---------- 15. Responsive ---------- */
+@media (max-width: 960px) {
+  .ps-hero-bottom { flex-direction: column-reverse; align-items: stretch; gap: 16px; }
+  .ps-hero-sub { padding-bottom: 0; }
+  /* 纵向排列时 margin-left:auto 会让遮罩按内容撑宽、把整页撑出横向滚动：限宽并允许折行 */
+  .ps-line-mask { max-width: 100%; }
+  .ps-line-mask > * { white-space: normal; text-align: right; }
+  .ps-trio { grid-template-columns: 1fr 1fr; grid-template-rows: none; row-gap: 44px; }
+  .ps-trio-card { grid-row: auto; grid-template-rows: auto; }
+  .ps-trio-card:first-child { grid-column: 1 / -1; }
+  .ps-people { grid-template-columns: 1fr; gap: 48px; }
+  .ps-manifesto-row { grid-template-columns: 1fr; gap: 12px; }
+  .ps-feature-card { grid-template-columns: 1fr; }
+  .ps-dual-card, .ps-dual-card[data-ps-dual="b"] { width: min(460px, 76vw); }
+  .ps-dual-copy[data-ps-dual="copy-b"] { top: auto; bottom: 14px; left: 0; right: 0; max-width: 440px; transform: translateY(8px); }
+  .ps-dual-copy[data-ps-dual="copy-b"].is-visible { transform: none; }
+  .ps-deck-layout { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: center; gap: 28px; }
+  .ps-deck { width: min(420px, 82vw); }
+  .ps-deck-captions { min-height: 7em; }
+  .ps-steps { grid-template-columns: 1fr; grid-template-rows: auto 1fr; align-content: start; gap: 22px; }
+  .ps-steps-frame { order: -1; aspect-ratio: auto; height: 34svh; }
+  .ps-step { font-size: 1.2rem; }
+  .ps-step small { display: none; }   /* 手机上只留旁白标题，避免一屏放不下 */
+}
+
+@media (max-width: 680px) {
+  /* 手机上悬浮 CTA 移到底部，并给页面底部留出它的位置，避免压住正文 */
+  .ps-float { top: auto; bottom: 18px; }
+  .ps-float.is-docked { transform: translate3d(-50%, 28px, 0) scale(.86); }
+  .story:has(.ps-float) { padding-bottom: 84px; }
+  .ps-stage-viewport { padding-bottom: 96px; }
+  .ps-snap[data-ps-mobile="hide"] { display: none; }
+  .ps-trio { grid-template-columns: 1fr; }
+  .ps-sketch-tools { flex-wrap: wrap; justify-content: center; width: calc(100% - 28px); border-radius: 22px; }
+}
+
+/* ---------- 16. 映墨补充：中文排版与贴纸 ---------- */
+/* 中文按短语断行：在标点处换行，不把“照片”拆成“照 / 片”；一行放不下时才强制断开 */
+.story:lang(zh) { word-break: keep-all; overflow-wrap: break-word; }
+.story:lang(zh) :is(p, h1, h2, h3) { text-wrap: pretty; }
+
+/* 中文方块字收太紧会粘连：巨字 -0.02em、行高 1.08（paper-story-ui typography.md §7） */
+:lang(zh) .ps-display, :lang(zh) .ps-monument, :lang(zh) .ps-page-title { letter-spacing: -0.02em; line-height: 1.08; }
+:lang(zh) .ps-quote { letter-spacing: -0.01em; line-height: 1.32; max-width: 15em; }
+:lang(zh) .ps-h2, :lang(zh) .ps-h2-pair, :lang(zh) .ps-h3 { letter-spacing: -0.015em; }
+:lang(zh) .ps-serif-bridge { letter-spacing: 0; line-height: 1.3; max-width: 22em; }
+:lang(zh) .ps-lede, :lang(zh) .ps-caption, :lang(zh) .ps-hero-sub { letter-spacing: .01em; line-height: 1.7; }
+:lang(zh) .ps-body, :lang(zh) .ps-person-bio, :lang(zh) .ps-trio-card p { letter-spacing: .02em; line-height: 1.75; }
+
+/* 字标：“映墨”用宋体，下面两行小字 */
+.story .ps-logo { line-height: 1; gap: 3px; }
+.story .ps-logo > span:first-child { font-size: 1.32em; letter-spacing: .04em; }
+.story .ps-logo > span:not(:first-child) { font-size: .74em; opacity: .78; }
+
+/* 首屏贴纸沿用 ui/Primitives 的 NotebookSticker，尺寸对齐 .ps-sticker */
+.story .ps-hero-top .sticker { width: clamp(74px, 8.6vw, 130px); }

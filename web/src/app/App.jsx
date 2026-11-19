@@ -8,6 +8,15 @@ import { LoginPage } from '../pages/LoginPage.jsx'
 import { Button, State } from '../ui/Primitives.jsx'
 
 const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
+const WelcomePage = lazy(() => import('../pages/WelcomePage.jsx'))
+
+// 游客首页：已登录直接进 /home；确认登录状态前先留白，避免一闪而过的首页
+function GuestLanding() {
+  const { status } = useAuth()
+  if (status === 'loading') return null
+  if (status === 'authenticated') return <Navigate to="/home" replace />
+  return <Suspense fallback={null}><WelcomePage /></Suspense>
+}
 
 function SessionStatus({ failed = false }) {
   const { error, retry } = useAuth()
@@ -34,7 +43,7 @@ export function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route path="/" element={<GuestLanding />} />
       <Route element={<PublicOnly pending={pending} failed={failed} />}>
         <Route path="/login" element={<LoginPage />} />
       </Route>

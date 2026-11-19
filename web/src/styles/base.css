@@ -57,3 +57,5 @@ button:not(:disabled) { cursor: pointer; }
     to { opacity: 1; transform: none; }
   }
 }
+
+[hidden] { display: none !important; }   /* img 的 display:block 会盖掉浏览器默认的 [hidden] */

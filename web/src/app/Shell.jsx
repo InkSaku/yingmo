@@ -73,7 +73,7 @@ export function Header({ member = false, children }) {
   return (
     <header className={`site-header${member ? ' site-header--member' : ''}${tucked ? ' is-tucked' : ''}${veil ? ' has-veil' : ''}`}>
       <div className="wrap site-header__inside">
-        <Link className="wordmark" to={member ? '/home' : '/login'} aria-label="映墨首页">
+        <Link className="wordmark" to={member ? '/home' : '/'} aria-label="映墨首页">
           <span>映墨</span><span lang="en">yingmo</span>
         </Link>
         {member && <nav className="desktop-nav" aria-label="主导航"><NavLink to="/home">首页</NavLink></nav>}
