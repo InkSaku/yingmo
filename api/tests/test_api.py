@@ -138,29 +138,10 @@ def test_public_photo_derivatives_strip_exif(client, author):
         assert original.getexif().get_ifd(34853)[1] == "N"
 
 
-def test_on_this_day_follows_china_calendar(app, client, author):
-    """往年今日按北京时间判断哪一天（D-029），不按 UTC。"""
+def test_calendar_follows_beijing_time():
     from datetime import date, datetime, timezone
 
     from app.common.time import community_today
-    from app.extensions import db
-    from app.home.on_this_day import on_this_day_data
-    from app.models import Post
 
-    morning = publish_note(client, author, "北京清晨写下的随记。", visibility="public")["id"]
-    late = publish_note(client, author, "北京次日凌晨写下的随记。", visibility="public")["id"]
-    with app.app_context():
-        # 2025-11-19 07:30 北京 = 11-18 23:30 UTC；2025-11-20 01:00 北京 = 11-19 17:00 UTC
-        db.session.get(Post, morning).occurred_at = datetime(2025, 11, 18, 23, 30, tzinfo=timezone.utc)
-        db.session.get(Post, late).occurred_at = datetime(2025, 11, 19, 17, 0, tzinfo=timezone.utc)
-        db.session.commit()
-
-        viewer = author["user"]["id"]
-        data, total = on_this_day_data(viewer, today=date(2026, 11, 19))
-        assert [item["id"] for item in data["items"]] == [morning]
-        assert data["items"][0]["memory_year"] == 2025
-        assert data["year_facets"] == [{"year": 2025, "years_ago": 1, "count": 1}]
-        assert total == 1
-
-    # 美东 11-19 晚上 8 点，北京已经是 11-20
-    assert community_today(datetime(2026, 11, 20, 1, 0, tzinfo=timezone.utc)) == date(2026, 11, 20)
+    instant = datetime(2026, 11, 20, 1, 0, tzinfo=timezone.utc)
+    assert community_today(instant) == date(2026, 11, 20)

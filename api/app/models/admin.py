@@ -8,33 +8,6 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
-class FeaturedContent(db.Model):
-    __tablename__ = "featured_content"
-    __table_args__ = (
-        db.CheckConstraint("content_type IN ('article', 'collection')", name="ck_featured_content_type"),
-        db.CheckConstraint(
-            "(content_type = 'article' AND post_id IS NOT NULL AND collection_id IS NULL) OR "
-            "(content_type = 'collection' AND collection_id IS NOT NULL AND post_id IS NULL)",
-            name="ck_featured_content_target",
-        ),
-        db.UniqueConstraint("post_id", name="uq_featured_content_post"),
-        db.UniqueConstraint("collection_id", name="uq_featured_content_collection"),
-    )
-
-    id = db.Column(db.Integer, primary_key=True)
-    content_type = db.Column(db.String(20), nullable=False)
-    post_id = db.Column(db.Integer, db.ForeignKey("posts.id", ondelete="CASCADE"), nullable=True)
-    collection_id = db.Column(db.Integer, db.ForeignKey("collections.id", ondelete="CASCADE"), nullable=True)
-    sort_order = db.Column(db.Integer, nullable=False, default=0, server_default="0")
-    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
-    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
-    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
-    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
-
-    post = db.relationship("Post")
-    collection = db.relationship("Collection")
-
-
 class SiteSetting(db.Model):
     __tablename__ = "site_settings"
 

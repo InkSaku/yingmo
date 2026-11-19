@@ -11,7 +11,7 @@ from .post import (
 from .reading import PostReadEvent
 from .revision import PostRevision
 from .session import RefreshSession
-from .admin import AdminLog, FeaturedContent, SiteSetting
+from .admin import AdminLog, SiteSetting
 from .memory import PostMemoryLink
 from .continuation import PostContinuation
 from .link import PostLink
@@ -25,7 +25,7 @@ __all__ = [
     "ArticleSlug", "post_tags",
     "PostReadEvent", "PostRevision",
     "RefreshSession",
-    "AdminLog", "FeaturedContent", "SiteSetting",
+    "AdminLog", "SiteSetting",
     "PostMemoryLink", "PostContinuation", "PostLink",
 ]
 
