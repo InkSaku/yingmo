@@ -1,125 +1,102 @@
-# 功能地图：新功能 ↔ 旧代码
+# 功能地图
 
-旧项目快照在 `reference/legacy/`（Ying-Mo V3.2，提交 `a0e1c88`，2026-11-19）。本文件告诉你：每个功能在旧项目的哪些文件里、用哪些接口、新版怎么处理。
+映墨在 2026-11-19 转向个人博客（D-030）。本文件告诉你：每个功能留还是删、新版怎么做、现在仓库里有哪些代码、旧项目里对应哪些文件和接口。
+
+旧项目快照在 `reference/legacy/`（Ying-Mo V3.2，提交 `a0e1c88`，2026-11-19）。
 
 **路径简写**
 
-- `fe:` = `reference/legacy/frontend/src/`
-- `be:` = `reference/legacy/backend/app/`
+- `fe:` = `reference/legacy/frontend/src/`（旧前端）
+- `be:` = `reference/legacy/backend/app/`（旧后端）
+- `api:` = 本仓库 `api/app/`，`web:` = 本仓库 `web/src/`
 - 接口统一前缀 `/api/v1`
 
-**优先级**：P0 = 能用起来的门槛（S0–S3）· P1 = 上线后回归（S4）· P2 = 以后再说（S5）· 删除
-
-**后端处理**：保留 = 照抄，前端接 · 休眠 = 照抄、暂不删除，前端不接 · 删除 = S0 删掉
-
-**前端处理**：移植 = 照抄逻辑、重写界面 · 重做 = 只参考行为，从零实现 · 丢弃 = 不迁移
+**处理方式**：保留 = 现有代码继续用 · 改造 = 现有代码要改 · 移植 = 照抄旧逻辑、重写界面 · 重做 = 只参考行为，从零实现 · 休眠 = 后端代码先不删，前端不接 · 删除 = B0 删掉
 
 “三问”（唯一任务 / 首屏三样 / 其余去处）在开工时写进 `docs/ROADMAP.md` 对应项下。
 
 ---
 
-## 1. 功能表
+## 1. 第一阶段（B0–B3）
 
-### 公开与账号
-
-| 功能 | 级 | 旧前端 | 旧后端与接口 | 新版处理 |
+| 功能 | 切片 | 新版做法 | 现有代码 | 旧代码与接口（参考） |
 |---|---|---|---|---|
-| 游客首页 | P0 | `fe:pages/LandingPage.jsx`、`components/LandingBrandFilm.jsx` | 不请求数据；只读取认证状态 | **已重做**：`web/src/pages/WelcomePage.jsx`，照搬 starter 样板只换中文（D-027）；巨字收尾的胶囊是登录入口，注册入口等认证页。已登录访客直接进 `/home`，不播放翻页。旧品牌影片不用（D-024）。不得出现任何成员内容 |
-| 关于 | P0 | `fe:pages/AboutPage.jsx`、`components/PublicHeader.jsx` | 无 | `/about` **已重做**，沿用静态文案并使用 Paper Story 排版。游客从首页页脚进入，页面提供邀请码注册和登录入口，成员可回到近况。 |
-| 认证与会话 | P0 | `fe:pages/LoginPage.jsx`、`RegisterPage.jsx`、`ForgotPasswordPage.jsx`、`ResetPasswordPage.jsx`、`VerifyEmailPage.jsx`；`components/AccountSecurityLayout.jsx`、`RouteGuards.jsx`；`contexts/AuthContext.jsx`；`lib/api.js`、`authInvalidation.js`、`mobileSession.js`、`accountSecurity.js` | `be:auth/routes.py`、`auth/service.py`、`common/auth.py`、`models/account.py`、`session.py`、`user.py`；`POST /auth/register`、`/login`、`/refresh`、`/logout`、`GET /auth/me`、`/auth/email-verification/*`、`/auth/password-reset/*` | 逻辑**移植**（令牌只在内存、CSRF、URL 片段令牌）；界面重做。丢弃 `LoginCompanion`、`lib/pageTear.js`、`lib/loginPageTurn.js`。没有单独的修改密码接口。**已接通** `/login`、`/register`、`/forgot-password`、`/reset-password`、`/verify-email`。注册后保持登录并进入验证页，验证页支持登录后重发。重置与验证使用邮件的 `#token=` 链接。 |
-| 深色模式 | P0 | `fe:contexts/ThemeContext.jsx`、`components/ThemeControl.jsx` | 无 | 跟随系统 / 浅色 / 深色的逻辑**移植**；丢弃 `lib/themeInk.js`、`themeInkGeometry.js`，换成约 0.3s 淡入（D-022） |
-
-### 首页与阅读
-
-| 功能 | 级 | 旧前端 | 旧后端与接口 | 新版处理 |
-|---|---|---|---|---|
-| 首页时间流 | P0 | `fe:pages/HomePage.jsx`；`components/HomeFeed.jsx`、`FeedPost.jsx`、`FeedPostFrame.jsx`、`FeedMemoryInterlude.jsx`、`HomeOpeningFeature.jsx`、`HomeClosing.jsx`、`WelcomeLetter.jsx`；`hooks/useNewMemberWelcome.js`；`lib/homeFeed.js`、`homeComposition.js` | `be:home/routes.py`、`home/feed.py`；`GET /home`、`GET /home/feed`、`GET /collections` | 缓存、重新校验、阅读锚点逻辑**移植**；界面重做。**已接通** `GET /home/feed` 的筛选、游标翻页、去重、置顶变化重读与往年今日插页，和 `GET /collections` 提供的共同记录插页。两张插页在「全部」展示，图片通过 `media/` 读取。缓存与阅读锚点等详情页再移植。丢弃 `HomeSparkEntry`、`HomeMarginObjects`、`HomeFriendshipArt`、`lib/paperMotion.js`。左右滑收藏回应 `FeedSwipeActions.jsx` 放 P1 |
-| 快速随记 | P0（S2） | `fe:components/QuickNoteComposer.jsx`；`lib/quickNote.js`、`offlineDraft.js`、`imageUpload.js`；`hooks/usePaperDisclosure.js` | `POST /posts`、`POST /posts/<id>/publish`、`POST /uploads/images` | 逻辑**移植**；界面重做为胶囊表单（按钮 → 输入 → 完成）。丢弃 `usePaperDisclosure` 的纸面动画 |
-| 内容渲染 | P0 | `fe:components/ProtectedMarkdown.jsx`、`ProtectedImage.jsx`、`LivePhotoFrame.jsx`、`ProtectedMath.jsx`、`ProtectedCodeBlock.jsx`、`MediaOpenButton.jsx`、`PostMediaGallery.jsx`；`lib/markdownRender.js`、`contentLinks.js`、`postMedia.js`、`mathRender.js`、`codeHighlight.js`、`headingAnchors.js`、`internalMedia.js`、`protectedMedia.js`、`codeFont.js`；`hooks/useProtectedMedia.js` | `be:common/markdown.py`（`render_safe_markdown`，bleach 白名单）；媒体经 `/uploads/images/*`、`/uploads/live-photos/*` | **移植**。后端输出安全 HTML，前端把媒体、公式、代码占位替换为组件；KaTeX 与 highlight.js 按需加载。P2：`RichMarkdownBlock.jsx`、`lib/richMarkdown.js`（Tiptap）、`lib/textDiagram*.js`、`lib/flowDiagram*.js`（字符图与流程图） |
-| 文章阅读 | P0 | `fe:pages/PostDetailPage.jsx`（type=article）；`components/ArticleReadingLayout.jsx`、`HeadingNavigation.jsx`、`CollectionPathTags.jsx`；`hooks/useReadingPanels.js`、`useNarrowScreen.js`；`lib/articleReading.js` | `GET /posts/slug/<slug>`、`GET /posts/<id>` | 阅读设置（字号、宋体 / 黑体、代码字体）、目录逻辑**移植**；界面重做。丢弃 `ArticleInkEnding`、`ArchiveCatDrawing`、`lib/articleBrowseTransition.js`、`hooks/useArticlePageTurn.js`。相关阅读（`be:posts/related.py`）放 P1 |
-| 随记阅读 | P0 | `fe:pages/PostDetailPage.jsx`（type=note）；`components/NoteDetail.jsx`、`NoteExperience.jsx` | `GET /posts/<id>`；`be:posts/note_experience.py` | 界面重做；丢弃 `NoteSketch` |
-| 照片灯箱 | P0 | `fe:contexts/MediaLightboxContext.jsx`、`components/MediaLightbox.jsx`；`lib/mediaGallery.js`、`lightboxGesture.js`、`photoContinuity.js` | `GET /uploads/gallery/<public_id>`、`/uploads/images/<public_id>`、`/uploads/live-photos/<pair_id>` | 手势与焦点逻辑**移植**；`photoContinuity.js` 依赖 `paperMotion`，拿起放回动画重写 |
-
-### 写作与我的内容
-
-| 功能 | 级 | 旧前端 | 旧后端与接口 | 新版处理 |
-|---|---|---|---|---|
-| 写作 | P0（S2） | `fe:pages/WritePage.jsx`（1703 行）；`components/PublishDialog.jsx`、`PostMediaManager.jsx`、`MediaPresentationEditor.jsx`、`TagPicker.jsx`、`UploadProgress.jsx`、`MarkdownEditorDialog.jsx`、`ConfirmDialog.jsx`；`lib/draftAutosave.js`、`offlineDraft.js`、`imageUpload.js`、`articleSlug.js`（依赖 `pinyin-pro`）、`markdownToolbar.js`、`tagSelection.js` | `POST /posts`、`PATCH /posts/<id>`、`PATCH /posts/<id>/autosave`、`POST /posts/<id>/publish`、`POST /posts/preview`、`DELETE /posts/<id>`、`GET /posts/me/<id>`；`POST /uploads/images`、`/uploads/live-photos`、`POST|DELETE /uploads/<id>/bind`；`GET /categories/options`、`GET /tags/options/search` | 自动保存、离线草稿、上传、Slug 逻辑**移植**；页面**重做**为源码编辑 + 预览（D-012）。P2：`VisualMarkdownEditor.jsx`、`lib/visualMarkdown.js`、`internalMediaNode.js`、`editorMediaContext.js`、`lib/notebookImport.js`。丢弃 `WritingSketches`、`ArticleSketches`、`lib/paperCrumple.js`、`paperBallArt.js` |
-| 我的概览 | P0（S2） | `fe:pages/MePage.jsx`；`components/PersonalNav.jsx`、`DefaultAvatar.jsx` | `GET /users/me/overview` | 重做；丢弃 `InkSketch` |
-| 我的内容 | P0（S2） | `fe:pages/MyPostsPage.jsx` | `GET /posts/me`、`POST /posts/<id>/archive`、`DELETE /posts/<id>` | 重做；删除改为整行收起，丢弃揉纸 |
-
-### 合集
-
-| 功能 | 级 | 旧前端 | 旧后端与接口 | 新版处理 |
-|---|---|---|---|---|
-| 合集列表与详情 | P0（S3） | `fe:pages/CollectionsPage.jsx`、`CollectionDetailPage.jsx`；`components/CollectionCard.jsx`、`CollectionIntro.jsx`、`CollectionSharePill.jsx`、`MobileSheet.jsx`；`hooks/useBrowseReturn.js`；`lib/collectionMemories.js` | `be:collections/routes.py`、`collections/service.py`；`GET /collections`、`/collections/<slug>`、`/collections/<slug>/timeline`、`/collections/<slug>/media` | 列表、筛选、返回位置逻辑**移植**；界面重做。共同影像改为拼贴照片墙。丢弃 `CollectionStampAlbum`、`CollectionPaintedCover`、`lib/collectionOpening.js`、`hooks/useFlipList.js` 的书架动画 |
-| 合集管理 | P0（S3） | `fe:pages/CreateCollectionPage.jsx`、`CollectionManagePage.jsx`；`components/CollectionCoverManager.jsx`、`JoinCollectionActions.jsx`；`lib/collectionMembership.js`、`collectionOwnership.js` | `POST /collections`、`PATCH /collections/<id>`、`GET|PUT /collections/<id>/members`、`POST /collections/<id>/members/<user_id>`、`GET /collections/member-options`、`POST /collections/<id>/remove-post`、`DELETE /collections/<id>` | 成员选择逻辑**移植**（搜索、逐个选、全选，创建者不可取消）；界面重做。P1：转让创建者、通知偏好、排序、精选（`/transfer-creator`、`/notification-preference`、`/reorder`、`/highlights`） |
-| 合集目录 | P2 | `fe:components/CollectionFolderView.jsx`、`CollectionFolderDrawer.jsx`；`hooks/useCollectionFolderMoves.js`；`lib/collectionFolders.js` | `be:collections/folders.py`；`/collections/<id>/folders*`、`/collections/<id>/posts/*/folder` | 后端保留（数据结构在 collections 内）；前端 P2 重做，丢弃档案抽屉造型 |
-| 共同回忆 | P1 | `fe:components/SharedMemorySection.jsx`、`MemoryContributionComposer.jsx`；`lib/memoryContributions.js` | `be:posts/memory_contributions.py`；`GET /posts/<id>/memory-thread`、`POST /posts/<id>/memory-contributions`、`POST /posts/<id>/memory-link/detach`；配置 `MEMORY_CONTRIBUTIONS_ENABLED` | 后端**休眠**到 P1（与修订、合集服务耦合，不能删） |
-
-### 互动与通知
-
-| 功能 | 级 | 旧前端 | 旧后端与接口 | 新版处理 |
-|---|---|---|---|---|
-| 收藏、回应 | P0（S3） | `fe:components/InteractionBar.jsx`、`FavoriteControl.jsx`、`ReactionPicker.jsx`、`UndoNotice.jsx`；`lib/reactions.js` | `be:interactions/routes.py`、`interactions/service.py`；`POST /interactions/posts/<id>/favorite`、`GET /interactions/posts/<id>`、`GET /interactions/posts/<id>/reactions`、`PUT /interactions/posts/<id>/reaction`、评论回应 `/interactions/comments/<id>/reaction*` | 乐观更新与撤销逻辑**移植**；收藏星反馈改用 spring。`POST /interactions/posts/<id>/like` 旧前端未使用，**休眠** |
-| 评论 | P0（S3） | `fe:components/CommentsPanel.jsx`（590 行）、`PostLinkCard.jsx`；`lib/commentOptimistic.js`、`commentLinks.js` | `be:comments/routes.py`；`GET /comments`、`GET /comments/mentionable`、`GET /comments/<id>/context`、`POST /comments`、`DELETE /comments/<id>` | 逻辑**移植**（回复、提及、会话内草稿）；界面重做。评论里的帖子卡片放 P1 |
-| 通知 | P0（S3） | `fe:pages/NotificationsPage.jsx`；`hooks/useUnreadNotifications.js`；`lib/notifications.js`、`notificationCount.js` | `be:notifications/routes.py`、`notifications/service.py`；`GET /notifications`、`/notifications/unread-count`、`POST /notifications/<id>/read`、`/notifications/read-all` | 逻辑**移植**；界面重做。S0 删除续火花时去掉 `spark_send_result` 的处理 |
-
-### 设置
-
-| 功能 | 级 | 旧前端 | 旧后端与接口 | 新版处理 |
-|---|---|---|---|---|
-| 资料与账号 | P0（S3） | `fe:pages/SettingsPage.jsx`；`components/AvatarManager.jsx` | `be:users/routes.py`；`PATCH /users/me`、`GET /users/me/settings`；邮箱验证见认证 | 重做。`PwaInstallPanel.jsx` 放 P2 |
-
-### 浏览与发现（P1）
-
-| 功能 | 旧前端 | 旧后端与接口 | 备注 |
-|---|---|---|---|
-| 文章与随记列表 | `fe:pages/PostsPage.jsx`；`components/PostFilters.jsx`、`PostCard.jsx`、`ArticlePostCard.jsx`、`NotePostCard.jsx`、`ArticlePublication.jsx`；`lib/postBrowsing.js` | `GET /posts`、`GET /posts/filter-options` | 丢弃 `ArticleSketches`、`NoteSketch` |
-| 搜索 | `fe:pages/SearchPage.jsx` | `be:search/routes.py`；`GET /search`、`/search/suggestions` | 丢弃 `SearchSketch` |
-| 归档 | `fe:pages/ArchivePage.jsx`；`components/ArchiveTimeRuler.jsx`；`lib/archive.js` | `be:archive/routes.py`；`GET /archive`、`/archive/<year>`、`/archive/<year>/<month>` | 时间标尺保留功能，重做外观；丢弃 `ArchiveSketch`、`ArchiveCatDrawing` |
-| 分类与标签 | `fe:pages/TaxonomyIndexPage.jsx`、`TaxonomyPage.jsx`；`components/TagProse.jsx`、`TaxonomyNav.jsx`；`lib/taxonomy.js` | `be:categories/routes.py`、`tags/routes.py`；`GET /categories`、`/categories/<slug>`、`GET /tags`、`/tags/<slug>` | 标签段落悬停预览保留；丢弃 `TaxonomySketch` |
-| 成员主页 | `fe:pages/UserProfilePage.jsx` | `GET /users/<username>` | — |
-| 往年今日 | `fe:pages/OnThisDayPage.jsx`；`components/MemoryCard.jsx`；`lib/onThisDay.js` | `be:home/on_this_day.py`；`GET /home/on-this-day` | — |
-| 年度回顾 | `fe:pages/YearReviewPage.jsx`（旧版只是统计页） | `be:home/year_review.py`；`GET /home/year-in-review?year=` → `summary`、`months[12]`、`locations`、`collections`、`highlights[≤12]` | **第二个叙事页**：旁白轨 + 翻相册；带图记录少于 2 条时翻相册降级为列表 |
-| 漫游 | `fe:pages/ExplorePage.jsx`；`components/MemberCard.jsx`；`lib/explore.js` | `be:explore/service.py`；`GET /explore` | 丢弃 `ExploreSketch` |
-| 收藏页 | `fe:pages/FavoritesPage.jsx` | `GET /interactions/favorites` | — |
-| 我的评论 | `fe:pages/MyCommentsPage.jsx` | `GET /users/me/comments` | — |
-| 我的合集 | `fe:pages/MyCollectionsPage.jsx` | `GET /users/me/collections` | — |
-| 我的媒体 | `fe:pages/MyMediaPage.jsx` | `GET /uploads/manage/media`、`/uploads/manage/gallery`、`PATCH /uploads/manage/media/<id>`、`POST /uploads/manage/media/batch`、`GET /uploads/manage/media/duplicates` | — |
-| 登录设备 | `fe:pages/SessionsPage.jsx` | `GET /auth/sessions`、`DELETE /auth/sessions/<id>`、`POST /auth/logout-all` | — |
-| 数据导出 | `fe:pages/DataExportPage.jsx` | `be:data/routes.py`；`GET /data/export` | — |
-| 修订历史 | `fe:pages/PostRevisionsPage.jsx`；`lib/revisions.js` | `be:posts/revisions.py`；`GET /posts/me/<id>/revisions*`、`POST …/restore` | 后端修订在保存时自动生成，**保留** |
-| 接着写与站内链接 | `fe:components/ContinuationViews.jsx`、`ContinuationLinkDialog.jsx`、`ContentLinkDialog.jsx`、`InternalLinkPreview.jsx`、`HeadingLinkWarnings.jsx`；`lib/continuations.js`、`contentLinks.js` | `be:posts/continuations.py`、`posts/links.py`；`POST /posts/<id>/continuations`、`/continuation-chain/visibility`、`GET /continuation-candidates`、`POST|DELETE /continuation-link(s)`、`GET /posts/link-options`、`GET /posts/link-preview` | 后端**保留**（挂在序列化与发文流程上）；前端 P1 |
-| 首页精选 | `fe:pages/AdminFeaturedPage.jsx` | `be:home/featured.py`；`/admin/featured*`、`PUT /admin/posts/<id>/home-pin` | 依赖后台，P1 只做首页展示 |
-
-### P2 与删除
-
-| 功能 | 级 | 旧前端 | 旧后端与接口 | 新版处理 |
-|---|---|---|---|---|
-| 管理后台 | P2 | `fe:pages/Admin*.jsx`（12 页）、`components/AdminPanel.jsx`；`lib/admin.js` | `be:admin/routes.py`、`admin/service.py`（32 个接口，见附录） | 后端保留；前端 P2 只做用户、精选、站点设置（D-014） |
-| 阅读统计 | P2 | `fe:lib/readingStats.js` | `be:models/reading.py`（`PostReadEvent`）；`POST /posts/<id>/read`、`GET /posts/<id>/reading-stats` | 后端**休眠** |
-| PWA | P2 | `fe:components/PwaInstallPanel.jsx`、`PwaUpdatePrompt.jsx`；`hooks/usePwaInstall.js`、`usePwaUpdate.js`；`lib/pwaInstall.js`；`vite.config.js` 的 PWA 配置 | — | 上线前再做 |
-| 字符图、流程图、Notebook 导入 | P2 | `fe:lib/textDiagram.js`、`textDiagramNodeView.js`、`flowDiagramLayout.js`、`flowDiagramSyntax.js`、`notebookImport.js`、`notebookMath.js` | `be:common/markdown.py` 原样输出代码块 | 需要时重新评估（D-013） |
-| 续火花 | **删除** | `fe:pages/SparkPage.jsx`、`components/Spark*.jsx`、`HomeSparkEntry.jsx`、`RollingNumber.jsx`；`lib/spark.js` | `be:spark/`（约 3000 行）、`models/spark.py`；`/spark/*`（15 个接口） | **已删除**（S0，2026-11-19）：`api/` 中已无 spark 引用；前端不做（D-011） |
+| 公开阅读接口 | B0 | **新增**不需要登录的读接口：最新文章（游标分页）、文章详情（按 slug）、相册照片列表、公开图片（展示图与缩略图）。只返回公开且已发布的内容；地点与心情只在该篇打开「显示地点」时返回（D-032） | `api:access.py`（裁决改写）、`posts/browsing.py`（序列化）、`posts/routes.py`、`uploads/routes.py`；`models/post.py` 的 `PostVisibility` 改为公开 / 仅自己，新增显示地点字段 | `be:posts/routes.py` 的 `GET /posts`、`/posts/slug/<slug>`；`be:uploads/routes.py` 的 `/uploads/images/<public_id>`、`/thumbnail`、`/gallery/<public_id>`（旧版全部要求登录） |
+| 照片隐私 | B0 | 公开图片只有重新编码的展示图与缩略图，不带 EXIF / GPS；原图只走作者接口（D-032） | `api:media_memory.py` 的 `encode_image_derivatives`（WebP 展示图与缩略图）；`uploads/routes.py` 的 `_read_image` 保留原图、`/manage/images/<id>/original` | — |
+| 作者登录 | B0 | 只有一个作者账号（`flask create-admin`），新增 `flask reset-password`；登录页从 `/login` 搬到 `/studio`，沿用「进入 / 映墨」设计（D-031） | `api:auth/routes.py`（只留 login / refresh / logout / me）、`common/auth.py`、`models/session.py`、`commands.py`；`web:api/client.js`、`api/auth-invalidation.js`、`app/auth/AuthProvider.jsx`、`RouteGuards.jsx`、`use-auth.js`、`AuthLayout.jsx`、`pages/LoginPage.jsx`、`ui/CapsuleField.jsx` | `fe:contexts/AuthContext.jsx`、`lib/api.js`、`authInvalidation.js` |
+| 公开外壳与深色模式 | B0 | 公开页头：字标 + 导航（页面做好一个加一项）+ 主题切换（跟随系统 / 浅色 / 深色，约 0.3s 淡入，D-022） | **改造** `web:app/Shell.jsx`（去掉成员外壳与「写一笔」，保留 `ThemeToggle` 与公开 `Header`）、`motion/usePaperMotion.js` 的页头收起与纱幕 | `fe:contexts/ThemeContext.jsx`、`components/ThemeControl.jsx` |
+| 首页 | B1 | 滚动叙事在前（两个剧场 + 夜章，文案改写成作者自己的记录），最新文章在后（D-036）。巨字收尾胶囊的用途在三问里定 | **改造** `web:pages/WelcomePage.jsx`、`styles/story.css`、`motion/story-motion.js`、`useStory.js`、`assets/story/*`（参考图，等品牌照片 D-024）；`ui/PostEntry.jsx` 可改成最新文章的条目 | `fe:pages/LandingPage.jsx`（只参考文案） |
+| 内容渲染 | B1 | **移植**：后端安全 HTML → React；图片、公式（按需加载 KaTeX）、代码块（按需加载高亮、复制按钮）、站内链接。图片改用公开图片组件 | `api:common/markdown.py`（`render_safe_markdown`）；`web:content/`（待建） | `fe:components/ProtectedMarkdown.jsx`、`ProtectedMath.jsx`、`ProtectedCodeBlock.jsx`；`lib/markdownRender.js`、`contentLinks.js`、`postMedia.js`、`mathRender.js`、`codeHighlight.js`、`headingAnchors.js`、`internalMedia.js`、`codeFont.js`。P2：`RichMarkdownBlock.jsx`、`lib/textDiagram*.js`、`lib/flowDiagram*.js` |
+| 文章阅读 | B1 | `/posts/:slug`：卷首、开篇影像、正文（默认宋体，D-021）、目录、阅读设置（字号、宋体 / 黑体）、篇末（上一篇 / 下一篇）。阅读设置与目录逻辑**移植**，界面重做 | — | `fe:pages/PostDetailPage.jsx`（type=article）；`components/ArticleReadingLayout.jsx`、`HeadingNavigation.jsx`；`hooks/useReadingPanels.js`、`useNarrowScreen.js`；`lib/articleReading.js`。丢弃 `ArticleInkEnding`、`lib/articleBrowseTransition.js`、`hooks/useArticlePageTurn.js` |
+| 照片灯箱 | B1 | 手势与焦点逻辑**移植**；拿起放回动画重写（旧版依赖 `paperMotion`） | `web:media/useNearViewport.js`（保留） | `fe:contexts/MediaLightboxContext.jsx`、`components/MediaLightbox.jsx`；`lib/mediaGallery.js`、`lightboxGesture.js`、`photoContinuity.js` |
+| 分享预览 | B1 | **新增**：后端按路径输出带 `<title>`、摘要、`og:*`、封面的 HTML，页面仍由前端渲染（D-035） | `web:index.html`（模板来源） | 旧版没有 |
+| 相册 | B2 | `/album`：照片墙按比例分档，接近视口才加载，点开进灯箱，每张能去到所在文章（D-034） | `web:data/feedFormat.js` 的 `photoShape`；`ui/PostEntry.jsx` 的 `PhotoTile` | `be:uploads/routes.py` 的 `/uploads/manage/gallery`（作者自己的照片墙，可参考查询）；`be:collections/routes.py` 的 `/collections/<slug>/media`（汇总照片的写法） |
+| 写作 | B3 | `/studio`：文章管理（草稿 / 已发布 / 仅自己）、Markdown 源码 + 实时预览（D-012）、格式工具栏、粘贴与拖拽上传、自动保存与离线草稿、发布设置（标题、Slug、封面、公开 / 仅自己、显示地点） | `api:posts/routes.py`、`posts/service.py`、`uploads/routes.py`、`models/post.py` 的 `ArticleSlug` | `fe:pages/WritePage.jsx`（1703 行，只抄逻辑）；`components/PublishDialog.jsx`、`PostMediaManager.jsx`、`UploadProgress.jsx`、`ConfirmDialog.jsx`；`lib/draftAutosave.js`、`offlineDraft.js`、`imageUpload.js`、`articleSlug.js`（依赖 `pinyin-pro`）、`markdownToolbar.js`；`fe:pages/MyPostsPage.jsx`；接口 `POST /posts`、`PATCH /posts/<id>`、`PATCH /posts/<id>/autosave`、`POST /posts/<id>/publish`、`POST /posts/preview`、`DELETE /posts/<id>`、`GET /posts/me`、`GET /posts/me/<id>`、`POST /uploads/images`、`POST|DELETE /uploads/<id>/bind`。丢弃 `WritingSketches`、`lib/paperCrumple.js`、`paperBallArt.js` |
 
 ---
 
-## 2. 移植清单（照抄逻辑，按新目录调整）
+## 2. 第二阶段
 
-| 新目录 | 来自旧前端 |
+| 功能 | 新版做法 | 现有代码 | 旧代码与接口（参考） |
+|---|---|---|---|
+| 随记 | 后台能发带图随记；首页最新内容与相册加入随记；随记时间流页与详情页 | `api:posts/note_experience.py`（**休眠**）；`web:data/feedFormat.js`（按天分组、北京时间） | `fe:components/QuickNoteComposer.jsx`、`NoteDetail.jsx`、`NoteExperience.jsx`；`lib/quickNote.js`；丢弃 `NoteSketch` |
+| 归档 | 按年月翻看全部内容，年月按北京时间分组（D-029） | `api:archive/routes.py`（**休眠**，取年月要改用 `community_time()`） | `fe:pages/ArchivePage.jsx`、`components/ArchiveTimeRuler.jsx`；丢弃 `ArchiveSketch`、`ArchiveCatDrawing` |
+| 关于 | 介绍作者和这个博客 | 旧的 `web:pages/AboutPage.jsx` 在 B0 删除，届时重做 | `fe:pages/AboutPage.jsx` |
+| 分类与标签 | 公开的标签页与分类页；写作后台选择标签 | `api:categories/`、`tags/`（**休眠**） | `fe:pages/TaxonomyIndexPage.jsx`、`TaxonomyPage.jsx`；`components/TagPicker.jsx`；`lib/tagSelection.js`、`taxonomy.js` |
+| 搜索 | 公开搜索 | `api:search/routes.py`（**休眠**，要改成只搜公开内容） | `fe:pages/SearchPage.jsx` |
+| 修订历史 | 只在写作后台 | `api:posts/revisions.py`、`models/revision.py`（**保留**，保存时自动生成） | `fe:pages/PostRevisionsPage.jsx`；`lib/revisions.js` |
+| 相关阅读 | 文章篇末推荐，届时再评估要不要 | `api:posts/related.py`（**休眠**） | — |
+| 数据导出 | 作者备份，届时再评估；现有 `flask backup-create` 已能整库备份 | `api:data/routes.py`（**休眠**） | `fe:pages/DataExportPage.jsx` |
+
+---
+
+## 3. 删除清单（D-031、D-033、D-037，在 B0 完成）
+
+### 后端 `api/app/`
+
+按建议顺序排列；实际顺序以 import 关系为准，每删一个跑一遍 `pytest`。
+
+| 功能 | 删除的文件与接口 | 注意 |
+|---|---|---|
+| 注册、邀请、邮箱验证、找回密码 | `auth/routes.py`、`auth/service.py` 里的 `/register`、`/email-verification/*`、`/password-reset/*`；`models/account.py`（`AccountToken`）；`mail.py`；`config.py` 与 `.env.example` 的 `MAIL_*`、`REGISTRATION_INVITE_CODE` | 保留 `/login`、`/refresh`、`/logout`、`/me` 与 `models/session.py`；登录设备管理（`/sessions`、`/logout-all`）可以一并删 |
+| 通知 | `notifications/`、`models/notification.py` | `comments/routes.py`、`posts/service.py`（发文流程）、`data/routes.py` 里有引用，先删调用 |
+| 互动（收藏、回应、点赞） | `interactions/`、`models/interaction.py` 的 `PostReaction`、`ContentFavorite`、`CommentReaction` | 序列化里的收藏数、回应数要一并去掉 |
+| 评论 | `comments/`、`models/interaction.py` 的 `Comment`、`CommentMention` | `posts/links.py` 会索引评论里的链接 |
+| 漫游 | `explore/` | 引用了 `home/on_this_day.py` |
+| 首页时间流、往年今日、年度回顾、首页精选 | `home/`（`feed.py`、`on_this_day.py`、`year_review.py`、`featured.py`、`routes.py`） | 首页的最新文章改用新的公开阅读接口。`common/time.py` 的北京时间工具保留（D-029） |
+| 阅读统计 | `models/reading.py`；`posts/routes.py` 的 `/<id>/read`、`/<id>/reading-stats` | — |
+| 共同回忆 | `posts/memory_contributions.py`、`models/memory.py` | 被 `posts/revisions.py`、`posts/routes.py`、`admin/routes.py`、`collections/` 导入 |
+| 合集与目录 | `collections/`（含 `folders.py`）、`models/collection.py`；`access.py` 里的合集裁决；`Post.collection_id` 与相关序列化 | 牵涉最广，放在后面删 |
+| 接着写、站内链接 | `posts/continuations.py`、`posts/links.py`、`models/continuation.py`、`models/link.py` | 挂在 `posts/browsing.py` 序列化与发文流程上，先断开再删 |
+| 多用户后台 | `admin/`、`models/admin.py`（`FeaturedContent`、`SiteSetting`、`AdminLog`） | 先确认 `SiteSetting` 没有被别处读取 |
+| 成员主页与概览 | `users/routes.py` 的 `GET /<username>`、`/me/overview`、`/me/collections`、`/me/comments` | 保留 `PATCH /me` 与 `/me/settings`（作者的昵称、头像、简介，关于页会用到） |
+
+### 前端 `web/src/`
+
+| 删除 | 文件 |
 |---|---|
-| `web/src/api/` | `lib/api.js`、`authInvalidation.js`、`mobileSession.js`，以及各页面里内联的接口调用（整理成按资源的函数） |
-| `web/src/app/` | `contexts/AuthContext.jsx`、`ThemeContext.jsx`（去掉墨迹）、`components/RouteGuards.jsx`、`lib/navigation.js`（只保留已上线页面）、`hooks/usePageMeta.js`、`useMobileViewport.js` |
-| `web/src/data/` | `hooks/useAsyncData.js`、`useBrowseReturn.js`、`useUnreadNotifications.js`、`useNewMemberWelcome.js`；`lib/homeFeed.js`、`homeComposition.js`、`pagination.js`、`postBrowsing.js` |
-| `web/src/content/` | `components/ProtectedMarkdown.jsx`、`ProtectedMath.jsx`、`ProtectedCodeBlock.jsx`；`lib/markdownRender.js`、`contentLinks.js`、`postMedia.js`、`mathRender.js`、`codeHighlight.js`、`headingAnchors.js`、`internalMedia.js`、`codeFont.js` |
-| `web/src/media/` | `lib/protectedMedia.js`、`mediaGallery.js`、`lightboxGesture.js`、`imageUpload.js`；`hooks/useProtectedMedia.js`、`useNearViewport.js`；`components/ProtectedImage.jsx`、`LivePhotoFrame.jsx`、`MediaLightbox.jsx`（逻辑部分）；`contexts/MediaLightboxContext.jsx` |
-| 写作相关 | `lib/draftAutosave.js`、`offlineDraft.js`、`quickNote.js`、`articleSlug.js`、`markdownToolbar.js`、`tagSelection.js` |
-| 其他 | `lib/format.js`、`accountSecurity.js`、`notifications.js`、`notificationCount.js`、`reactions.js`、`commentOptimistic.js`、`commentLinks.js`、`collectionMembership.js`、`collectionOwnership.js`、`collectionMemories.js`；`hooks/useModalDialog.js`（焦点循环与还焦点） |
+| 注册与账号安全 | `pages/RegisterPage.jsx`、`ForgotPasswordPage.jsx`、`ResetPasswordPage.jsx`、`VerifyEmailPage.jsx`；`api/account.js`；`data/useAccountAction.js`；`app/auth/MailLinkRoute.jsx`；`api/client.js` 里的 `registerAccount`、`confirmPasswordReset`、`syncAccountProfile` |
+| 朋友时间流与成员外壳 | `pages/HomePage.jsx`；`data/useHomeFeed.js`、`useHomeCollections.js`；`api/home.js`；`ui/FeedInterludes.jsx`、`WriteCapsule.jsx`；`app/Shell.jsx` 里的 `MemberShell`、`MEMBER_NAV`、`WRITE_EVENT`；`styles/member.css` 里对应的样式 |
+| 受保护媒体 | `media/protectedMedia.js`、`useProtectedMedia.js`；`media/ProtectedImage.jsx` 改为公开图片组件（保留按比例占位与接近视口才加载） |
+| 关于页 | `pages/AboutPage.jsx` 与 `styles/layout.css` 里的 `about-page*`（第二阶段重做） |
+
+保留：`pages/WelcomePage.jsx`、`LoginPage.jsx`、`DevKit.jsx`（只在开发环境）；`app/auth/` 其余文件；`motion/`；`ui/CapsuleField.jsx`、`Primitives.jsx`、`PostEntry.jsx`（B1 定去留）、`ExtraControls.jsx`；`data/feedFormat.js`；`media/useNearViewport.js`；全部 `styles/`（`member.css` 删去朋友时间流的部分后可改名）。
+
+---
+
+## 4. 移植清单（照抄旧前端逻辑，按新目录调整）
+
+| 新目录 | 来自旧前端 | 切片 |
+|---|---|---|
+| `web/src/content/` | `components/ProtectedMarkdown.jsx`、`ProtectedMath.jsx`、`ProtectedCodeBlock.jsx`；`lib/markdownRender.js`、`contentLinks.js`、`postMedia.js`、`mathRender.js`、`codeHighlight.js`、`headingAnchors.js`、`internalMedia.js`、`codeFont.js`（受保护读取改为公开图片） | B1 |
+| 文章阅读 | `lib/articleReading.js`；`hooks/useReadingPanels.js`、`useNarrowScreen.js`；`components/HeadingNavigation.jsx`（逻辑部分） | B1 |
+| `web/src/media/` | `lib/mediaGallery.js`、`lightboxGesture.js`；`components/MediaLightbox.jsx`（逻辑部分）；`contexts/MediaLightboxContext.jsx` | B1 |
+| `web/src/app/` | `hooks/usePageMeta.js`、`useMobileViewport.js`；`hooks/useModalDialog.js`（焦点循环与还焦点） | B1 |
+| 写作 | `lib/draftAutosave.js`、`offlineDraft.js`、`imageUpload.js`、`articleSlug.js`、`markdownToolbar.js`；`lib/format.js`、`pagination.js` | B3 |
 
 照抄时注意：旧组件里请求与界面混写，抄逻辑时把请求移到 `web/src/api/`、状态移到 `web/src/data/`；不要连同旧的 className 与 JSX 结构一起搬。
 
-## 3. 丢弃清单（不迁移）
+## 5. 丢弃清单（旧前端里不迁移的东西）
 
 - **样式**：`fe:styles/` 全部 61 个文件（约 2.5 万行），包括 14721 行的 `index.css`。
 - **插画与装饰**：`fe:assets/ink/`、`assets/paper/`、`assets/home/`、`assets/collections/`、`assets/auth/`；`components/InkSketch.jsx`、`InkPageSketch.jsx`、`InkBrandMark.jsx`、`*Sketch*.jsx`、`HomeMarginObjects.jsx`、`HomeFriendshipArt.jsx`、`ArchiveCatDrawing.jsx`、`ArticleInkEnding.jsx`、`LoginCompanion.jsx`、`CollectionPaintedCover.jsx`、`CollectionStampAlbum.jsx`。
@@ -128,9 +105,9 @@
 - **旧设计资料**：`docs/frontend/DESIGN.md`、`skills/yingmo-handdrawn-ui/`、`designs/`——只作历史参考，规则不适用。
 - **品牌影片**：`frontend/public/brand-film/`（D-024）。
 
-## 4. 后端耦合（删减前必读）
+## 6. 后端耦合（删减前必读）
 
-审计结论（2026-11-19）：
+审计结论（2026-11-19，转向前）：
 
 - **`posts/browsing.py` 是全站帖子序列化中心**，被 19 个文件导入（home、search、archive、tags、categories、users、collections、explore、interactions 等）。不要改它的输出形状，除非同步检查所有调用方。
 - **接着写（`posts/continuations.py`）** 被 `posts/links.py`、`posts/browsing.py`、`posts/revisions.py`、`posts/routes.py`、`collections/routes.py` 导入——挂在序列化与发文流程上，**不能单独删**。
@@ -143,11 +120,11 @@
 - 本地存储：`be:storage.py` 的 `LocalPrivateStorage`（`MEDIA_STORAGE_BACKEND=local`，默认）；邮件：`MAIL_BACKEND=console` 时打印到控制台。
 - Markdown 渲染：`be:common/markdown.py` 的 `render_safe_markdown` 用 bleach 白名单输出安全 HTML，包含数学与媒体占位。
 
-结论：后端能安全删除的主要是续火花；其余模块先保留，前端用到哪个接哪个。
+转向前的结论是“只删续火花，其余休眠”。转向后（D-037）要删的模块多了：上面这些耦合决定了**删除顺序**，见第 3 节和 ROADMAP B0。每个模块删之前先 `git grep` 它的引用方，断开后再删，删完跑 `pytest`。
 
 ---
 
-## 附录：旧接口索引（前缀 `/api/v1`，不含续火花）
+## 附录：旧接口索引（前缀 `/api/v1`，不含续火花；转向后大部分会删除，以第 3 节为准）
 
 **auth**：`POST /register` · `POST /email-verification/request|resend|confirm` · `POST /password-reset/request|confirm` · `POST /login` · `POST /refresh` · `POST /logout` · `GET /me` · `GET /sessions` · `DELETE /sessions/<id>` · `POST /logout-all`
 
