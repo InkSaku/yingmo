@@ -1,12 +1,21 @@
+from datetime import date, datetime, timezone
 from io import BytesIO
 
 import pytest
+from flask_jwt_extended import create_access_token
 from PIL import Image, TiffImagePlugin
+
+from app.common.time import community_today
+from app.extensions import db
+from app.models import Media, Post, User
 
 
 API = "/api/v1"
 AUTH = f"{API}/auth"
 POSTS = f"{API}/posts"
+UPLOADS = f"{API}/uploads"
+LATEST = f"{POSTS}/latest"
+ALBUM = f"{UPLOADS}/album"
 PASSWORD = "local-test-password"
 
 
@@ -21,106 +30,207 @@ def bearer(session):
     return {"Authorization": f"Bearer {session['access_token']}"}
 
 
+def create_author(app, username):
+    return app.test_cli_runner().invoke(args=[
+        "create-admin", "--username", username, "--nickname", "作者",
+        "--email", f"{username}@example.test", "--password", PASSWORD,
+    ])
+
+
+def login(client, password=PASSWORD):
+    return client.post(f"{AUTH}/login", json={"identifier": "author", "password": password})
+
+
 @pytest.fixture
 def author(app, client):
-    result = app.test_cli_runner().invoke(args=[
-        "create-admin", "--username", "author", "--nickname", "作者",
-        "--email", "author@example.test", "--password", PASSWORD,
-    ])
+    result = create_author(app, "author")
     assert result.exit_code == 0, result.output
-    return response_data(client.post(
-        f"{AUTH}/login", json={"identifier": "author", "password": PASSWORD},
-    ))
+    return bearer(response_data(login(client)))
 
 
-def publish_note(client, session, body, **fields):
-    headers = bearer(session)
-    draft = response_data(client.post(
-        POSTS, headers=headers, json={"post_type": "note", "body": body, **fields},
-    ), 201)
-    published = response_data(client.post(f"{POSTS}/{draft['id']}/publish", headers=headers, json={}))
-    assert published["status"] == "published"
-    return published
+def create_article(client, author, slug, *, published=True, **fields):
+    payload = {"title": slug, "body": "## 一段路\n\n午后散步。", "slug": slug}
+    payload.update(fields)
+    draft = response_data(client.post(POSTS, headers=author, json=payload), 201)
+    if not published:
+        return draft
+    return response_data(client.post(f"{POSTS}/{draft['id']}/publish", headers=author, json={}))
 
 
-def test_author_login_refresh_and_logout(app, author):
-    browser = app.test_client()
-    login = response_data(browser.post(
-        f"{AUTH}/login", json={"identifier": "author", "password": PASSWORD},
-    ))
-    assert login["user"]["id"] == author["user"]["id"]
-    assert "refresh_token" not in login
-    assert response_data(browser.get(f"{AUTH}/me", headers=bearer(login)))["username"] == "author"
-
-    refresh_name = "yingmo_refresh_token"
-    csrf_name = "csrf_refresh_token"
-    refresh_cookie = browser.get_cookie(refresh_name, path=AUTH)
-    csrf_cookie = browser.get_cookie(csrf_name)
-    assert refresh_cookie is not None and refresh_cookie.http_only
-    assert csrf_cookie is not None and not csrf_cookie.http_only
-    assert browser.post(f"{AUTH}/refresh").status_code == 401
-
-    renewed = response_data(browser.post(
-        f"{AUTH}/refresh", headers={"X-CSRF-TOKEN": csrf_cookie.value},
-    ))
-    assert renewed["access_token"] != login["access_token"]
-    assert browser.get_cookie(refresh_name, path=AUTH).value != refresh_cookie.value
-    assert response_data(browser.get(f"{AUTH}/me", headers=bearer(renewed)))["id"] == author["user"]["id"]
-
-    new_csrf = browser.get_cookie(csrf_name).value
-    assert browser.post(f"{AUTH}/logout").status_code == 401
-    response_data(browser.post(f"{AUTH}/logout", headers={"X-CSRF-TOKEN": new_csrf}))
-    assert browser.get_cookie(refresh_name, path=AUTH) is None
-    assert browser.get_cookie(csrf_name) is None
-    assert browser.post(f"{AUTH}/refresh", headers={"X-CSRF-TOKEN": new_csrf}).status_code == 401
-    after_logout = browser.get(f"{AUTH}/me", headers=bearer(renewed))
-    assert after_logout.status_code == 401
-    assert after_logout.json["error"]["code"] == "TOKEN_REVOKED"
+def article_detail(client, slug):
+    return client.get(f"{POSTS}/slug/{slug}")
 
 
-def test_post_visibility_matches_for_query_and_single_post(app, client, author):
-    from app.access import can_read_post, readable_post_predicate
-    from app.extensions import db
-    from app.models import Post
+def upload_jpeg(client, author, size=(20, 12), **save_options):
+    image = BytesIO()
+    Image.new("RGB", size, "steelblue").save(image, "JPEG", **save_options)
+    original = image.getvalue()
+    image.seek(0)
+    response = client.post(f"{UPLOADS}/images", headers=author, data={"file": (image, "walk.jpg")})
+    return response_data(response, 201), original
 
-    public = publish_note(client, author, "公开随记。")
-    private = publish_note(client, author, "作者自己的随记。", visibility="private")
-    draft = response_data(client.post(POSTS, headers=bearer(author), json={
-        "title": "尚未发表", "location": "家附近", "mood": "平静",
-    }), 201)
-    assert draft["visibility"] == "public"
-    assert draft["show_location"] is False
-    author_id = author["user"]["id"]
-    visible_ids = {public["id"], private["id"], draft["id"]}
+
+def test_guest_visibility_agrees_across_list_detail_album_and_images(client, author):
+    cases = [
+        ("public", {}, None, True),
+        ("draft", {"published": False}, None, False),
+        ("private", {"visibility": "private"}, None, False),
+        ("archived", {}, "archive", False),
+        ("deleted", {}, "delete", False),
+    ]
+    known_posts = {}
+    for slug, fields, transition, visible in cases:
+        photo, _ = upload_jpeg(client, author)
+        post = create_article(client, author, slug, cover_media_id=photo["id"], **fields)
+        if transition == "archive":
+            response_data(client.post(f"{POSTS}/{post['id']}/archive", headers=author))
+        elif transition == "delete":
+            response_data(client.delete(f"{POSTS}/{post['id']}", headers=author))
+
+        expected_status = 200 if visible else 404
+        assert article_detail(client, slug).status_code == expected_status, slug
+        for path in (photo["display_path"], photo["thumbnail_path"]):
+            assert client.get(path).status_code == expected_status, (slug, path)
+            if transition != "delete":
+                assert client.get(path, headers=author).status_code == 200
+        known_posts[slug] = post["id"]
+
+    latest = response_data(client.get(LATEST))
+    assert [article["slug"] for article in latest] == ["public"]
+    assert latest[0]["cover_media"]["id"]
+    assert "bound_media" not in latest[0]
+    photo, = response_data(client.get(ALBUM))
+    assert photo["post"]["slug"] == "public"
+    assert photo["post"]["url"] == "/posts/public"
+    assert photo["post"]["title"] == "public"
+    detail = response_data(article_detail(client, "public"))
+    assert detail["bound_media"] == [latest[0]["cover_media"]]
+    assert "<h2" in detail["rendered_html"]
+    assert detail["outline"]
+
+    managed = response_data(client.get(f"{POSTS}/me", headers=author))
+    assert {item["id"] for item in managed} == {
+        post_id for slug, post_id in known_posts.items() if slug != "deleted"
+    }
+    for slug in ("draft", "private", "archived"):
+        assert client.get(f"{POSTS}/me/{known_posts[slug]}", headers=author).status_code == 200
+
+    public_id = known_posts["public"]
+    response_data(client.patch(f"{POSTS}/{public_id}", headers=author, json={"visibility": "private"}))
+    assert article_detail(client, "public").status_code == 404
+    assert client.get(photo["display_path"]).status_code == 404
+    assert response_data(client.get(LATEST)) == []
+    assert response_data(client.get(ALBUM)) == []
+
+
+def test_cursor_pagination_breaks_timestamp_ties_and_rejects_foreign_cursors(app, client, author):
+    posts, photos = [], []
+    for index in range(3):
+        photo, _ = upload_jpeg(client, author)
+        post = create_article(client, author, f"entry-{index}", cover_media_id=photo["id"])
+        photos.append(photo["id"])
+        posts.append(post["id"])
+    timestamp = datetime(2026, 11, 19, 23, 0, tzinfo=timezone.utc)
     with app.app_context():
-        for user_id, expected in [(None, {public["id"]}), (author_id, visible_ids)]:
-            selected = db.session.scalars(db.select(Post.id).where(readable_post_predicate(user_id)))
-            assert set(selected) == expected
-            for post_id in visible_ids:
-                assert can_read_post(user_id, db.session.get(Post, post_id)) == (post_id in expected)
+        for post_id, media_id in zip(posts, photos, strict=True):
+            db.session.get(Post, post_id).published_at = timestamp
+            db.session.get(Media, media_id).created_at = timestamp
+        db.session.commit()
+
+    for endpoint, ids, other in ((LATEST, posts, ALBUM), (ALBUM, photos, LATEST)):
+        first = client.get(endpoint, query_string={"page_size": 2})
+        assert [item["id"] for item in response_data(first)] == ids[:0:-1]
+        cursor = first.json["meta"]["next_cursor"]
+        assert cursor
+        second = client.get(endpoint, query_string={"page_size": 2, "cursor": cursor})
+        assert [item["id"] for item in response_data(second)] == ids[:1]
+        assert second.json["meta"]["next_cursor"] is None
+        assert client.get(endpoint, query_string={"cursor": "invalid"}).status_code == 422
+        assert client.get(other, query_string={"cursor": cursor}).status_code == 422
+
+
+def test_location_and_mood_are_opt_in_and_restore_with_revision(client, author):
+    photo, _ = upload_jpeg(client, author)
+    fields = {"location": "作者家附近", "mood": "平静"}
+    post = create_article(client, author, "private-location", cover_media_id=photo["id"], **fields)
+    assert post["show_location"] is False
+    assert {key: post[key] for key in fields} == fields
+    edit_url = f"{POSTS}/{post['id']}"
+
+    def public_metadata():
+        article, = response_data(client.get(LATEST))
+        album_photo, = response_data(client.get(ALBUM))
+        return article, response_data(article_detail(client, "private-location")), album_photo["post"]
+
+    for item in public_metadata():
+        assert item["show_location"] is False
+        assert fields.keys().isdisjoint(item)
+
+    assert client.patch(edit_url, headers=author, json={"show_location": "false"}).status_code == 422
+    shown = response_data(client.patch(edit_url, headers=author, json={"show_location": True}))
+    for item in public_metadata():
+        assert item["show_location"] is True
+        assert {key: item[key] for key in fields} == fields
+
+    revisions_url = f"{POSTS}/me/{post['id']}/revisions"
+    revision, = response_data(client.get(revisions_url, headers=author))
+    assert "show_location" in revision["changed_fields"]
+    restored = response_data(client.post(
+        f"{revisions_url}/{revision['id']}/restore",
+        headers=author,
+        json={"expected_version": shown["edit_version"]},
+    ))
+    assert restored["post"]["show_location"] is False
+    for item in public_metadata():
+        assert fields.keys().isdisjoint(item)
+
+
+def test_post_and_upload_writes_require_the_author(app, client, author):
+    with app.app_context():
+        reader = User(
+            username="reader", username_normalized="reader", nickname="访客",
+            email="reader@example.test", email_normalized="reader@example.test",
+        )
+        reader.set_password(PASSWORD)
+        db.session.add(reader)
+        db.session.commit()
+        legacy_session = {"access_token": create_access_token(identity=str(reader.id))}
+    assert client.post(
+        f"{AUTH}/login", json={"identifier": "reader", "password": PASSWORD},
+    ).status_code == 401
+
+    draft = create_article(client, author, "only-author", published=False)
+    assert draft["visibility"] == "public"
+    post_path = f"{POSTS}/{draft['id']}"
+    for method, path in (
+        ("POST", POSTS), ("POST", f"{POSTS}/preview"), ("PATCH", post_path),
+        ("PATCH", f"{post_path}/autosave"), ("POST", f"{post_path}/publish"),
+        ("POST", f"{post_path}/archive"), ("DELETE", post_path), ("POST", f"{UPLOADS}/images"),
+        ("POST", f"{UPLOADS}/1/bind"), ("PATCH", f"{API}/users/me"),
+    ):
+        assert client.open(path, method=method, json={}).status_code == 401, (method, path)
+        assert client.open(path, method=method, headers=bearer(legacy_session), json={}).status_code == 403, (method, path)
+
+    saved = response_data(client.patch(
+        f"{post_path}/autosave", headers=author, json={
+            "body": "保存完毕。", "expected_version": draft["edit_version"],
+        },
+    ))
+    assert saved["body"] == "保存完毕。"
+    assert saved["edit_version"] > draft["edit_version"]
+    response_data(client.post(f"{post_path}/publish", headers=author, json={}))
 
 
 def test_public_photo_derivatives_strip_exif(client, author):
-    angle = TiffImagePlugin.IFDRational
+    zero = TiffImagePlugin.IFDRational(0)
     exif = Image.Exif()
     exif[271] = "Demo camera"
     exif[274] = 6
-    exif[34853] = {1: "N", 2: (angle(0), angle(0), angle(0)), 3: "E", 4: (angle(0), angle(0), angle(0))}
-    image = BytesIO()
-    Image.new("RGB", (1200, 800), "steelblue").save(image, "JPEG", exif=exif)
-    original_bytes = image.getvalue()
-    image.seek(0)
+    exif[34853] = {1: "N", 2: (zero, zero, zero), 3: "E", 4: (zero, zero, zero)}
+    photo, _ = upload_jpeg(client, author, (1200, 800), exif=exif)
+    create_article(client, author, "walk", cover_media_id=photo["id"])
 
-    headers = bearer(author)
-    media = response_data(client.post(
-        f"{API}/uploads/images", headers=headers, data={"file": (image, "gps.jpg")},
-    ), 201)
-    draft = response_data(client.post(POSTS, headers=headers, json={
-        "title": "散步照片", "body": "一张带定位的照片。", "cover_media_id": media["id"], "slug": "walk",
-    }), 201)
-    response_data(client.post(f"{POSTS}/{draft['id']}/publish", headers=headers, json={}))
-
-    for path, size in [(media["display_path"], (800, 1200)), (media["thumbnail_path"], (427, 640))]:
+    for path, size in [(photo["display_path"], (800, 1200)), (photo["thumbnail_path"], (427, 640))]:
         response = client.get(path)
         assert response.status_code == 200
         assert response.mimetype == "image/webp"
@@ -129,19 +239,77 @@ def test_public_photo_derivatives_strip_exif(client, author):
             assert not public.getexif()
             assert not {"exif", "xmp", "icc_profile"} & public.info.keys()
 
-    path = media["original_download_path"]
-    assert client.get(path).status_code == 401
-    response = client.get(path, headers=headers)
-    assert response.status_code == 200
-    assert response.data == original_bytes
+    response = client.get(photo["original_download_path"], headers=author)
     with Image.open(BytesIO(response.data)) as original:
         assert original.getexif().get_ifd(34853)[1] == "N"
 
 
+def test_original_photo_stays_on_author_interface(client, author):
+    photo, original = upload_jpeg(client, author)
+    create_article(client, author, "public-original", cover_media_id=photo["id"])
+    path = photo["original_download_path"]
+    assert client.get(path).status_code == 401
+    assert client.get(photo["manage_path"]).status_code == 401
+    assert client.get(f"{photo['display_path']}/original").status_code == 404
+    assert client.get(f"{UPLOADS}/gallery/{photo['public_id']}").status_code == 401
+
+    response = client.get(path, headers=author)
+    assert response.status_code == 200
+    assert response.mimetype == "image/jpeg"
+    assert response.data == original
+    detail = response_data(article_detail(client, "public-original"))
+    assert "original_download_path" not in detail["bound_media"][0]
+    assert "original_filename" not in detail["cover_media"]
+
+
+def test_author_login_refresh_and_logout(app, author):
+    browser = app.test_client()
+    session = response_data(login(browser))
+    assert "refresh_token" not in session
+    assert response_data(browser.get(f"{AUTH}/me", headers=bearer(session)))["username"] == "author"
+
+    refresh_name = "yingmo_refresh_token"
+    csrf_name = "csrf_refresh_token"
+    refresh_cookie = browser.get_cookie(refresh_name, path=AUTH)
+    csrf_cookie = browser.get_cookie(csrf_name)
+    assert refresh_cookie.http_only and not csrf_cookie.http_only
+    assert browser.post(f"{AUTH}/refresh").status_code == 401
+
+    renewed = response_data(browser.post(f"{AUTH}/refresh", headers={"X-CSRF-TOKEN": csrf_cookie.value}))
+    assert renewed["access_token"] != session["access_token"]
+    assert browser.get_cookie(refresh_name, path=AUTH).value != refresh_cookie.value
+
+    new_csrf = browser.get_cookie(csrf_name).value
+    assert browser.post(f"{AUTH}/logout").status_code == 401
+    response_data(browser.post(f"{AUTH}/logout", headers={"X-CSRF-TOKEN": new_csrf}))
+    assert browser.get_cookie(refresh_name, path=AUTH) is None
+    assert browser.get_cookie(csrf_name) is None
+    assert browser.get(f"{AUTH}/me", headers=bearer(renewed)).status_code == 401
+
+
+def test_cli_allows_one_author_and_reset_revokes_sessions(app, client, author):
+    result = create_author(app, "second")
+    assert result.exit_code == 1
+    assert "作者账号已存在" in result.output
+
+    browser = app.test_client()
+    previous = response_data(login(browser))
+    csrf = browser.get_cookie("csrf_refresh_token").value
+    current = response_data(browser.post(f"{AUTH}/refresh", headers={"X-CSRF-TOKEN": csrf}))
+    csrf = browser.get_cookie("csrf_refresh_token").value
+
+    new_password = "new-local-password"
+    result = app.test_cli_runner().invoke(
+        args=["reset-password"], input=f"{new_password}\n{new_password}\n",
+    )
+    assert result.exit_code == 0, result.output
+    for headers in (author, bearer(previous), bearer(current)):
+        assert client.get(f"{AUTH}/me", headers=headers).status_code == 401
+    assert browser.post(f"{AUTH}/refresh", headers={"X-CSRF-TOKEN": csrf}).status_code == 401
+    assert login(client).status_code == 401
+    assert login(client, new_password).status_code == 200
+
+
 def test_calendar_follows_beijing_time():
-    from datetime import date, datetime, timezone
-
-    from app.common.time import community_today
-
-    instant = datetime(2026, 11, 20, 1, 0, tzinfo=timezone.utc)
+    instant = datetime(2026, 11, 19, 16, 30, tzinfo=timezone.utc)
     assert community_today(instant) == date(2026, 11, 20)
