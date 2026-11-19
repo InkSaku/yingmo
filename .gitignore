@@ -1,0 +1,37 @@
+# 旧项目只读快照（Ying-Mo V3.2），只供参考，不进入版本库
+reference/
+
+# 系统与编辑器
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# 后端（api/）
+api/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+api/instance/
+api/storage/
+api/uploads/
+*.db
+*.sqlite
+*.sqlite3
+
+# 前端（web/）
+node_modules/
+web/dist/
+web/dev-dist/
+*.local
+
+# 质检产物（截图、胶片条）
+qa-output/
