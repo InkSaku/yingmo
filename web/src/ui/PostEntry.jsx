@@ -1,4 +1,5 @@
-import { ProtectedImage } from '../media/ProtectedImage.jsx'
+import { PublicImage } from '../media/PublicImage.jsx'
+import '../styles/post-entry.css'
 import { audienceLabel, clockLabel, dayLabel, photoShape, plainExcerpt, postTime, postTypeLabel } from '../data/feedFormat.js'
 
 /*
@@ -12,7 +13,7 @@ export function Avatar({ user, size = 34 }) {
   return (
     <span className="avatar" style={{ '--avatar': `${size}px` }} aria-hidden="true">
       {user?.avatar_media
-        ? <ProtectedImage media={user.avatar_media} alt="" />
+        ? <PublicImage media={user.avatar_media} alt="" />
         : <span className="avatar__initial">{Array.from(name)[0]}</span>}
     </span>
   )
@@ -22,7 +23,7 @@ export function PhotoTile({ media, count = 1, eager = false, className = '' }) {
   const { shape, ratio } = photoShape(media)
   return (
     <figure className={`photo-tile photo-tile--${shape} ${className}`} style={{ '--ratio': ratio }}>
-      <ProtectedImage media={media} eager={eager} />
+      <PublicImage media={media} eager={eager} />
       {count > 1 && <figcaption className="ps-glass-tag">共 {count} 张</figcaption>}
     </figure>
   )

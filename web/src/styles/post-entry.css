@@ -1,8 +1,6 @@
 /* 文章条目、主推卡与照片框（ui/PostEntry.jsx）。 */
-/* ---------- 受保护图片与头像 ---------- */
-.protected-image { position: absolute; inset: 0; display: block; }
-.protected-image > img { width: 100%; height: 100%; object-fit: cover; animation: photo-in .5s var(--ps-ease-out) both; }
-@keyframes photo-in { from { opacity: 0; } }
+/* 照片与头像沿用外框的比例。 */
+.avatar .public-image, .photo-tile .public-image { position: absolute; inset: 0; }
 
 .avatar {
   position: relative;
@@ -121,8 +119,4 @@
   .entry__side { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
   .entry__place { padding-left: 0; }
   .photo-tile--portrait { max-width: 78%; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .protected-image > img { animation: none; }
 }

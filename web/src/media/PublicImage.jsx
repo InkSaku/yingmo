@@ -1,0 +1,51 @@
+import { useState } from 'react'
+import { useNearViewport } from './useNearViewport.js'
+
+// 长边上限与后端生成的两种 WebP 对齐。
+const THUMBNAIL_EDGE = 640
+const DISPLAY_EDGE = 2560
+
+function variantWidth(width, height, edge) {
+  return Math.max(1, Math.round(width * Math.min(1, edge / Math.max(width, height))))
+}
+
+function ImageContent({ src, srcSet, eager, alt }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return alt ? <span className="ps-sr-only" role="img" aria-label={alt} /> : null
+
+  return (
+    <img
+      src={src}
+      srcSet={srcSet}
+      sizes={srcSet ? (eager ? '100vw' : 'auto, 100vw') : undefined}
+      alt={alt}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
+export function PublicImage({ media, alt, className = '', eager = false }) {
+  const [frame, near] = useNearViewport(eager)
+  const { width, height } = media || {}
+  const hasSize = Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
+  const display = media?.display_path || media?.read_path
+  const thumbnail = media?.thumbnail_path
+  const src = display || thumbnail
+  const label = alt ?? media?.alt_text ?? ''
+  let srcSet
+  if (hasSize && thumbnail && display && thumbnail !== display) {
+    const small = variantWidth(width, height, THUMBNAIL_EDGE)
+    const large = variantWidth(width, height, DISPLAY_EDGE)
+    if (small < large) srcSet = `${thumbnail} ${small}w, ${display} ${large}w`
+  }
+
+  return (
+    <span ref={frame} className={`public-image ${className}`} style={{ aspectRatio: hasSize ? width / height : undefined }}>
+      {(eager || near) && src
+        ? <ImageContent key={srcSet || src} src={src} srcSet={srcSet} eager={eager} alt={label} />
+        : label && <span className="ps-sr-only" role="img" aria-label={label} />}
+    </span>
+  )
+}
