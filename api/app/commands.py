@@ -1,5 +1,6 @@
 import click
 from datetime import datetime, timedelta, timezone
+import re
 from sqlalchemy import or_
 from flask import current_app
 from flask.cli import with_appcontext
@@ -8,6 +9,14 @@ from app.extensions import db
 from app.models import Media, RefreshSession, User, UserRole
 from app.storage import get_storage
 from app.common.validation import USERNAME_RE, normalize_email, normalize_username
+
+
+EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
+def _validate_password(password):
+    if not 8 <= len(password) <= 128:
+        raise click.ClickException("密码长度需为 8–128 个字符。")
 
 
 def register_commands(app):
@@ -58,8 +67,15 @@ def register_commands(app):
         email_normalized = normalize_email(email)
         if not USERNAME_RE.fullmatch(normalized):
             raise click.ClickException("username 必须为 3–32 位小写字母、数字、-、_。")
-        if len(password) < 8:
-            raise click.ClickException("密码至少 8 位。")
+        if not EMAIL_RE.fullmatch(email_normalized) or len(email_normalized) > 254:
+            raise click.ClickException("邮箱格式不正确。")
+        if not 1 <= len(nickname.strip()) <= 50:
+            raise click.ClickException("昵称长度需为 1–50 个字符。")
+        _validate_password(password)
+        if db.engine.dialect.name == "sqlite":
+            db.session.execute(db.text("BEGIN IMMEDIATE"))
+        if db.session.scalar(db.select(User.id).where(User.role == UserRole.SYSTEM_ADMIN.value).limit(1)):
+            raise click.ClickException("作者账号已存在。请用 reset-password 重置密码。")
         if db.session.scalar(db.select(User.id).where(or_(
             User.username_normalized == normalized,
             User.email_normalized == email_normalized,
@@ -76,7 +92,28 @@ def register_commands(app):
         user.set_password(password)
         db.session.add(user)
         db.session.commit()
-        click.echo(f"system_admin created: {user.username_normalized}")
+        click.echo(f"已创建作者账号 {user.username_normalized}")
+
+    @app.cli.command("reset-password")
+    @click.password_option()
+    @with_appcontext
+    def reset_password(password):
+        _validate_password(password)
+        authors = db.session.scalars(
+            db.select(User).where(User.role == UserRole.SYSTEM_ADMIN.value).limit(2)
+        ).all()
+        if len(authors) != 1:
+            raise click.ClickException("重置密码需要恰好一位作者。")
+        author = authors[0]
+        author.set_password(password)
+        db.session.execute(
+            db.update(RefreshSession).where(
+                RefreshSession.user_id == author.id,
+                RefreshSession.revoked_at.is_(None),
+            ).values(revoked_at=datetime.now(timezone.utc))
+        )
+        db.session.commit()
+        click.echo(f"已重置 {author.username_normalized} 的密码，现有登录会话已失效。")
 
     @app.cli.command("cleanup-orphan-media")
     @click.option("--older-than-hours", default=24, type=click.IntRange(min=1), show_default=True)

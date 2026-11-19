@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 
 from app.extensions import db
-from app.common.time import isoformat_utc
 
 
 def utcnow():
@@ -60,14 +59,3 @@ class RefreshSession(db.Model):
             return False
         now = now or utcnow()
         return (now - _aware(self.revoked_at)).total_seconds() <= grace_seconds
-
-    def to_dict(self, *, current_jti=None):
-        return {
-            "id": self.id,
-            "current": self.jti == current_jti,
-            "created_at": isoformat_utc(self.created_at),
-            "last_used_at": isoformat_utc(self.last_used_at),
-            "expires_at": isoformat_utc(self.expires_at),
-            "revoked_at": isoformat_utc(self.revoked_at),
-            "user_agent": self.user_agent,
-        }

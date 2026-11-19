@@ -17,7 +17,6 @@ from .revision import PostRevision
 from .notification import Notification
 from .session import RefreshSession
 from .admin import AdminLog, FeaturedContent, SiteSetting
-from .account import AccountToken, AccountTokenPurpose
 from .memory import PostMemoryLink
 from .continuation import PostContinuation
 from .link import PostLink
@@ -33,6 +32,6 @@ __all__ = [
     "PostReaction", "REACTION_KINDS", "PostReadEvent", "PostRevision",
     "Notification", "RefreshSession",
     "AdminLog", "FeaturedContent", "SiteSetting",
-    "AccountToken", "AccountTokenPurpose", "PostMemoryLink", "PostContinuation", "PostLink",
+    "PostMemoryLink", "PostContinuation", "PostLink",
 ]
 

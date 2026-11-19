@@ -40,8 +40,6 @@ def create_app(config_name=None, config_overrides=None):
     init_extensions(app)
     from app.storage import init_storage
     init_storage(app)
-    from app.mail import init_mailer
-    init_mailer(app)
 
     from app import models  # noqa: F401
     from app.blueprints import register_blueprints
@@ -69,13 +67,13 @@ def _shell(indexable=False):
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="robots" content="{robots}">
-  <meta name="description" content="Ying-Mo 是一个邀请制的朋友记录空间。">
-  <meta property="og:title" content="Ying-Mo">
-  <meta property="og:description" content="写字，也和朋友一起记录生活。">
+  <meta name="description" content="映墨，一个人的博客。写文章，拍照片。">
+  <meta property="og:title" content="映墨">
+  <meta property="og:description" content="写文章，拍照片。">
   <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
   <link rel="apple-touch-icon" href="/favicon.png">
-  <title>Ying-Mo</title>
+  <title>映墨</title>
 </head>
 <body><div id="root" aria-busy="true"></div></body>
 </html>"""
@@ -103,8 +101,7 @@ def _register_document_routes(app):
         "/archive", "/archive/<path:rest>", "/categories", "/categories/<path:rest>",
         "/tags", "/tags/<path:rest>", "/search", "/write", "/write/<path:rest>",
         "/me", "/me/<path:rest>", "/admin", "/admin/<path:rest>",
-        "/login", "/register", "/forgot-password", "/verify-email",
-        "/verify-email/<path:rest>", "/reset-password", "/reset-password/<path:rest>",
+        "/login",
     )
     for index, rule in enumerate(protected_rules):
         app.add_url_rule(rule, f"spa_shell_{index}", protected_shell, methods=["GET"])

@@ -242,7 +242,7 @@ def get_or_create_users(now, written_keys) -> dict[str, User]:
             user = User(
                 username=username, username_normalized=username, email=email, email_normalized=email,
                 nickname=nickname, region=region, bio=bio, created_at=joined_at,
-                updated_at=joined_at, email_verified_at=joined_at,
+                updated_at=joined_at,
             )
             user.set_password(PASSWORD)
             db.session.add(user)
@@ -419,9 +419,8 @@ def main() -> int:
     if (
         make_url(DevelopmentConfig.database_uri()).get_backend_name() != "sqlite"
         or DevelopmentConfig.MEDIA_STORAGE_BACKEND != "local"
-        or DevelopmentConfig.MAIL_BACKEND != "console"
     ):
-        raise SystemExit("演示数据要求 SQLite、本地私有存储与控制台邮件。")
+        raise SystemExit("演示数据要求 SQLite与本地私有存储。")
 
     app = create_app("development")
     with app.app_context():

@@ -10,16 +10,6 @@ POSTS = f"{API}/posts"
 PASSWORD = "local-test-password"
 
 
-def registration(username, invite_code):
-    return {
-        "username": username,
-        "nickname": username,
-        "email": f"{username}@example.test",
-        "password": PASSWORD,
-        "invite_code": invite_code,
-    }
-
-
 def response_data(response, status=200):
     payload = response.get_json()
     assert response.status_code == status, payload
@@ -51,13 +41,6 @@ def publish_note(client, session, body, **fields):
     published = response_data(client.post(f"{POSTS}/{draft['id']}/publish", headers=headers, json={}))
     assert published["status"] == "published"
     return published
-
-
-def test_registration_requires_a_valid_invite(client, mailer):
-    response = client.post(f"{AUTH}/register", json=registration("reader", "wrong-invite"))
-    assert response.status_code == 422
-    assert any(detail["field"] == "invite_code" for detail in response.json["error"]["details"])
-    mailer.send.assert_not_called()
 
 
 def test_author_login_refresh_and_logout(app, author):
