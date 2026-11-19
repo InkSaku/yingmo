@@ -188,6 +188,8 @@
   border-block: 1px solid var(--ps-hairline);
   margin-block: 12px;
 }
+/* 插页排在一天的最后时，下一天的标题线就是它的底线，不再画第二条 */
+.day > .feed-interlude:last-child { border-bottom: 0; margin-bottom: 0; }
 .feed-interlude__detail { margin-top: 6px; font-size: .9rem; }
 .feed-interlude__body { min-width: 0; max-width: 720px; }
 .feed-interlude__list { list-style: none; padding: 0; margin: 0; }
