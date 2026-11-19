@@ -387,6 +387,7 @@ export default function WelcomePage() {
             <footer className="ps-footer">
               <div>© 映墨 2026</div>
               <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+                <Link to="/about">关于</Link>
                 <Link to="/login">登录</Link>
                 <a href="#why">为什么</a>
                 <a href="#playground">画一笔</a>

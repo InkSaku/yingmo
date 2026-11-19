@@ -461,6 +461,29 @@
 .ps-feature-card:hover .ps-media > img { transform: scale(1.03); }
 .ps-feature-card .ps-media > img { transition: transform .6s var(--ps-ease-out); }
 
+.ps-about { padding-block: clamp(108px, 14vh, 150px) clamp(36px, 7vw, 88px); }
+.ps-about__intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-block: clamp(16px, 2vw, 28px) clamp(36px, 6vw, 80px);
+}
+.ps-about__intro > .ps-serif-lead:lang(zh) { text-wrap: balance; }
+.ps-about__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.ps-about__actions a { min-height: 40px; text-decoration: none; }
+.ps-about__row {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  align-items: baseline;
+  gap: 10px 24px;
+  padding-block: clamp(20px, 3vw, 36px);
+}
+@media (max-width: 680px) {
+  .ps-about__row { grid-template-columns: 1fr; }
+}
+
 .ps-article { padding-block: clamp(96px, 11vw, 140px) clamp(80px, 10vw, 132px); }
 .ps-narrow { max-width: 720px; margin: 0 auto; }
 

@@ -4,6 +4,7 @@ import { RequireSession, PublicOnly } from './auth/RouteGuards.jsx'
 import { MailLinkRoute } from './auth/MailLinkRoute.jsx'
 import { useAuth } from './auth/use-auth.js'
 import { Header, MemberShell } from './Shell.jsx'
+import { AboutPage } from '../pages/AboutPage.jsx'
 import { HomePage } from '../pages/HomePage.jsx'
 import { LoginPage } from '../pages/LoginPage.jsx'
 import { RegisterPage } from '../pages/RegisterPage.jsx'
@@ -15,6 +16,7 @@ import { Button, State } from '../ui/Primitives.jsx'
 const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
 const WelcomePage = lazy(() => import('../pages/WelcomePage.jsx'))
 const pageTitles = {
+  '/about': '关于',
   '/login': '登录',
   '/register': '邀请码注册',
   '/forgot-password': '忘记密码',
@@ -58,6 +60,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<GuestLanding />} />
+      <Route path="/about" element={<AboutPage />} />
       <Route element={<PublicOnly pending={pending} failed={failed} />}>
         <Route path="/login" element={<LoginPage />} />
       </Route>
