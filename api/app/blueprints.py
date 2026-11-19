@@ -6,7 +6,6 @@ def register_blueprints(app):
     from app.archive.routes import bp as archive_bp
     from app.categories.routes import bp as categories_bp
     from app.tags.routes import bp as tags_bp
-    from app.admin.routes import bp as admin_bp
     from app.uploads.routes import bp as uploads_bp
     from app.data.routes import bp as data_bp
 
@@ -18,7 +17,6 @@ def register_blueprints(app):
         (archive_bp, "/api/v1/archive"),
         (categories_bp, "/api/v1/categories"),
         (tags_bp, "/api/v1/tags"),
-        (admin_bp, "/api/v1/admin"),
         (uploads_bp, "/api/v1/uploads"),
         (data_bp, "/api/v1/data"),
     ):

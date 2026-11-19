@@ -7,7 +7,6 @@ from .post import (
 )
 from .revision import PostRevision
 from .session import RefreshSession
-from .admin import AdminLog, SiteSetting
 
 __all__ = [
     "User", "UserRole", "UserStatus",
@@ -17,6 +16,5 @@ __all__ = [
     "ArticleSlug", "post_tags",
     "PostRevision",
     "RefreshSession",
-    "AdminLog", "SiteSetting",
 ]
 

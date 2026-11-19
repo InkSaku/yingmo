@@ -3,13 +3,12 @@ from flask_jwt_extended import jwt_required
 from sqlalchemy import func, or_
 
 from app.access import readable_post_predicate
-from app.admin.service import admin_reason, record_admin_log
 from app.common.auth import current_user
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.common.validation import SLUG_RE, normalize_name
 from app.extensions import db
-from app.models import Category, Post, UserRole
+from app.models import Category, Post
 from app.posts.browsing import serialize_browse_posts
 
 bp=Blueprint("categories",__name__)
@@ -48,8 +47,8 @@ def category_options():
 @jwt_required(locations=["headers"])
 def create_category():
     actor=current_user(); data=request.get_json(silent=True) or {}
-    if actor is None or actor.role!=UserRole.SYSTEM_ADMIN.value:
-        return error_response("PERMISSION_DENIED","仅系统管理员可操作。",403)
+    if actor is None:
+        return error_response("PERMISSION_DENIED","仅作者可操作。",403)
     allowed={"name","slug","description","sort_order","reason"}
     if set(data)-allowed:
         return error_response("VALIDATION_ERROR","包含不支持的字段。",422)
@@ -69,8 +68,7 @@ def create_category():
         description=description.strip() if isinstance(description,str) else None,
         sort_order=sort_order,
     )
-    db.session.add(c); db.session.flush()
-    record_admin_log(actor,"category.create","category",c.id,after=c.to_dict(),reason=admin_reason(data,required=False))
+    db.session.add(c)
     db.session.commit()
     return success_response(c.to_dict(),201)
 
@@ -79,8 +77,8 @@ def create_category():
 @jwt_required(locations=["headers"])
 def update_category(category_id):
     actor=current_user(); data=request.get_json(silent=True)
-    if actor is None or actor.role!=UserRole.SYSTEM_ADMIN.value:
-        return error_response("PERMISSION_DENIED","仅系统管理员可操作。",403)
+    if actor is None:
+        return error_response("PERMISSION_DENIED","仅作者可操作。",403)
     if not isinstance(data,dict):
         return error_response("VALIDATION_ERROR","请求体必须是 JSON 对象。",422)
     category=db.session.get(Category,category_id)
@@ -89,7 +87,6 @@ def update_category(category_id):
     allowed={"name","slug","description","sort_order","is_active","reason"}
     if set(data)-allowed:
         return error_response("VALIDATION_ERROR","包含不支持的字段。",422)
-    before=category.to_dict(); reason=admin_reason(data,required=False)
     if "name" in data:
         value=data["name"]
         if not isinstance(value,str) or not value.strip() or len(value.strip())>100:
@@ -119,10 +116,9 @@ def update_category(category_id):
     if "is_active" in data:
         if not isinstance(data["is_active"],bool):
             return error_response("VALIDATION_ERROR","is_active 不合法。",422)
-        if data["is_active"] != category.is_active and not reason:
+        if data["is_active"] != category.is_active and not normalize_name(data.get("reason")):
             return error_response("VALIDATION_ERROR","停用或恢复 Category 必须填写 reason。",422)
         category.is_active=data["is_active"]
-    record_admin_log(actor,"category.update","category",category.id,before=before,after=category.to_dict(),reason=reason)
     db.session.commit()
     return success_response(category.to_dict())
 

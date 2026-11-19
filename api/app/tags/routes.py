@@ -5,13 +5,12 @@ from flask_jwt_extended import jwt_required
 from sqlalchemy import func, or_, case
 
 from app.access import readable_post_predicate
-from app.admin.service import admin_reason, record_admin_log
 from app.common.auth import current_user
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db
 from app.common.validation import SLUG_RE, normalize_name
-from app.models import Post, Tag, UserRole, post_tags
+from app.models import Post, Tag, post_tags
 from app.posts.browsing import serialize_browse_posts
 
 bp=Blueprint("tags",__name__)
@@ -114,8 +113,8 @@ def tag_detail(slug):
 @jwt_required(locations=["headers"])
 def update_tag(tag_id):
     actor=current_user(); data=request.get_json(silent=True)
-    if actor is None or actor.role!=UserRole.SYSTEM_ADMIN.value:
-        return error_response("PERMISSION_DENIED","仅系统管理员可操作。",403)
+    if actor is None:
+        return error_response("PERMISSION_DENIED","仅作者可操作。",403)
     if not isinstance(data,dict):
         return error_response("VALIDATION_ERROR","请求体必须是 JSON 对象。",422)
     tag=db.session.get(Tag,tag_id)
@@ -124,7 +123,6 @@ def update_tag(tag_id):
     allowed={"name","slug","is_active","reason"}
     if set(data)-allowed:
         return error_response("VALIDATION_ERROR","包含不支持的字段。",422)
-    before=tag.to_dict(); reason=admin_reason(data,required=False)
     if "name" in data:
         value=data["name"]
         if not isinstance(value,str) or not value.strip() or len(value.strip())>80:
@@ -145,10 +143,9 @@ def update_tag(tag_id):
     if "is_active" in data:
         if not isinstance(data["is_active"],bool):
             return error_response("VALIDATION_ERROR","is_active 不合法。",422)
-        if data["is_active"] != tag.is_active and not reason:
+        if data["is_active"] != tag.is_active and not normalize_name(data.get("reason")):
             return error_response("VALIDATION_ERROR","停用或恢复 Tag 必须填写 reason。",422)
         tag.is_active=data["is_active"]
-    record_admin_log(actor,"tag.update","tag",tag.id,before=before,after=tag.to_dict(),reason=reason)
     db.session.commit()
     return success_response(tag.to_dict())
 
@@ -157,12 +154,11 @@ def update_tag(tag_id):
 @jwt_required(locations=["headers"])
 def merge_tag(source_id):
     actor=current_user(); data=request.get_json(silent=True) or {}
-    if actor is None or actor.role!=UserRole.SYSTEM_ADMIN.value:
-        return error_response("PERMISSION_DENIED","仅系统管理员可操作。",403)
+    if actor is None:
+        return error_response("PERMISSION_DENIED","仅作者可操作。",403)
     if set(data)-{"target_id","reason"}:
         return error_response("VALIDATION_ERROR","包含不支持的字段。",422)
-    reason=admin_reason(data,required=True)
-    if not reason:
+    if not normalize_name(data.get("reason")):
         return error_response("VALIDATION_ERROR","合并 Tag 必须填写 reason。",422)
     target_id=data.get("target_id")
     source=db.session.get(Tag,source_id)
@@ -181,10 +177,5 @@ def merge_tag(source_id):
     source.is_active=False
     if target.first_used_at is None and source.first_used_at is not None:
         target.first_used_at=source.first_used_at
-    record_admin_log(
-        actor,"tag.merge","tag",source.id,
-        before={"source":source.to_dict(),"target_id":target.id},
-        after={"source_active":False,"moved_posts":len(posts)},reason=reason,
-    )
     db.session.commit()
     return success_response({"source_id":source.id,"target_id":target.id,"moved_posts":len(posts)})
