@@ -54,13 +54,34 @@ export function Row({ title, detail }) {
   )
 }
 
-export function Sticker() {
+/* 版画颗粒模切贴纸：笔记本（来自 paper-story-ui 贴纸库，D-023 变更后不再用墨团） */
+export function NotebookSticker({ className = '', tilt = '-8deg' }) {
+  const grain = useId()
+  const stipple = useId()
   return (
-    <span className="sticker" aria-hidden="true">
-      <svg viewBox="0 0 100 100" focusable="false">
-        <path fill="currentColor" d="M18 51c0-13 6-24 17-29 8-4 12-8 16-14 2 9 6 12 14 15 15 6 22 16 21 30-1 19-15 31-35 31-16 0-33-9-33-33Z" />
-        <path className="sticker__face" d="M35 49h1m26 0h1m-24 12c5 7 16 7 21 0" fill="none" strokeWidth="4" strokeLinecap="round" />
-        <path className="sticker__grain" d="m27 38 2-4m4-4 3-1m34 9 3 3M23 53l1 3m50 8 3-2m-4 8 3-1M31 69l4 3m6 2 5 1m13-2 3-1" fill="none" strokeWidth="2" strokeLinecap="round" />
+    <span className={`sticker ${className}`} style={{ '--sticker-tilt': tilt }} aria-hidden="true">
+      <svg viewBox="0 0 92 108" fill="none" focusable="false" filter={`url(#${grain})`}>
+        <defs>
+          <filter id={grain} x="-12%" y="-12%" width="124%" height="124%">
+            <feTurbulence type="fractalNoise" baseFrequency="1.15" numOctaves="3" seed="7" result="noise" />
+            <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0.08  0 0 0 0 0.08  0 0 0 0 0.07  0 0 0 0.24 0" result="grain" />
+            <feComposite operator="in" in="grain" in2="SourceGraphic" result="clipped" />
+            <feBlend mode="multiply" in="SourceGraphic" in2="clipped" />
+          </filter>
+          <pattern id={stipple} width="4" height="4" patternUnits="userSpaceOnUse">
+            <circle cx="1.2" cy="1.2" r=".65" fill="rgba(245,243,235,.26)" />
+            <circle cx="3.2" cy="3.0" r=".45" fill="rgba(245,243,235,.18)" />
+          </pattern>
+        </defs>
+        <rect x="7" y="5" width="78" height="98" rx="13" fill="#FAF8F0" stroke="#ECD053" strokeWidth="5.5" />
+        <rect x="11" y="9" width="70" height="90" rx="9" fill="#181817" />
+        <rect x="11" y="9" width="70" height="90" rx="9" fill={`url(#${stipple})`} />
+        <rect x="15" y="13" width="62" height="82" rx="6" fill="#FAF8F0" />
+        <circle cx="26" cy="26" r="2.5" fill="#141414" />
+        <line x1="33" y1="26" x2="66" y2="26" stroke="#141414" strokeWidth="3.2" strokeLinecap="round" />
+        <line x1="24" y1="41" x2="67" y2="41" stroke="#141414" strokeWidth="2.6" strokeLinecap="round" />
+        <line x1="24" y1="54" x2="64" y2="54" stroke="#141414" strokeWidth="2.6" strokeLinecap="round" />
+        <path d="M24 70C31 66 38 74 46 68C52 64 58 72 66 67" stroke="#DF3E2D" strokeWidth="2.6" strokeLinecap="round" />
       </svg>
     </span>
   )

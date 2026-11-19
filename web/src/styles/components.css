@@ -95,18 +95,13 @@
 }
 .record-row small { color: var(--muted); white-space: nowrap; }
 .sticker {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
   width: 70px;
-  aspect-ratio: 1;
-  border-radius: 45% 55% 51% 49%;
-  border: 5px solid var(--sticker);
-  background: var(--lemon);
-  color: #141414;
-  transform: rotate(-8deg);
+  transform: rotate(var(--sticker-tilt, -8deg)) translateY(6px);
+  filter: drop-shadow(0 12px 20px rgb(20 20 20 / 15%));
+  transition: transform .48s var(--ease-spring);
 }
-.sticker svg { width: 96%; }
-.sticker__face, .sticker__grain { stroke: var(--lemon); }
-.sticker__grain { opacity: .52; }
+.sticker svg { width: 100%; height: auto; }
+.sticker:hover { transform: rotate(calc(var(--sticker-tilt, -8deg) * .25)) translateY(2px) scale(1.06); }
 .state { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-small); color: var(--muted); }
 .state--error { color: var(--error); }

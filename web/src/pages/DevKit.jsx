@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import fountain from '../assets/fountain.jpg'
 import { Capsule, Dialog, Select, Sheet, Tabs, Toast } from '../ui/ExtraControls.jsx'
-import { Button, Chip, PhotoFrame, Pill, Row, State, Sticker, TextField } from '../ui/Primitives.jsx'
+import { Button, Chip, PhotoFrame, Pill, Row, State, NotebookSticker, TextField } from '../ui/Primitives.jsx'
 import '../styles/kit.css'
 
 const examples = [
@@ -17,7 +17,7 @@ export default function DevKit() {
 
   return (
     <main id="main" tabIndex={-1} className="wrap kit">
-      <header className="kit-heading settle"><h1>组件预览</h1><Sticker /></header>
+      <header className="kit-heading settle"><h1>组件预览</h1><NotebookSticker /></header>
       <section className="kit-section" aria-labelledby="kit-controls">
         <h2 id="kit-controls">控件</h2>
         <div className="kit-controls">

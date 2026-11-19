@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Header } from '../app/Shell.jsx'
 import { useAuth } from '../app/auth/use-auth.js'
-import { PhotoFrame, Pill, State, Sticker, TextField } from '../ui/Primitives.jsx'
+import { PhotoFrame, Pill, State, NotebookSticker, TextField } from '../ui/Primitives.jsx'
 import fountain from '../assets/fountain.jpg'
 
 export function LoginPage() {
@@ -58,7 +58,7 @@ export function LoginPage() {
         </section>
         <figure className="login-visual settle">
           <PhotoFrame src={fountain} ratio="portrait" alt="" fetchPriority="high" />
-          <div className="login-sticker"><Sticker /></div>
+          <div className="login-sticker"><NotebookSticker /></div>
         </figure>
       </main>
     </>
