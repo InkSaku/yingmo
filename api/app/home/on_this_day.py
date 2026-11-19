@@ -1,27 +1,23 @@
-from datetime import datetime, timezone
-
 from sqlalchemy import extract, func
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.access import readable_post_predicate, semantic_time_expression
+from app.common.time import community_time, community_today, to_community_time
 from app.extensions import db
 from app.models import Post
 from app.posts.browsing import serialize_browse_posts
 
 
-def utc_today():
-    """Return the calendar day used by persisted UTC semantic timestamps."""
-    return datetime.now(timezone.utc).date()
-
-
 def on_this_day_data(actor_id, *, page=1, size=20, today=None, include_facets=True):
-    today = today or utc_today()
+    # 「今天」与「哪一天写的」都按北京时间算（D-029），否则北京清晨写的记录会落到 UTC 的前一天。
+    today = today or community_today()
     time_expr = semantic_time_expression()
-    year_expr = extract("year", time_expr)
+    local_expr = community_time(time_expr)
+    year_expr = extract("year", local_expr)
     filters = (
         readable_post_predicate(actor_id, include_archived=True),
-        extract("month", time_expr) == today.month,
-        extract("day", time_expr) == today.day,
+        extract("month", local_expr) == today.month,
+        extract("day", local_expr) == today.day,
         year_expr < today.year,
     )
     stmt = db.select(Post).options(
@@ -40,7 +36,7 @@ def on_this_day_data(actor_id, *, page=1, size=20, today=None, include_facets=Tr
     ).all()
     items = serialize_browse_posts(rows, actor_id=actor_id)
     for post, item in zip(rows, items, strict=True):
-        memory_year = post.semantic_time.year
+        memory_year = to_community_time(post.semantic_time).year
         item["memory_year"] = memory_year
         item["years_ago"] = today.year - memory_year
 
