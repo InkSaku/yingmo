@@ -22,9 +22,9 @@
 | 功能 | 切片 | 新版做法 | 现有代码 | 旧代码与接口（参考） |
 |---|---|---|---|---|
 | 公开阅读接口 | B0 | **后端已完成**：最新文章、按 slug 阅读、相册照片与公开图片。公开接口按 D-032 筛选内容与地点字段。路径和分页见下文 | `api:access.py`、`posts/browsing.py`、`posts/routes.py`、`uploads/routes.py`；`models/post.py` 使用 `public` / `private` 与 `show_location` | `be:posts/routes.py` 的 `GET /posts`、`/posts/slug/<slug>`；`be:uploads/routes.py` 的 `/uploads/images/<public_id>`、`/thumbnail`、`/gallery/<public_id>` |
-| 照片隐私 | B0 | **后端已完成**：公开图片只有重新编码的展示图与缩略图，不带 EXIF / GPS；原图只走作者接口（D-032） | `api:media_memory.py` 的 `encode_image_derivatives`（WebP 展示图与缩略图）；`uploads/routes.py` 的 `_read_image` 保留原图，作者下载用 `/uploads/manage/images/<public_id>/original` | — |
-| 作者登录 | B0 | **后端已完成**：用 `flask create-admin` 创建唯一作者，`flask reset-password` 重置密码并使已有会话失效。登录页在前端 B0 搬到 `/studio`，沿用「进入 / 映墨」设计（D-031） | `api:auth/routes.py`（login / refresh / logout / me）、`common/auth.py`、`models/session.py`、`commands.py`；`web:api/client.js`、`api/auth-invalidation.js`、`app/auth/AuthProvider.jsx`、`RouteGuards.jsx`、`use-auth.js`、`AuthLayout.jsx`、`pages/LoginPage.jsx`、`ui/CapsuleField.jsx` | `fe:contexts/AuthContext.jsx`、`lib/api.js`、`authInvalidation.js` |
-| 公开外壳与深色模式 | B0 | 公开页头：字标 + 导航（页面做好一个加一项）+ 主题切换（跟随系统 / 浅色 / 深色，约 0.3s 淡入，D-022） | **改造** `web:app/Shell.jsx`（去掉成员外壳与「写一笔」，保留 `ThemeToggle` 与公开 `Header`）、`motion/usePaperMotion.js` 的页头收起与纱幕 | `fe:contexts/ThemeContext.jsx`、`components/ThemeControl.jsx` |
+| 照片隐私 | B0 | **已完成**。公开图片只有重新编码的展示图与缩略图，不带 EXIF / GPS。前端按比例占位，接近视口才直接加载图片（D-032） | `api:media_memory.py` 的 `encode_image_derivatives`；作者下载用 `/uploads/manage/images/<public_id>/original`。`web:media/PublicImage.jsx`、`useNearViewport.js` | — |
+| 作者登录 | B0 | **已完成**。用 `flask create-admin` 创建作者，用 `flask reset-password` 重置密码并使已有会话失效。`/studio` 显示「进入 / 映墨」登录页或可退出的后台占位页（D-031） | `api:auth/routes.py`、`common/auth.py`、`models/session.py`、`commands.py`。`web:api/client.js`、`app/auth/AuthProvider.jsx`、`RouteGuards.jsx`、`AuthLayout.jsx`、`pages/LoginPage.jsx`、`pages/studio/StudioPage.jsx` | `fe:contexts/AuthContext.jsx`、`lib/api.js`、`authInvalidation.js` |
+| 公开外壳与深色模式 | B0 | **已完成**。公开页头提供字标和主题切换（跟随系统 / 浅色 / 深色）。导航项随页面完成加入。首页叙事沿用 D-027 的固定昼—夜—昼 | `web:app/Shell.jsx`、`motion/usePaperMotion.js`、`pages/NotFoundPage.jsx` | `fe:contexts/ThemeContext.jsx`、`components/ThemeControl.jsx` |
 | 首页 | B1 | 滚动叙事在前（两个剧场 + 夜章，文案改写成作者自己的记录），最新文章在后（D-036）。巨字收尾胶囊的用途在三问里定 | **改造** `web:pages/WelcomePage.jsx`、`styles/story.css`、`motion/story-motion.js`、`useStory.js`、`assets/story/*`（参考图，等品牌照片 D-024）；`ui/PostEntry.jsx` 可改成最新文章的条目 | `fe:pages/LandingPage.jsx`（只参考文案） |
 | 内容渲染 | B1 | **移植**：后端安全 HTML → React；图片、公式（按需加载 KaTeX）、代码块（按需加载高亮、复制按钮）、站内链接。图片改用公开图片组件 | `api:common/markdown.py`（`render_safe_markdown`）；`web:content/`（待建） | `fe:components/ProtectedMarkdown.jsx`、`ProtectedMath.jsx`、`ProtectedCodeBlock.jsx`；`lib/markdownRender.js`、`contentLinks.js`、`postMedia.js`、`mathRender.js`、`codeHighlight.js`、`headingAnchors.js`、`internalMedia.js`、`codeFont.js`。P2：`RichMarkdownBlock.jsx`、`lib/textDiagram*.js`、`lib/flowDiagram*.js` |
 | 文章阅读 | B1 | `/posts/:slug`：卷首、开篇影像、正文（默认宋体，D-021）、目录、阅读设置（字号、宋体 / 黑体）、篇末（上一篇 / 下一篇）。阅读设置与目录逻辑**移植**，界面重做 | — | `fe:pages/PostDetailPage.jsx`（type=article）；`components/ArticleReadingLayout.jsx`、`HeadingNavigation.jsx`；`hooks/useReadingPanels.js`、`useNarrowScreen.js`；`lib/articleReading.js`。丢弃 `ArticleInkEnding`、`lib/articleBrowseTransition.js`、`hooks/useArticlePageTurn.js` |
@@ -82,16 +82,16 @@
 | 多用户后台 | `admin/`、`models/admin.py`（`FeaturedContent`、`SiteSetting`、`AdminLog`） | 先确认 `SiteSetting` 没有被别处读取 |
 | 成员主页与概览 | `users/routes.py` 的 `GET /<username>`、`/me/overview`、`/me/collections`、`/me/comments` | 保留 `PATCH /me` 与 `/me/settings`（作者的昵称、头像、简介，关于页会用到） |
 
-### 前端 `web/src/`
+### 前端 `web/src/`（B0 已完成）
 
 | 删除 | 文件 |
 |---|---|
 | 注册与账号安全 | `pages/RegisterPage.jsx`、`ForgotPasswordPage.jsx`、`ResetPasswordPage.jsx`、`VerifyEmailPage.jsx`；`api/account.js`；`data/useAccountAction.js`；`app/auth/MailLinkRoute.jsx`；`api/client.js` 里的 `registerAccount`、`confirmPasswordReset`、`syncAccountProfile` |
 | 朋友时间流与成员外壳 | `pages/HomePage.jsx`；`data/useHomeFeed.js`、`useHomeCollections.js`；`api/home.js`；`ui/FeedInterludes.jsx`、`WriteCapsule.jsx`；`app/Shell.jsx` 里的 `MemberShell`、`MEMBER_NAV`、`WRITE_EVENT`；`styles/member.css` 里对应的样式 |
-| 受保护媒体 | `media/protectedMedia.js`、`useProtectedMedia.js`；`media/ProtectedImage.jsx` 改为公开图片组件（保留按比例占位与接近视口才加载） |
+| 受保护媒体 | `media/protectedMedia.js`、`useProtectedMedia.js`、`api/client.js` 的 `blob` 方法；`media/ProtectedImage.jsx` 由 `media/PublicImage.jsx` 接替 |
 | 关于页 | `pages/AboutPage.jsx` 与 `styles/layout.css` 里的 `about-page*`（第二阶段重做） |
 
-保留：`pages/WelcomePage.jsx`、`LoginPage.jsx`、`DevKit.jsx`（只在开发环境）；`app/auth/` 其余文件；`motion/`；`ui/CapsuleField.jsx`、`Primitives.jsx`、`PostEntry.jsx`（B1 定去留）、`ExtraControls.jsx`；`data/feedFormat.js`；`media/useNearViewport.js`；全部 `styles/`（`member.css` 删去朋友时间流的部分后可改名）。
+保留 `pages/WelcomePage.jsx`、`LoginPage.jsx`、`DevKit.jsx`（`/dev/kit` 仅在开发环境）；`app/auth/` 其余文件；`motion/`；`ui/CapsuleField.jsx`、`Primitives.jsx`、`PostEntry.jsx`（B1 定去留）、`ExtraControls.jsx`；`data/feedFormat.js`；`media/useNearViewport.js`。`member.css` 中照片框和条目的样式移到 `post-entry.css`。
 
 ---
 
