@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, url_for
 from flask_jwt_extended import jwt_required
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.exc import IntegrityError
@@ -10,12 +10,13 @@ from sqlalchemy.orm import aliased
 from app.access import can_read_post, is_collection_member, readable_post_predicate, semantic_time_expression
 from app.common.auth import current_user
 from app.common.markdown import render_safe_markdown_document
-from app.common.pagination import pagination_meta, parse_pagination
+from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.common.validation import parse_iso_datetime, validate_external_url
 from app.collections.folders import folder_path
 from app.extensions import db
 from app.interactions.service import reaction_summary
+from app.media_memory import public_post_images
 from app.models import (
     ArticleSlug, Category, Collection, Comment, ContentFavorite, Notification,
     Media, Post, PostReaction, PostReadEvent, PostRevision, PostStatus, PostType, PostVisibility, Tag, User, post_tags,
@@ -24,7 +25,7 @@ from app.posts.service import (
     DomainError, apply_category, apply_collection, apply_collection_folder, apply_tags,
     current_article_slug, publish_post, update_article_slug,
 )
-from app.posts.browsing import estimate_reading_minutes, serialize_browse_posts
+from app.posts.browsing import estimate_reading_minutes, serialize_browse_posts, serialize_public_article
 from app.posts.revisions import (
     changed_snapshot_fields, create_revision, restore_revision_snapshot,
     revision_detail, snapshot_post,
@@ -771,25 +772,54 @@ def unlink_continuation(post_id):
     return success_response(continuation_detail(post, actor.id))
 
 
+@bp.get("/latest")
+def latest_articles():
+    statement = (
+        db.select(Post, ArticleSlug.slug)
+        .join(ArticleSlug, ArticleSlug.current_post_id == Post.id)
+        .where(Post.post_type == PostType.ARTICLE.value, readable_post_predicate(None))
+    )
+    page = descending_cursor_page(
+        statement, Post.published_at, Post.id,
+        lambda row: (row.Post.published_at, row.Post.id), scope="latest-articles",
+    )
+    if page is None:
+        return error_response("VALIDATION_ERROR", "游标或分页参数不合法。", 422)
+    rows, meta = page
+    cover_ids = {post.cover_media_id for post, _ in rows if post.cover_media_id is not None}
+    covers = {}
+    if cover_ids:
+        covers = {
+            photo.id: photo for photo in db.session.scalars(public_post_images().where(Media.id.in_(cover_ids)))
+        }
+    return success_response([
+        serialize_public_article(post, slug, covers.get(post.cover_media_id)) for post, slug in rows
+    ], meta=meta)
+
+
 @bp.get("/slug/<slug>")
-@jwt_required(locations=["headers"])
 def get_by_slug(slug):
-    actor = current_user()
-    row = db.session.scalar(db.select(ArticleSlug).where(ArticleSlug.slug == slug))
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    if row is None or not can_read_post(actor.id, row.post, include_archived=True):
+    post = db.session.scalar(
+        db.select(Post).join(ArticleSlug, ArticleSlug.post_id == Post.id).where(
+            ArticleSlug.slug == slug, Post.post_type == PostType.ARTICLE.value, readable_post_predicate(None),
+        )
+    )
+    current = current_article_slug(post.id) if post else None
+    if current is None:
         return error_response("RESOURCE_NOT_FOUND", "Article 不存在。", 404)
-    current = current_article_slug(row.post_id)
     if current != slug:
         response, status = success_response({
             "redirect": True,
-            "canonical": f"/articles/{current}",
-            "post_id": row.post_id,
+            "canonical": f"/posts/{current}",
+            "post_id": post.id,
         }, 301)
-        response.headers["Location"] = f"/articles/{current}"
+        response.headers["Location"] = url_for("posts.get_by_slug", slug=current)
         return response, status
-    return success_response(_detail(row.post,actor))
+    photos = db.session.scalars(
+        public_post_images().where(Post.id == post.id).order_by(Media.created_at, Media.id)
+    ).all()
+    cover = next((photo for photo in photos if photo.id == post.cover_media_id), None)
+    return success_response(serialize_public_article(post, current, cover, photos=photos))
 
 
 @bp.post("/<int:post_id>/read")

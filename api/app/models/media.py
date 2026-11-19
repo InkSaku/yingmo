@@ -63,6 +63,15 @@ class Media(db.Model):
 
     owner = db.relationship("User", foreign_keys=[owner_id])
 
+    def public_image_dict(self):
+        data = self.to_dict()
+        return {
+            key: data[key] for key in (
+                "id", "public_id", "kind", "width", "height", "alt_text", "caption", "alignment",
+                "display_size", "read_path", "display_path", "thumbnail_path", "created_at",
+            )
+        }
+
     def to_dict(self, *, include_manage_paths=False):
         data = {
             "id": self.id,

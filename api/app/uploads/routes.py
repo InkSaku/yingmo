@@ -15,7 +15,7 @@ from sqlalchemy import func
 
 from app.common.auth import current_user
 from app.common.markdown import remove_media_placeholders
-from app.common.pagination import pagination_meta, parse_pagination
+from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db, limiter
 from app.models import Collection, Media, Post, User
@@ -23,10 +23,12 @@ from app.media_memory import (
     can_read_media,
     display_storage_key,
     encode_image_derivatives,
+    public_post_images,
     read_image_display,
     logical_media_item,
     resolve_logical_media,
 )
+from app.posts.browsing import public_article_reference
 from app.storage import get_storage
 
 bp=Blueprint("uploads",__name__)
@@ -340,11 +342,9 @@ def live_photo(pair_id):
 
 
 @bp.get("/images/<public_id>")
-@jwt_required(locations=["headers"])
+@jwt_required(optional=True, locations=["headers"])
 def image(public_id):
     actor=current_user(); media=db.session.scalar(db.select(Media).where(Media.public_id==public_id))
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
     if media is None or not can_read_media(actor,media):
         return error_response("RESOURCE_NOT_FOUND","媒体不存在。",404)
     if media.kind=="live_photo_video":
@@ -358,17 +358,33 @@ def image(public_id):
 
 
 @bp.get("/images/<public_id>/thumbnail")
-@jwt_required(locations=["headers"])
+@jwt_required(optional=True, locations=["headers"])
 def thumbnail(public_id):
     actor=current_user(); media=db.session.scalar(db.select(Media).where(Media.public_id==public_id))
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
     if media is None or media.kind=="live_photo_video" or not can_read_media(actor,media):
         return error_response("RESOURCE_NOT_FOUND","媒体不存在。",404)
-    payload=get_storage().read_if_exists(media.thumbnail_key) if media.thumbnail_key else read_image_display(media)
+    payload = (
+        get_storage().read_if_exists(media.thumbnail_key)
+        if media.thumbnail_key and media.thumbnail_key != media.storage_key else read_image_display(media)
+    )
     if payload is None:
         return error_response("RESOURCE_NOT_FOUND","媒体文件不存在。",404)
     return send_file(BytesIO(payload),mimetype="image/webp",conditional=False,max_age=0)
+
+
+@bp.get("/album")
+def album():
+    page = descending_cursor_page(
+        public_post_images(), Media.created_at, Media.id,
+        lambda row: (row.Media.created_at, row.Media.id), scope="album-photos", default_size=24,
+    )
+    if page is None:
+        return error_response("VALIDATION_ERROR", "游标或分页参数不合法。", 422)
+    rows, meta = page
+    return success_response([
+        {**photo.public_image_dict(), "post": public_article_reference(post, slug)}
+        for photo, post, slug in rows
+    ], meta=meta)
 
 
 @bp.get("/gallery/<public_id>")

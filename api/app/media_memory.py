@@ -1,10 +1,11 @@
 from io import BytesIO
 
 from PIL import Image, UnidentifiedImageError
+from sqlalchemy import and_
 
-from app.access import can_read_post, is_collection_member
+from app.access import can_read_post, is_collection_member, readable_post_predicate
 from app.extensions import db
-from app.models import Collection, Media, MediaKind, Post
+from app.models import ArticleSlug, Collection, Media, MediaKind, Post, PostType
 from app.posts.browsing import serialize_browse_post
 from app.storage import get_storage
 
@@ -37,7 +38,7 @@ def ensure_image_display(media):
     if media.kind == MediaKind.LIVE_PHOTO_VIDEO:
         return media.storage_key
     storage = get_storage()
-    if media.display_key and storage.exists(media.display_key):
+    if media.display_key and media.display_key != media.storage_key and storage.exists(media.display_key):
         return media.display_key
     try:
         image = Image.open(BytesIO(storage.read(media.storage_key)))
@@ -54,7 +55,7 @@ def ensure_image_display(media):
 
 def read_image_display(media):
     storage = get_storage()
-    if media.display_key:
+    if media.display_key and media.display_key != media.storage_key:
         payload = storage.read_if_exists(media.display_key)
         if payload is not None:
             return payload
@@ -62,9 +63,26 @@ def read_image_display(media):
     return storage.read_if_exists(key) if key else None
 
 
+def public_post_images():
+    return (
+        db.select(Media, Post, ArticleSlug.slug)
+        .join(Post, and_(Media.bound_type == "post", Media.bound_id == Post.id, Media.owner_id == Post.author_id))
+        .join(ArticleSlug, ArticleSlug.current_post_id == Post.id)
+        .where(
+            Media.status == "active",
+            Media.deleted_at.is_(None),
+            Media.kind.in_((MediaKind.IMAGE, MediaKind.LIVE_PHOTO_IMAGE)),
+            Post.post_type == PostType.ARTICLE.value,
+            readable_post_predicate(None),
+        )
+    )
+
+
 def can_read_media(actor, media):
-    if actor is None or media is None or media.status != "active" or media.deleted_at is not None:
+    if media is None or media.status != "active" or media.deleted_at is not None:
         return False
+    if actor is None:
+        return db.session.scalar(public_post_images().where(Media.id == media.id)) is not None
     if media.owner_id == actor.id and media.bound_type is None:
         return True
     if media.bound_type == "avatar":

@@ -5,6 +5,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import joinedload, load_only, selectinload
 
 from app.access import is_collection_member, member_collection_ids
+from app.common.markdown import render_safe_markdown_document
+from app.common.time import isoformat_utc
 from app.extensions import db
 from app.models import Media, MediaKind, Post, PostType, User
 from app.posts.continuations import continuation_previews
@@ -25,6 +27,39 @@ def estimate_reading_minutes(body):
     if cjk_count == 0 and latin_words == 0:
         return 0
     return max(1, math.ceil(cjk_count / 300 + latin_words / 200))
+
+
+def public_article_reference(post, slug):
+    data = {
+        "id": post.id,
+        "title": post.title,
+        "slug": slug,
+        "url": f"/posts/{slug}",
+        "published_at": isoformat_utc(post.published_at),
+        "show_location": post.show_location,
+    }
+    if post.show_location:
+        data.update(location=post.location, mood=post.mood)
+    return data
+
+
+def serialize_public_article(post, slug, cover=None, *, photos=None):
+    data = public_article_reference(post, slug)
+    data.update(
+        summary=post.summary,
+        content_excerpt=(post.summary or post.body or "")[:BROWSE_EXCERPT_SOURCE_LIMIT],
+        cover_media=cover.public_image_dict() if cover and cover.bound_id == post.id else None,
+        reading_minutes=estimate_reading_minutes(post.body),
+    )
+    if photos is not None:
+        if post.content_format == "markdown":
+            rendered = render_safe_markdown_document(post.body)
+            data.update(rendered_html=rendered["html"], outline=rendered["outline"])
+        else:
+            data["body"] = post.body
+        data["content_format"] = post.content_format
+        data["bound_media"] = [photo.public_image_dict() for photo in photos]
+    return data
 
 
 def first_display_media(posts):
