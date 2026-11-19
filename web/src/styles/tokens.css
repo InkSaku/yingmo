@@ -95,6 +95,7 @@
   --ps-crayon-green: #23884c;
   --ps-sticker-rim-yellow: #ecd053;
   --ps-signal-ok: var(--ok);
+  --ps-signal-error: var(--error);
   --ps-signal-error-on-ink: #f28b7b;
   --ps-font-sans: var(--font-sans);
   --ps-font-serif: var(--font-serif);
@@ -109,6 +110,8 @@
   --ps-shadow-snap: 0 16px 34px rgb(20 20 20 / 11%);
   --ps-shadow-card: 0 22px 48px rgb(20 20 20 / 13%);
   --ps-shadow-pill: 0 8px 24px rgb(20 20 20 / 14%);
+  --ps-shadow-field: 0 14px 34px rgb(20 20 20 / 7%);
+  --ps-shadow-field-focus: 0 18px 40px rgb(20 20 20 / 9%);
   --ps-shadow-on-ink: 0 20px 52px rgb(0 0 0 / 42%);
   --ps-sticker-drop: drop-shadow(0 12px 20px rgb(20 20 20 / 15%));
   --ps-ease-out: cubic-bezier(.22, 1, .36, 1);

@@ -9,6 +9,7 @@ function returnPath(value) {
   const target = new URL(value, origin);
   if (target.origin !== origin) return "/home";
   const pathname = target.pathname.toLowerCase().replace(/\/$/, "");
+  if (pathname === "/verify-email") return "/verify-email";
   if (pathname !== "/home" && !(import.meta.env.DEV && pathname === "/dev/kit")) {
     return "/home";
   }

@@ -1,14 +1,28 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { RequireSession, PublicOnly } from './auth/RouteGuards.jsx'
+import { MailLinkRoute } from './auth/MailLinkRoute.jsx'
 import { useAuth } from './auth/use-auth.js'
 import { Header, MemberShell } from './Shell.jsx'
 import { HomePage } from '../pages/HomePage.jsx'
 import { LoginPage } from '../pages/LoginPage.jsx'
+import { RegisterPage } from '../pages/RegisterPage.jsx'
+import { ForgotPasswordPage } from '../pages/ForgotPasswordPage.jsx'
+import { ResetPasswordPage } from '../pages/ResetPasswordPage.jsx'
+import { VerifyEmailPage } from '../pages/VerifyEmailPage.jsx'
 import { Button, State } from '../ui/Primitives.jsx'
 
 const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
 const WelcomePage = lazy(() => import('../pages/WelcomePage.jsx'))
+const pageTitles = {
+  '/login': '登录',
+  '/register': '邀请码注册',
+  '/forgot-password': '忘记密码',
+  '/reset-password': '重置密码',
+  '/verify-email': '邮箱验证',
+  '/home': '首页',
+  '/dev/kit': '组件预览',
+}
 
 // 游客首页：已登录直接进 /home；确认登录状态前先留白，避免一闪而过的首页
 function GuestLanding() {
@@ -35,7 +49,7 @@ function SessionStatus({ failed = false }) {
 export function App() {
   const { pathname } = useLocation()
   useEffect(() => {
-    const label = { '/login': '登录', '/home': '首页', '/dev/kit': '组件预览' }[pathname]
+    const label = pageTitles[pathname]
     document.title = label ? `${label} · 映墨` : '映墨'
   }, [pathname])
   const pending = <SessionStatus />
@@ -47,6 +61,10 @@ export function App() {
       <Route element={<PublicOnly pending={pending} failed={failed} />}>
         <Route path="/login" element={<LoginPage />} />
       </Route>
+      <Route path="/register" element={<RegisterPage pending={pending} failed={failed} />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<MailLinkRoute Page={ResetPasswordPage} />} />
+      <Route path="/verify-email" element={<MailLinkRoute Page={VerifyEmailPage} />} />
       <Route element={<RequireSession pending={pending} failed={failed} />}>
         <Route element={<MemberShell />}>
           <Route path="/home" element={<HomePage />} />
