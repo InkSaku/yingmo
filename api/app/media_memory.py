@@ -1,6 +1,6 @@
 from io import BytesIO
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import and_
 
 from app.access import can_read_post, is_collection_member, readable_post_predicate
@@ -24,6 +24,7 @@ def encode_image_derivatives(image):
     display.thumbnail(DISPLAY_MAX_SIZE)
     if display.mode not in ("RGB", "RGBA"):
         display = display.convert("RGBA" if "transparency" in display.info or "A" in display.getbands() else "RGB")
+    display.info.clear()
     display_buffer = BytesIO()
     display.save(display_buffer, "WEBP", quality=90, method=6)
 
@@ -41,11 +42,10 @@ def ensure_image_display(media):
     if media.display_key and media.display_key != media.storage_key and storage.exists(media.display_key):
         return media.display_key
     try:
-        image = Image.open(BytesIO(storage.read(media.storage_key)))
-        image.load()
+        with Image.open(BytesIO(storage.read(media.storage_key))) as image:
+            display_bytes, _ = encode_image_derivatives(ImageOps.exif_transpose(image))
     except (FileNotFoundError, UnidentifiedImageError, OSError):
         return None
-    display_bytes, _ = encode_image_derivatives(image)
     key = display_storage_key(media.public_id)
     storage.put(key, display_bytes, "image/webp")
     media.display_key = key

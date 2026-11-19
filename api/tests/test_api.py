@@ -1,4 +1,7 @@
+from io import BytesIO
+
 import pytest
+from PIL import Image, TiffImagePlugin
 
 
 API = "/api/v1"
@@ -112,6 +115,44 @@ def test_post_visibility_matches_for_query_and_single_post(app, client, author):
             assert set(selected) == expected
             for post_id in visible_ids:
                 assert can_read_post(user_id, db.session.get(Post, post_id)) == (post_id in expected)
+
+
+def test_public_photo_derivatives_strip_exif(client, author):
+    angle = TiffImagePlugin.IFDRational
+    exif = Image.Exif()
+    exif[271] = "Demo camera"
+    exif[274] = 6
+    exif[34853] = {1: "N", 2: (angle(0), angle(0), angle(0)), 3: "E", 4: (angle(0), angle(0), angle(0))}
+    image = BytesIO()
+    Image.new("RGB", (1200, 800), "steelblue").save(image, "JPEG", exif=exif)
+    original_bytes = image.getvalue()
+    image.seek(0)
+
+    headers = bearer(author)
+    media = response_data(client.post(
+        f"{API}/uploads/images", headers=headers, data={"file": (image, "gps.jpg")},
+    ), 201)
+    draft = response_data(client.post(POSTS, headers=headers, json={
+        "title": "散步照片", "body": "一张带定位的照片。", "cover_media_id": media["id"], "slug": "walk",
+    }), 201)
+    response_data(client.post(f"{POSTS}/{draft['id']}/publish", headers=headers, json={}))
+
+    for path, size in [(media["display_path"], (800, 1200)), (media["thumbnail_path"], (427, 640))]:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.mimetype == "image/webp"
+        with Image.open(BytesIO(response.data)) as public:
+            assert public.size == size
+            assert not public.getexif()
+            assert not {"exif", "xmp", "icc_profile"} & public.info.keys()
+
+    path = media["original_download_path"]
+    assert client.get(path).status_code == 401
+    response = client.get(path, headers=headers)
+    assert response.status_code == 200
+    assert response.data == original_bytes
+    with Image.open(BytesIO(response.data)) as original:
+        assert original.getexif().get_ifd(34853)[1] == "N"
 
 
 def test_on_this_day_follows_china_calendar(app, client, author):
