@@ -9,11 +9,10 @@ from sqlalchemy import exists, or_
 
 from app.common.auth import current_user
 from app.common.responses import error_response
-from app.access import can_read_post
 from app.extensions import db
 from app.models import (
     Collection, CollectionMember,
-    Media, Post, PostContinuation, PostMemoryLink,
+    Media, Post, PostContinuation,
 )
 from app.collections.folders import folder_name_paths
 from app.posts.service import current_article_slug
@@ -57,17 +56,6 @@ def export_my_data():
         Media.owner_id == actor.id,
         Media.deleted_at.is_(None),
     ).order_by(Media.id.asc())).all()
-    memory_links = [
-        item for item in db.session.scalars(
-            db.select(PostMemoryLink).where(
-                PostMemoryLink.author_id == actor.id,
-                PostMemoryLink.invalidated_at.is_(None),
-                PostMemoryLink.detached_at.is_(None),
-            ).order_by(PostMemoryLink.id.asc())
-        ).all()
-        if can_read_post(actor.id, item.root_post, include_archived=True)
-        and can_read_post(actor.id, item.contribution_post, include_archived=True)
-    ]
     continuations = db.session.scalars(
         db.select(PostContinuation).join(Post, Post.id == PostContinuation.post_id).where(
             PostContinuation.author_id == actor.id,
@@ -86,7 +74,6 @@ def export_my_data():
                 "posts": len(posts),
                 "collections": len(collections),
                 "media": len(media),
-                "memory_links": len(memory_links),
                 "continuations": len(continuations),
             },
         }
@@ -102,15 +89,6 @@ def export_my_data():
                 "source_post_id": item.source_post_id,
                 "created_at": item.created_at,
             } for item in continuations],
-        }))
-        bundle.writestr("memory_links.json", _json_bytes({
-            "version": 1,
-            "items": [{
-                "root_post_id": item.root_post_id,
-                "contribution_post_id": item.contribution_post_id,
-                "collection_id": item.collection_id,
-                "created_at": item.created_at,
-            } for item in memory_links],
         }))
         # 只解析当前仍是成员的合集：被移出后不能通过导出拿到目录名。
         folder_paths = folder_name_paths([item.id for item in collections])

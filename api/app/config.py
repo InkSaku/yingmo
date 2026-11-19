@@ -19,13 +19,6 @@ def _db_url(name, default):
     return os.getenv(name, default).strip()
 
 
-def _env_bool(name, default=False):
-    value = os.getenv(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
 class BaseConfig:
     APP_ENV = "development"
     DEBUG = False
@@ -54,7 +47,6 @@ class BaseConfig:
     RATE_LIMIT_REFRESH = os.getenv("RATE_LIMIT_REFRESH", "30 per minute")
     RATE_LIMIT_UPLOAD = os.getenv("RATE_LIMIT_UPLOAD", "120 per hour")
 
-    MEMORY_CONTRIBUTIONS_ENABLED = _env_bool("MEMORY_CONTRIBUTIONS_ENABLED", False)
     UPLOAD_ROOT = Path(os.getenv("UPLOAD_ROOT", BASE_DIR / "uploads")).expanduser()
     MEDIA_STORAGE_BACKEND = os.getenv("MEDIA_STORAGE_BACKEND", "local").strip().lower()
     S3_BUCKET = os.getenv("S3_BUCKET", "").strip()

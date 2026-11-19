@@ -598,7 +598,7 @@ def member_options():
 @jwt_required(locations=["headers"])
 def remove_post(collection_id):
     from app.posts.continuations import break_links_for_post
-    from app.posts.memory_contributions import invalidate_links_for_post, lock_post_scope
+    from app.posts.service import lock_post_scope
 
     actor = current_user()
     data = request.get_json(silent=True) or {}
@@ -611,7 +611,6 @@ def remove_post(collection_id):
         return error_response("RESOURCE_NOT_FOUND", "Collection 不存在。", 404)
     if post is None or post.collection_id != collection.id or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    invalidate_links_for_post(post.id, "post_removed_from_collection")
     break_links_for_post(post.id, "post_removed_from_collection")
     post.collection_id = None
     post.collection_folder_id = None
@@ -827,7 +826,7 @@ def put_highlights(collection_id):
 @bp.delete("/<int:collection_id>")
 @jwt_required(locations=["headers"])
 def delete(collection_id):
-    from app.posts.memory_contributions import lock_collection
+    from app.posts.service import lock_collection
 
     actor = current_user()
     collection = lock_collection(collection_id)

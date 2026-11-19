@@ -129,8 +129,6 @@ def restore_revision_snapshot(post, revision, actor):
     post.collection = collection
     if previous_collection_id != (collection.id if collection is not None else None):
         from app.posts.continuations import break_links_for_post
-        from app.posts.memory_contributions import invalidate_links_for_post
-        invalidate_links_for_post(post.id, "revision_collection_changed")
         break_links_for_post(post.id, "revision_collection_changed")
         post.collection_folder_id = None
         post.collection_sort_order = None

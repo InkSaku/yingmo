@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import hashlib
 
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.access import is_collection_member
 from app.common.validation import SLUG_RE, normalize_name, slugify
@@ -95,6 +96,39 @@ def apply_category(post, category_id):
     if category is None or not category.is_active:
         raise DomainError("VALIDATION_ERROR", "Category 不存在或已停用。", 422)
     post.category = category
+
+
+def _locked(statement):
+    return statement.with_for_update().execution_options(populate_existing=True)
+
+
+def lock_collection(collection_id):
+    return db.session.scalar(_locked(db.select(Collection).where(Collection.id == collection_id)))
+
+
+def lock_post_scope(post_id, target_collection_id=None, extra_post_ids=()):
+    """Lock collections before posts, in ascending ID order within each group."""
+    source_collection_id = db.session.scalar(db.select(Post.collection_id).where(Post.id == post_id))
+    collection_ids = {source_collection_id}
+    if isinstance(target_collection_id, int) and not isinstance(target_collection_id, bool):
+        collection_ids.add(target_collection_id)
+    for collection_id in sorted(collection_ids - {None}):
+        lock_collection(collection_id)
+
+    posts = db.session.scalars(_locked(
+        db.select(Post).where(Post.id.in_({post_id, *extra_post_ids})).order_by(Post.id)
+    )).all()
+    post = next((item for item in posts if item.id == post_id), None)
+    if post is not None and post.collection_id != source_collection_id:
+        raise StaleDataError(f"Post {post_id} changed collection while acquiring locks.")
+    return post
+
+
+def lock_collection_posts(collection_id):
+    """Lock all posts in a collection after the caller has locked the collection."""
+    return db.session.scalars(_locked(
+        db.select(Post).where(Post.collection_id == collection_id).order_by(Post.id)
+    )).all()
 
 
 def apply_collection(post, actor_id, collection_id):

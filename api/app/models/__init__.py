@@ -11,7 +11,6 @@ from .post import (
 from .revision import PostRevision
 from .session import RefreshSession
 from .admin import AdminLog, SiteSetting
-from .memory import PostMemoryLink
 from .continuation import PostContinuation
 from .link import PostLink
 
@@ -25,6 +24,6 @@ __all__ = [
     "PostRevision",
     "RefreshSession",
     "AdminLog", "SiteSetting",
-    "PostMemoryLink", "PostContinuation", "PostLink",
+    "PostContinuation", "PostLink",
 ]
 

@@ -22,7 +22,7 @@ from app.models import (
 )
 from app.posts.service import (
     DomainError, apply_category, apply_collection, apply_collection_folder, apply_tags,
-    current_article_slug, publish_post, update_article_slug,
+    current_article_slug, lock_post_scope, publish_post, update_article_slug,
 )
 from app.posts.browsing import estimate_reading_minutes, serialize_browse_posts, serialize_public_article
 from app.posts.revisions import (
@@ -38,11 +38,7 @@ from app.posts.continuations import (
     link_candidates, link_existing, posts_in_chains, prepare_continuation_publish, set_chain_visibility,
     unlink_source,
 )
-from app.posts.memory_contributions import (
-    create_contribution_draft, detach_memory_link, ensure_memory_scope_update,
-    invalidate_links_for_post, lock_post_scope, memory_management, memory_summary,
-    memory_thread, validate_memory_contribution_publish,
-)
+
 
 bp = Blueprint("posts", __name__)
 
@@ -76,7 +72,6 @@ def _serialize(post, include_body=True, *, actor_id=None, management=False):
         data["collection_folder_id"] = None
         data["collection_path"] = []
     if management:
-        data["memory_link"] = memory_management(post)
         data["continuation"] = continuation_management(post)
     if include_body:
         media = db.session.scalars(
@@ -180,7 +175,6 @@ def _detail(post,actor):
     data=_serialize(post,actor_id=actor.id)
     data["canonical"]=(f"/articles/{current_article_slug(post.id)}" if post.post_type=="article" else f"/notes/{post.id}")
     data["previous"]=None; data["next"]=None; data["related"]=[]; data["experience"]=None
-    data["memory"] = memory_summary(post, actor.id)
     data["continuation"] = continuation_detail(post, actor.id)
     # 已经在“后来”里的续写不再重复列进“提到这篇的”。
     data["mentions"] = mentions_of(
@@ -219,7 +213,6 @@ def _apply_patch(post, actor, data):
     unknown = sorted(set(data) - allowed)
     if unknown:
         raise DomainError("VALIDATION_ERROR", "包含不支持的字段。", 422, [{"fields": unknown}])
-    ensure_memory_scope_update(post, data)
     guard_continuation_patch(post, data)
 
     if "post_type" in data:
@@ -285,7 +278,6 @@ def _apply_patch(post, actor, data):
         apply_collection(post, actor.id, data["collection_id"])
         # apply_collection 写的是关系属性，post.collection_id 要到 flush 才同步。
         if (post.collection.id if post.collection else None) != previous_collection_id:
-            invalidate_links_for_post(post.id, "post_collection_changed")
             break_links_for_post(post.id, "post_collection_changed")
 
     if "collection_folder_id" in data:
@@ -508,74 +500,6 @@ def get_post(post_id):
     if not can_read_post(actor.id, post, include_archived=True):
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     return success_response(_detail(post,actor))
-
-
-@bp.get("/<int:post_id>/memory-thread")
-@jwt_required(locations=["headers"])
-def get_memory_thread(post_id):
-    actor = current_user()
-    args = parse_pagination(default_size=20, max_size=50)
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    if not args:
-        return error_response("VALIDATION_ERROR", "分页参数不合法。", 422)
-    post = db.session.get(Post, post_id)
-    try:
-        data, meta = memory_thread(post, actor.id, page=args[0], size=args[1])
-    except DomainError as error:
-        return _handle_domain(error)
-    return success_response(data, meta=meta)
-
-
-@bp.post("/<int:post_id>/memory-contributions")
-@jwt_required(locations=["headers"])
-def create_memory_contribution(post_id):
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict) or set(data) != {"client_request_id"}:
-        return error_response("VALIDATION_ERROR", "请求仅接受 client_request_id。", 422)
-    # 和 root 的移动、删除互斥，否则新关系可能逃过失效。
-    source = lock_post_scope(post_id)
-    try:
-        contribution, created = create_contribution_draft(
-            source, actor, data.get("client_request_id")
-        )
-    except (DomainError, IntegrityError) as error:
-        db.session.rollback()
-        if isinstance(error, IntegrityError):
-            return error_response("DUPLICATE_RESOURCE", "无法创建补充草稿。", 409)
-        return _handle_domain(error)
-    return success_response(
-        _serialize(contribution, actor_id=actor.id, management=True),
-        201 if created else 200,
-    )
-
-
-@bp.post("/<int:post_id>/memory-link/detach")
-@jwt_required(locations=["headers"])
-def detach_memory_contribution(post_id):
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict) or set(data) != {"expected_version", "destination"}:
-        return error_response("VALIDATION_ERROR", "请求字段不合法。", 422)
-    post = lock_post_scope(post_id)
-    if post is None or post.deleted_at is not None:
-        return error_response("RESOURCE_NOT_FOUND", "共同回忆补充不存在。", 404)
-    try:
-        detached = detach_memory_link(
-            post,
-            actor.id,
-            expected_version=data.get("expected_version"),
-            destination=data.get("destination"),
-        )
-    except DomainError as error:
-        db.session.rollback()
-        return _handle_domain(error)
-    return success_response(_serialize(detached, actor_id=actor.id, management=True))
 
 
 @bp.get("/link-preview")
@@ -838,9 +762,6 @@ def publish(post_id):
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     data = request.get_json(silent=True) or {}
     try:
-        validate_memory_contribution_publish(
-            post, actor.id, data.get("expected_version")
-        )
         prepare_continuation_publish(post, confirm_widen=data.get("confirm_widen_chain"))
         slug = publish_post(post, actor.id, data.get("slug"))
         db.session.commit()
@@ -893,11 +814,9 @@ def move_collection(post_id):
         source_edit_version = post.edit_version
         before = snapshot_post(post) if post.was_published else None
         previous_collection_id = post.collection_id
-        ensure_memory_scope_update(post, data)
         apply_collection(post, actor.id, data["collection_id"])
         # apply_collection 写的是关系属性，post.collection_id 要到 flush 才同步。
         if (post.collection.id if post.collection else None) != previous_collection_id:
-            invalidate_links_for_post(post.id, "post_collection_changed")
             break_links_for_post(post.id, "post_collection_changed")
         if before is not None:
             create_revision(
@@ -921,10 +840,6 @@ def remove_from_collection(post_id):
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    try:
-        ensure_memory_scope_update(post, {"collection_id": None})
-    except DomainError as error:
-        return _handle_domain(error)
     source_edit_version = post.edit_version
     before = snapshot_post(post) if post.was_published else None
     post.collection_id = None
@@ -932,7 +847,6 @@ def remove_from_collection(post_id):
     post.collection_sort_order = None
     post.collection_highlight_order = None
     post.visibility = PostVisibility.PRIVATE.value
-    invalidate_links_for_post(post.id, "post_removed_from_collection")
     break_links_for_post(post.id, "post_removed_from_collection")
     if before is not None:
         create_revision(
@@ -953,7 +867,6 @@ def delete_post(post_id):
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    invalidate_links_for_post(post.id, "post_deleted")
     if not post.was_published:
         discard_draft_link(post.id)
         discard_post_links(post.id)
