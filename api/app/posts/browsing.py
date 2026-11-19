@@ -4,7 +4,6 @@ import re
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload, load_only, selectinload
 
-from app.access import is_collection_member, member_collection_ids
 from app.common.markdown import render_safe_markdown_document
 from app.common.time import isoformat_utc
 from app.extensions import db
@@ -96,7 +95,6 @@ def _preload_browse_relations(posts):
             load_only(Post.id),
             joinedload(Post.author),
             joinedload(Post.category),
-            joinedload(Post.collection),
             joinedload(Post.cover_media),
             selectinload(Post.tags),
         ).where(Post.id.in_([post.id for post in posts]))
@@ -125,7 +123,7 @@ def note_visual_counts(posts):
     return {bound_id: count for bound_id, count in rows}
 
 
-def serialize_browse_post(post, *, actor_id=None, display_media=None, slugs=None, member_ids=None, visual_counts=None, continuations=None):
+def serialize_browse_post(post, *, actor_id=None, display_media=None, slugs=None, visual_counts=None, continuations=None):
     data = post.to_dict(include_body=False)
     data["content_excerpt"] = (post.summary or post.body or "")[:BROWSE_EXCERPT_SOURCE_LIMIT]
     if post.post_type == PostType.ARTICLE.value:
@@ -135,23 +133,6 @@ def serialize_browse_post(post, *, actor_id=None, display_media=None, slugs=None
     else:
         data["reading_minutes"] = None
 
-    collection_visible = (
-        post.collection
-        and post.collection.deleted_at is None
-        and (
-            actor_id is None
-            or (
-                post.collection.id in member_ids
-                if member_ids is not None
-                else is_collection_member(actor_id, post.collection)
-            )
-        )
-    )
-    data["collection"] = (
-        {"id": post.collection.id, "name": post.collection.name, "slug": post.collection.slug}
-        if collection_visible else None
-    )
-    data["collection_folder_id"] = post.collection_folder_id if collection_visible else None
     selected_media = post.cover_media if _active_media(post.cover_media) else (display_media or {}).get(post.id)
     data["display_media"] = selected_media.to_dict() if selected_media else None
     # 列表缩略图只显示第一张；随记另给出图片总数（Live Photo 按一组计），前端据此标出“共几张”。
@@ -170,12 +151,8 @@ def serialize_browse_posts(posts, *, actor_id=None):
     media = first_display_media(posts)
     visual_counts = note_visual_counts(posts)
     slugs = current_article_slugs([post.id for post in posts if post.post_type == PostType.ARTICLE.value])
-    member_ids = (
-        member_collection_ids(actor_id, {post.collection for post in posts})
-        if actor_id is not None else None
-    )
     continuations = continuation_previews(posts, actor_id)
     return [
-        serialize_browse_post(post, actor_id=actor_id, display_media=media, slugs=slugs, member_ids=member_ids, visual_counts=visual_counts, continuations=continuations)
+        serialize_browse_post(post, actor_id=actor_id, display_media=media, slugs=slugs, visual_counts=visual_counts, continuations=continuations)
         for post in posts
     ]

@@ -8,8 +8,7 @@ from app.posts.browsing import serialize_browse_posts
 
 RELATED_LIMIT = 4
 # The major weights preserve the declared hierarchy even when an Article has
-# the maximum 20 Tags: Collection > Category > tag overlap > author.
-COLLECTION_SCORE = 10_000
+# the maximum 20 Tags: Category > tag overlap > author.
 CATEGORY_SCORE = 1_000
 TAG_SCORE = 10
 AUTHOR_SCORE = 1
@@ -27,8 +26,6 @@ def related_articles(post, actor_id, *, limit=RELATED_LIMIT):
     tag_ids = [tag.id for tag in active_tags]
     relation_filters = []
 
-    if post.collection_id is not None:
-        relation_filters.append(Post.collection_id == post.collection_id)
     if post.category_id is not None and post.category and post.category.is_active:
         relation_filters.append(Post.category_id == post.category_id)
 
@@ -54,10 +51,6 @@ def related_articles(post, actor_id, *, limit=RELATED_LIMIT):
     score = case(
         (Post.author_id == post.author_id, AUTHOR_SCORE), else_=0
     )
-    if post.collection_id is not None:
-        score = score + case(
-            (Post.collection_id == post.collection_id, COLLECTION_SCORE), else_=0
-        )
     if post.category_id is not None and post.category and post.category.is_active:
         score = score + case(
             (Post.category_id == post.category_id, CATEGORY_SCORE), else_=0
@@ -71,6 +64,7 @@ def related_articles(post, actor_id, *, limit=RELATED_LIMIT):
             readable_post_predicate(actor_id, include_archived=True),
             Post.post_type == PostType.ARTICLE.value,
             Post.id != post.id,
+            Post.published_at.is_not(None),
             or_(*relation_filters),
         )
         .order_by(score.desc(), Post.published_at.desc(), Post.id.desc())
@@ -82,8 +76,6 @@ def related_articles(post, actor_id, *, limit=RELATED_LIMIT):
     items = serialize_browse_posts(candidates, actor_id=actor_id)
     for candidate, item in zip(candidates, items, strict=True):
         reasons = []
-        if post.collection_id is not None and candidate.collection_id == post.collection_id:
-            reasons.append(f"同属「{post.collection.name}」合集")
         if (
             post.category_id is not None
             and candidate.category_id == post.category_id

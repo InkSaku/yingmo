@@ -47,23 +47,13 @@ class Post(db.Model):
         db.CheckConstraint("visibility IN ('public', 'private')", name="ck_posts_visibility"),
         db.CheckConstraint("moderation_status IN ('active', 'hidden')", name="ck_posts_moderation"),
         db.CheckConstraint("edit_version >= 1", name="ck_posts_edit_version"),
-        db.CheckConstraint(
-            "collection_highlight_order IS NULL OR collection_highlight_order >= 0",
-            name="ck_posts_collection_highlight_order",
-        ),
         db.Index("ix_posts_author_published", "author_id", "published_at"),
         db.Index("ix_posts_type_status_visibility_published", "post_type", "status", "visibility", "published_at"),
-        db.Index("ix_posts_collection_published", "collection_id", "published_at"),
-        db.Index("ix_posts_collection_highlight", "collection_id", "collection_highlight_order"),
-        db.Index("ix_posts_collection_folder", "collection_folder_id"),
         db.Index("ix_posts_category_published", "category_id", "published_at"),
     )
 
     id = db.Column(db.Integer, primary_key=True)
     author_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
-    collection_id = db.Column(db.Integer, db.ForeignKey("collections.id", ondelete="SET NULL"), nullable=True)
-    # 空值表示合集根目录；只在 Post 仍属于同一 Collection 时有意义。
-    collection_folder_id = db.Column(db.Integer, db.ForeignKey("collection_folders.id", ondelete="SET NULL"), nullable=True)
     post_type = db.Column(db.String(20), nullable=False)
     title = db.Column(db.String(240), nullable=True)
     summary = db.Column(db.String(500), nullable=True)
@@ -82,8 +72,6 @@ class Post(db.Model):
     show_location = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     external_video_url = db.Column(db.String(1000), nullable=True)
     slug_candidate = db.Column(db.String(180), nullable=True)
-    collection_sort_order = db.Column(db.Integer, nullable=True)
-    collection_highlight_order = db.Column(db.Integer, nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
     edit_version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
@@ -92,7 +80,6 @@ class Post(db.Model):
     __mapper_args__ = {"version_id_col": edit_version}
 
     author = db.relationship("User")
-    collection = db.relationship("Collection", back_populates="posts")
     cover_media = db.relationship("Media", foreign_keys=[cover_media_id])
     category = db.relationship("Category")
     tags = db.relationship("Tag", secondary=post_tags)
@@ -112,7 +99,6 @@ class Post(db.Model):
         data = {
             "id": self.id,
             "author": self.author.public_dict() if self.author else None,
-            "collection_id": self.collection_id,
             "post_type": self.post_type,
             "title": self.title,
             "summary": self.summary,
@@ -145,8 +131,6 @@ class Post(db.Model):
             "show_location": self.show_location,
             "external_video_url": self.external_video_url,
             "slug_candidate": self.slug_candidate if not self.was_published else None,
-            "collection_sort_order": self.collection_sort_order,
-            "collection_highlight_order": self.collection_highlight_order,
             "created_at": isoformat_utc(self.created_at),
             "updated_at": isoformat_utc(self.updated_at),
             "edit_version": self.edit_version,

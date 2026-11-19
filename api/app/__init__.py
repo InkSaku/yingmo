@@ -97,7 +97,7 @@ def _register_document_routes(app):
 
     protected_rules = (
         "/articles", "/articles/<path:rest>", "/notes", "/notes/<path:rest>",
-        "/collections", "/collections/<path:rest>", "/users/<path:rest>",
+        "/users/<path:rest>",
         "/archive", "/archive/<path:rest>", "/categories", "/categories/<path:rest>",
         "/tags", "/tags/<path:rest>", "/search", "/write", "/write/<path:rest>",
         "/me", "/me/<path:rest>", "/admin", "/admin/<path:rest>",
@@ -122,7 +122,7 @@ def _register_document_routes(app):
 
     @app.get("/robots.txt")
     def robots():
-        body = "User-agent: *\nDisallow: /articles\nDisallow: /notes\nDisallow: /collections\nDisallow: /users\nDisallow: /archive\nDisallow: /categories\nDisallow: /tags\nDisallow: /search\nDisallow: /me\nDisallow: /admin\n"
+        body = "User-agent: *\nDisallow: /articles\nDisallow: /notes\nDisallow: /users\nDisallow: /archive\nDisallow: /categories\nDisallow: /tags\nDisallow: /search\nDisallow: /me\nDisallow: /admin\n"
         response = make_response(body)
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
         return response

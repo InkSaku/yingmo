@@ -37,8 +37,6 @@ from app.extensions import db  # noqa: E402
 from app.media_memory import display_storage_key, encode_image_derivatives  # noqa: E402
 from app.models import (  # noqa: E402
     Category,
-    Collection,
-    CollectionMember,
     Media,
     Post,
     PostStatus,
@@ -77,35 +75,10 @@ PHOTO_ALT = {
 
 
 @dataclass(frozen=True)
-class CollectionExample:
-    name: str
-    description: str
-    members: tuple[str, ...]  # 创建者在第一位
-    cover: str | None = None
-
-
-COLLECTIONS = {
-    "city": CollectionExample(
-        "一起走过的城市", "从陌生街道到深夜便利店，我们共同留下的城市切片。",
-        ("demo_xiaoyu", "demo_anan", "demo_lili"), cover="river-path.jpg",
-    ),
-    "table": CollectionExample(
-        "四季餐桌", "饭菜、甜点、失败的烘焙，以及值得再去一次的小店。",
-        ("demo_anan", "demo_mumu"),
-    ),
-    "ordinary": CollectionExample(
-        "普通日子的闪光", "没有大事件，也值得被记住的日常瞬间。",
-        ("demo_mumu", "demo_xiaoyu", NEW_MEMBER),
-    ),
-}
-
-
-@dataclass(frozen=True)
 class PostExample:
     author: str
     body: str
     title: str | None = None
-    collection: str | None = None
     visibility: PostVisibility = PostVisibility.PRIVATE
     cover: str | None = None
     photos: tuple[str, ...] = ()
@@ -141,17 +114,17 @@ $$
     PostExample(author="demo_xiaoyu", body="关灯以后还能听见楼下有人在收伞。"),
     PostExample(
         author="demo_anan", body="整理相机才发现，沿河走一趟竟然拍了九张。",
-        collection="city", photos=tuple(PHOTO_ALT), location="杭州·运河边", mood="松弛",
+        photos=tuple(PHOTO_ALT), location="杭州·运河边", mood="松弛",
     ),
     PostExample(
         author="demo_mumu", title="在厨房等面包膨起来",
         body="第一盘烤焦了，第二盘中间还软。等第三盘的时候，安安把门打开了一条缝。\n\n"
         "最后我们在餐桌上把面包掰开，挑还冒热气的那一侧先吃。",
-        collection="table", cover="table.jpg",
+        cover="table.jpg",
     ),
     PostExample(
         author="demo_mumu", body="楼梯转角原来有一扇这么高的窗。",
-        collection="ordinary", photos=("stairwell.jpg",),
+        photos=("stairwell.jpg",),
     ),
 )
 
@@ -262,51 +235,18 @@ def get_or_create_taxonomy() -> tuple[Category, list[Tag]]:
     return category, tags
 
 
-def create_collections(users, batch, now, written_keys) -> dict[str, Collection]:
-    collections = {}
-    created_at = now - timedelta(days=TIMELINE_DAYS + 7)
-    for index, (key, example) in enumerate(COLLECTIONS.items(), start=1):
-        creator, *members = example.members
-        # 第一批用干净的名字；再次追加时同名合集已存在，才加批次尾号区分
-        taken = db.session.scalar(
-            db.select(Collection.id).where(Collection.creator_id == users[creator].id, Collection.name == example.name)
-        )
-        collection = Collection(
-            creator_id=users[creator].id, name=f"{example.name} · {batch[-4:]}" if taken else example.name,
-            slug=f"demo-{batch}-{index}", description=example.description, created_at=created_at,
-            member_links=[
-                CollectionMember(
-                    user_id=users[member].id,
-                    added_at=now - timedelta(days=1) if member == NEW_MEMBER else created_at,
-                )
-                for member in members
-            ],
-        )
-        db.session.add(collection)
-        db.session.flush()
-        if example.cover:
-            collection.cover_media = store_image(
-                example.cover, collection.creator_id, "collection", collection.id, created_at, written_keys,
-            )
-        collections[key] = collection
-    return collections
-
-
 def timeline_example(index, rng, users) -> PostExample:
-    collection_keys = tuple(COLLECTIONS)
-    collection = collection_keys[index % len(collection_keys)] if index % 6 >= 2 else None
-    candidates = COLLECTIONS[collection].members if collection else users
-    author = rng.choice([username for username in candidates if username != NEW_MEMBER])
+    author = rng.choice([username for username in users if username != NEW_MEMBER])
     visibility = PostVisibility.PUBLIC if index % 6 == 0 else PostVisibility.PRIVATE
     photo = rng.choice(tuple(PHOTO_ALT)) if index % 8 == 0 else None
     if rng.random() < 0.42:
         return PostExample(
             author=author, title=f"{rng.choice(ARTICLE_TITLES)}（{index + 1}）",
             body="\n\n".join(rng.sample(ARTICLE_PARAGRAPHS, k=rng.randint(2, 4))),
-            collection=collection, visibility=visibility, cover=photo,
+            visibility=visibility, cover=photo,
         )
     return PostExample(
-        author=author, body=rng.choice(NOTE_BODIES), collection=collection, visibility=visibility,
+        author=author, body=rng.choice(NOTE_BODIES), visibility=visibility,
         photos=(photo,) if photo else (), location=rng.choice(LOCATIONS), mood=rng.choice(MOODS),
     )
 
@@ -325,16 +265,14 @@ def add_post_media(post, example, published_at, written_keys):
         post.body += "\n\n" + "\n\n".join(f"[[ym-media:{photo.id}]]" for photo in photos)
 
 
-def create_posts(count, rng, users, collections, category, tags, batch, now, written_keys) -> list[Post]:
+def create_posts(count, rng, users, category, tags, batch, now, written_keys) -> list[Post]:
     posts = []
-    collection_orders = Counter()
     for index in range(count):
         example = POST_EXAMPLES[index] if index < len(POST_EXAMPLES) else timeline_example(index, rng, users)
         article = example.title is not None
         published_at = now - timedelta(hours=2, days=TIMELINE_DAYS * index // (count - 1))
-        collection = collections.get(example.collection)
         post = Post(
-            author_id=users[example.author].id, collection=collection,
+            author_id=users[example.author].id,
             post_type=PostType.ARTICLE if article else PostType.NOTE,
             title=example.title, body=example.body, status=PostStatus.PUBLISHED,
             visibility=example.visibility, published_at=published_at,
@@ -343,13 +281,6 @@ def create_posts(count, rng, users, collections, category, tags, batch, now, wri
             updated_at=published_at,
         )
         post.tags = rng.sample(tags, k=rng.randint(1, 3 if article else 2))
-        if collection is not None:
-            order = collection_orders[collection.id]
-            post.collection_sort_order = order
-            post.collection_highlight_order = order if order < 3 else None
-            collection_orders[collection.id] += 1
-            # 生成顺序由近及远，最终保留最早一篇合集内容的发布时间。
-            collection.first_shared_at = published_at
         if article:
             post.category = category
             post.summary = rng.choice(ARTICLE_PARAGRAPHS) if index >= len(POST_EXAMPLES) else None
@@ -384,8 +315,7 @@ def main() -> int:
         try:
             users = get_or_create_users(now, written_keys)
             category, tags = get_or_create_taxonomy()
-            collections = create_collections(users, batch, now, written_keys)
-            posts = create_posts(args.posts, rng, users, collections, category, tags, batch, now, written_keys)
+            posts = create_posts(args.posts, rng, users, category, tags, batch, now, written_keys)
             db.session.commit()
         except (Exception, KeyboardInterrupt):
             db.session.rollback()
@@ -399,13 +329,11 @@ def main() -> int:
 
         counts = Counter(post.post_type for post in posts)
         print(
-            f"已生成演示批次：{len(users)} 位成员，{len(collections)} 个合集，"
+            f"已生成演示批次：{len(users)} 位成员，"
             f"{counts[PostType.ARTICLE]} 篇文章，{counts[PostType.NOTE]} 条随记。"
         )
         print(f"演示账号：{' / '.join(users)}")
         print(f"初始密码：{PASSWORD}")
-        for collection in collections.values():
-            print(f"  /collections/{collection.slug}")
     return 0
 
 

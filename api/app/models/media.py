@@ -23,7 +23,7 @@ class Media(db.Model):
             name="ck_media_kind",
         ),
         db.CheckConstraint(
-            "bound_type IS NULL OR bound_type IN ('post', 'collection', 'avatar')",
+            "bound_type IS NULL OR bound_type IN ('post', 'avatar')",
             name="ck_media_bound_type",
         ),
         db.CheckConstraint("status IN ('active', 'hidden')", name="ck_media_status"),

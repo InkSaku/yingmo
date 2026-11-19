@@ -1,19 +1,13 @@
 from flask import Blueprint, request
 from flask_jwt_extended import jwt_required
-from sqlalchemy import exists, func, or_
-from sqlalchemy.orm import selectinload
+from sqlalchemy import func
 
-from app.access import collection_member_predicate, readable_post_predicate
+from app.access import readable_post_predicate
 from app.common.auth import current_user
 from app.common.responses import error_response, success_response
-from app.common.time import isoformat_utc
 from app.extensions import db
 from app.common.pagination import pagination_meta, parse_pagination
-from app.models import (
-    Collection, CollectionMember, Post,
-    PostVisibility, User, UserStatus,
-)
-from app.posts.service import current_article_slug
+from app.models import Post, User, UserStatus
 from app.posts.browsing import serialize_browse_posts
 
 bp = Blueprint("users", __name__)
@@ -22,13 +16,12 @@ bp = Blueprint("users", __name__)
 def _profile_pagination():
     try:
         posts_page = int(request.args.get("posts_page", 1))
-        collections_page = int(request.args.get("collections_page", 1))
         page_size = int(request.args.get("page_size", 20))
     except (TypeError, ValueError):
         return None
-    if posts_page < 1 or collections_page < 1 or page_size < 1 or page_size > 50:
+    if posts_page < 1 or page_size < 1 or page_size > 50:
         return None
-    return posts_page, collections_page, page_size
+    return posts_page, page_size
 
 
 @bp.get("/<username>")
@@ -50,17 +43,11 @@ def profile(username):
     pagination = _profile_pagination()
     if pagination is None:
         return error_response("VALIDATION_ERROR", "分页参数不合法。", 422)
-    posts_page, collections_page, page_size = pagination
-
-    public_profile_post = or_(
-        Post.collection_id.is_not(None),
-        Post.visibility == PostVisibility.PUBLIC.value,
-    )
+    posts_page, page_size = pagination
 
     post_stmt = db.select(Post).where(
         Post.author_id == user.id,
-        readable_post_predicate(actor.id, include_archived=True),
-        public_profile_post,
+        readable_post_predicate(None),
     )
     visible_post_count = db.session.scalar(
         db.select(func.count()).select_from(post_stmt.order_by(None).subquery())
@@ -70,36 +57,13 @@ def profile(username):
         .offset((posts_page - 1) * page_size).limit(page_size)
     ).all()
 
-    collection_stmt = db.select(Collection).where(
-        collection_member_predicate(actor.id),
-        or_(
-            Collection.creator_id == user.id,
-            exists().where(
-                CollectionMember.collection_id == Collection.id,
-                CollectionMember.user_id == user.id,
-            ),
-        ),
-    )
-    visible_collection_count = db.session.scalar(
-        db.select(func.count()).select_from(collection_stmt.order_by(None).subquery())
-    ) or 0
-    collections = db.session.scalars(
-        collection_stmt.order_by(Collection.updated_at.desc(), Collection.id.desc())
-        .offset((collections_page - 1) * page_size).limit(page_size)
-    ).all()
-
     serialized_posts = serialize_browse_posts(posts, actor_id=actor.id)
     return success_response({
         "user": user.public_dict(),
         "posts": serialized_posts,
-        "collections": [c.to_dict() for c in collections],
         "visible_post_count": visible_post_count,
-        "visible_collection_count": visible_collection_count,
     }, meta={
         "posts_pagination": pagination_meta(posts_page, page_size, visible_post_count)["pagination"],
-        "collections_pagination": pagination_meta(
-            collections_page, page_size, visible_collection_count
-        )["pagination"],
     })
 
 
@@ -160,44 +124,10 @@ def my_overview():
     actor=current_user()
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
-    my_collections=db.select(Collection.id).where(
-        Collection.deleted_at.is_(None),
-        or_(
-            Collection.creator_id==actor.id,
-            exists().where(CollectionMember.collection_id==Collection.id,CollectionMember.user_id==actor.id),
-        ),
-    )
     return success_response({
         "user":actor.self_dict(),
         "counts":{
             "posts":db.session.scalar(db.select(func.count(Post.id)).where(Post.author_id==actor.id,Post.deleted_at.is_(None))) or 0,
             "drafts":db.session.scalar(db.select(func.count(Post.id)).where(Post.author_id==actor.id,Post.status=="draft",Post.deleted_at.is_(None))) or 0,
-            "collections":db.session.scalar(db.select(func.count()).select_from(my_collections.subquery())) or 0,
         },
     })
-
-
-@bp.get("/me/collections")
-@jwt_required(locations=["headers"])
-def my_collections():
-    actor=current_user(); args=parse_pagination()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
-    if not args:
-        return error_response("VALIDATION_ERROR","分页参数不合法。",422)
-    page,size=args
-    stmt=db.select(Collection).options(selectinload(Collection.member_links)).where(
-        Collection.deleted_at.is_(None),
-        or_(
-            Collection.creator_id==actor.id,
-            exists().where(CollectionMember.collection_id==Collection.id,CollectionMember.user_id==actor.id),
-        ),
-    )
-    total=db.session.scalar(db.select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
-    rows=db.session.scalars(stmt.order_by(Collection.updated_at.desc(),Collection.id.desc()).offset((page-1)*size).limit(size)).all()
-    data=[]
-    for collection in rows:
-        item=collection.to_dict()
-        item["member_count"]=len(collection.member_links)+1
-        data.append(item)
-    return success_response(data,meta=pagination_meta(page,size,total))

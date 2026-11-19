@@ -1,7 +1,6 @@
 def register_blueprints(app):
     from app.auth.routes import bp as auth_bp
     from app.posts.routes import bp as posts_bp
-    from app.collections.routes import bp as collections_bp
     from app.users.routes import bp as users_bp
     from app.search.routes import bp as search_bp
     from app.archive.routes import bp as archive_bp
@@ -14,7 +13,6 @@ def register_blueprints(app):
     for blueprint, prefix in (
         (auth_bp, "/api/v1/auth"),
         (posts_bp, "/api/v1/posts"),
-        (collections_bp, "/api/v1/collections"),
         (users_bp, "/api/v1/users"),
         (search_bp, "/api/v1/search"),
         (archive_bp, "/api/v1/archive"),

@@ -5,16 +5,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from flask import Blueprint, send_file
 from flask_jwt_extended import jwt_required
-from sqlalchemy import exists, or_
 
 from app.common.auth import current_user
 from app.common.responses import error_response
 from app.extensions import db
-from app.models import (
-    Collection, CollectionMember,
-    Media, Post, PostContinuation,
-)
-from app.collections.folders import folder_name_paths
+from app.models import Media, Post, PostContinuation
 from app.posts.service import current_article_slug
 from app.storage import get_storage
 
@@ -42,16 +37,6 @@ def export_my_data():
         Post.author_id == actor.id,
         Post.deleted_at.is_(None),
     ).order_by(Post.created_at.asc(), Post.id.asc())).all()
-    collections = db.session.scalars(db.select(Collection).where(
-        Collection.deleted_at.is_(None),
-        or_(
-            Collection.creator_id == actor.id,
-            exists().where(
-                CollectionMember.collection_id == Collection.id,
-                CollectionMember.user_id == actor.id,
-            ),
-        ),
-    ).order_by(Collection.id.asc())).all()
     media = db.session.scalars(db.select(Media).where(
         Media.owner_id == actor.id,
         Media.deleted_at.is_(None),
@@ -72,16 +57,11 @@ def export_my_data():
             "user": actor.self_dict(),
             "counts": {
                 "posts": len(posts),
-                "collections": len(collections),
                 "media": len(media),
                 "continuations": len(continuations),
             },
         }
         bundle.writestr("manifest.json", _json_bytes(manifest))
-        bundle.writestr("collections.json", _json_bytes([
-            {**item.to_dict(include_members=True), "relationship": "creator" if item.creator_id == actor.id else "member"}
-            for item in collections
-        ]))
         bundle.writestr("continuations.json", _json_bytes({
             "version": 1,
             "items": [{
@@ -90,8 +70,6 @@ def export_my_data():
                 "created_at": item.created_at,
             } for item in continuations],
         }))
-        # 只解析当前仍是成员的合集：被移出后不能通过导出拿到目录名。
-        folder_paths = folder_name_paths([item.id for item in collections])
         for post in posts:
             slug = current_article_slug(post.id) if post.post_type == "article" else None
             title = post.title or f"note-{post.id}"
@@ -102,12 +80,11 @@ def export_my_data():
                 "slug": slug,
                 "status": post.status,
                 "visibility": post.visibility,
-                "collection_id": post.collection_id,
-                "collection_path": folder_paths.get(post.collection_folder_id, []),
                 "published_at": post.published_at,
                 "occurred_at": post.occurred_at,
                 "location": post.location,
                 "mood": post.mood,
+                "show_location": post.show_location,
                 "created_at": post.created_at,
                 "updated_at": post.updated_at,
             }

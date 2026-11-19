@@ -3,9 +3,9 @@ from io import BytesIO
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import and_
 
-from app.access import can_read_post, is_collection_member, readable_post_predicate
+from app.access import can_read_post, readable_post_predicate
 from app.extensions import db
-from app.models import ArticleSlug, Collection, Media, MediaKind, Post, PostType
+from app.models import ArticleSlug, Media, MediaKind, Post, PostType
 from app.posts.browsing import serialize_browse_post
 from app.storage import get_storage
 
@@ -89,8 +89,6 @@ def can_read_media(actor, media):
         return True
     if media.bound_type == "post":
         return can_read_post(actor.id, db.session.get(Post, media.bound_id))
-    if media.bound_type == "collection":
-        return is_collection_member(actor.id, db.session.get(Collection, media.bound_id))
     return media.owner_id == actor.id
 
 

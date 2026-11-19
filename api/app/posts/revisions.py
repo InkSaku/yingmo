@@ -1,14 +1,13 @@
-from app.access import is_collection_member
 from app.common.markdown import render_safe_markdown_document
 from app.common.validation import parse_iso_datetime
 from app.extensions import db
-from app.models import Category, Collection, Media, PostRevision, PostVisibility, Tag
+from app.models import Category, Media, PostRevision, PostVisibility, Tag
 from app.posts.service import DomainError, current_article_slug, update_article_slug
 
 
 SNAPSHOT_FIELDS = (
     "title", "summary", "body", "content_format", "cover_media_id", "category_id",
-    "tag_ids", "collection_id", "visibility", "occurred_at", "location", "mood", "show_location",
+    "tag_ids", "visibility", "occurred_at", "location", "mood", "show_location",
     "external_video_url", "slug",
 )
 
@@ -34,8 +33,6 @@ def snapshot_post(post):
             {"id": tag.id, "name": tag.name, "slug": tag.slug}
             for tag in tags
         ],
-        # Collection names remain governed by current membership and are resolved at read time.
-        "collection_id": post.collection_id,
         "visibility": post.visibility,
         "occurred_at": post.to_dict(include_body=False)["occurred_at"],
         "location": post.location,
@@ -65,17 +62,10 @@ def create_revision(post, snapshot, changed_fields, *, reason="manual_edit", sou
     return revision
 
 
-def revision_detail(revision, actor_id):
+def revision_detail(revision):
     data = revision.summary_dict()
     snapshot = dict(revision.snapshot or {})
-    collection = None
-    collection_id = snapshot.get("collection_id")
-    if collection_id:
-        candidate = db.session.get(Collection, collection_id)
-        if candidate is not None and is_collection_member(actor_id, candidate):
-            collection = {"id": candidate.id, "name": candidate.name, "slug": candidate.slug}
-    snapshot["collection"] = collection
-    snapshot["collection_unavailable"] = bool(collection_id and collection is None)
+    snapshot.pop("collection_id", None)
     snapshot["rendered_html"] = render_safe_markdown_document(snapshot.get("body"))["html"]
     media = db.session.scalars(
         db.select(Media).where(
@@ -120,33 +110,15 @@ def restore_revision_snapshot(post, revision, actor):
     if len(post.tags) != len(tag_ids):
         warnings.append("部分原 Tag 已不可用，恢复时已跳过。")
 
-    previous_collection_id = post.collection_id
-    collection_id = snapshot.get("collection_id")
-    collection = db.session.get(Collection, collection_id) if collection_id else None
-    if collection_id and (collection is None or not is_collection_member(actor.id, collection, current_read=True)):
-        warnings.append("原 Collection 已不可访问，恢复后内容保持独立且仅自己可见。")
-        collection = None
-    post.collection = collection
-    if previous_collection_id != (collection.id if collection is not None else None):
-        from app.posts.continuations import break_links_for_post
-        break_links_for_post(post.id, "revision_collection_changed")
-        post.collection_folder_id = None
-        post.collection_sort_order = None
-        post.collection_highlight_order = None
-    if collection is not None:
-        post.visibility = PostVisibility.PRIVATE.value
-    else:
-        from app.posts.continuations import chain_post_ids
-        visibility = snapshot.get("visibility")
-        if len(chain_post_ids(post.id)) > 1:
-            # 一串帖子的读者要一致，历史版本不能把其中一篇单独改回去。
-            if visibility != post.visibility:
-                warnings.append("这篇接在一串记录里，阅读范围保持和这一串一致。")
-        else:
-            post.visibility = (
-                visibility if visibility in {PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value}
-                else PostVisibility.PRIVATE.value
-            )
+    from app.posts.continuations import chain_post_ids
+
+    visibility = snapshot.get("visibility")
+    if snapshot.get("collection_id") or visibility not in (PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value):
+        visibility = PostVisibility.PRIVATE.value
+    if len(chain_post_ids(post.id)) <= 1:
+        post.visibility = visibility
+    elif visibility != post.visibility:
+        warnings.append("这篇接在一串记录里，阅读范围保持和这一串一致。")
 
     cover_media_id = snapshot.get("cover_media_id")
     cover = db.session.get(Media, cover_media_id) if cover_media_id else None

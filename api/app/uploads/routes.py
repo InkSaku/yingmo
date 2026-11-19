@@ -18,7 +18,7 @@ from app.common.markdown import remove_media_placeholders
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db, limiter
-from app.models import Collection, Media, Post, User
+from app.models import Media, Post, User
 from app.media_memory import (
     can_read_media,
     display_storage_key,
@@ -250,12 +250,6 @@ def bind(media_id):
         target=db.session.get(Post,bound_id) if isinstance(bound_id,int) else None
         if target is None or target.author_id!=actor.id or target.deleted_at is not None:
             return error_response("RESOURCE_NOT_FOUND","Post 不存在。",404)
-    elif bound_type=="collection":
-        target=db.session.get(Collection,bound_id) if isinstance(bound_id,int) else None
-        if target is None or target.creator_id!=actor.id or target.deleted_at is not None or any(
-            item.kind=="live_photo_video" for item in pair
-        ):
-            return error_response("RESOURCE_NOT_FOUND","Collection 不存在。",404)
     elif bound_type=="avatar":
         if bound_id!=actor.id or any(item.kind=="live_photo_video" for item in pair):
             return error_response("PERMISSION_DENIED","只能绑定自己的头像。",403)
@@ -298,10 +292,6 @@ def unbind(media_id):
             target.body=remove_media_placeholders(target.body,media_ids)
             if target.cover_media_id in media_ids:
                 target.cover_media_id=None
-    elif bound_type=="collection":
-        target=db.session.get(Collection,bound_id)
-        if target and target.cover_media_id in media_ids:
-            target.cover_media_id=None
     elif bound_type=="avatar":
         target=db.session.get(User,bound_id)
         if target and target.avatar_media_id in media_ids:

@@ -1,13 +1,9 @@
-"""接着写：作者接着自己发布过的帖子继续写，同一串帖子读者一致。
-
-一串帖子固定在同一个地方：都在同一个合集，或都不在合集里。合集内读者天然一致；
-合集外只有“仅自己”和“所有映墨成员”两种范围，取并集时只会把私密的放大成全体成员。
-"""
+"""接着写：作者接着自己发布过的帖子继续写，同一串帖子读者一致。"""
 from datetime import datetime, timezone
 
 from sqlalchemy import and_, or_
 
-from app.access import can_read_post, is_collection_member, readable_post_predicate
+from app.access import can_read_post, readable_post_predicate
 from app.common.time import isoformat_utc
 from app.extensions import db
 from app.models import Post, PostContinuation, PostStatus, PostType, PostVisibility
@@ -63,7 +59,7 @@ def _published_chain_members(post):
 
 def _open_to_all(posts):
     return any(
-        item.collection_id is None and item.visibility == PostVisibility.PUBLIC.value
+        item.visibility == PostVisibility.PUBLIC.value
         for item in posts
     )
 
@@ -134,9 +130,7 @@ def _later_posts(post, actor_id):
 def can_continue(post, actor_id):
     if post is None or post.author_id != actor_id or post.status not in READABLE_STATES:
         return False
-    if not can_read_post(actor_id, post, include_archived=True):
-        return False
-    return post.collection_id is None or is_collection_member(actor_id, post.collection, current_read=True)
+    return can_read_post(actor_id, post, include_archived=True)
 
 
 def continuation_detail(post, actor_id):
@@ -184,7 +178,7 @@ def create_continuation_draft(source, actor):
     if source.author_id != actor.id:
         raise DomainError("PERMISSION_DENIED", "目前只能接着写自己的帖子。", 403)
     if not can_continue(source, actor.id):
-        raise DomainError("PERMISSION_DENIED", "你已不再属于这个合集，不能在这里接着写。", 403)
+        raise DomainError("PERMISSION_DENIED", "只能接着写已经发布过的内容。", 403)
 
     existing = db.session.scalar(
         db.select(Post)
@@ -203,15 +197,13 @@ def create_continuation_draft(source, actor):
         return existing, False
 
     visibility = PostVisibility.PRIVATE.value
-    if source.collection_id is None and _open_to_all([source, *_published_chain_members(source)]):
+    if _open_to_all([source, *_published_chain_members(source)]):
         visibility = PostVisibility.PUBLIC.value
     draft = Post(
         author_id=actor.id,
         post_type=source.post_type,
         status=PostStatus.DRAFT.value,
         visibility=visibility,
-        collection_id=source.collection_id,
-        collection_folder_id=source.collection_folder_id,
     )
     db.session.add(draft)
     db.session.flush()
@@ -224,8 +216,6 @@ def guard_continuation_patch(post, data):
     if post.was_published:
         if (
             "visibility" in data
-            and post.collection_id is None
-            and data.get("collection_id") is None
             and data["visibility"] != post.visibility
             and len(chain_post_ids(post.id)) > 1
         ):
@@ -237,11 +227,8 @@ def guard_continuation_patch(post, data):
         return
     if _active_link(post.id) is None:
         return
-    if "collection_id" in data and data["collection_id"] != post.collection_id:
-        raise DomainError("CONTINUATION_SCOPE_LOCKED", "接着写的内容固定和原帖在同一个地方。", 409)
     if (
-        post.collection_id is None
-        and data.get("visibility") == PostVisibility.PRIVATE.value
+        data.get("visibility") == PostVisibility.PRIVATE.value
         and _open_to_all(_published_chain_members(post))
     ):
         data["visibility"] = PostVisibility.PUBLIC.value
@@ -272,9 +259,9 @@ def _chain_label(post):
 
 def prepare_continuation_publish(post, *, confirm_widen=False):
     """首次发布时取并集；调用方已按 ID 升序锁住这一串的帖子。"""
-    if post.was_published or _active_link(post.id) is None or post.collection_id is not None:
+    if post.was_published or _active_link(post.id) is None:
         return
-    members = [item for item in _published_chain_members(post) if item.collection_id is None]
+    members = _published_chain_members(post)
     if _open_to_all(members):
         post.visibility = PostVisibility.PUBLIC.value
         return
@@ -283,7 +270,7 @@ def prepare_continuation_publish(post, *, confirm_widen=False):
     if confirm_widen is not True:
         raise DomainError(
             "CONTINUATION_WIDEN_CONFIRM",
-            "发布后这一串都会变成所有映墨成员可读，请在写作页确认后再发布。",
+            "发布后这一串都会变成公开可读，请在写作页确认后再发布。",
             409,
             details={"posts": [_chain_label(item) for item in members]},
         )
@@ -294,33 +281,16 @@ def prepare_continuation_publish(post, *, confirm_widen=False):
 def set_chain_visibility(post, actor_id, visibility):
     """整串一起改读者范围；调用方已按 ID 升序锁住这一串的帖子。"""
     if visibility not in {PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value}:
-        raise DomainError("VALIDATION_ERROR", "visibility 仅支持 login_only/private。", 422)
-    if post.collection_id is not None:
-        raise DomainError("VALIDATION_ERROR", "合集内容由合集成员阅读，不能单独设置范围。", 422)
+        raise DomainError("VALIDATION_ERROR", "visibility 仅支持 public/private。", 422)
     ids = chain_post_ids(post.id)
     if len(ids) < 2:
         raise DomainError("VALIDATION_ERROR", "这篇内容不在一串记录里。", 422)
     members = db.session.scalars(
         db.select(Post).where(Post.id.in_(ids), Post.deleted_at.is_(None)).order_by(Post.id.asc())
     ).all()
-    if any(item.author_id != actor_id or item.collection_id is not None for item in members):
+    if any(item.author_id != actor_id for item in members):
         raise DomainError("CONTINUATION_CHAIN_MIXED", "这一串里有无法一起修改的内容。", 409)
     return sum(1 for item in members if _set_visibility(item, visibility))
-
-
-def break_links_for_post(post_id, reason):
-    """帖子换了合集：它和前后的关系都断开，留下的帖子互不影响。"""
-    now = utcnow()
-    for column in (PostContinuation.post_id, PostContinuation.source_post_id):
-        links = db.session.scalars(
-            db.select(PostContinuation)
-            .where(column == post_id, PostContinuation.broken_at.is_(None))
-            .order_by(PostContinuation.id.asc())
-            .with_for_update()
-        ).all()
-        for link in links:
-            link.broken_at = now
-            link.broken_reason = reason
 
 
 def discard_draft_link(post_id):
@@ -357,10 +327,6 @@ def link_candidates(post, actor_id, direction, query, page, size):
 
     earlier 是更早发布的，这篇接着它写；later 是更晚发布的，它接着这篇写。
     """
-    place = (
-        Post.collection_id.is_(None) if post.collection_id is None
-        else Post.collection_id == post.collection_id
-    )
     before = or_(
         Post.published_at < post.published_at,
         and_(Post.published_at == post.published_at, Post.id < post.id),
@@ -368,7 +334,6 @@ def link_candidates(post, actor_id, direction, query, page, size):
     stmt = db.select(Post).where(
         Post.author_id == actor_id,
         readable_post_predicate(actor_id, include_archived=True),
-        place,
         Post.published_at.is_not(None),
         Post.id.not_in(chain_post_ids(post.id)),
         before if direction == "earlier" else ~before,
@@ -395,7 +360,7 @@ def link_candidates(post, actor_id, direction, query, page, size):
         taken = {link.post_id: post_preview(link.source_post, actor_id) for link in links}
     items = [{
         **post_reference(row),
-        "visibility": row.visibility if row.collection_id is None else None,
+        "visibility": row.visibility,
         "continues": taken.get(row.id),
     } for row in rows]
     return items, total
@@ -409,12 +374,6 @@ def link_existing(post, target, actor_id, *, confirm_widen=False):
         raise DomainError("RESOURCE_NOT_FOUND", "要接上的帖子不存在。", 404)
     if post.published_at is None or target.published_at is None:
         raise DomainError("VALIDATION_ERROR", "只能接上已经发布过的帖子。", 422)
-    if target.collection_id != post.collection_id:
-        raise DomainError(
-            "CONTINUATION_SCOPE_MISMATCH",
-            "只能接上同一个地方的帖子：都在同一个合集里，或都不在合集里。",
-            409,
-        )
     chain = chain_post_ids(post.id)
     if target.id in chain:
         raise DomainError("CONTINUATION_ALREADY_CHAINED", "这两篇已经在同一串里。", 409)
@@ -427,21 +386,20 @@ def link_existing(post, target, actor_id, *, confirm_widen=False):
         )
         raise DomainError("CONTINUATION_SOURCE_TAKEN", message, 409)
 
-    if post.collection_id is None:
-        members = _published_posts(chain | chain_post_ids(target.id))
-        if _open_to_all(members):
-            narrow = [item for item in members if item.visibility != PostVisibility.PUBLIC.value]
-            if narrow and confirm_widen is not True:
-                raise DomainError(
-                    "CONTINUATION_WIDEN_CONFIRM",
-                    "接上后这一串都会变成所有映墨成员可读，请确认后再接上。",
-                    409,
-                    details={"posts": [_chain_label(item) for item in narrow]},
-                )
-            for item in narrow:
-                _set_visibility(item, PostVisibility.PUBLIC.value)
+    members = _published_posts(chain | chain_post_ids(target.id))
+    if _open_to_all(members):
+        narrow = [item for item in members if item.visibility != PostVisibility.PUBLIC.value]
+        if narrow and confirm_widen is not True:
+            raise DomainError(
+                "CONTINUATION_WIDEN_CONFIRM",
+                "接上后这一串都会变成公开可读，请确认后再接上。",
+                409,
+                details={"posts": [_chain_label(item) for item in narrow]},
+            )
+        for item in narrow:
+            _set_visibility(item, PostVisibility.PUBLIC.value)
 
-    # 换合集断开的旧关系仍占着唯一位置；它只是历史，接上新的来源时清掉。
+    # 断开的历史关系仍占着唯一位置，接上新的来源时清掉。
     db.session.execute(db.delete(PostContinuation).where(
         PostContinuation.post_id == later.id,
         PostContinuation.broken_at.is_not(None),

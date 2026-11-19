@@ -2,14 +2,11 @@ from datetime import datetime, timezone
 import hashlib
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm.exc import StaleDataError
 
-from app.access import is_collection_member
 from app.common.validation import SLUG_RE, normalize_name, slugify
 from app.extensions import db
 from app.models import (
-    ArticleSlug, Category, Collection, CollectionFolder, Media, Post, PostStatus,
-    PostType, PostVisibility, Tag,
+    ArticleSlug, Category, Media, Post, PostStatus, PostType, Tag,
 )
 
 
@@ -102,80 +99,11 @@ def _locked(statement):
     return statement.with_for_update().execution_options(populate_existing=True)
 
 
-def lock_collection(collection_id):
-    return db.session.scalar(_locked(db.select(Collection).where(Collection.id == collection_id)))
-
-
-def lock_post_scope(post_id, target_collection_id=None, extra_post_ids=()):
-    """Lock collections before posts, in ascending ID order within each group."""
-    source_collection_id = db.session.scalar(db.select(Post.collection_id).where(Post.id == post_id))
-    collection_ids = {source_collection_id}
-    if isinstance(target_collection_id, int) and not isinstance(target_collection_id, bool):
-        collection_ids.add(target_collection_id)
-    for collection_id in sorted(collection_ids - {None}):
-        lock_collection(collection_id)
-
+def lock_post_scope(post_id, *, extra_post_ids=()):
     posts = db.session.scalars(_locked(
         db.select(Post).where(Post.id.in_({post_id, *extra_post_ids})).order_by(Post.id)
     )).all()
-    post = next((item for item in posts if item.id == post_id), None)
-    if post is not None and post.collection_id != source_collection_id:
-        raise StaleDataError(f"Post {post_id} changed collection while acquiring locks.")
-    return post
-
-
-def lock_collection_posts(collection_id):
-    """Lock all posts in a collection after the caller has locked the collection."""
-    return db.session.scalars(_locked(
-        db.select(Post).where(Post.collection_id == collection_id).order_by(Post.id)
-    )).all()
-
-
-def apply_collection(post, actor_id, collection_id):
-    if collection_id is None:
-        was_in_collection = post.collection_id is not None
-        post.collection = None
-        post.collection_folder_id = None
-        post.collection_sort_order = None
-        post.collection_highlight_order = None
-        # 只有真正从 Collection 脱离时才安全回退为 private。
-        # 原本就是独立 Post 时，保留作者明确选择的 visibility。
-        if was_in_collection:
-            post.visibility = PostVisibility.PRIVATE.value
-        return
-    collection = db.session.get(Collection, collection_id)
-    if collection is None or not is_collection_member(actor_id, collection, current_read=True):
-        raise DomainError("RESOURCE_NOT_FOUND", "目标 Collection 不存在或不可访问。", 404)
-    if post.collection_id != collection.id:
-        post.collection_folder_id = None
-        post.collection_sort_order = None
-        post.collection_highlight_order = None
-    post.collection = collection
-    post.visibility = PostVisibility.PRIVATE.value
-
-
-def apply_collection_folder(post, actor_id, folder_id):
-    """作者在编辑时选择所在目录；必须在 apply_collection 之后调用。"""
-    if folder_id is not None and (isinstance(folder_id, bool) or not isinstance(folder_id, int)):
-        raise DomainError("VALIDATION_ERROR", "collection_folder_id 不合法。", 422)
-    collection = post.collection
-    if collection is None:
-        if folder_id is not None:
-            raise DomainError("VALIDATION_ERROR", "未加入合集的内容不能放进目录。", 422)
-        post.collection_folder_id = None
-        return
-    # 被移出合集的作者仍可编辑历史内容，但不能感知或改动目录。
-    if not is_collection_member(actor_id, collection):
-        raise DomainError("RESOURCE_NOT_FOUND", "目录不存在。", 404)
-    if folder_id is not None:
-        folder = db.session.get(CollectionFolder, folder_id)
-        if folder is None:
-            raise DomainError("COLLECTION_FOLDER_UNAVAILABLE", "这个目录已经不存在，请重新选择位置。", 409)
-        if folder.collection_id != collection.id:
-            raise DomainError("RESOURCE_NOT_FOUND", "目录不存在。", 404)
-    if post.collection_folder_id != folder_id:
-        post.collection_folder_id = folder_id
-        post.collection_sort_order = None
+    return next((post for post in posts if post.id == post_id), None)
 
 
 def validate_publish(post, requested_slug=None):
@@ -232,8 +160,6 @@ def reserve_article_slug(post, slug):
 def publish_post(post, actor_id, slug=None):
     if post.author_id != actor_id:
         raise DomainError("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    if post.collection_id is not None and not is_collection_member(actor_id, post.collection, current_read=True):
-        raise DomainError("PERMISSION_DENIED", "你已不再属于目标 Collection，不能发布到该 Collection。", 403)
     actual_slug = validate_publish(post, slug)
     if post.post_type == PostType.ARTICLE.value:
         reserve_article_slug(post, actual_slug)
@@ -243,10 +169,6 @@ def publish_post(post, actor_id, slug=None):
         post.published_at = utcnow()
     post.status = PostStatus.PUBLISHED.value
 
-    if post.collection_id is not None:
-        post.visibility = PostVisibility.PRIVATE.value
-        if post.collection.first_shared_at is None:
-            post.collection.first_shared_at = utcnow()
     if post.category and post.category.first_used_at is None:
         post.category.first_used_at = utcnow()
     for tag in post.tags:

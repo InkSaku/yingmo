@@ -1,21 +1,23 @@
 from flask import Blueprint, request
 from flask_jwt_extended import jwt_required
 from sqlalchemy import extract, func
-from sqlalchemy.orm import aliased
 
 from app.access import readable_post_predicate, semantic_time_expression
 from app.common.auth import current_user
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db
-from app.models import Category, Collection, Post, Tag, User, post_tags
+from app.models import Category, Post, PostStatus, Tag, User, post_tags
 from app.posts.browsing import serialize_browse_posts
 
 bp = Blueprint("archive", __name__)
 
 
 def _scoped_statement(actor_id):
-    stmt = db.select(Post).where(readable_post_predicate(actor_id, include_archived=True))
+    stmt = db.select(Post).where(
+        readable_post_predicate(actor_id, include_archived=True),
+        Post.status.in_((PostStatus.PUBLISHED.value, PostStatus.ARCHIVED.value)),
+    )
     author = request.args.get("author")
     if author:
         stmt = stmt.join(User, User.id == Post.author_id)
@@ -30,13 +32,6 @@ def _scoped_statement(actor_id):
     if tag:
         stmt = stmt.join(post_tags, post_tags.c.post_id == Post.id).join(Tag, Tag.id == post_tags.c.tag_id)
         stmt = stmt.where(Tag.id == int(tag)) if tag.isdigit() else stmt.where(Tag.slug == tag)
-    collection = request.args.get("collection")
-    if collection:
-        collection_filter = aliased(Collection)
-        stmt = stmt.join(collection_filter, collection_filter.id == Post.collection_id)
-        stmt = stmt.where(collection_filter.id == int(collection)) if collection.isdigit() else stmt.where(
-            collection_filter.slug == collection
-        )
     return stmt
 
 

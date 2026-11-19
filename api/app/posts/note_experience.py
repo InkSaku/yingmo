@@ -28,11 +28,9 @@ def _position(candidate, current):
 
 
 def note_experience(post, actor_id, *, limit=NOTE_EXPERIENCE_LIMIT):
-    """Return nearby ACL-safe posts from the Note's own Collection."""
+    """Return related entries near the note in the author's timeline."""
     if (
         post.post_type != PostType.NOTE.value
-        or post.collection_id is None
-        or post.collection is None
         or post.semantic_time is None
     ):
         return None
@@ -41,7 +39,8 @@ def note_experience(post, actor_id, *, limit=NOTE_EXPERIENCE_LIMIT):
     current_time = post.semantic_time
     base = db.select(Post).where(
         readable_post_predicate(actor_id, include_archived=True),
-        Post.collection_id == post.collection_id,
+        Post.author_id == post.author_id,
+        Post.published_at.is_not(None),
         Post.id != post.id,
     )
     before = db.session.scalars(
@@ -72,20 +71,4 @@ def note_experience(post, actor_id, *, limit=NOTE_EXPERIENCE_LIMIT):
     for item in items:
         item["experience_position"] = positions[item["id"]]
 
-    collection = post.collection
-    cover = collection.cover_media
-    cover_data = (
-        cover.to_dict()
-        if cover and cover.status == "active" and cover.deleted_at is None
-        else None
-    )
-    return {
-        "collection": {
-            "id": collection.id,
-            "name": collection.name,
-            "slug": collection.slug,
-            "description": collection.description,
-            "cover_media": cover_data,
-        },
-        "items": items,
-    }
+    return {"items": items}

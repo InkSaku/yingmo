@@ -7,14 +7,13 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import aliased
 
 from app.admin.service import admin_reason, record_admin_log
-from app.collections.service import delete_collection
 from app.common.auth import current_user
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.common.time import isoformat_utc
 from app.extensions import db
 from app.models import (
-    AdminLog, Category, Collection, CollectionStatus, Media, MediaKind,
+    AdminLog, Category, Media, MediaKind,
     Post, PostModerationStatus, PostStatus, PostType, PostVisibility, SiteSetting, Tag, User, UserRole, UserStatus,
     post_tags,
 )
@@ -73,7 +72,6 @@ def dashboard():
         "articles": db.session.scalar(db.select(func.count(Post.id)).where(Post.post_type == "article")) or 0,
         "notes": db.session.scalar(db.select(func.count(Post.id)).where(Post.post_type == "note")) or 0,
         "drafts": db.session.scalar(db.select(func.count(Post.id)).where(Post.status == "draft")) or 0,
-        "collections": db.session.scalar(db.select(func.count(Collection.id))) or 0,
         "media": db.session.scalar(db.select(func.count(Media.id))) or 0,
         "recent_posts": [{
             **post.to_dict(include_body=False, include_inactive_taxonomy=True),
@@ -122,7 +120,6 @@ def users():
             "updated_at": isoformat_utc(user.updated_at),
             "last_login_at": isoformat_utc(user.last_login_at),
             "post_count": db.session.scalar(db.select(func.count(Post.id)).where(Post.author_id == user.id)) or 0,
-            "collection_count": db.session.scalar(db.select(func.count(Collection.id)).where(Collection.creator_id == user.id)) or 0,
         })
     return success_response(data, meta=meta)
 
@@ -151,7 +148,6 @@ def posts():
     id_filters = {
         "author_id": Post.author_id,
         "category_id": Post.category_id,
-        "collection_id": Post.collection_id,
     }
     for key, column in id_filters.items():
         value = (request.args.get(key) or "").strip()
@@ -237,74 +233,6 @@ def delete_post(post_id):
     return success_response({"deleted": True})
 
 
-@bp.get("/collections")
-@jwt_required(locations=["headers"])
-def collections():
-    if _admin() is None:
-        return error_response("PERMISSION_DENIED", "仅系统管理员可访问。", 403)
-    stmt = db.select(Collection)
-    q = (request.args.get("q") or "").strip()
-    if q:
-        like = f"%{q}%"; stmt = stmt.where(or_(Collection.name.ilike(like), Collection.slug.ilike(like)))
-    status = (request.args.get("status") or "").strip()
-    if status:
-        if status not in {item.value for item in CollectionStatus}:
-            return error_response("VALIDATION_ERROR", "Collection 状态筛选不合法。", 422)
-        stmt = stmt.where(Collection.status == status)
-    result = _page(stmt, (Collection.updated_at.desc(), Collection.id.desc()))
-    if result is None:
-        return error_response("VALIDATION_ERROR", "分页参数不合法。", 422)
-    rows, meta = result
-    data=[]
-    for collection in rows:
-        item=collection.to_dict(include_members=True)
-        item["post_count"]=db.session.scalar(db.select(func.count(Post.id)).where(Post.collection_id==collection.id)) or 0
-        item["deleted_at"]=isoformat_utc(collection.deleted_at)
-        data.append(item)
-    return success_response(data, meta=meta)
-
-
-def _moderate_collection(collection_id, status, action):
-    actor = _admin(); data=request.get_json(silent=True) or {}
-    if actor is None: return error_response("PERMISSION_DENIED","仅系统管理员可访问。",403)
-    reason,error=_reason(data)
-    if error: return error
-    collection=db.session.get(Collection,collection_id)
-    if collection is None or collection.deleted_at is not None:
-        return error_response("RESOURCE_NOT_FOUND","Collection 不存在。",404)
-    before={"status":collection.status}; collection.status=status
-    record_admin_log(actor,action,"collection",collection.id,before=before,after={"status":status},reason=reason)
-    db.session.commit(); return success_response({"id":collection.id,"status":status})
-
-
-@bp.post("/collections/<int:collection_id>/hide")
-@jwt_required(locations=["headers"])
-def hide_collection(collection_id):
-    return _moderate_collection(collection_id,"hidden","collection.hide")
-
-
-@bp.post("/collections/<int:collection_id>/restore")
-@jwt_required(locations=["headers"])
-def restore_collection(collection_id):
-    return _moderate_collection(collection_id,"active","collection.restore")
-
-
-@bp.delete("/collections/<int:collection_id>")
-@jwt_required(locations=["headers"])
-def admin_delete_collection(collection_id):
-    actor=_admin(); data=request.get_json(silent=True) or {}
-    if actor is None: return error_response("PERMISSION_DENIED","仅系统管理员可访问。",403)
-    reason,error=_reason(data)
-    if error: return error
-    from app.posts.service import lock_collection
-    collection=lock_collection(collection_id)
-    if collection is None or collection.deleted_at is not None:
-        return error_response("RESOURCE_NOT_FOUND","Collection 不存在。",404)
-    mode=delete_collection(collection)
-    record_admin_log(actor,"collection.delete","collection",collection_id,after={"mode":mode,"posts_detached":True},reason=reason)
-    db.session.commit(); return success_response({"deleted":True,"mode":mode})
-
-
 @bp.get("/categories")
 @jwt_required(locations=["headers"])
 def categories():
@@ -354,7 +282,7 @@ def media_list():
         stmt=stmt.where(Media.owner_id==int(owner_value))
     bound_type=(request.args.get("bound_type") or "").strip()
     if bound_type:
-        if bound_type not in {"post","collection","avatar","unbound"}:
+        if bound_type not in {"post","avatar","unbound"}:
             return error_response("VALIDATION_ERROR","绑定类型筛选不合法。",422)
         stmt=stmt.where(Media.bound_type.is_(None) if bound_type=="unbound" else Media.bound_type==bound_type)
     result=_page(stmt,(Media.created_at.desc(),Media.id.desc()))
@@ -384,14 +312,6 @@ def _media_binding(media):
             "label":target.title or f"{target.post_type} #{target.id}" if target else f"Post #{media.bound_id}",
             "status":target.status if target else None,
             "moderation_status":target.moderation_status if target else None,
-            "deleted_at":isoformat_utc(target.deleted_at) if target else None,
-        })
-    if media.bound_type=="collection":
-        target=db.session.get(Collection,media.bound_id)
-        return ({
-            "type":"collection","id":media.bound_id,"exists":target is not None,
-            "label":target.name if target else f"Collection #{media.bound_id}",
-            "status":target.status if target else None,
             "deleted_at":isoformat_utc(target.deleted_at) if target else None,
         })
     if media.bound_type=="avatar":

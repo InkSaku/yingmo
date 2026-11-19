@@ -5,23 +5,21 @@ from flask_jwt_extended import jwt_required
 from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
-from sqlalchemy.orm import aliased
 
-from app.access import can_read_post, is_collection_member, readable_post_predicate, semantic_time_expression
+from app.access import can_read_post, readable_post_predicate, semantic_time_expression
 from app.common.auth import current_user
 from app.common.markdown import render_safe_markdown_document
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.common.validation import parse_iso_datetime, validate_external_url
-from app.collections.folders import folder_path
 from app.extensions import db
 from app.media_memory import public_post_images
 from app.models import (
-    ArticleSlug, Category, Collection,
+    ArticleSlug, Category,
     Media, Post, PostRevision, PostStatus, PostType, PostVisibility, Tag, User, post_tags,
 )
 from app.posts.service import (
-    DomainError, apply_category, apply_collection, apply_collection_folder, apply_tags,
+    DomainError, apply_category, apply_tags,
     current_article_slug, lock_post_scope, publish_post, update_article_slug,
 )
 from app.posts.browsing import estimate_reading_minutes, serialize_browse_posts, serialize_public_article
@@ -33,7 +31,7 @@ from app.posts.related import related_articles
 from app.posts.note_experience import note_experience
 from app.posts.links import discard_post_links, link_preview, mentions_of, sync_post_links
 from app.posts.continuations import (
-    CANDIDATE_DIRECTIONS, break_links_for_post, can_continue, chain_post_ids, continuation_detail,
+    CANDIDATE_DIRECTIONS, can_continue, chain_post_ids, continuation_detail,
     continuation_management, create_continuation_draft, discard_draft_link, guard_continuation_patch,
     link_candidates, link_existing, posts_in_chains, prepare_continuation_publish, set_chain_visibility,
     unlink_source,
@@ -50,27 +48,10 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
-def _serialize(post, include_body=True, *, actor_id=None, management=False):
+def _serialize(post, include_body=True, *, management=False):
     data = post.to_dict(include_body=include_body, include_inactive_taxonomy=management)
     if post.post_type == PostType.ARTICLE.value:
         data["slug"] = current_article_slug(post.id) or post.slug_candidate
-    collection_visible = (
-        post.collection
-        and post.collection.deleted_at is None
-        and (not management or (actor_id is not None and is_collection_member(actor_id, post.collection)))
-    )
-    if collection_visible:
-        data["collection"] = {
-            "id": post.collection.id,
-            "name": post.collection.name,
-            "slug": post.collection.slug,
-        }
-        data["collection_folder_id"] = post.collection_folder_id
-        data["collection_path"] = folder_path(post.collection_id, post.collection_folder_id) if include_body else []
-    else:
-        data["collection"] = None
-        data["collection_folder_id"] = None
-        data["collection_path"] = []
     if management:
         data["continuation"] = continuation_management(post)
     if include_body:
@@ -126,28 +107,10 @@ def _extract_expected_version(data, *, required=False):
     return payload, expected_version
 
 
-def _post_for_patch(post_id, data):
-    """真要换合集时走行锁协议；普通保存继续靠 edit_version 乐观并发。"""
-    post = db.session.get(Post, post_id)
-    if post is None or not isinstance(data, dict):
-        return post
-    if data.get("collection_id", post.collection_id) == post.collection_id:
-        return post
-    return lock_post_scope(post_id, data["collection_id"])
-
-
 def _apply_versioned_patch(post, actor, data, *, require_version=False):
     payload, expected_version = _extract_expected_version(data, required=require_version)
     if expected_version is not None and expected_version != post.edit_version:
         return _edit_conflict(post, expected_version)
-    if require_version and payload.get("collection_id") is not None:
-        collection = db.session.get(Collection, payload["collection_id"])
-        if collection is None or not is_collection_member(actor.id, collection):
-            raise DomainError(
-                "COLLECTION_UNAVAILABLE",
-                "原 Collection 已不可用。请改为独立草稿或选择其他 Collection。",
-                409,
-            )
     post_id = post.id  # flush 失败后 post 已过期，rollback 之前不能再读它的属性。
     source_edit_version = post.edit_version
     before = snapshot_post(post) if post.was_published else None
@@ -168,11 +131,11 @@ def _apply_versioned_patch(post, actor, data, *, require_version=False):
         if current is None:
             return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
         return _edit_conflict(current, expected_version)
-    return success_response(_serialize(post, actor_id=actor.id, management=True))
+    return success_response(_serialize(post, management=True))
 
 
 def _detail(post,actor):
-    data=_serialize(post,actor_id=actor.id)
+    data=_serialize(post)
     data["canonical"]=(f"/articles/{current_article_slug(post.id)}" if post.post_type=="article" else f"/notes/{post.id}")
     data["previous"]=None; data["next"]=None; data["related"]=[]; data["experience"]=None
     data["continuation"] = continuation_detail(post, actor.id)
@@ -207,7 +170,7 @@ def _detail(post,actor):
 def _apply_patch(post, actor, data):
     allowed = {
         "post_type", "title", "summary", "body", "content_format", "cover_media_id",
-        "category_id", "tag_names", "collection_id", "collection_folder_id", "visibility", "occurred_at",
+        "category_id", "tag_names", "visibility", "occurred_at",
         "location", "mood", "show_location", "external_video_url", "slug",
     }
     unknown = sorted(set(data) - allowed)
@@ -270,18 +233,7 @@ def _apply_patch(post, actor, data):
         visibility = data["visibility"]
         if visibility not in (PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value):
             raise DomainError("VALIDATION_ERROR", "visibility 仅支持 public/private。", 422)
-        if post.collection_id is None:
-            post.visibility = visibility
-
-    previous_collection_id = post.collection_id
-    if "collection_id" in data:
-        apply_collection(post, actor.id, data["collection_id"])
-        # apply_collection 写的是关系属性，post.collection_id 要到 flush 才同步。
-        if (post.collection.id if post.collection else None) != previous_collection_id:
-            break_links_for_post(post.id, "post_collection_changed")
-
-    if "collection_folder_id" in data:
-        apply_collection_folder(post, actor.id, data["collection_folder_id"])
+        post.visibility = visibility
 
     if "category_id" in data:
         apply_category(post, data["category_id"])
@@ -362,15 +314,6 @@ def list_posts():
             stmt = stmt.where(Post.author_id == int(author))
         else:
             stmt = stmt.join(User, User.id == Post.author_id).where(User.username_normalized == author.lower())
-    collection = request.args.get("collection")
-    if collection:
-        collection_filter = aliased(Collection)
-        if collection.isdigit():
-            stmt = stmt.where(Post.collection_id == int(collection))
-        else:
-            stmt = stmt.join(collection_filter, collection_filter.id == Post.collection_id).where(
-                collection_filter.slug == collection
-            )
     category = request.args.get("category")
     if category:
         if category.isdigit():
@@ -438,7 +381,6 @@ def link_options():
             "title": post.title,
             "href": f"/articles/{current_article_slug(post.id) or post.slug_candidate}",
             "author_name": post.author.nickname,
-            "collection_name": post.collection.name if post.collection else None,
             "visibility": post.visibility,
         }
         for post in rows
@@ -463,10 +405,6 @@ def filter_options():
         db.select(User).join(Post, Post.author_id == User.id).join(scope, scope.c.id == Post.id)
         .distinct().order_by(User.nickname.asc(), User.id.asc())
     ).all()
-    collections = db.session.scalars(
-        db.select(Collection).join(Post, Post.collection_id == Collection.id).join(scope, scope.c.id == Post.id)
-        .distinct().order_by(Collection.name.asc(), Collection.id.asc())
-    ).all()
     tags = db.session.scalars(
         db.select(Tag).join(post_tags, post_tags.c.tag_id == Tag.id)
         .join(scope, scope.c.id == post_tags.c.post_id)
@@ -483,10 +421,6 @@ def filter_options():
         "authors": [user.public_dict() for user in authors],
         "categories": [category.to_dict() for category in categories],
         "tags": [tag.to_dict() for tag in tags],
-        "collections": [
-            {"id": collection.id, "name": collection.name, "slug": collection.slug}
-            for collection in collections
-        ],
     })
 
 
@@ -534,7 +468,7 @@ def create_continuation(post_id):
         if isinstance(error, IntegrityError):
             return error_response("DUPLICATE_RESOURCE", "无法创建接着写的草稿。", 409)
         return _handle_domain(error)
-    return success_response(_serialize(draft, actor_id=actor.id, management=True), 201 if created else 200)
+    return success_response(_serialize(draft, management=True), 201 if created else 200)
 
 
 @bp.post("/<int:post_id>/continuation-chain/visibility")
@@ -555,7 +489,7 @@ def update_continuation_chain_visibility(post_id):
     except DomainError as error:
         db.session.rollback()
         return _handle_domain(error)
-    return success_response(_serialize(post, actor_id=actor.id, management=True))
+    return success_response(_serialize(post, management=True))
 
 
 @bp.get("/<int:post_id>/continuation-candidates")
@@ -704,7 +638,7 @@ def create_post():
     except DomainError as error:
         db.session.rollback()
         return _handle_domain(error)
-    return success_response(_serialize(post, actor_id=actor.id, management=True), 201)
+    return success_response(_serialize(post, management=True), 201)
 
 
 @bp.patch("/<int:post_id>")
@@ -712,7 +646,7 @@ def create_post():
 def update_post(post_id):
     actor = current_user()
     data = request.get_json(silent=True)
-    post = _post_for_patch(post_id, data)
+    post = db.session.get(Post, post_id)
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
@@ -733,7 +667,7 @@ def update_post(post_id):
 def autosave_post(post_id):
     actor = current_user()
     data = request.get_json(silent=True)
-    post = _post_for_patch(post_id, data)
+    post = db.session.get(Post, post_id)
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
@@ -774,12 +708,12 @@ def publish(post_id):
             if current is not None and current.status in {
                 PostStatus.PUBLISHED.value, PostStatus.ARCHIVED.value,
             }:
-                return success_response(_serialize(current, actor_id=actor.id, management=True))
+                return success_response(_serialize(current, management=True))
             return _edit_conflict(current, data.get("expected_version"))
         if isinstance(error, IntegrityError):
             return error_response("DUPLICATE_RESOURCE", "该 Article Slug 已被占用。", 409)
         return _handle_domain(error)
-    return success_response(_serialize(post, actor_id=actor.id, management=True))
+    return success_response(_serialize(post, management=True))
 
 
 @bp.post("/<int:post_id>/archive")
@@ -795,67 +729,7 @@ def archive(post_id):
         return error_response("VALIDATION_ERROR", "只有 published Post 可以归档。", 422)
     post.status = PostStatus.ARCHIVED.value
     db.session.commit()
-    return success_response(_serialize(post, actor_id=actor.id, management=True))
-
-
-@bp.post("/<int:post_id>/move-collection")
-@jwt_required(locations=["headers"])
-def move_collection(post_id):
-    actor = current_user()
-    data = request.get_json(silent=True) or {}
-    post = lock_post_scope(post_id, data.get("collection_id"))
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    if post is None or post.author_id != actor.id or post.deleted_at is not None:
-        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    if "collection_id" not in data:
-        return error_response("VALIDATION_ERROR", "collection_id 为必填项。", 422)
-    try:
-        source_edit_version = post.edit_version
-        before = snapshot_post(post) if post.was_published else None
-        previous_collection_id = post.collection_id
-        apply_collection(post, actor.id, data["collection_id"])
-        # apply_collection 写的是关系属性，post.collection_id 要到 flush 才同步。
-        if (post.collection.id if post.collection else None) != previous_collection_id:
-            break_links_for_post(post.id, "post_collection_changed")
-        if before is not None:
-            create_revision(
-                post, before, changed_snapshot_fields(before, snapshot_post(post)),
-                reason="collection_change", source_edit_version=source_edit_version,
-            )
-        post.updated_at = utcnow()
-        db.session.commit()
-    except DomainError as error:
-        db.session.rollback()
-        return _handle_domain(error)
-    return success_response(_serialize(post, actor_id=actor.id, management=True))
-
-
-@bp.post("/<int:post_id>/remove-from-collection")
-@jwt_required(locations=["headers"])
-def remove_from_collection(post_id):
-    actor = current_user()
-    post = lock_post_scope(post_id)
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    if post is None or post.author_id != actor.id or post.deleted_at is not None:
-        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    source_edit_version = post.edit_version
-    before = snapshot_post(post) if post.was_published else None
-    post.collection_id = None
-    post.collection_folder_id = None
-    post.collection_sort_order = None
-    post.collection_highlight_order = None
-    post.visibility = PostVisibility.PRIVATE.value
-    break_links_for_post(post.id, "post_removed_from_collection")
-    if before is not None:
-        create_revision(
-            post, before, changed_snapshot_fields(before, snapshot_post(post)),
-            reason="collection_change", source_edit_version=source_edit_version,
-        )
-    post.updated_at = utcnow()
-    db.session.commit()
-    return success_response(_serialize(post, actor_id=actor.id, management=True))
+    return success_response(_serialize(post, management=True))
 
 
 @bp.delete("/<int:post_id>")
@@ -908,15 +782,12 @@ def my_posts():
         stmt.order_by(Post.updated_at.desc(), Post.id.desc()).offset((page - 1) * size).limit(size)
     ).all()
     chained = posts_in_chains(p.id for p in rows)
-    # 作者管理例外：只返回自己的 Post，不展开无权 Collection 的敏感上下文。
     result = []
     for p in rows:
         item = p.to_dict(include_body=False, include_inactive_taxonomy=True)
         item["slug"] = current_article_slug(p.id) if p.post_type == PostType.ARTICLE.value else None
-        item["collection_id"] = p.collection_id
         if item.get("cover_media"):
             item["cover_media"] = p.cover_media.to_dict(include_manage_paths=True)
-        item.pop("collection", None)
         item["in_continuation_chain"] = p.id in chained
         result.append(item)
     return success_response(result, meta=pagination_meta(page, size, total))
@@ -931,7 +802,7 @@ def my_post_detail(post_id):
     post=db.session.get(Post,post_id)
     if post is None or post.author_id!=actor.id or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND","Post 不存在。",404)
-    return success_response(_serialize(post,actor_id=actor.id,management=True))
+    return success_response(_serialize(post, management=True))
 
 
 @bp.get("/me/<int:post_id>/revisions")
@@ -971,7 +842,7 @@ def my_post_revision_detail(post_id, revision_id):
     revision = db.session.get(PostRevision, revision_id)
     if revision is None or revision.post_id != post.id:
         return error_response("RESOURCE_NOT_FOUND", "历史版本不存在。", 404)
-    return success_response(revision_detail(revision, actor.id))
+    return success_response(revision_detail(revision))
 
 
 @bp.post("/me/<int:post_id>/revisions/<int:revision_id>/restore")
@@ -989,9 +860,6 @@ def restore_post_revision(post_id, revision_id):
         return error_response("RESOURCE_NOT_FOUND", "历史版本不存在。", 404)
     if not isinstance(data, dict):
         return error_response("VALIDATION_ERROR", "请求体必须是 JSON 对象。", 422)
-    post = _post_for_patch(post_id, {"collection_id": (revision.snapshot or {}).get("collection_id")})
-    if post is None or post.author_id != actor.id or post.deleted_at is not None:
-        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     try:
         payload, expected_version = _extract_expected_version(data, required=True)
         if payload:
@@ -1020,6 +888,6 @@ def restore_post_revision(post_id, revision_id):
             return error_response("EDIT_CONFLICT", "内容版本已经变化，请重新载入后再恢复。", 409)
         return _handle_domain(error)
     return success_response({
-        "post": _serialize(post, actor_id=actor.id, management=True),
+        "post": _serialize(post, management=True),
         "warnings": warnings,
     })

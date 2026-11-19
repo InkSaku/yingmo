@@ -2,12 +2,12 @@ from flask import Blueprint, request
 from flask_jwt_extended import jwt_required
 from sqlalchemy import func, or_
 
-from app.access import collection_member_predicate, readable_post_predicate, semantic_time_expression
+from app.access import readable_post_predicate, semantic_time_expression
 from app.common.auth import current_user
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db
-from app.models import Category, Collection, Post, Tag, User, UserStatus, post_tags
+from app.models import Category, Post, Tag, User, UserStatus, post_tags
 from app.posts.browsing import serialize_browse_posts
 
 bp = Blueprint("search", __name__)
@@ -46,12 +46,6 @@ def search():
         post_stmt.order_by(semantic_time_expression().desc(), Post.id.desc())
         .offset((page - 1) * size).limit(size)
     ).all()
-    collections = db.session.scalars(
-        db.select(Collection).where(
-            collection_member_predicate(actor.id),
-            or_(Collection.name.ilike(like), Collection.description.ilike(like)),
-        ).order_by(Collection.updated_at.desc()).limit(20)
-    ).all()
     users = db.session.scalars(
         db.select(User).where(
             User.status == UserStatus.ACTIVE.value,
@@ -80,7 +74,6 @@ def search():
     ).all()
     return success_response({
         "posts": serialize_browse_posts(posts, actor_id=actor.id),
-        "collections": [collection.to_dict() for collection in collections],
         "users": [user.public_dict() for user in users],
         "category_facets": [dict(row._mapping) for row in category_rows],
         "tag_facets": [dict(row._mapping) for row in tag_rows],
@@ -104,9 +97,4 @@ def suggestions():
             Post.title.ilike(like),
         ).distinct().order_by(Post.title.asc()).limit(10)
     ).all()
-    collections = db.session.scalars(
-        db.select(Collection.name).where(
-            collection_member_predicate(actor.id), Collection.name.ilike(like)
-        ).distinct().order_by(Collection.name.asc()).limit(10)
-    ).all()
-    return success_response({"post_titles": titles, "collection_names": collections})
+    return success_response({"post_titles": titles})
