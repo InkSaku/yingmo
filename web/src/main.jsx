@@ -12,6 +12,7 @@ import './styles/base.css'
 import './styles/paper.css'
 import './styles/components.css'
 import './styles/layout.css'
+import './styles/member.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

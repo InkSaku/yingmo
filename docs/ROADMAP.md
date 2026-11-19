@@ -47,19 +47,20 @@
 
 ### 前端 `web/`
 
-- [ ] 用 Vite 搭 React 19 + React Router 项目；ESLint；`/api` 代理到 `http://127.0.0.1:8000`；`npm run check` = lint + build + 包体预算校验（参考 `reference/legacy/frontend/scripts/verify-build.mjs` 的预算部分）。
+- [x] 用 Vite 搭 React 19 + React Router 项目；ESLint；`/api` 代理到 `http://127.0.0.1:8000`；`npm run check` = lint + build + 包体预算校验（参考 `reference/legacy/frontend/scripts/verify-build.mjs` 的预算部分）。
 - [ ] 按 AGENTS.md 的分层建目录：`app/ api/ data/ content/ media/ ui/ motion/ pages/ styles/`。
-- [ ] 移植接口客户端与认证（FM: 认证与会话）：`lib/api.js`、`lib/authInvalidation.js`、`lib/mobileSession.js`、`contexts/AuthContext.jsx` 的逻辑、`components/RouteGuards.jsx` 的逻辑。
-- [ ] 样式地基：从 `paper-story-ui` 的 `assets/theme.css` 改写出 `styles/tokens.css`（浅色 + 深色，D-022）、`styles/base.css`；字体用 `@fontsource` 自托管并非阻塞加载（D-021）。
-- [ ] 外壳：桌面顶栏（字标 + 导航 + 写作 + 通知 + 我的；下滚收起、上滚带纱幕回来）、手机底栏（首页 / 发现 / 写作 / 我的，含安全区）、主题切换（约 0.3s 淡入）。导航只放已经做好的页面。
-  - 登录入口的唯一任务是用已有账号进入映墨。首屏放字标、登录表单和主题切换，其余认证流程在 S1 接通。
-  - 登录后的基础页用于确认会话。首屏放问候、首页导航和账号操作，内容阅读在 S1 接通，组件预览从开发环境的顶栏进入。
+- [x] 移植接口客户端与认证（FM: 认证与会话）：`lib/api.js`、`lib/authInvalidation.js`、`lib/mobileSession.js`、`contexts/AuthContext.jsx` 的逻辑、`components/RouteGuards.jsx` 的逻辑。
+- [x] 样式地基：从 `paper-story-ui` 的 `assets/theme.css` 改写出 `styles/tokens.css`（浅色 + 深色，D-022）、`styles/base.css`；字体用 `@fontsource` 自托管并非阻塞加载（D-021）。
+  - 已做：`tokens.css` 里有一套随主题变化的 `--ps-*` token；Paper Story 的通用组件（页头、药丸、排版、切换钮、文章卡、显现）在全站共用的 `paper.css`；叙事页专用的剧场与夜章在 `story.css`，固定浅色（D-028）。
+- [x] 外壳：桌面顶栏（字标 + 导航 + 写作 + 通知 + 我的；下滚收起、上滚带纱幕回来）、手机底栏（首页 / 发现 / 写作 / 我的，含安全区）、主题切换（约 0.3s 淡入）。导航只放已经做好的页面。
+  - 已做（D-028）：样板的边角页头（三行字标 + 导航 + 主题 + 退出，下滚收起、上滚带纱幕），中间常驻「写一笔」胶囊（手机在底部）。导航项写在 `app/Shell.jsx` 的 `MEMBER_NAV`，页面做好一个加一项；写作、通知、我的等页面做好再加。手机底栏等导航有两项以上再做。
+  - 登录页沿用现有的表单与排版，只换了页头；按样板重做留到 S1 认证页。
 - [ ] `ui/` 基础组件：Button、Pill、Chip、Capsule、TextField、Select、Tabs、Row（目录行）、PhotoFrame（按比例分档：横 / 竖 / 方 / 多图）、Sheet（手机底部面板）、Dialog、Toast、Sticker、加载 / 空 / 错误状态。
 - [ ] 组件页 `/dev/kit`（只在开发环境）：所有组件的浅色与深色，并放“难看内容”样例：超长标题、无图、竖图、9 张图、一句话随记、空状态、报错。
   - 唯一任务是检查组件在两套主题下的排版和交互。首屏放页面标题、主题和控件，从下方查看照片与各状态，弹层从对应控件打开。
 - [x] 移植 story-motion 引擎为 `motion/`（React 钩子 + 剧场组件），只在用到的页面按需加载。
   - 已做：`motion/story-motion.js` 的 `mountStory(root)` 可装可卸，`motion/useStory.js` 是钩子；剧场照样板用 `data-ps-*` 声明，没有另做剧场组件。随游客首页一起按需加载。
-- [ ] 质检脚本：在 `web/scripts/qa/` 放一份 `paper-story-ui` 的 `shoot.mjs`，扩展“先用演示账号在 `/login` 登录再截图”的步骤；输出到 `qa-output/`。
+- [x] 质检脚本：在 `web/scripts/qa/` 放一份 `paper-story-ui` 的 `shoot.mjs`，扩展“先用演示账号在 `/login` 登录再截图”的步骤；输出到 `qa-output/`。
 
 **S0 完成标准**：后端测试通过、演示数据可一键生成；前端能用演示账号登录并看到空的外壳；`/dev/kit` 浅色与深色截图通过；`npm run check` 通过。
 
@@ -78,6 +79,7 @@
 - [ ] `/about`（FM: 关于）。
 - [ ] 认证页：登录、邀请码注册、忘记密码、重置密码、邮箱验证（FM: 认证与会话）。
 - [ ] 首页 `/home` 的阅读部分（FM: 首页时间流）：
+  - 进度（框架已搭，D-028）：锁排「朋友的 / 近况」+ 贴纸、随记胶囊（只有入口）、全部 / 随记 / 文章筛选、主推卡片、按天分组的时间流、往前翻页、受保护图片与头像、加载 / 空 / 出错状态。还差：往年今日与合集插页、读完回来的阅读位置、卡片链接（等文章与随记详情页）。
   - 唯一任务：读到朋友的近况，并随手写下一笔；
   - 首屏三样：标题锁排「朋友的 / 近况」+ 主推一条、快速随记胶囊（S1 先放入口，S2 接通）、时间流；
   - 其余功能去处：往年今日与共同合集作为时间流插页；置顶放到 P1；新成员「第一封信」保留为首屏的替代主推。

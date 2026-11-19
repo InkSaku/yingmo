@@ -1,64 +1,8 @@
-.site-header { position: relative; z-index: 8; }
-.site-header--member {
-  position: sticky;
-  top: 0;
-  transition: transform .3s var(--ease-out), background-color var(--dur-theme);
-}
-.site-header--member.has-veil { background: var(--veil); }
-.site-header--member.is-tucked:not(:focus-within) { transform: translateY(-100%); }
-.site-header__inside {
-  min-height: 82px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  border-bottom: 1px solid var(--line);
-}
-.wordmark {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 9px;
-  font-family: var(--font-serif);
-  font-size: clamp(1.48rem, 2.4vw, 2rem);
-  line-height: 1;
-  letter-spacing: -.05em;
-  white-space: nowrap;
-  text-decoration: none;
-}
-.wordmark [lang="en"] { color: var(--body); font-size: .78em; letter-spacing: -.025em; }
-.site-header__actions { display: flex; align-items: center; gap: 10px; }
-.theme-select { position: relative; display: inline-flex; }
-.theme-select::after {
-  content: '⌄';
-  position: absolute;
-  inset-inline-end: 12px;
-  top: 7px;
-  pointer-events: none;
-}
-.theme-select select {
-  appearance: none;
-  min-height: 44px;
-  padding: 8px 29px 8px 14px;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  font-size: .85rem;
-  cursor: pointer;
-}
-.desktop-nav a, .mobile-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--body);
-  font-size: .9rem;
-  text-decoration: none;
-}
-.desktop-nav a[aria-current="page"] { color: var(--ink); text-decoration: underline; }
-.mobile-nav { display: none; }
+/* 页面版式：登录页与会话状态页。页头是 paper.css 的 .ps-header（固定在顶部），这里给内容让出位置。 */
 .skip-link {
   position: fixed;
   inset: 10px auto auto 10px;
-  z-index: 40;
+  z-index: 90;
   padding: 10px;
   transform: translateY(-180%);
   background: var(--ink);
@@ -70,9 +14,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1.19fr) minmax(0, 1fr);
   align-items: center;
-  min-height: calc(100svh - 82px);
+  min-height: 100svh;
   gap: clamp(38px, 8.1vw, 116px);
-  padding-block: clamp(36px, 7vh, 72px);
+  padding-block: clamp(104px, 12vh, 132px) clamp(36px, 7vh, 72px);
 }
 .login-copy { grid-area: 1 / 2; width: min(100%, 425px); }
 .login-copy h1 { font-size: clamp(2.6rem, 5vw, 4.5rem); }
@@ -90,59 +34,14 @@
 .login-sticker { position: absolute; right: 4%; bottom: -13px; }
 .login-sticker .sticker { width: clamp(58px, 6.5vw, 94px); }
 
-.home-page, .session-status { padding-block: clamp(65px, 13vh, 140px); }
-.home-heading { max-width: 790px; }
-.home-heading h1, .session-status h1 {
-  font-size: clamp(2.3rem, 5.2vw, 4.5rem);
-  overflow-wrap: anywhere;
-}
-.home-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 36px;
-  padding-top: 15px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-}
-.home-note a { color: var(--ink); min-height: 44px; display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; }
+.session-status { padding-block: clamp(120px, 16vh, 168px) clamp(65px, 13vh, 140px); }
+.session-status h1 { font-size: clamp(2.3rem, 5.2vw, 4.5rem); overflow-wrap: anywhere; }
 .session-status .state { margin-block: 20px; max-width: 500px; }
 
 @media (max-width: 760px) {
-  .site-header__inside { min-height: 69px; }
-  .site-header__actions { gap: 6px; }
-  .site-header__actions .button { padding-inline: 12px; font-size: .8rem; }
-  .site-header--member.is-tucked { transform: none; }
-  .desktop-nav { display: none; }
-  .mobile-nav {
-    display: flex;
-    position: fixed;
-    z-index: 9;
-    inset: auto 0 0;
-    justify-content: center;
-    padding: 5px var(--gutter) max(5px, env(safe-area-inset-bottom));
-    border-top: 1px solid var(--line);
-    background: var(--veil);
-  }
-  .mobile-nav a { display: grid; justify-items: center; align-content: center; min-width: 74px; min-height: 52px; gap: 2px; font-size: .77rem; }
-  .mobile-nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }
-  .member-shell { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
-  .login-layout { display: flex; flex-direction: column; align-items: stretch; min-height: auto; gap: 39px; padding-block: 37px 28px; }
+  .login-layout { display: flex; flex-direction: column; align-items: stretch; min-height: auto; gap: 39px; padding-block: 108px 28px; }
   .login-copy { margin-inline: auto; }
   .login-visual { width: min(100%, 425px); margin-inline: auto; }
   .login-visual .photo-frame { block-size: clamp(145px, 43vw, 250px); aspect-ratio: auto; }
   .login-sticker { right: 5%; bottom: -10px; }
-  .home-note { margin-top: 24px; }
-}
-
-@media (max-width: 360px) {
-  .site-header__inside { gap: 8px; }
-  .site-header--member .wordmark > [lang="en"] { display: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .site-header--member { transition: none; }
-  .site-header--member.is-tucked:not(:focus-within) { transform: none; }
 }

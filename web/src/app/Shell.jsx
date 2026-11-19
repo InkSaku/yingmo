@@ -1,9 +1,23 @@
-import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
-import { Button, State } from '../ui/Primitives.jsx'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { State } from '../ui/Primitives.jsx'
+import { useHeaderChrome } from '../motion/usePaperMotion.js'
 import { useAuth } from './auth/use-auth.js'
 
+/*
+ * 外壳（S0）：Paper Story 的边角页头 + 常驻的「写一笔」胶囊。
+ * 导航只放已经做好的页面：页面做好一个，就在 MEMBER_NAV 里加一项（ROADMAP S0）。
+ * 手机上悬浮胶囊在底部；等导航里有两项以上，再加手机底栏（首页 / 发现 / 写作 / 我的）。
+ */
+const MEMBER_NAV = [
+  { to: '/home', label: '首页' },
+]
+
+export const WRITE_EVENT = 'yingmo:write'
+
 const themeKey = 'yingmo-theme'
+const themeOrder = ['system', 'light', 'dark']
+const themeLabel = { system: '跟随系统', light: '浅色', dark: '深色' }
 
 function readTheme() {
   try {
@@ -19,74 +33,69 @@ function applyTheme(theme) {
   else document.documentElement.dataset.theme = theme
 }
 
-function ThemeSelect() {
+// 主题：跟随系统 → 浅色 → 深色，点一下换一档；其他标签页改了也跟着变
+function ThemeToggle() {
   const [theme, setTheme] = useState(readTheme)
 
   useEffect(() => {
-    function syncTheme(event) {
+    function sync(event) {
       if (event.key !== themeKey && event.key !== null) return
       const current = readTheme()
       applyTheme(current)
       setTheme(current)
     }
-    window.addEventListener('storage', syncTheme)
-    return () => window.removeEventListener('storage', syncTheme)
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
   }, [])
 
-  function changeTheme(event) {
-    const next = event.target.value
-    setTheme(next)
-    applyTheme(next)
-    try { localStorage.setItem(themeKey, next) } catch { /* Apply for this tab. */ }
+  function next() {
+    const value = themeOrder[(themeOrder.indexOf(theme) + 1) % themeOrder.length]
+    setTheme(value)
+    applyTheme(value)
+    try {
+      if (value === 'system') localStorage.removeItem(themeKey)
+      else localStorage.setItem(themeKey, value)
+    } catch { /* 只对这个标签页生效 */ }
   }
 
   return (
-    <label className="theme-select">
-      <select aria-label="显示主题" value={theme} onChange={changeTheme}>
-        <option value="system">跟随系统</option>
-        <option value="light">浅色</option>
-        <option value="dark">深色</option>
-      </select>
-    </label>
+    <button type="button" className="ps-nav-link" onClick={next} aria-label={`显示主题：${themeLabel[theme]}。点按切换`}>
+      {themeLabel[theme]}
+    </button>
   )
 }
 
-export function Header({ member = false, children }) {
-  const [tucked, setTucked] = useState(false)
-  const [veil, setVeil] = useState(false)
-  useEffect(() => {
-    if (!member) return
-    let previous = window.scrollY
-    function update() {
-      const top = Math.max(0, window.scrollY)
-      setVeil(top > 4)
-      if (top < 85 || Math.abs(top - previous) > 6) {
-        setTucked(top > 85 && top > previous)
-        previous = top
-      }
-    }
-    update()
-    window.addEventListener('scroll', update, { passive: true })
-    return () => window.removeEventListener('scroll', update)
-  }, [member])
-
+function Wordmark({ to }) {
   return (
-    <header className={`site-header${member ? ' site-header--member' : ''}${tucked ? ' is-tucked' : ''}${veil ? ' has-veil' : ''}`}>
-      <div className="wrap site-header__inside">
-        <Link className="wordmark" to={member ? '/home' : '/'} aria-label="映墨首页">
-          <span>映墨</span><span lang="en">yingmo</span>
-        </Link>
-        {member && <nav className="desktop-nav" aria-label="主导航"><NavLink to="/home">首页</NavLink></nav>}
-        <div className="site-header__actions"><ThemeSelect />{children}</div>
-      </div>
+    <Link className="ps-logo" to={to} aria-label="映墨首页">
+      <span>映墨</span><span lang="en">yingmo</span><span>朋友记录</span>
+    </Link>
+  )
+}
+
+// 游客页（登录、出错）用的页头：字标 + 主题
+export function Header() {
+  const header = useRef(null)
+  useHeaderChrome(header)
+  return (
+    <header className="ps-header" ref={header}>
+      <Wordmark to="/" />
+      <nav className="ps-nav" aria-label="主导航">
+        <ThemeToggle />
+      </nav>
     </header>
   )
 }
 
 export function MemberShell() {
   const { logout } = useAuth()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const header = useRef(null)
+  const float = useRef(null)
   const [leaving, setLeaving] = useState(false)
   const [error, setError] = useState('')
+  useHeaderChrome(header, float)
 
   async function signOut() {
     if (leaving) return
@@ -101,22 +110,41 @@ export function MemberShell() {
     }
   }
 
+  // 「写一笔」：在首页就地打开随记胶囊，在别的页面先回首页
+  function write() {
+    if (pathname === '/home') window.dispatchEvent(new Event(WRITE_EVENT))
+    else navigate('/home', { state: { write: true } })
+  }
+
   return (
-    <div className="member-shell">
+    <div className="paper member-shell">
       <a className="skip-link" href="#main">跳到主要内容</a>
-      <Header member>
-        <Button variant="quiet" onClick={signOut} disabled={leaving}>{leaving ? '正在退出…' : '退出登录'}</Button>
-      </Header>
-      {error && <div className="wrap"><State kind="error">{error}</State></div>}
+      <header className="ps-header" ref={header}>
+        <Wordmark to="/home" />
+        <nav className="ps-nav" aria-label="主导航">
+          {MEMBER_NAV.map((item) => (
+            <NavLink key={item.to} className="ps-nav-link" to={item.to}>{item.label}</NavLink>
+          ))}
+          <ThemeToggle />
+          <button type="button" className="ps-nav-link" onClick={signOut} disabled={leaving}>
+            {leaving ? '正在退出…' : '退出'}
+          </button>
+        </nav>
+      </header>
+
+      <button type="button" className="ps-pill ps-float" ref={float} onClick={write}>
+        <span>写一笔</span><span className="ps-arrow" aria-hidden="true">→</span>
+      </button>
+
+      {error && <div className="ps-container shell-error"><State kind="error">{error}</State></div>}
       <Outlet />
-      <nav className="mobile-nav" aria-label="主导航">
-        <NavLink to="/home">
-          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z" />
-          </svg>
-          首页
-        </NavLink>
-      </nav>
+      <footer className="ps-container">
+        <div className="ps-footer">
+          <div>© 映墨 2026</div>
+          <div>写给认识的人</div>
+          <div>慢慢写，一起留着</div>
+        </div>
+      </footer>
     </div>
   )
 }
