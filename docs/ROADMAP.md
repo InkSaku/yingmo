@@ -40,10 +40,10 @@
   - 评论（含回复）、收藏、回应、通知；
   - 可见范围覆盖：仅自己、所有成员、合集内；
   - 图片放在 `api/scripts/demo_media/`，通过存储层写入，不直接拼文件路径。
-- [ ] 最小接口测试 `api/tests/`（D-015）：注册→登录→刷新→退出；三种可见范围的读取裁决；合集成员与非成员的读写；受保护媒体对无权用户返回 404/403。
+- [x] 最小接口测试 `api/tests/`（D-015）：注册→登录→刷新→退出；三种可见范围的读取裁决；合集成员与非成员的读写；受保护媒体对无权用户返回 404/403。
   - 现状：`config.py` 只有 development 与 production，没有测试配置类；`app/mail.py` 只有 console 与 smtp，没有内存邮件后端（旧注释里的 “Tests use memory” 不存在）。
   - 做法：用 `create_app("development", config_overrides={...})` 指定内存库（`sqlite://`）、关闭限流等；要截获邮件里的令牌，在 fixture 里把 `app.extensions["yingmo_mailer"]` 换成记录邮件的假对象。找回密码只发给已验证邮箱的账号。
-- [ ] `python -m compileall -q app migrations scripts run.py`、`pip check`、`pytest` 全部通过。
+- [x] `python -m compileall -q app migrations scripts run.py`、`pip check`、`pytest` 全部通过。
 
 ### 前端 `web/`
 
