@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Adapted from Paper Story's scripts/shoot.mjs (headless Chrome + DevTools, Node 22+).
 //
-// node scripts/qa/shoot.mjs                  Capture the S0 matrix.
+// node scripts/qa/shoot.mjs                  Capture the home and studio matrix.
 // node scripts/qa/shoot.mjs path/to/plan.json  Capture custom views or filmstrips.
 //
-// The default plan uses the local demo account. YINGMO_QA_URL selects a loopback
-// origin. YINGMO_QA_IDENTIFIER and YINGMO_QA_PASSWORD override demo credentials.
+// YINGMO_QA_URL selects the server. Set YINGMO_QA_IDENTIFIER and
+// YINGMO_QA_PASSWORD to include the signed-in studio on a loopback server.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,32 +13,36 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const outputDir = fileURLToPath(new URL('../../../qa-output/', import.meta.url))
-const loginPath = '/login'
-const homePath = '/home'
+const outputDir = fileURLToPath(new URL('../../../qa-output/b0-web/', import.meta.url))
+const studioPath = '/studio'
 const identifierInput = 'input[name="identifier"]'
 const passwordInput = 'input[name="password"]'
-const title = '.member-shell main h1'
+const studioTitle = '.studio-page h1'
 
-function demoPlan() {
+function matrixPlan() {
   const viewports = [{ w: 1440, h: 900 }, { w: 390, h: 844, mobile: true }]
-  const pages = [['login', loginPath], ['home', homePath], ['dev-kit', '/dev/kit']]
+  const pages = [
+    { name: 'welcome', path: '/', ready: '.story main h1' },
+    { name: 'studio-login', path: studioPath, ready: identifierInput },
+  ]
+  if (process.env.YINGMO_QA_IDENTIFIER || process.env.YINGMO_QA_PASSWORD) {
+    pages.push({ name: 'studio', path: studioPath, ready: studioTitle, signedIn: true })
+  }
   const shots = []
   for (const viewport of viewports) {
     for (const colorScheme of ['light', 'dark']) {
-      for (const [name, path] of pages) {
+      for (const page of pages) {
         shots.push({
+          ...page,
           ...viewport,
-          name: [name, viewport.w + 'x' + viewport.h, colorScheme].join('-'),
-          path,
+          name: [page.name, viewport.w + 'x' + viewport.h, colorScheme].join('-'),
           colorScheme,
           reducedMotion: 'reduce',
-          ready: path === loginPath ? identifierInput : title,
         })
       }
     }
   }
-  return { url: process.env.YINGMO_QA_URL || 'http://127.0.0.1:5173', outDir: outputDir, demo: true, shots }
+  return { url: process.env.YINGMO_QA_URL || 'http://127.0.0.1:5173', outDir: outputDir, checkLayout: true, shots }
 }
 
 async function waitFor(check, message, timeout = 10000) {
@@ -135,16 +139,21 @@ async function waitForView(url, selector, evaluate) {
 }
 
 async function signIn(url, send, evaluate) {
-  await waitForView(new URL(loginPath, url), identifierInput, evaluate)
-  for (const [selector, value] of [
-    [identifierInput, process.env.YINGMO_QA_IDENTIFIER || 'demo_xiaoyu'],
-    [passwordInput, process.env.YINGMO_QA_PASSWORD || 'Demo123456'],
-  ]) {
+  const localHost = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+  if (!localHost || !['http:', 'https:'].includes(url.protocol)) {
+    throw new Error('作者账号质检仅支持本机 HTTP 地址')
+  }
+  const { YINGMO_QA_IDENTIFIER: identifier, YINGMO_QA_PASSWORD: password } = process.env
+  if (!identifier || !password) throw new Error('请同时提供 YINGMO_QA_IDENTIFIER 和 YINGMO_QA_PASSWORD')
+  const studio = new URL(studioPath, url)
+  await navigate(studio.href, send, evaluate)
+  await waitForView(studio, identifierInput, evaluate)
+  for (const [selector, value] of [[identifierInput, identifier], [passwordInput, password]]) {
     await evaluate('document.querySelector(' + JSON.stringify(selector) + ').focus()')
     await send('Input.insertText', { text: value })
   }
   await evaluate('document.querySelector(' + JSON.stringify(passwordInput) + ').form.requestSubmit()')
-  await waitForView(new URL(homePath, url), title, evaluate)
+  await waitForView(studio, studioTitle, evaluate)
 }
 
 async function emulate(shot, send) {
@@ -213,15 +222,14 @@ async function takeShots(plan, send, evaluate, errors) {
     const url = new URL(shot.path || shot.url || plan.url, plan.url)
     await emulate(shot, send)
     const nextView = JSON.stringify([shot.w, shot.h, shot.mobile, shot.colorScheme, shot.reducedMotion, shot.dpr])
-    if (plan.demo && nextView !== viewKey) {
+    if (plan.checkLayout || shot.signedIn) {
       await send('Network.clearBrowserCookies')
-      await navigate(new URL(loginPath, plan.url).href, send, evaluate)
     }
-    if (plan.demo && shot.path === homePath) {
+    if (shot.signedIn) {
       await signIn(url, send, evaluate)
       // A hard reload exercises real cookie-based session renewal.
       await navigate(url.href, send, evaluate)
-    } else if (plan.demo ? shot.path !== loginPath : currentUrl !== url.href || nextView !== viewKey || shot.reload) {
+    } else if (plan.checkLayout || currentUrl !== url.href || nextView !== viewKey || shot.reload) {
       await navigate(url.href, send, evaluate)
     }
     if (shot.ready) await waitForView(url, shot.ready, evaluate)
@@ -234,14 +242,14 @@ async function takeShots(plan, send, evaluate, errors) {
       } else if (shot.y !== undefined) {
         await evaluate('scrollTo(0, ' + Number(shot.y) + ')')
       }
-      await sleep(shot.wait ?? (plan.demo ? 0 : 1400))
+      await sleep(shot.wait ?? (plan.checkLayout ? 0 : 1400))
       if (shot.click) {
         await evaluate('document.querySelector(' + JSON.stringify(shot.click) + ').click()')
         await sleep(shot.clickWait ?? 1200)
       }
     }
     await settle(evaluate)
-    if (plan.demo) {
+    if (plan.checkLayout) {
       const sizes = await evaluate('({ viewport: innerWidth, doc: document.documentElement.scrollWidth, body: document.body.scrollWidth })')
       if (sizes.viewport !== shot.w || Math.max(sizes.doc, sizes.body) > shot.w) {
         errors.add(shot.name + ' 横向溢出 ' + JSON.stringify(sizes))
@@ -260,12 +268,7 @@ async function takeShots(plan, send, evaluate, errors) {
 }
 
 async function run() {
-  const plan = process.argv[2] ? JSON.parse(readFileSync(process.argv[2], 'utf8')) : demoPlan()
-  const base = new URL(plan.url)
-  const localHost = ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)
-  if (plan.demo && (!localHost || !['http:', 'https:'].includes(base.protocol))) {
-    throw new Error('演示账号质检仅支持本机 HTTP 地址')
-  }
+  const plan = process.argv[2] ? JSON.parse(readFileSync(process.argv[2], 'utf8')) : matrixPlan()
   const chromePath = [
     process.env.CHROME,
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
