@@ -74,7 +74,8 @@ function requestUrl(path) {
   return path.startsWith("/api/") ? path : `${apiBase}${path}`;
 }
 
-async function send(path, { body, headers: customHeaders, ...options } = {}, token = null) {
+// as: 'blob' 时直接返回响应体（受保护媒体），出错时仍按 JSON 读错误信息
+async function send(path, { body, headers: customHeaders, as = 'json', ...options } = {}, token = null) {
   const url = requestUrl(path);
   const headers = new Headers(customHeaders);
   const hasBody = body !== undefined && body !== null;
@@ -95,6 +96,10 @@ async function send(path, { body, headers: customHeaders, ...options } = {}, tok
   } catch (error) {
     if (error?.name === "AbortError") throw new ApiError("请求已取消。", { code: "REQUEST_ABORTED" });
     throw new ApiError("无法连接服务器，请稍后重试。");
+  }
+
+  if (as === "blob" && response.ok) {
+    return { data: await response.blob(), meta: null, requestId: response.headers.get("X-Request-ID") };
   }
 
   const payload = await response.json().catch(() => null);
@@ -226,4 +231,5 @@ export const api = {
   patch: (path, body, options) => request(path, { ...options, method: "PATCH", body }),
   put: (path, body, options) => request(path, { ...options, method: "PUT", body }),
   delete: (path, options) => request(path, { ...options, method: "DELETE" }),
+  blob: (path, options) => request(path, { ...options, method: "GET", as: "blob" }),
 };
