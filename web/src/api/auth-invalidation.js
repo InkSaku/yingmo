@@ -1,5 +1,5 @@
 const storageKey = "yingmo.auth-invalidation";
-const broadcastReasons = new Set(["LOGOUT", "LOGOUT_ALL", "SESSION_REVOKED", "PASSWORD_RESET"]);
+const broadcastReasons = new Set(["LOGOUT", "SESSION_REVOKED"]);
 
 export function publishAuthInvalidation(reason) {
   if (!broadcastReasons.has(reason)) return;

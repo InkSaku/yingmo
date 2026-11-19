@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useLayoutEffect, useRef } from 'react'
+import { StoryHeader } from '../app/Shell.jsx'
 import { useStory } from '../motion/useStory.js'
 import { NotebookSticker } from '../ui/Primitives.jsx'
 import '../styles/story.css'
@@ -20,7 +20,7 @@ import cutouts from '../assets/story/collage-6-cutouts.jpg'
  * 游客首页 /（D-027）：照搬 paper-story-ui 的 starter 样板，只换成映墨的中文。
  * 唯一任务：让第一次来的人明白映墨是什么，并找到入口。
  * 首屏三样：锁排「把今天 / 放进时间里」+ 笔记本贴纸、一句副标题、主图；入口是常驻的「进入映墨」胶囊。
- * 其余：两个剧场（信念、那天 / 后来）、夜章（为什么、短片、三栏、巨字登录入口）、三种人、画板，随滚动可达。
+ * 其余：两个剧场（信念、那天 / 后来）、夜章（为什么、短片、三栏、巨字收尾）、三种人、画板，随滚动可达。
  * 不含任何成员内容，不请求任何数据。
  */
 
@@ -60,7 +60,6 @@ function ClayBust({ id, body, neck, head, extra }) {
 
 export default function WelcomePage() {
   const root = useRef(null)
-  const navigate = useNavigate()
 
   // 从别的页面进来时回到顶部；带 #锚点 时交给浏览器
   useLayoutEffect(() => {
@@ -68,14 +67,6 @@ export default function WelcomePage() {
   }, [])
 
   useStory(root, storyOptions)
-
-  // 巨字收尾里的胶囊：填好用户名或邮箱后进入登录页，并替用户填上
-  useEffect(() => {
-    const el = root.current
-    const enter = (event) => navigate('/login', { state: { identifier: event.detail.value } })
-    el.addEventListener('ps:submit', enter)
-    return () => el.removeEventListener('ps:submit', enter)
-  }, [navigate])
 
   return (
     <div className="story" ref={root}>
@@ -99,19 +90,9 @@ export default function WelcomePage() {
         </defs>
       </svg>
 
-      {/* 边角页头：下滚收起，上滚带纱幕回来，压在夜章上自动反色 */}
-      <header className="ps-header" data-ps-header>
-        <a className="ps-logo" href="#top" aria-label="映墨首页">
-          <span>映墨</span><span lang="en">yingmo</span><span>朋友记录</span>
-        </a>
-        <nav className="ps-nav" aria-label="主导航">
-          <a className="ps-nav-link" href="#top" aria-current="page">首页</a>
-          <a className="ps-nav-link" href="#why">为什么</a>
-          <a className="ps-nav-link" href="#playground">画一笔</a>
-        </nav>
-      </header>
+      <StoryHeader />
 
-      {/* 全页唯一常驻的主入口：点一下滚到巨字收尾，打开登录胶囊 */}
+      {/* 悬浮胶囊滚到巨字收尾并展开输入框。 */}
       <button type="button" className="ps-pill ps-float" data-ps-float>
         <span>进入映墨</span><span className="ps-arrow" aria-hidden="true">→</span>
       </button>
@@ -303,19 +284,19 @@ export default function WelcomePage() {
                 <div
                   className="ps-capsule"
                   data-ps-capsule
-                  data-ps-capsule-thanks="正在打开登录页…"
-                  data-ps-capsule-invalid="先写下你的用户名或邮箱。"
+                  data-ps-capsule-thanks="已清空输入。"
+                  data-ps-capsule-invalid="请先写几个字。"
                 >
                   <button type="button" className="ps-capsule-trigger">
-                    <span>已经有账号了？从这里登录</span>
+                    <span>试着写下几个字</span>
                     <span className="ps-round" aria-hidden="true">→</span>
                   </button>
                   <form className="ps-capsule-form" noValidate>
-                    <input type="text" name="identifier" placeholder="用户名或邮箱" aria-label="用户名或邮箱" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
-                    <button type="submit" className="ps-round" aria-label="继续登录">→</button>
+                    <input type="text" placeholder="写几个字" aria-label="写几个字" autoComplete="off" spellCheck={false} required />
+                    <button type="submit" className="ps-round" aria-label="完成输入">→</button>
                   </form>
                   <div className="ps-capsule-done">
-                    <span data-ps-capsule-msg>正在打开登录页…</span>
+                    <span data-ps-capsule-msg role="status">已清空输入。</span>
                   </div>
                 </div>
               </div>
@@ -387,8 +368,6 @@ export default function WelcomePage() {
             <footer className="ps-footer">
               <div>© 映墨 2026</div>
               <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                <Link to="/about">关于</Link>
-                <Link to="/login">登录</Link>
                 <a href="#why">为什么</a>
                 <a href="#playground">画一笔</a>
               </div>

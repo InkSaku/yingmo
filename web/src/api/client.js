@@ -174,43 +174,12 @@ async function changeSession(action) {
   }
 }
 
-function openSession(path, body) {
+export function login(identifier, password) {
   return changeSession(async (version) => {
-    const { data } = await send(path, { method: "POST", body });
+    const { data } = await send("/auth/login", { method: "POST", body: { identifier, password } });
     if (version !== sessionVersion) throw changedSession();
-    setSession(data, { newLogin: true });
-    return data;
+    return setSession(data, { newLogin: true });
   });
-}
-
-export async function login(identifier, password) {
-  const { user } = await openSession("/auth/login", { identifier, password });
-  return user;
-}
-
-export async function registerAccount(fields) {
-  const { verification_email_sent } = await openSession("/auth/register", fields);
-  return { verificationEmailSent: verification_email_sent === true };
-}
-
-export function confirmPasswordReset(token, password) {
-  return changeSession(async (version) => {
-    const { data } = await send("/auth/password-reset/confirm", {
-      method: "POST",
-      body: { token, password },
-    });
-    if (version === sessionVersion) clearLocalAccess("PASSWORD_RESET");
-    return data;
-  });
-}
-
-export async function syncAccountProfile() {
-  if (!accessToken) return;
-  const version = sessionVersion;
-  const { data: user } = await request("/auth/me");
-  if (version === sessionVersion && user?.id === userId) {
-    sessionListeners.forEach((listener) => listener(user));
-  }
 }
 
 export function logout() {

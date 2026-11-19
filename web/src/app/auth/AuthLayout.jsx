@@ -3,7 +3,7 @@ import { Header } from '../Shell.jsx'
 import { useSettle } from '../../motion/usePaperMotion.js'
 import { NotebookSticker } from '../../ui/Primitives.jsx'
 
-export function AuthLayout({ title, first, last, children, footer }) {
+export function AuthLayout({ title, first, last, children }) {
   const page = useRef(null)
   useSettle(page)
 
@@ -21,7 +21,6 @@ export function AuthLayout({ title, first, last, children, footer }) {
             <span className="ps-monument ps-rise">{last}</span>
           </div>
         </div>
-        <p className="ps-body ps-muted auth-foot">{footer}</p>
       </main>
     </div>
   )
