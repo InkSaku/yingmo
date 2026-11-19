@@ -20,8 +20,8 @@
 
 ### 后端 `api/`
 
-- [ ] 从 `reference/legacy/backend/` 复制到 `api/`。不复制：`migrations/versions/`（保留 `migrations/` 里的 `env.py`、`alembic.ini`、`script.py.mako`、`README`）、`scripts/run_local_spark.py`、任何 `.venv`、`instance/`、`.env`。
-- [ ] 删除续火花（D-011）：
+- [x] 从 `reference/legacy/backend/` 复制到 `api/`。不复制：`migrations/versions/`（保留 `migrations/` 里的 `env.py`、`alembic.ini`、`script.py.mako`、`README`）、`scripts/run_local_spark.py`、任何 `.venv`、`instance/`、`.env`。
+- [x] 删除续火花（D-011）：
   - `app/spark/` 整个目录；
   - `app/models/spark.py`，以及 `app/models/__init__.py` 第 40 行的导入；
   - `app/blueprints.py` 里 `spark_bp` 的导入与注册；
@@ -31,8 +31,8 @@
   - `requirements.txt` 里的 `playwright`；
   - `.env.example` 里的 `SPARK_*`。
   删除后用 `grep -rni spark api/` 确认没有残留。
-- [ ] 重新生成迁移：`flask --app run.py db migrate -m "initial schema"`，然后 `db upgrade`；确认 `db heads` 只有一个头。
-- [ ] `.env.example` 写本地默认值：SQLite、`MEDIA_STORAGE_BACKEND=local`、`MAIL_BACKEND=console`、一个本地邀请码、`CORS_ORIGINS=http://127.0.0.1:5173`。密钥用占位说明，不写真值。
+- [x] 重新生成迁移：`flask --app run.py db migrate -m "initial schema"`，然后 `db upgrade`；确认 `db heads` 只有一个头。
+- [x] `.env.example` 写本地默认值：SQLite、`MEDIA_STORAGE_BACKEND=local`、`MAIL_BACKEND=console`、一个本地邀请码、`CORS_ORIGINS=http://127.0.0.1:5173`。密钥用占位说明，不写真值。
 - [ ] 重写演示数据脚本 `api/scripts/seed_demo.py`（旧脚本只生成合集时间轴数据，不够用）。要求**故意包含难看的真实情况**：
   - 5 位成员（含 1 位没有头像和简介的新成员），全部用同一个演示密码；
   - 40 篇以上文章与随记，跨两到三年：超长标题、无图、竖图、横图、一次 9 张、只有一句话的随记、含代码块与公式的文章、带地点和心情的随记；

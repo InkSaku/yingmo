@@ -101,7 +101,7 @@
 | 阅读统计 | P2 | `fe:lib/readingStats.js` | `be:models/reading.py`（`PostReadEvent`）；`POST /posts/<id>/read`、`GET /posts/<id>/reading-stats` | 后端**休眠** |
 | PWA | P2 | `fe:components/PwaInstallPanel.jsx`、`PwaUpdatePrompt.jsx`；`hooks/usePwaInstall.js`、`usePwaUpdate.js`；`lib/pwaInstall.js`；`vite.config.js` 的 PWA 配置 | — | 上线前再做 |
 | 字符图、流程图、Notebook 导入 | P2 | `fe:lib/textDiagram.js`、`textDiagramNodeView.js`、`flowDiagramLayout.js`、`flowDiagramSyntax.js`、`notebookImport.js`、`notebookMath.js` | `be:common/markdown.py` 原样输出代码块 | 需要时重新评估（D-013） |
-| 续火花 | **删除** | `fe:pages/SparkPage.jsx`、`components/Spark*.jsx`、`HomeSparkEntry.jsx`、`RollingNumber.jsx`；`lib/spark.js` | `be:spark/`（约 3000 行）、`models/spark.py`；`/spark/*`（15 个接口） | S0 删除，步骤见 ROADMAP（D-011） |
+| 续火花 | **删除** | `fe:pages/SparkPage.jsx`、`components/Spark*.jsx`、`HomeSparkEntry.jsx`、`RollingNumber.jsx`；`lib/spark.js` | `be:spark/`（约 3000 行）、`models/spark.py`；`/spark/*`（15 个接口） | **已删除**（S0，2026-11-19）：`api/` 中已无 spark 引用；前端不做（D-011） |
 
 ---
 
