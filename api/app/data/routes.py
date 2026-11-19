@@ -12,8 +12,8 @@ from app.common.responses import error_response
 from app.access import can_read_post, readable_post_predicate
 from app.extensions import db
 from app.models import (
-    Collection, CollectionMember, Comment, CommentMention, CommentReaction,
-    ContentFavorite, Media, Post, PostContinuation, PostMemoryLink, PostReaction,
+    Collection, CollectionMember, Comment, CommentMention,
+    Media, Post, PostContinuation, PostMemoryLink,
 )
 from app.collections.folders import folder_name_paths
 from app.posts.service import current_article_slug
@@ -56,22 +56,6 @@ def export_my_data():
     comments = db.session.scalars(db.select(Comment).where(
         Comment.author_id == actor.id,
     ).order_by(Comment.id.asc())).all()
-    favorite_ids = list(db.session.scalars(db.select(ContentFavorite.post_id).join(
-        Post,Post.id==ContentFavorite.post_id,
-    ).where(
-        ContentFavorite.user_id == actor.id,readable_post_predicate(actor.id),
-    ).order_by(ContentFavorite.post_id.asc())).all())
-    post_reactions = db.session.scalars(db.select(PostReaction).join(
-        Post,Post.id==PostReaction.post_id,
-    ).where(
-        PostReaction.user_id == actor.id,readable_post_predicate(actor.id),
-    ).order_by(PostReaction.id.asc())).all()
-    comment_reactions = db.session.scalars(db.select(CommentReaction).join(
-        Comment,Comment.id==CommentReaction.comment_id,
-    ).join(Post,Post.id==Comment.post_id).where(
-        CommentReaction.user_id == actor.id,Comment.status=="active",
-        readable_post_predicate(actor.id),
-    ).order_by(CommentReaction.id.asc())).all()
     mentions = db.session.scalars(db.select(CommentMention).join(
         Comment,Comment.id==CommentMention.comment_id,
     ).join(Post,Post.id==Comment.post_id).where(
@@ -111,9 +95,6 @@ def export_my_data():
                 "posts": len(posts),
                 "collections": len(collections),
                 "comments": len(comments),
-                "favorites": len(favorite_ids),
-                "post_reactions": len(post_reactions),
-                "comment_reactions": len(comment_reactions),
                 "mentions_received": len(mentions),
                 "media": len(media),
                 "memory_links": len(memory_links),
@@ -132,14 +113,7 @@ def export_my_data():
             "status": item.status,
             "created_at": item.created_at,
         } for item in comments]))
-        bundle.writestr("favorites.json", _json_bytes({"post_ids": favorite_ids}))
         bundle.writestr("interactions.json", _json_bytes({
-            "post_reactions": [{
-                "post_id": item.post_id, "kind": item.kind, "created_at": item.created_at,
-            } for item in post_reactions],
-            "comment_reactions": [{
-                "comment_id": item.comment_id, "kind": item.kind, "created_at": item.created_at,
-            } for item in comment_reactions],
             "mentions_received": [{
                 "comment_id": item.comment_id, "created_at": item.created_at,
             } for item in mentions],

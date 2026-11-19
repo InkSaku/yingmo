@@ -12,9 +12,8 @@ from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.common.time import isoformat_utc
 from app.extensions import db, limiter
-from app.interactions.service import reaction_summaries
 from app.models import (
-    CollectionMember, Comment, CommentMention, CommentReaction, Post, User, UserStatus,
+    CollectionMember, Comment, CommentMention, Post, User, UserStatus,
 )
 from app.posts.links import comment_link_cards
 
@@ -25,7 +24,7 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
-def _comment_dict(comment, actor_id, *, quotes=None, mentions=None, reactions=None, link_cards=None):
+def _comment_dict(comment, actor_id, *, quotes=None, mentions=None, link_cards=None):
     quoted=(quotes or {}).get(comment.reply_to_comment_id)
     data={
         "id": comment.id,
@@ -46,7 +45,6 @@ def _comment_dict(comment, actor_id, *, quotes=None, mentions=None, reactions=No
             if quoted is not None else None
         ),
         "mentions": [link.user.public_dict() for link in (mentions or {}).get(comment.id,[]) if link.user],
-        "reactions": (reactions or {}).get(comment.id),
         # 评论里第一个站内帖子链接的卡片，按当前读者现取。
         "link_card": (link_cards or {}).get(comment.id),
         "can_delete": comment.author_id == actor_id,
@@ -67,17 +65,14 @@ def _comment_maps(comments, actor_id):
     mentions={comment_id:[] for comment_id in comment_ids}
     for link in mention_links:
         mentions[link.comment_id].append(link)
-    reactions=reaction_summaries(
-        CommentReaction,CommentReaction.comment_id,comment_ids,actor_id=actor_id,
-    )
     link_cards=comment_link_cards(comments,actor_id)
-    return quotes,mentions,reactions,link_cards
+    return quotes,mentions,link_cards
 
 
 def _single_comment_dict(comment, actor_id):
-    quotes,mentions,reactions,link_cards=_comment_maps([comment],actor_id)
+    quotes,mentions,link_cards=_comment_maps([comment],actor_id)
     return _comment_dict(
-        comment,actor_id,quotes=quotes,mentions=mentions,reactions=reactions,link_cards=link_cards,
+        comment,actor_id,quotes=quotes,mentions=mentions,link_cards=link_cards,
     )
 
 
@@ -151,15 +146,15 @@ def list_comments():
     for reply in all_replies:
         replies_by_root[reply.parent_id].append(reply)
     visible_comments=[item for root in roots for item in [root,*replies_by_root[root.id]]]
-    quotes,mentions,reactions,link_cards=_comment_maps(visible_comments,actor.id)
+    quotes,mentions,link_cards=_comment_maps(visible_comments,actor.id)
     items=[]
     for root in roots:
         replies=replies_by_root[root.id]
         if root.status == "deleted" and not replies:
             continue
-        data=_comment_dict(root,actor.id,quotes=quotes,mentions=mentions,reactions=reactions,link_cards=link_cards)
+        data=_comment_dict(root,actor.id,quotes=quotes,mentions=mentions,link_cards=link_cards)
         data["replies"]=[_comment_dict(
-            x,actor.id,quotes=quotes,mentions=mentions,reactions=reactions,link_cards=link_cards,
+            x,actor.id,quotes=quotes,mentions=mentions,link_cards=link_cards,
         ) for x in replies]
         items.append(data)
     return success_response(items,meta=pagination_meta(page,size,total))
@@ -322,7 +317,6 @@ def delete_comment(comment_id):
         comment.status="deleted"
         comment.deleted_at=utcnow()
         db.session.execute(db.delete(CommentMention).where(CommentMention.comment_id==comment.id))
-        db.session.execute(db.delete(CommentReaction).where(CommentReaction.comment_id==comment.id))
     else:
         db.session.delete(comment)
     db.session.commit()

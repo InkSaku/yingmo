@@ -10,7 +10,7 @@ from app.common.time import isoformat_utc
 from app.extensions import db
 from app.common.pagination import pagination_meta, parse_pagination
 from app.models import (
-    Collection, CollectionMember, Comment, ContentFavorite, Post,
+    Collection, CollectionMember, Comment, Post,
     PostVisibility, User, UserStatus,
 )
 from app.posts.service import current_article_slug
@@ -167,9 +167,6 @@ def my_overview():
             exists().where(CollectionMember.collection_id==Collection.id,CollectionMember.user_id==actor.id),
         ),
     )
-    visible_favorites=db.select(Post.id).join(ContentFavorite,ContentFavorite.post_id==Post.id).where(
-        ContentFavorite.user_id==actor.id,readable_post_predicate(actor.id,include_archived=True)
-    )
     visible_comments=db.select(Comment.id).join(Post,Post.id==Comment.post_id).where(
         Comment.author_id==actor.id,readable_post_predicate(actor.id,include_archived=True)
     )
@@ -179,7 +176,6 @@ def my_overview():
             "posts":db.session.scalar(db.select(func.count(Post.id)).where(Post.author_id==actor.id,Post.deleted_at.is_(None))) or 0,
             "drafts":db.session.scalar(db.select(func.count(Post.id)).where(Post.author_id==actor.id,Post.status=="draft",Post.deleted_at.is_(None))) or 0,
             "collections":db.session.scalar(db.select(func.count()).select_from(my_collections.subquery())) or 0,
-            "favorites":db.session.scalar(db.select(func.count()).select_from(visible_favorites.subquery())) or 0,
             "comments":db.session.scalar(db.select(func.count()).select_from(visible_comments.subquery())) or 0,
         },
     })

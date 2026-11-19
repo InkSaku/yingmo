@@ -8,10 +8,7 @@ from .post import (
     Post, PostType, PostStatus, PostVisibility, PostModerationStatus,
     ArticleSlug, post_tags,
 )
-from .interaction import (
-    Comment, CommentMention, CommentReaction, ContentFavorite, ContentLike,
-    PostReaction, REACTION_KINDS,
-)
+from .interaction import Comment, CommentMention
 from .reading import PostReadEvent
 from .revision import PostRevision
 from .session import RefreshSession
@@ -27,8 +24,7 @@ __all__ = [
     "Collection", "CollectionFolder", "CollectionMember", "CollectionStatus",
     "Post", "PostType", "PostStatus", "PostVisibility", "PostModerationStatus",
     "ArticleSlug", "post_tags",
-    "Comment", "CommentMention", "CommentReaction", "ContentLike", "ContentFavorite",
-    "PostReaction", "REACTION_KINDS", "PostReadEvent", "PostRevision",
+    "Comment", "CommentMention", "PostReadEvent", "PostRevision",
     "RefreshSession",
     "AdminLog", "FeaturedContent", "SiteSetting",
     "PostMemoryLink", "PostContinuation", "PostLink",

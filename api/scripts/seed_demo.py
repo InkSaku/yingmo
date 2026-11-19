@@ -41,11 +41,8 @@ from app.models import (  # noqa: E402
     Collection,
     CollectionMember,
     Comment,
-    CommentReaction,
-    ContentFavorite,
     Media,
     Post,
-    PostReaction,
     PostStatus,
     PostType,
     PostVisibility,
@@ -394,13 +391,7 @@ def create_interactions(posts, users):
             parent_id=comment.id, reply_to_comment_id=comment.id, reply_to_user_id=reader.id,
             created_at=reply_at, updated_at=reply_at,
         )
-        db.session.add_all([
-            reply,
-            ContentFavorite(user_id=reader.id, post_id=post.id, created_at=comment_at),
-            PostReaction(user_id=reader.id, post_id=post.id, kind="heart", created_at=comment_at),
-            CommentReaction(user_id=post.author_id, comment_id=comment.id, kind="like", created_at=reply_at),
-        ])
-        db.session.flush()
+        db.session.add(reply)
 
 
 def main() -> int:
