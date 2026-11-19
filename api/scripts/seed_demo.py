@@ -281,8 +281,12 @@ def create_collections(users, batch, now, written_keys) -> dict[str, Collection]
     created_at = now - timedelta(days=TIMELINE_DAYS + 7)
     for index, (key, example) in enumerate(COLLECTIONS.items(), start=1):
         creator, *members = example.members
+        # 第一批用干净的名字；再次追加时同名合集已存在，才加批次尾号区分
+        taken = db.session.scalar(
+            db.select(Collection.id).where(Collection.creator_id == users[creator].id, Collection.name == example.name)
+        )
         collection = Collection(
-            creator_id=users[creator].id, name=f"{example.name} · {batch[-4:]}",
+            creator_id=users[creator].id, name=f"{example.name} · {batch[-4:]}" if taken else example.name,
             slug=f"demo-{batch}-{index}", description=example.description, created_at=created_at,
             member_links=[
                 CollectionMember(
