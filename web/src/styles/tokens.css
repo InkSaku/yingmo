@@ -76,6 +76,7 @@
   --ps-paper-raised: var(--raised);
   --ps-paper-sticker: var(--sticker);
   --ps-paper-veil: rgb(255 255 255 / 36%);
+  --ps-field: #fff;                 /* 纸上的输入框：唯一允许纯白的地方 */
   --ps-photo-wait: var(--photo-wait);
   --ps-ink: var(--ink);
   --ps-ink-raised: #1f1f1e;
@@ -118,6 +119,7 @@
 
 :root[data-theme="dark"] {
   --ps-paper-veil: rgb(255 255 255 / 4%);
+  --ps-field: var(--raised);
   --ps-text-unlit: #4b4842;
   --ps-shadow-photo: 0 22px 54px rgb(0 0 0 / 34%);
   --ps-shadow-pill: 0 8px 24px rgb(0 0 0 / 40%);
@@ -126,6 +128,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --ps-paper-veil: rgb(255 255 255 / 4%);
+    --ps-field: var(--raised);
     --ps-text-unlit: #4b4842;
     --ps-shadow-photo: 0 22px 54px rgb(0 0 0 / 34%);
     --ps-shadow-pill: 0 8px 24px rgb(0 0 0 / 40%);

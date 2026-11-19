@@ -10,38 +10,67 @@
 }
 .skip-link:focus { transform: none; }
 
-.login-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.19fr) minmax(0, 1fr);
+/* ---------- 胶囊输入框（ui/CapsuleField）：纸上的白色药丸，深色模式下是抬起的墨色 ---------- */
+.capsule-field {
+  display: flex;
   align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 7px 8px 7px 26px;
+  border: 1px solid var(--ps-hairline);
+  border-radius: var(--ps-radius-pill);
+  background: var(--ps-field);
+  box-shadow: 0 14px 34px rgb(20 20 20 / 7%);
+  cursor: text;
+  transition: border-color .25s ease, box-shadow .3s ease;
+}
+.capsule-field:focus-within {
+  border-color: var(--ps-ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ps-ink) 14%, transparent), 0 18px 40px rgb(20 20 20 / 9%);
+}
+.capsule-field.is-invalid { border-color: var(--error); }
+.capsule-field__label { flex: none; min-width: 2.6em; font-size: .86rem; font-weight: 600; color: var(--ps-text-muted); cursor: text; }
+.capsule-field__input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ps-text);
+  font-size: 1.05rem;
+}
+.capsule-field__input::placeholder { color: var(--ps-text-muted); opacity: .75; }
+.capsule-field__toggle { flex: none; min-height: 36px; }
+.capsule-field .ps-round { flex: none; }
+
+/* ---------- 登录：「进入」两枚胶囊「映墨」，与游客首页的巨字收尾同一个构图 ---------- */
+.login {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-height: 100svh;
-  gap: clamp(38px, 8.1vw, 116px);
-  padding-block: clamp(104px, 12vh, 132px) clamp(36px, 7vh, 72px);
+  padding-block: clamp(108px, 13vh, 150px) clamp(40px, 7vh, 80px);
 }
-.login-copy { grid-area: 1 / 2; width: min(100%, 425px); }
-.login-copy h1 { font-size: clamp(2.6rem, 5vw, 4.5rem); }
-.login-intro { margin-top: 14px; color: var(--body); }
-.login-form { display: grid; gap: 18px; margin-top: clamp(24px, 4vw, 42px); }
-.login-form > .pill { margin-top: 6px; }
-.login-note { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 12px; color: var(--muted); font-size: .84rem; }
-.login-visual { grid-area: 1 / 1; position: relative; }
-.login-visual .photo-frame {
-  block-size: clamp(440px, 67svh, 685px);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow-photo);
-}
-.login-visual img { object-position: center 53%; }
-.login-sticker { position: absolute; right: 4%; bottom: -13px; }
-.login-sticker .sticker { width: clamp(58px, 6.5vw, 94px); }
+.login-monument { display: flex; flex-direction: column; gap: clamp(14px, 2vw, 26px); }
+.login-monument__top { display: flex; align-items: center; gap: clamp(16px, 2.4vw, 34px); }
+.login-monument__top .sticker { width: clamp(64px, 7.4vw, 112px); }
+.login-form { display: grid; gap: 14px; width: min(580px, 100%); margin-inline: auto; }
+.login-error { min-height: 1.5em; text-align: center; font-size: .88rem; color: var(--error); }
+.login-monument__end { font-size: clamp(3.5rem, 9.8vw, 9rem); }
+.login-foot { margin-top: clamp(24px, 3.6vw, 48px); max-width: 390px; }
 
 .session-status { padding-block: clamp(120px, 16vh, 168px) clamp(65px, 13vh, 140px); }
 .session-status h1 { font-size: clamp(2.3rem, 5.2vw, 4.5rem); overflow-wrap: anywhere; }
 .session-status .state { margin-block: 20px; max-width: 500px; }
 
-@media (max-width: 760px) {
-  .login-layout { display: flex; flex-direction: column; align-items: stretch; min-height: auto; gap: 39px; padding-block: 108px 28px; }
-  .login-copy { margin-inline: auto; }
-  .login-visual { width: min(100%, 425px); margin-inline: auto; }
-  .login-visual .photo-frame { block-size: clamp(145px, 43vw, 250px); aspect-ratio: auto; }
-  .login-sticker { right: 5%; bottom: -10px; }
+@media (max-width: 680px) {
+  .login { justify-content: flex-start; }
+  .capsule-field { min-height: 62px; padding-left: 20px; gap: 8px; }
+  .capsule-field__label { min-width: 2.2em; }
+  .capsule-field .ps-round { width: 46px; height: 46px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capsule-field { transition: none; }
 }

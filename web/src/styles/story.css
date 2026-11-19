@@ -345,20 +345,6 @@
 .ps-capsule-done { justify-content: space-between; color: var(--ps-signal-ok); font-weight: 500; padding-right: 12px; }
 .ps-capsule input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 1.05rem; }
 .ps-capsule input::placeholder { color: #7A766D; }
-.ps-round {              /* 52px 墨色圆钮（胶囊右端） */
-  width: 52px; height: 52px; flex-shrink: 0;
-  border-radius: 50%;
-  border: 0;
-  background: var(--ps-ink);
-  color: var(--ps-paper);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.15rem;
-  cursor: pointer;
-  transition: transform .25s var(--ps-ease-spring);
-}
-.ps-capsule-trigger:hover .ps-round, .ps-round:hover { transform: scale(1.06) translateX(2px); }
 .ps-capsule-error { text-align: center; min-height: 20px; margin-top: 8px; font-size: .82rem; color: var(--ps-signal-error-on-ink); }
 
 /* ---------- 11. People：哑光黏土半身像 ---------- */

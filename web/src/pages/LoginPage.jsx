@@ -1,71 +1,107 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
 import { useAuth } from '../app/auth/use-auth.js'
-import { PhotoFrame, Pill, State, NotebookSticker, TextField } from '../ui/Primitives.jsx'
-import fountain from '../assets/fountain.jpg'
+import { useSettle } from '../motion/usePaperMotion.js'
+import { CapsuleField } from '../ui/CapsuleField.jsx'
+import { NotebookSticker } from '../ui/Primitives.jsx'
 
+/*
+ * 登录 /login（三问见 ROADMAP S1 认证页）
+ * 唯一任务：用已有账号进入映墨。
+ * 构图与游客首页的巨字收尾相同：「进入」两枚胶囊「映墨」；从那里填的用户名会带过来。
+ * 注册、忘记密码等页面做好后，入口放在底部那行小字里（D-028：没做好的页面不放入口）。
+ */
 export function LoginPage() {
   const { login } = useAuth()
-  // 从游客首页的胶囊进来时，带着已经填好的用户名或邮箱
   const { state } = useLocation()
   const presetIdentifier = typeof state?.identifier === 'string' ? state.identifier : ''
+  const page = useRef(null)
+  const password = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  useSettle(page)
 
   async function submit(event) {
     event.preventDefault()
     if (busy) return
     const fields = new FormData(event.currentTarget)
+    const identifier = String(fields.get('identifier') || '').trim()
+    const secret = String(fields.get('password') || '')
+    if (!identifier || !secret) {
+      setError(identifier ? '还差密码。' : '先写下你的用户名或邮箱。')
+      return
+    }
     setBusy(true)
     setError('')
     try {
-      await login(String(fields.get('identifier')).trim(), String(fields.get('password')))
+      await login(identifier, secret) // 成功后由路由守卫带去 /home（或原来要去的页面）
     } catch (failure) {
-      setError(failure.message)
+      setError(failure.message || '暂时登录不了，请稍后再试。')
+      password.current?.select()
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <>
+    <div className="paper login-page" ref={page}>
       <Header />
-      <main className="wrap login-layout">
-        <section className="login-copy settle" aria-labelledby="login-title">
-          <h1 id="login-title">登录映墨</h1>
-          <p className="login-intro">写字，也和朋友一起记录生活。</p>
-          <form className="login-form" onSubmit={submit} aria-busy={busy}>
-            <TextField label="用户名或邮箱" name="identifier" defaultValue={presetIdentifier} autoComplete="username" autoCapitalize="none" spellCheck={false} required />
-            <TextField
+      <main className="ps-container login" id="main">
+        <div className="login-monument">
+          <div className="login-monument__top">
+            <h1 className="ps-monument" aria-label="登录映墨">进入</h1>
+            <NotebookSticker tilt="-6deg" />
+          </div>
+
+          <form className="login-form ps-fade-up" onSubmit={submit} noValidate aria-busy={busy}>
+            <CapsuleField
+              label="账号"
+              name="identifier"
+              placeholder="用户名或邮箱"
+              defaultValue={presetIdentifier}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              error={error || undefined}
+            />
+            <CapsuleField
+              ref={password}
               label="密码"
               name="password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               autoFocus={Boolean(presetIdentifier)}
               required
+              error={error || undefined}
               end={
-                <button
-                  type="button"
-                  className="field__end"
-                  aria-label={showPassword ? '隐藏密码' : '显示密码'}
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? '隐藏' : '显示'}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="ps-chip capsule-field__toggle"
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {showPassword ? '隐藏' : '显示'}
+                  </button>
+                  <button type="submit" className="ps-round" aria-label={busy ? '正在登录' : '登录'} disabled={busy}>
+                    {busy ? '…' : '→'}
+                  </button>
+                </>
               }
             />
-            {error && <State kind="error">{error}</State>}
-            <Pill type="submit" disabled={busy}>{busy ? '正在登录…' : '登录'}</Pill>
+            <p className="login-error" role="alert">{error}</p>
           </form>
-          <p className="login-note">映墨是一个邀请制的朋友记录空间。</p>
-        </section>
-        <figure className="login-visual settle">
-          <PhotoFrame src={fountain} ratio="portrait" alt="" fetchPriority="high" />
-          <div className="login-sticker"><NotebookSticker /></div>
-        </figure>
+
+          <div className="ps-line-mask login-monument__end" aria-hidden="true">
+            <span className="ps-monument ps-rise">映墨</span>
+          </div>
+        </div>
+
+        <p className="ps-body ps-muted login-foot">映墨只接受邀请。还没有账号的话，向邀请你的朋友要一个邀请码。</p>
       </main>
-    </>
+    </div>
   )
 }
