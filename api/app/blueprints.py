@@ -3,7 +3,6 @@ def register_blueprints(app):
     from app.posts.routes import bp as posts_bp
     from app.collections.routes import bp as collections_bp
     from app.users.routes import bp as users_bp
-    from app.comments.routes import bp as comments_bp
     from app.home.routes import bp as home_bp
     from app.search.routes import bp as search_bp
     from app.archive.routes import bp as archive_bp
@@ -19,7 +18,6 @@ def register_blueprints(app):
         (posts_bp, "/api/v1/posts"),
         (collections_bp, "/api/v1/collections"),
         (users_bp, "/api/v1/users"),
-        (comments_bp, "/api/v1/comments"),
         (home_bp, "/api/v1/home"),
         (search_bp, "/api/v1/search"),
         (archive_bp, "/api/v1/archive"),

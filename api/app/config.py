@@ -52,7 +52,6 @@ class BaseConfig:
     RATELIMIT_DEFAULT = os.getenv("RATE_LIMIT_API", "300 per minute")
     RATE_LIMIT_LOGIN = os.getenv("RATE_LIMIT_LOGIN", "10 per minute")
     RATE_LIMIT_REFRESH = os.getenv("RATE_LIMIT_REFRESH", "30 per minute")
-    RATE_LIMIT_COMMENT = os.getenv("RATE_LIMIT_COMMENT", "30 per minute")
     RATE_LIMIT_UPLOAD = os.getenv("RATE_LIMIT_UPLOAD", "120 per hour")
 
     MEMORY_CONTRIBUTIONS_ENABLED = _env_bool("MEMORY_CONTRIBUTIONS_ENABLED", False)

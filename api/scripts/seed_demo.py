@@ -32,7 +32,6 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app import create_app  # noqa: E402
-from app.access import can_read_post  # noqa: E402
 from app.config import DevelopmentConfig  # noqa: E402
 from app.extensions import db  # noqa: E402
 from app.media_memory import display_storage_key, encode_image_derivatives  # noqa: E402
@@ -40,7 +39,6 @@ from app.models import (  # noqa: E402
     Category,
     Collection,
     CollectionMember,
-    Comment,
     Media,
     Post,
     PostStatus,
@@ -180,14 +178,6 @@ NOTE_BODIES = (
 LOCATIONS = ("杭州·西湖边", "上海·武康路", "成都·玉林", "苏州·平江路", "厦门·沙坡尾")
 MOODS = ("开心", "平静", "期待", "怀念", "松弛", "惊喜")
 TAGS = (("旅行", "travel"), ("日常", "daily"), ("美食", "food"), ("散步", "walk"), ("朋友", "friends"))
-CONVERSATIONS = (
-    ("我记得那只橘子，车上一直是橘子皮的味道。", "照片没拍到它，下次补一张。"),
-    ("第六张那扇窗现在刷成绿色了。", "下次经过我再停下来看看。"),
-    ("下次烤的时候叫我，我把果酱也带去。", "好，杯子还放在原来的位置。"),
-    ("我每次都从下面直接跑过去了。", "得在转角停一下，下午会有光。"),
-)
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="向已迁移的本地 SQLite 追加一批演示数据")
     parser.add_argument("--posts", type=int, default=48, help="本批次记录数，默认 48")
@@ -372,28 +362,6 @@ def create_posts(count, rng, users, collections, category, tags, batch, now, wri
     return posts
 
 
-def create_interactions(posts, users):
-    shared = [
-        post for post in posts[:len(POST_EXAMPLES)]
-        if post.visibility == PostVisibility.PUBLIC and post.collection_id is None
-    ]
-    for post, (comment_text, reply_text) in zip(shared, CONVERSATIONS):
-        reader = next(user for user in users.values() if user.id != post.author_id and can_read_post(user.id, post))
-        comment_at = post.published_at + timedelta(minutes=20)
-        reply_at = comment_at + timedelta(minutes=15)
-        comment = Comment(
-            author_id=reader.id, post_id=post.id, body=comment_text, created_at=comment_at, updated_at=comment_at,
-        )
-        db.session.add(comment)
-        db.session.flush()
-        reply = Comment(
-            author_id=post.author_id, post_id=post.id, body=reply_text,
-            parent_id=comment.id, reply_to_comment_id=comment.id, reply_to_user_id=reader.id,
-            created_at=reply_at, updated_at=reply_at,
-        )
-        db.session.add(reply)
-
-
 def main() -> int:
     args = parse_args()
     if os.getenv("APP_ENV", "development") != "development":
@@ -418,7 +386,6 @@ def main() -> int:
             category, tags = get_or_create_taxonomy()
             collections = create_collections(users, batch, now, written_keys)
             posts = create_posts(args.posts, rng, users, collections, category, tags, batch, now, written_keys)
-            create_interactions(posts, users)
             db.session.commit()
         except (Exception, KeyboardInterrupt):
             db.session.rollback()

@@ -9,10 +9,10 @@ from sqlalchemy import exists, or_
 
 from app.common.auth import current_user
 from app.common.responses import error_response
-from app.access import can_read_post, readable_post_predicate
+from app.access import can_read_post
 from app.extensions import db
 from app.models import (
-    Collection, CollectionMember, Comment, CommentMention,
+    Collection, CollectionMember,
     Media, Post, PostContinuation, PostMemoryLink,
 )
 from app.collections.folders import folder_name_paths
@@ -53,15 +53,6 @@ def export_my_data():
             ),
         ),
     ).order_by(Collection.id.asc())).all()
-    comments = db.session.scalars(db.select(Comment).where(
-        Comment.author_id == actor.id,
-    ).order_by(Comment.id.asc())).all()
-    mentions = db.session.scalars(db.select(CommentMention).join(
-        Comment,Comment.id==CommentMention.comment_id,
-    ).join(Post,Post.id==Comment.post_id).where(
-        CommentMention.user_id == actor.id,Comment.status=="active",
-        readable_post_predicate(actor.id),
-    ).order_by(CommentMention.id.asc())).all()
     media = db.session.scalars(db.select(Media).where(
         Media.owner_id == actor.id,
         Media.deleted_at.is_(None),
@@ -94,8 +85,6 @@ def export_my_data():
             "counts": {
                 "posts": len(posts),
                 "collections": len(collections),
-                "comments": len(comments),
-                "mentions_received": len(mentions),
                 "media": len(media),
                 "memory_links": len(memory_links),
                 "continuations": len(continuations),
@@ -106,18 +95,6 @@ def export_my_data():
             {**item.to_dict(include_members=True), "relationship": "creator" if item.creator_id == actor.id else "member"}
             for item in collections
         ]))
-        bundle.writestr("comments.json", _json_bytes([{
-            "id": item.id,
-            "post_id": item.post_id,
-            "body": item.body,
-            "status": item.status,
-            "created_at": item.created_at,
-        } for item in comments]))
-        bundle.writestr("interactions.json", _json_bytes({
-            "mentions_received": [{
-                "comment_id": item.comment_id, "created_at": item.created_at,
-            } for item in mentions],
-        }))
         bundle.writestr("continuations.json", _json_bytes({
             "version": 1,
             "items": [{

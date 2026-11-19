@@ -18,7 +18,7 @@ from app.home.featured import (
     HOME_PIN_LIMIT, active_featured_rows, bump_featured_revision, lock_featured_configuration,
 )
 from app.models import (
-    AdminLog, Category, Collection, CollectionStatus, Comment, FeaturedContent, Media, MediaKind,
+    AdminLog, Category, Collection, CollectionStatus, FeaturedContent, Media, MediaKind,
     Post, PostModerationStatus, PostStatus, PostType, PostVisibility, SiteSetting, Tag, User, UserRole, UserStatus,
     post_tags,
 )
@@ -71,15 +71,6 @@ def dashboard():
     recent_posts = list(db.session.scalars(
         db.select(Post).order_by(Post.created_at.desc(), Post.id.desc()).limit(5)
     ).all())
-    recent_comments = list(db.session.scalars(
-        db.select(Comment).order_by(Comment.created_at.desc(), Comment.id.desc()).limit(5)
-    ).all())
-    post_lookup = {
-        post.id: post
-        for post in db.session.scalars(db.select(Post).where(
-            Post.id.in_({comment.post_id for comment in recent_comments})
-        )).all()
-    } if recent_comments else {}
     return success_response({
         "users": db.session.scalar(db.select(func.count(User.id))) or 0,
         "posts": db.session.scalar(db.select(func.count(Post.id))) or 0,
@@ -87,26 +78,11 @@ def dashboard():
         "notes": db.session.scalar(db.select(func.count(Post.id)).where(Post.post_type == "note")) or 0,
         "drafts": db.session.scalar(db.select(func.count(Post.id)).where(Post.status == "draft")) or 0,
         "collections": db.session.scalar(db.select(func.count(Collection.id))) or 0,
-        "comments": db.session.scalar(db.select(func.count(Comment.id))) or 0,
         "media": db.session.scalar(db.select(func.count(Media.id))) or 0,
         "recent_posts": [{
             **post.to_dict(include_body=False, include_inactive_taxonomy=True),
             "deleted_at": isoformat_utc(post.deleted_at),
         } for post in recent_posts],
-        "recent_comments": [{
-            "id": comment.id,
-            "post_id": comment.post_id,
-            "author_id": comment.author_id,
-            "author": comment.author.public_dict() if comment.author else None,
-            "body": comment.body,
-            "status": comment.status,
-            "created_at": isoformat_utc(comment.created_at),
-            "post": ({
-                "id": post_lookup[comment.post_id].id,
-                "post_type": post_lookup[comment.post_id].post_type,
-                "title": post_lookup[comment.post_id].title,
-            } if comment.post_id in post_lookup else None),
-        } for comment in recent_comments],
         "system": {
             "status": "ok",
             "environment": current_app.config["APP_ENV"],
@@ -381,71 +357,6 @@ def admin_delete_collection(collection_id):
     mode=delete_collection(collection)
     record_admin_log(actor,"collection.delete","collection",collection_id,after={"mode":mode,"posts_detached":True},reason=reason)
     db.session.commit(); return success_response({"deleted":True,"mode":mode})
-
-
-@bp.get("/comments")
-@jwt_required(locations=["headers"])
-def comments():
-    if _admin() is None: return error_response("PERMISSION_DENIED","仅系统管理员可访问。",403)
-    stmt=db.select(Comment)
-    status=(request.args.get("status") or "").strip()
-    if status:
-        if status not in {"active", "hidden", "deleted"}:
-            return error_response("VALIDATION_ERROR", "评论状态筛选不合法。", 422)
-        stmt=stmt.where(Comment.status==status)
-    post_value=(request.args.get("post_id") or "").strip()
-    if post_value:
-        if not post_value.isdigit() or int(post_value)<=0:
-            return error_response("VALIDATION_ERROR", "post_id 筛选不合法。", 422)
-        stmt=stmt.where(Comment.post_id==int(post_value))
-    result=_page(stmt,(Comment.created_at.desc(),Comment.id.desc()))
-    if result is None: return error_response("VALIDATION_ERROR","分页参数不合法。",422)
-    rows,meta=result
-    post_lookup={
-        post.id:post for post in db.session.scalars(db.select(Post).where(
-            Post.id.in_({comment.post_id for comment in rows})
-        )).all()
-    } if rows else {}
-    return success_response([{
-        "id":comment.id,
-        "post_id":comment.post_id,
-        "author_id":comment.author_id,
-        "author":comment.author.public_dict() if comment.author else None,
-        "body":comment.body,
-        "status":comment.status,
-        "created_at":isoformat_utc(comment.created_at),
-        "updated_at":isoformat_utc(comment.updated_at),
-        "post":({
-            "id":post_lookup[comment.post_id].id,
-            "post_type":post_lookup[comment.post_id].post_type,
-            "title":post_lookup[comment.post_id].title,
-            "status":post_lookup[comment.post_id].status,
-            "moderation_status":post_lookup[comment.post_id].moderation_status,
-            "deleted_at":isoformat_utc(post_lookup[comment.post_id].deleted_at),
-        } if comment.post_id in post_lookup else None),
-    } for comment in rows],meta=meta)
-
-
-def _moderate_comment(comment_id,status,action):
-    actor=_admin(); data=request.get_json(silent=True) or {}
-    if actor is None: return error_response("PERMISSION_DENIED","仅系统管理员可访问。",403)
-    reason,error=_reason(data)
-    if error: return error
-    comment=db.session.get(Comment,comment_id)
-    if comment is None or comment.status=="deleted": return error_response("RESOURCE_NOT_FOUND","评论不存在。",404)
-    before={"status":comment.status}; comment.status=status
-    record_admin_log(actor,action,"comment",comment.id,before=before,after={"status":status},reason=reason)
-    db.session.commit(); return success_response({"id":comment.id,"status":status})
-
-
-@bp.post("/comments/<int:comment_id>/hide")
-@jwt_required(locations=["headers"])
-def hide_comment(comment_id): return _moderate_comment(comment_id,"hidden","comment.hide")
-
-
-@bp.post("/comments/<int:comment_id>/restore")
-@jwt_required(locations=["headers"])
-def restore_comment(comment_id): return _moderate_comment(comment_id,"active","comment.restore")
 
 
 @bp.get("/categories")

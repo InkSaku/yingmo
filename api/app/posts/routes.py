@@ -17,7 +17,7 @@ from app.collections.folders import folder_path
 from app.extensions import db
 from app.media_memory import public_post_images
 from app.models import (
-    ArticleSlug, Category, Collection, Comment,
+    ArticleSlug, Category, Collection,
     Media, Post, PostReadEvent, PostRevision, PostStatus, PostType, PostVisibility, Tag, User, post_tags,
 )
 from app.posts.service import (
@@ -226,9 +226,6 @@ def _apply_versioned_patch(post, actor, data, *, require_version=False):
 def _detail(post,actor):
     data=_serialize(post,actor_id=actor.id)
     data["canonical"]=(f"/articles/{current_article_slug(post.id)}" if post.post_type=="article" else f"/notes/{post.id}")
-    data["interactions"]={
-        "comment_count":db.session.scalar(db.select(func.count(Comment.id)).where(Comment.post_id==post.id,Comment.status.in_(("active","deleted")))) or 0,
-    }
     data["previous"]=None; data["next"]=None; data["related"]=[]; data["experience"]=None
     data["memory"] = memory_summary(post, actor.id)
     data["continuation"] = continuation_detail(post, actor.id)

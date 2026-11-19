@@ -10,7 +10,7 @@ from app.common.time import isoformat_utc
 from app.extensions import db
 from app.common.pagination import pagination_meta, parse_pagination
 from app.models import (
-    Collection, CollectionMember, Comment, Post,
+    Collection, CollectionMember, Post,
     PostVisibility, User, UserStatus,
 )
 from app.posts.service import current_article_slug
@@ -167,16 +167,12 @@ def my_overview():
             exists().where(CollectionMember.collection_id==Collection.id,CollectionMember.user_id==actor.id),
         ),
     )
-    visible_comments=db.select(Comment.id).join(Post,Post.id==Comment.post_id).where(
-        Comment.author_id==actor.id,readable_post_predicate(actor.id,include_archived=True)
-    )
     return success_response({
         "user":actor.self_dict(),
         "counts":{
             "posts":db.session.scalar(db.select(func.count(Post.id)).where(Post.author_id==actor.id,Post.deleted_at.is_(None))) or 0,
             "drafts":db.session.scalar(db.select(func.count(Post.id)).where(Post.author_id==actor.id,Post.status=="draft",Post.deleted_at.is_(None))) or 0,
             "collections":db.session.scalar(db.select(func.count()).select_from(my_collections.subquery())) or 0,
-            "comments":db.session.scalar(db.select(func.count()).select_from(visible_comments.subquery())) or 0,
         },
     })
 
@@ -205,37 +201,3 @@ def my_collections():
         item["member_count"]=len(collection.member_links)+1
         data.append(item)
     return success_response(data,meta=pagination_meta(page,size,total))
-
-
-@bp.get("/me/comments")
-@jwt_required(locations=["headers"])
-def my_comments():
-    actor=current_user(); args=parse_pagination()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
-    if not args:
-        return error_response("VALIDATION_ERROR","分页参数不合法。",422)
-    page,size=args
-    stmt=db.select(Comment).join(Post,Post.id==Comment.post_id).where(
-        Comment.author_id==actor.id,readable_post_predicate(actor.id,include_archived=True)
-    )
-    total=db.session.scalar(db.select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
-    rows=db.session.scalars(stmt.order_by(Comment.created_at.desc()).offset((page-1)*size).limit(size)).all()
-    post_ids={row.post_id for row in rows}
-    posts={post.id:post for post in db.session.scalars(
-        db.select(Post).where(Post.id.in_(post_ids))
-    ).all()} if post_ids else {}
-    return success_response([{
-        "id":c.id,"post_id":c.post_id,"body":"[该评论已删除]" if c.status=="deleted" else c.body,
-        "status":c.status,"created_at":isoformat_utc(c.created_at),
-        "post":{
-            "id":posts[c.post_id].id,
-            "post_type":posts[c.post_id].post_type,
-            "title":posts[c.post_id].title,
-            "canonical":(
-                f"/articles/{current_article_slug(posts[c.post_id].id)}"
-                if posts[c.post_id].post_type=="article"
-                else f"/notes/{posts[c.post_id].id}"
-            ),
-        },
-    } for c in rows],meta=pagination_meta(page,size,total))
