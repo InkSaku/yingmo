@@ -66,7 +66,7 @@ export function groupByDay(items) {
 
 // Markdown 摘要 → 一段干净的文字：去掉代码块、公式、媒体标记、链接语法与标记符号
 export function plainExcerpt(post, limit = 280) {
-  const source = post?.feed_excerpt || post?.summary || ''
+  const source = post?.feed_excerpt || post?.content_excerpt || post?.summary || ''
   const text = String(source)
     .replace(/(```|~~~)[\s\S]*?\1/g, ' ')
     .replace(/\$\$[\s\S]*?\$\$/g, ' ')

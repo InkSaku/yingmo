@@ -9,3 +9,7 @@ export function fetchHomeFeed({ type = 'all', cursor = '', pageSize = FEED_PAGE_
   if (cursor) params.set('cursor', cursor)
   return api.get(`/home/feed?${params}`, { signal }).then(({ data }) => data)
 }
+
+export function fetchHomeCollections({ signal } = {}) {
+  return api.get('/collections?page_size=2', { signal }).then(({ data }) => data)
+}

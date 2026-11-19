@@ -135,7 +135,7 @@
 .day__detail { font-size: .86rem; }
 
 /* 一条记录：左边是谁、何时、在哪，右边是内容（与宣言行同一套 4 / 8 栅格） */
-.entry {
+.entry, .feed-interlude {
   display: grid;
   grid-template-columns: minmax(180px, 4fr) minmax(0, 8fr);
   gap: clamp(20px, 4vw, 56px);
@@ -183,6 +183,23 @@
 .byline__name { font-size: .94rem; font-weight: 600; letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .byline__time { font-size: .8rem; color: var(--ps-text-muted); font-variant-numeric: tabular-nums; }
 
+/* 时间流插页与正文用同一组列线。 */
+.feed-interlude {
+  border-block: 1px solid var(--ps-hairline);
+  margin-block: 12px;
+}
+.feed-interlude__detail { margin-top: 6px; font-size: .9rem; }
+.feed-interlude__body { min-width: 0; max-width: 720px; }
+.feed-interlude__list { list-style: none; padding: 0; margin: 0; }
+.feed-interlude__row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.feed-interlude__row + .feed-interlude__row { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ps-hairline); }
+.feed-interlude__copy { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.feed-interlude__meta { font-size: .84rem; font-variant-numeric: tabular-nums; }
+.feed-interlude__preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.feed-interlude__photo { flex: none; width: clamp(64px, 8vw, 112px); border-radius: var(--ps-radius-md); }
+.feed-interlude__retry { display: grid; gap: 10px; justify-items: start; }
+.feed-interlude__retry .ps-chip { min-height: 40px; }
+
 .feed-more { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-block: clamp(56px, 7vw, 96px) 0; text-align: center; }
 .feed-more .ps-pill:disabled { opacity: .6; cursor: default; transform: none; }
 .feed-status { display: grid; justify-items: start; gap: 14px; min-height: 40vh; padding-top: clamp(40px, 6vw, 72px); }
@@ -196,7 +213,7 @@
 @media (max-width: 680px) {
   .home-tools { flex-direction: column; align-items: stretch; gap: 16px; }
   .home-tools .ps-tabs { align-self: flex-start; }
-  .entry { grid-template-columns: 1fr; gap: 14px; }
+  .entry, .feed-interlude { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .entry__side { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
   .entry__place { padding-left: 0; }
   .photo-tile--portrait { max-width: 78%; }

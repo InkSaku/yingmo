@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchHomeFeed } from '../api/home.js'
 
-const loading = { status: 'loading', items: [], cursor: '', hasMore: false, error: null, more: 'idle', moreError: null }
+const loading = {
+  status: 'loading', items: [], firstPageCount: 0, memoryInterlude: null,
+  cursor: '', hasMore: false, error: null, more: 'idle', moreError: null,
+}
 
 // 合并时按 id 去重（往前翻时接口可能与上一页重叠），移植自旧前端 lib/homeFeed.js
 function merge(current, incoming) {
@@ -26,13 +29,19 @@ export function useHomeFeed(type) {
   useEffect(() => {
     const controller = new AbortController()
     fetchHomeFeed({ type, signal: controller.signal }).then(
-      (data) => setState({
-        ...loading,
-        status: 'ready',
-        items: data?.items ?? [],
-        cursor: data?.next_cursor ?? '',
-        hasMore: Boolean(data?.has_more),
-      }),
+      (data) => {
+        if (controller.signal.aborted) return
+        const items = data?.items ?? []
+        setState({
+          ...loading,
+          status: 'ready',
+          items,
+          firstPageCount: items.length,
+          memoryInterlude: data?.memory_interlude ?? null,
+          cursor: data?.next_cursor ?? '',
+          hasMore: Boolean(data?.has_more),
+        })
+      },
       (error) => {
         if (!controller.signal.aborted) setState({ ...loading, status: 'error', error })
       },
@@ -54,13 +63,16 @@ export function useHomeFeed(type) {
     moreController.current = controller
     setState((s) => ({ ...s, more: 'loading', moreError: null }))
     fetchHomeFeed({ type, cursor: state.cursor, signal: controller.signal }).then(
-      (data) => setState((s) => ({
-        ...s,
-        items: merge(s.items, data?.items ?? []),
-        cursor: data?.next_cursor ?? '',
-        hasMore: Boolean(data?.has_more),
-        more: 'idle',
-      })),
+      (data) => {
+        if (controller.signal.aborted) return
+        setState((s) => ({
+          ...s,
+          items: merge(s.items, data?.items ?? []),
+          cursor: data?.next_cursor ?? '',
+          hasMore: Boolean(data?.has_more),
+          more: 'idle',
+        }))
+      },
       (error) => {
         if (controller.signal.aborted) return
         if (error?.code === 'HOME_PINS_CHANGED') retry()

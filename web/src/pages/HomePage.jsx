@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../app/auth/use-auth.js'
 import { WRITE_EVENT } from '../app/Shell.jsx'
+import { useHomeCollections } from '../data/useHomeCollections.js'
 import { useHomeFeed } from '../data/useHomeFeed.js'
 import { dayDetail, dayLabel, groupByDay, todayLine } from '../data/feedFormat.js'
 import { useReveal, useSettle } from '../motion/usePaperMotion.js'
+import { CollectionsInterlude, MemoryInterlude } from '../ui/FeedInterludes.jsx'
 import { FeaturePost, PostEntry } from '../ui/PostEntry.jsx'
 import { NotebookSticker, State } from '../ui/Primitives.jsx'
 import { WriteCapsule } from '../ui/WriteCapsule.jsx'
@@ -13,7 +15,7 @@ import { WriteCapsule } from '../ui/WriteCapsule.jsx'
  * 首页 /home（ROADMAP S1「首页的阅读部分」，三问见 ROADMAP）
  * 唯一任务：读到朋友的近况，并随手写下一笔。
  * 首屏三样：锁排「朋友的 / 近况」+ 主推一条、随记胶囊（S2 接通）、时间流。
- * 其余：往年今日与共同合集作为时间流插页（P1）；置顶 P1；新成员的「第一封信」以后替代主推。
+ * 其余：往年今日与共同合集作为时间流插页；置顶 P1；新成员的「第一封信」以后替代主推。
  */
 
 const FILTERS = [
@@ -34,6 +36,8 @@ function pickFeature(items) {
 
 function Feed({ type }) {
   const feed = useHomeFeed(type)
+  const showInterludes = type === 'all'
+  const collections = useHomeCollections(showInterludes)
 
   if (feed.status === 'loading') {
     return <div className="feed-status" role="status"><p className="ps-muted">正在读取朋友的近况…</p></div>
@@ -46,20 +50,30 @@ function Feed({ type }) {
       </div>
     )
   }
+  const memory = showInterludes && <MemoryInterlude memory={feed.memoryInterlude} />
+  const shared = showInterludes && <CollectionsInterlude {...collections} />
+
   if (!feed.items.length) {
     return (
-      <div className="feed-empty">
-        <p className="feed-empty__title">这里还很安静。</p>
-        <p className="ps-body">
-          {type === 'all' ? '朋友们还没写下近况。可以先写一句，等他们来读。' : `还没有${type === 'note' ? '随记' : '文章'}。换到「全部」看看。`}
-        </p>
-      </div>
+      <>
+        <div className="feed-empty">
+          <p className="feed-empty__title">这里还很安静。</p>
+          <p className="ps-body">
+            {type === 'all' ? '朋友们还没写下近况。可以先写一句，等他们来读。' : `还没有${type === 'note' ? '随记' : '文章'}。换到「全部」看看。`}
+          </p>
+        </div>
+        {memory}
+        {shared}
+      </>
     )
   }
 
-  const feature = pickFeature(feed.items)
+  // 主推与插页的位置跟着第一页，往前翻时仍留在原处。
+  const feature = pickFeature(feed.items.slice(0, feed.firstPageCount))
   const rest = feature ? feed.items.filter((item) => item.id !== feature.id) : feed.items
   const days = groupByDay(rest)
+  const memoryAnchor = rest[Math.min(rest.length, 3) - 1]?.id
+  const collectionsAnchor = rest[Math.min(rest.length, 6) - 1]?.id
 
   return (
     <>
@@ -74,7 +88,13 @@ function Feed({ type }) {
             <h2 className="day__label" id={`day-${day.key}`}>{dayLabel(day.time)}</h2>
             <span className="ps-muted day__detail">{dayDetail(day.time)}</span>
           </div>
-          {day.items.map((post) => <PostEntry key={post.id} post={post} />)}
+          {day.items.map((post) => (
+            <Fragment key={post.id}>
+              <PostEntry post={post} />
+              {post.id === memoryAnchor && memory}
+              {post.id === collectionsAnchor && shared}
+            </Fragment>
+          ))}
         </section>
       ))}
       <div className="feed-more">
@@ -146,7 +166,7 @@ export function HomePage() {
         </div>
       </div>
 
-      <Feed key={type} type={type} />
+      <Feed key={`${user.id}:${type}`} type={type} />
     </main>
   )
 }
