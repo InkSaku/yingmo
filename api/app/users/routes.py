@@ -10,7 +10,7 @@ from app.common.time import isoformat_utc
 from app.extensions import db
 from app.common.pagination import pagination_meta, parse_pagination
 from app.models import (
-    Collection, CollectionMember, Comment, ContentFavorite, Notification, Post,
+    Collection, CollectionMember, Comment, ContentFavorite, Post,
     PostVisibility, User, UserStatus,
 )
 from app.posts.service import current_article_slug
@@ -181,7 +181,6 @@ def my_overview():
             "collections":db.session.scalar(db.select(func.count()).select_from(my_collections.subquery())) or 0,
             "favorites":db.session.scalar(db.select(func.count()).select_from(visible_favorites.subquery())) or 0,
             "comments":db.session.scalar(db.select(func.count()).select_from(visible_comments.subquery())) or 0,
-            "unread_notifications":db.session.scalar(db.select(func.count(Notification.id)).where(Notification.user_id==actor.id,Notification.is_read.is_(False))) or 0,
         },
     })
 

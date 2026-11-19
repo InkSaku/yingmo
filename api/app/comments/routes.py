@@ -16,7 +16,6 @@ from app.interactions.service import reaction_summaries
 from app.models import (
     CollectionMember, Comment, CommentMention, CommentReaction, Post, User, UserStatus,
 )
-from app.notifications.service import add_post_notification
 from app.posts.links import comment_link_cards
 
 bp = Blueprint("comments", __name__)
@@ -303,20 +302,6 @@ def create_comment():
     for user in mentioned:
         db.session.add(CommentMention(comment_id=comment.id,user_id=user.id))
 
-    recipient = replied.author_id if replied else post.author_id
-    if recipient != actor.id:
-        add_post_notification(
-            post=post,user_id=recipient,actor_id=actor.id,
-            kind="comment_reply" if replied else "post_comment",
-            comment_id=comment.id,
-            message="有人回复了你的评论。" if replied else "有人评论了你的内容。",
-        )
-    for user in mentioned:
-        if user.id not in {actor.id,recipient}:
-            add_post_notification(
-                post=post,user_id=user.id,actor_id=actor.id,kind="comment_mention",
-                comment_id=comment.id,message="有人在评论中提及了你。",
-            )
     db.session.commit()
     return success_response(_single_comment_dict(comment,actor.id),201)
 

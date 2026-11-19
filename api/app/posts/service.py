@@ -7,10 +7,9 @@ from app.access import is_collection_member
 from app.common.validation import SLUG_RE, normalize_name, slugify
 from app.extensions import db
 from app.models import (
-    ArticleSlug, Category, Collection, CollectionFolder, CollectionMember, Media, Post, PostStatus,
+    ArticleSlug, Category, Collection, CollectionFolder, Media, Post, PostStatus,
     PostType, PostVisibility, Tag,
 )
-from app.notifications.service import add_collection_notification
 
 
 class DomainError(Exception):
@@ -196,7 +195,7 @@ def reserve_article_slug(post, slug):
         db.session.add(ArticleSlug(post_id=post.id, current_post_id=post.id, slug=slug, is_current=True))
 
 
-def publish_post(post, actor_id, slug=None, *, memory_root=None):
+def publish_post(post, actor_id, slug=None):
     if post.author_id != actor_id:
         raise DomainError("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     if post.collection_id is not None and not is_collection_member(actor_id, post.collection, current_read=True):
@@ -206,8 +205,7 @@ def publish_post(post, actor_id, slug=None, *, memory_root=None):
         reserve_article_slug(post, actual_slug)
         post.slug_candidate = actual_slug
 
-    first_publish = post.published_at is None
-    if first_publish:
+    if post.published_at is None:
         post.published_at = utcnow()
     post.status = PostStatus.PUBLISHED.value
 
@@ -215,27 +213,6 @@ def publish_post(post, actor_id, slug=None, *, memory_root=None):
         post.visibility = PostVisibility.PRIVATE.value
         if post.collection.first_shared_at is None:
             post.collection.first_shared_at = utcnow()
-        if first_publish:
-            recipient_ids = {post.collection.creator_id}
-            recipient_ids.update(db.session.scalars(db.select(CollectionMember.user_id).where(
-                CollectionMember.collection_id == post.collection_id,
-            )).all())
-            memory_root_author_id = memory_root.author_id if memory_root is not None else None
-            for recipient_id in recipient_ids - {actor_id}:
-                is_root_author = recipient_id == memory_root_author_id
-                add_collection_notification(
-                    user_id=recipient_id,
-                    actor_id=actor_id,
-                    kind="memory_contribution_added" if is_root_author else "collection_new_post",
-                    target_type="post",
-                    post_id=post.id,
-                    collection_id=post.collection_id,
-                    message=(
-                        f"有人补充了你在合集「{post.collection.name}」中的共同回忆。"
-                        if is_root_author
-                        else f"合集「{post.collection.name}」有一篇新的成员投稿。"
-                    ),
-                )
     if post.category and post.category.first_used_at is None:
         post.category.first_used_at = utcnow()
     for tag in post.tags:

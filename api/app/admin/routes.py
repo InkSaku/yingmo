@@ -18,7 +18,7 @@ from app.home.featured import (
     HOME_PIN_LIMIT, active_featured_rows, bump_featured_revision, lock_featured_configuration,
 )
 from app.models import (
-    AdminLog, Category, Collection, CollectionStatus, Comment, FeaturedContent, Media, MediaKind, Notification,
+    AdminLog, Category, Collection, CollectionStatus, Comment, FeaturedContent, Media, MediaKind,
     Post, PostModerationStatus, PostStatus, PostType, PostVisibility, SiteSetting, Tag, User, UserRole, UserStatus,
     post_tags,
 )
@@ -970,39 +970,6 @@ def update_settings():
         else: row.value=value; row.updated_by_id=actor.id
     record_admin_log(actor,"settings.update","settings","site",before=before,after=normalized,reason=reason)
     db.session.commit(); return success_response(_site_settings_payload())
-
-
-@bp.post("/notifications")
-@jwt_required(locations=["headers"])
-def system_notification():
-    actor=_admin(); data=request.get_json(silent=True) or {}
-    if actor is None: return error_response("PERMISSION_DENIED","仅系统管理员可访问。",403)
-    if not isinstance(data,dict):
-        return error_response("VALIDATION_ERROR","请求体必须是 JSON 对象。",422)
-    if set(data)-{"message","user_ids","reason"}:
-        return error_response("VALIDATION_ERROR","包含不支持的系统通知字段。",422)
-    reason,error=_reason(data)
-    if error: return error
-    message=data.get("message"); user_ids=data.get("user_ids")
-    if not isinstance(message,str) or not 1<=len(message.strip())<=500:
-        return error_response("VALIDATION_ERROR","message 长度需为 1–500。",422)
-    stmt=db.select(User.id).where(User.status==UserStatus.ACTIVE.value)
-    if user_ids is not None:
-        if not isinstance(user_ids,list) or not user_ids or len(user_ids)>1000 or any(
-            isinstance(x,bool) or not isinstance(x,int) or x<=0 for x in user_ids
-        ):
-            return error_response("VALIDATION_ERROR","user_ids 不合法。",422)
-        requested_ids=set(user_ids)
-        stmt=stmt.where(User.id.in_(requested_ids))
-    recipients=list(db.session.scalars(stmt).all())
-    if user_ids is not None and len(recipients)!=len(requested_ids):
-        return error_response("VALIDATION_ERROR","收件人包含不存在或不可用的账号。",422)
-    db.session.add_all([Notification(user_id=user_id,actor_id=actor.id,kind="system",target_type="system",message=message.strip()) for user_id in recipients])
-    scope="selected" if user_ids is not None else "all_active"
-    after={"scope":scope,"recipient_count":len(recipients),"message":message.strip()}
-    if user_ids is not None: after["user_ids"]=sorted(requested_ids)
-    record_admin_log(actor,"notification.send","notification","system",after=after,reason=reason)
-    db.session.commit(); return success_response({"scope":scope,"recipient_count":len(recipients)},201)
 
 
 @bp.get("/logs")

@@ -2,7 +2,7 @@ from .user import User, UserRole, UserStatus
 from .media import Media, MediaKind
 from .taxonomy import Category, Tag
 from .collection import (
-    Collection, CollectionFolder, CollectionMember, CollectionNotificationPreference, CollectionStatus,
+    Collection, CollectionFolder, CollectionMember, CollectionStatus,
 )
 from .post import (
     Post, PostType, PostStatus, PostVisibility, PostModerationStatus,
@@ -14,7 +14,6 @@ from .interaction import (
 )
 from .reading import PostReadEvent
 from .revision import PostRevision
-from .notification import Notification
 from .session import RefreshSession
 from .admin import AdminLog, FeaturedContent, SiteSetting
 from .memory import PostMemoryLink
@@ -25,12 +24,12 @@ __all__ = [
     "User", "UserRole", "UserStatus",
     "Media", "MediaKind",
     "Category", "Tag",
-    "Collection", "CollectionFolder", "CollectionMember", "CollectionNotificationPreference", "CollectionStatus",
+    "Collection", "CollectionFolder", "CollectionMember", "CollectionStatus",
     "Post", "PostType", "PostStatus", "PostVisibility", "PostModerationStatus",
     "ArticleSlug", "post_tags",
     "Comment", "CommentMention", "CommentReaction", "ContentLike", "ContentFavorite",
     "PostReaction", "REACTION_KINDS", "PostReadEvent", "PostRevision",
-    "Notification", "RefreshSession",
+    "RefreshSession",
     "AdminLog", "FeaturedContent", "SiteSetting",
     "PostMemoryLink", "PostContinuation", "PostLink",
 ]

@@ -52,7 +52,6 @@ from app.models import (  # noqa: E402
     Tag,
     User,
 )
-from app.notifications.service import add_post_notification  # noqa: E402
 from app.posts.service import reserve_article_slug  # noqa: E402
 from app.storage import get_storage  # noqa: E402
 
@@ -381,7 +380,7 @@ def create_interactions(posts, users):
         post for post in posts[:len(POST_EXAMPLES)]
         if post.visibility == PostVisibility.PUBLIC and post.collection_id is None
     ]
-    for index, (post, (comment_text, reply_text)) in enumerate(zip(shared, CONVERSATIONS)):
+    for post, (comment_text, reply_text) in zip(shared, CONVERSATIONS):
         reader = next(user for user in users.values() if user.id != post.author_id and can_read_post(user.id, post))
         comment_at = post.published_at + timedelta(minutes=20)
         reply_at = comment_at + timedelta(minutes=15)
@@ -402,14 +401,6 @@ def create_interactions(posts, users):
             CommentReaction(user_id=post.author_id, comment_id=comment.id, kind="like", created_at=reply_at),
         ])
         db.session.flush()
-        add_post_notification(
-            post=post, user_id=post.author_id, actor_id=reader.id, kind="post_comment",
-            message="有人评论了你的内容。", comment_id=comment.id, created_at=comment_at,
-        )
-        add_post_notification(
-            post=post, user_id=reader.id, actor_id=post.author_id, kind="comment_reply",
-            message="有人回复了你的评论。", comment_id=reply.id, created_at=reply_at, is_read=index > 0,
-        )
 
 
 def main() -> int:

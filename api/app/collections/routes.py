@@ -20,7 +20,7 @@ from app.common.responses import error_response, success_response
 from app.common.validation import SLUG_RE
 from app.extensions import db
 from app.models import (
-    Collection, CollectionMember, CollectionNotificationPreference, Media, Notification,
+    Collection, CollectionMember, Media,
     Post, PostVisibility, User, UserStatus,
 )
 from app.media_memory import logical_media_item
@@ -407,7 +407,7 @@ def create_collection():
             media.bound_type = "collection"
             media.bound_id = collection.id
             collection.cover_media_id = media.id
-        replace_members(collection, actor.id, member_ids, actor.id)
+        replace_members(collection, actor.id, member_ids)
         db.session.commit()
     except (DomainError, IntegrityError) as error:
         db.session.rollback()
@@ -474,7 +474,7 @@ def update_collection(collection_id):
         collection.auto_add_future_members = auto_add_future_members
     if "member_ids" in data or "select_all_members" in data:
         try:
-            replace_members(collection, actor.id, resolve_member_ids(actor.id, data), actor.id)
+            replace_members(collection, actor.id, resolve_member_ids(actor.id, data))
         except DomainError as error:
             db.session.rollback()
             return _handle(error)
@@ -511,7 +511,7 @@ def put_members(collection_id):
         return error_response("VALIDATION_ERROR", "成员名单或未来成员设置至少需要提供一项。", 422)
     try:
         if "member_ids" in data or "select_all_members" in data:
-            changes = replace_members(collection, actor.id, resolve_member_ids(actor.id, data), actor.id)
+            changes = replace_members(collection, actor.id, resolve_member_ids(actor.id, data))
         else:
             changes = {"added": [], "removed": []}
         if "auto_add_future_members" in data:
@@ -548,49 +548,6 @@ def post_member(collection_id, user_id):
     return success_response({"collection_id": collection.id, "user_id": user_id, "added": added, "is_member": True})
 
 
-@bp.get("/<int:collection_id>/notification-preference")
-@jwt_required(locations=["headers"])
-def get_notification_preference(collection_id):
-    actor = current_user()
-    collection = db.session.get(Collection, collection_id)
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    if collection is None or not is_collection_member(actor.id, collection):
-        return error_response("RESOURCE_NOT_FOUND", "Collection 不存在。", 404)
-    preference = db.session.scalar(db.select(CollectionNotificationPreference).where(
-        CollectionNotificationPreference.collection_id == collection.id,
-        CollectionNotificationPreference.user_id == actor.id,
-    ))
-    return success_response({"collection_id": collection.id, "level": preference.level if preference else "all"})
-
-
-@bp.put("/<int:collection_id>/notification-preference")
-@jwt_required(locations=["headers"])
-def put_notification_preference(collection_id):
-    actor = current_user()
-    collection = db.session.get(Collection, collection_id)
-    data = request.get_json(silent=True)
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    if collection is None or not is_collection_member(actor.id, collection):
-        return error_response("RESOURCE_NOT_FOUND", "Collection 不存在。", 404)
-    if not isinstance(data, dict) or set(data) != {"level"} or data.get("level") not in {"all", "important", "muted"}:
-        return error_response("VALIDATION_ERROR", "level 只能是 all、important 或 muted。", 422)
-    preference = db.session.scalar(db.select(CollectionNotificationPreference).where(
-        CollectionNotificationPreference.collection_id == collection.id,
-        CollectionNotificationPreference.user_id == actor.id,
-    ))
-    if preference is None:
-        preference = CollectionNotificationPreference(
-            collection_id=collection.id,
-            user_id=actor.id,
-        )
-        db.session.add(preference)
-    preference.level = data["level"]
-    db.session.commit()
-    return success_response({"collection_id": collection.id, "level": preference.level})
-
-
 @bp.post("/<int:collection_id>/transfer-creator")
 @jwt_required(locations=["headers"])
 def transfer_collection_creator(collection_id):
@@ -606,22 +563,6 @@ def transfer_collection_creator(collection_id):
         collection, new_creator = transfer_creator(
             collection_id, actor.id, data.get("new_creator_id")
         )
-        db.session.add(Notification(
-            user_id=new_creator.id,
-            actor_id=actor.id,
-            kind="collection_creator_received",
-            target_type="collection",
-            collection_id=collection.id,
-            message=f"你已成为合集「{collection.name}」的新创建者。",
-        ))
-        db.session.add(Notification(
-            user_id=actor.id,
-            actor_id=new_creator.id,
-            kind="collection_creator_transferred",
-            target_type="collection",
-            collection_id=collection.id,
-            message=f"你已将合集「{collection.name}」转让给 {new_creator.nickname}。",
-        ))
         record_admin_log(
             actor,
             "collection.creator_transfer",
@@ -677,13 +618,6 @@ def remove_post(collection_id):
     post.collection_sort_order = None
     post.collection_highlight_order = None
     post.visibility = PostVisibility.PRIVATE.value
-    if post.author_id != actor.id:
-        db.session.add(Notification(
-            user_id=post.author_id, actor_id=actor.id, kind="post_removed_from_collection",
-            target_type="post",
-            post_id=post.id, collection_id=collection.id,
-            message=f"你的内容已从合集「{collection.name}」移出。",
-        ))
     db.session.commit()
     return success_response({"post_id": post.id, "visibility": post.visibility})
 

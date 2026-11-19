@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from app.extensions import db
 from app.models import (
-    Collection, CollectionFolder, CollectionMember, CollectionStatus, Notification,
+    Collection, CollectionFolder, CollectionMember, CollectionStatus,
     PostVisibility, User, UserStatus,
 )
 from app.posts.service import DomainError
@@ -52,7 +52,7 @@ def resolve_member_ids(creator_id, payload):
 
 
 def add_member(collection, creator_id, user_id):
-    """只加入一位成员，不改动其他成员。已是成员时不重复写入，也不再发通知。"""
+    """只加入一位成员，不改动其他成员。已是成员时不重复写入。"""
     if collection.creator_id != creator_id or collection.deleted_at is not None:
         raise DomainError("RESOURCE_NOT_FOUND", "Collection 不存在。", 404)
     if collection.status != CollectionStatus.ACTIVE.value:
@@ -65,11 +65,6 @@ def add_member(collection, creator_id, user_id):
     if exists:
         return False
     db.session.add(CollectionMember(collection_id=collection.id, user_id=user_id))
-    db.session.add(Notification(
-        user_id=user_id, actor_id=creator_id, kind="collection_member_added",
-        target_type="collection",
-        collection_id=collection.id, message=f"你已加入合集「{collection.name}」。"
-    ))
     return True
 
 
@@ -96,7 +91,7 @@ def creator_join_options(creator_id, member, limit=8):
     ]
 
 
-def replace_members(collection, creator_id, member_ids, actor_id):
+def replace_members(collection, creator_id, member_ids):
     if collection.creator_id != creator_id:
         raise DomainError("RESOURCE_NOT_FOUND", "Collection 不存在。", 404)
     desired = set(validate_member_ids(creator_id, member_ids))
@@ -107,18 +102,8 @@ def replace_members(collection, creator_id, member_ids, actor_id):
 
     for user_id in added:
         db.session.add(CollectionMember(collection_id=collection.id, user_id=user_id))
-        db.session.add(Notification(
-            user_id=user_id, actor_id=actor_id, kind="collection_member_added",
-            target_type="collection",
-            collection_id=collection.id, message=f"你已加入合集「{collection.name}」。"
-        ))
     for user_id in removed:
         db.session.delete(current_links[user_id])
-        db.session.add(Notification(
-            user_id=user_id, actor_id=actor_id, kind="collection_member_removed",
-            target_type="collection",
-            collection_id=collection.id, message=f"你已被移出合集「{collection.name}」。"
-        ))
     return {"added": sorted(added), "removed": sorted(removed)}
 
 

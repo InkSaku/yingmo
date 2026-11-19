@@ -5,7 +5,6 @@ def register_blueprints(app):
     from app.users.routes import bp as users_bp
     from app.comments.routes import bp as comments_bp
     from app.interactions.routes import bp as interactions_bp
-    from app.notifications.routes import bp as notifications_bp
     from app.home.routes import bp as home_bp
     from app.search.routes import bp as search_bp
     from app.archive.routes import bp as archive_bp
@@ -23,7 +22,6 @@ def register_blueprints(app):
         (users_bp, "/api/v1/users"),
         (comments_bp, "/api/v1/comments"),
         (interactions_bp, "/api/v1/interactions"),
-        (notifications_bp, "/api/v1/notifications"),
         (home_bp, "/api/v1/home"),
         (search_bp, "/api/v1/search"),
         (archive_bp, "/api/v1/archive"),

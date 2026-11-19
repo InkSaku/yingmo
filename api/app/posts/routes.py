@@ -18,7 +18,7 @@ from app.extensions import db
 from app.interactions.service import reaction_summary
 from app.media_memory import public_post_images
 from app.models import (
-    ArticleSlug, Category, Collection, Comment, ContentFavorite, Notification,
+    ArticleSlug, Category, Collection, Comment, ContentFavorite,
     Media, Post, PostReaction, PostReadEvent, PostRevision, PostStatus, PostType, PostVisibility, Tag, User, post_tags,
 )
 from app.posts.service import (
@@ -957,11 +957,11 @@ def publish(post_id):
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     data = request.get_json(silent=True) or {}
     try:
-        memory_root = validate_memory_contribution_publish(
+        validate_memory_contribution_publish(
             post, actor.id, data.get("expected_version")
         )
         prepare_continuation_publish(post, confirm_widen=data.get("confirm_widen_chain"))
-        slug = publish_post(post, actor.id, data.get("slug"), memory_root=memory_root)
+        slug = publish_post(post, actor.id, data.get("slug"))
         db.session.commit()
     except (DomainError, IntegrityError, StaleDataError) as error:
         db.session.rollback()
