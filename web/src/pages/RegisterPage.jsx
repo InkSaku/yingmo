@@ -34,7 +34,7 @@ export function RegisterPage({ pending, failed }) {
 
   return (
     <AuthLayout title="邀请码注册" first="加入" last="映墨" footer={<>已有账号？ <Link to="/login">返回登录</Link></>}>
-      <form className="ps-auth-form ps-auth-form--registration ps-fade-up" aria-busy={busy} onSubmit={submit} onChange={clear}>
+      <form className="auth-form auth-form--registration ps-fade-up" aria-busy={busy} onSubmit={submit} onChange={clear}>
         <CapsuleField
           label="邀请码"
           name="invite_code"
@@ -71,7 +71,7 @@ export function RegisterPage({ pending, failed }) {
           error={fieldErrors.password}
           end={<AuthSubmit busy={busy} label="创建账号" pending="正在创建账号" />}
         />
-        <p className="ps-auth-error" role="alert">{validationMessage || error?.message}</p>
+        <p className="auth-error" role="alert">{validationMessage || error?.message}</p>
       </form>
     </AuthLayout>
   )

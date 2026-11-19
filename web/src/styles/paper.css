@@ -250,74 +250,6 @@
 .ps-capsule-trigger:hover .ps-round, .ps-round:hover { transform: scale(1.06) translateX(2px); }
 .ps-round:disabled { cursor: default; transform: none; opacity: .6; }
 
-/* ---------- 认证页的共用巨字锁排与胶囊输入框 ---------- */
-.ps-auth {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 100svh;
-  padding-block: clamp(108px, 13vh, 150px) clamp(40px, 7vh, 80px);
-}
-.ps-auth-lockup { display: flex; flex-direction: column; gap: clamp(14px, 2vw, 26px); }
-.ps-auth-lockup__top { display: flex; align-items: center; gap: clamp(16px, 2.4vw, 34px); }
-.ps-auth-lockup__top .sticker { width: clamp(64px, 7.4vw, 112px); }
-.ps-auth-lockup__end { font-size: clamp(3.5rem, 9.8vw, 9rem); }
-.ps-auth-form { display: grid; gap: 14px; width: min(580px, 100%); margin-inline: auto; }
-.ps-auth-form > .ps-pill, .ps-auth-form > .ps-chip { justify-self: center; }
-.ps-auth-message { justify-self: center; text-align: center; overflow-wrap: anywhere; }
-.ps-auth-error { min-height: 1.5em; text-align: center; font-size: .88rem; color: var(--ps-signal-error); }
-.ps-auth-foot { margin-top: clamp(24px, 3.6vw, 48px); font-size: .9rem; }
-.ps-auth-foot a { display: inline-flex; align-items: center; min-height: 40px; }
-
-.capsule-field {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 68px;
-  padding: 7px 8px 7px 26px;
-  border: 1px solid var(--ps-hairline);
-  border-radius: var(--ps-radius-pill);
-  background: var(--ps-field);
-  box-shadow: var(--ps-shadow-field);
-  cursor: text;
-  transition: border-color .25s ease, box-shadow .3s ease;
-}
-.capsule-field:focus-within {
-  border-color: var(--ps-ink);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ps-ink) 14%, transparent), var(--ps-shadow-field-focus);
-}
-.capsule-field.is-invalid { border-color: var(--ps-signal-error); }
-.capsule-field__label { flex: none; min-width: 2.6em; font-size: .86rem; font-weight: 600; color: var(--ps-text-muted); cursor: text; }
-.capsule-field__input {
-  flex: 1;
-  min-width: 0;
-  padding: 12px 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ps-text);
-  font-size: 1.05rem;
-}
-.capsule-field__input::placeholder { color: var(--ps-text-muted); opacity: .75; }
-.capsule-field__toggle { flex: none; min-height: 36px; }
-.capsule-field .ps-round { flex: none; }
-
-@media (min-width: 681px) {
-  .ps-auth-form--registration { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ps-auth-form--registration > :first-child, .ps-auth-form--registration > .ps-auth-error { grid-column: 1 / -1; }
-}
-
-@media (max-width: 680px) {
-  .ps-auth { justify-content: flex-start; }
-  .capsule-field { min-height: 62px; padding-left: 20px; gap: 8px; }
-  .capsule-field__label { min-width: 2.2em; }
-  .capsule-field .ps-round { width: 46px; height: 46px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .capsule-field { transition: none; }
-}
-
 .ps-glass-tag {          /* 照片角标：深色毛玻璃小药丸 */
   position: absolute;
   left: 14px; bottom: 14px;
@@ -460,29 +392,6 @@
 .ps-feature-card .ps-media { box-shadow: none; border-radius: var(--ps-radius-lg); }
 .ps-feature-card:hover .ps-media > img { transform: scale(1.03); }
 .ps-feature-card .ps-media > img { transition: transform .6s var(--ps-ease-out); }
-
-.ps-about { padding-block: clamp(108px, 14vh, 150px) clamp(36px, 7vw, 88px); }
-.ps-about__intro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px 24px;
-  margin-block: clamp(16px, 2vw, 28px) clamp(36px, 6vw, 80px);
-}
-.ps-about__intro > .ps-serif-lead:lang(zh) { text-wrap: balance; }
-.ps-about__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-.ps-about__actions a { min-height: 40px; text-decoration: none; }
-.ps-about__row {
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  align-items: baseline;
-  gap: 10px 24px;
-  padding-block: clamp(20px, 3vw, 36px);
-}
-@media (max-width: 680px) {
-  .ps-about__row { grid-template-columns: 1fr; }
-}
 
 .ps-article { padding-block: clamp(96px, 11vw, 140px) clamp(80px, 10vw, 132px); }
 .ps-narrow { max-width: 720px; margin: 0 auto; }

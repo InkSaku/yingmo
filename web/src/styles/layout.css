@@ -1,4 +1,4 @@
-/* 跳转链接与会话状态页版式。认证页共用 paper.css。 */
+/* 页面版式：跳转链接、会话状态页、认证页、关于页。样板通用组件在 paper.css，这里只放映墨自己的页面。 */
 .skip-link {
   position: fixed;
   inset: 10px auto auto 10px;
@@ -13,3 +13,55 @@
 .session-status { padding-block: clamp(120px, 16vh, 168px) clamp(65px, 13vh, 140px); }
 .session-status h1 { font-size: clamp(2.3rem, 5.2vw, 4.5rem); overflow-wrap: anywhere; }
 .session-status .state { margin-block: 20px; max-width: 500px; }
+
+/* ---------- 认证页：巨字锁排夹着胶囊表单（app/auth/AuthLayout） ---------- */
+.auth-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100svh;
+  padding-block: clamp(108px, 13vh, 150px) clamp(40px, 7vh, 80px);
+}
+.auth-lockup { display: flex; flex-direction: column; gap: clamp(14px, 2vw, 26px); }
+.auth-lockup__top { display: flex; align-items: center; gap: clamp(16px, 2.4vw, 34px); }
+.auth-lockup__top .sticker { width: clamp(64px, 7.4vw, 112px); }
+.auth-lockup__end { font-size: clamp(3.5rem, 9.8vw, 9rem); }
+.auth-form { display: grid; gap: 14px; width: min(580px, 100%); margin-inline: auto; }
+.auth-form > .ps-pill, .auth-form > .ps-chip { justify-self: center; }
+.auth-message { justify-self: center; text-align: center; overflow-wrap: anywhere; }
+.auth-error { min-height: 1.5em; text-align: center; font-size: .88rem; color: var(--ps-signal-error); }
+.auth-foot { margin-top: clamp(24px, 3.6vw, 48px); font-size: .9rem; }
+.auth-foot a { display: inline-flex; align-items: center; min-height: 40px; }
+
+@media (min-width: 681px) {
+  .auth-form--registration { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .auth-form--registration > :first-child, .auth-form--registration > .auth-error { grid-column: 1 / -1; }
+}
+
+@media (max-width: 680px) {
+  .auth-page { justify-content: flex-start; }
+}
+
+/* ---------- 关于 /about ---------- */
+.about-page { padding-block: clamp(108px, 14vh, 150px) clamp(36px, 7vw, 88px); }
+.about-page__intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-block: clamp(16px, 2vw, 28px) clamp(36px, 6vw, 80px);
+}
+.about-page__intro > .ps-serif-lead:lang(zh) { text-wrap: balance; }
+.about-page__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.about-page__actions a { min-height: 40px; text-decoration: none; }
+.about-page__row {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  align-items: baseline;
+  gap: 10px 24px;
+  padding-block: clamp(20px, 3vw, 36px);
+}
+@media (max-width: 680px) {
+  .about-page__row { grid-template-columns: 1fr; }
+}

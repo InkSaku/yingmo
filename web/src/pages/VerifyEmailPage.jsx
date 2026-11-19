@@ -65,10 +65,10 @@ export function VerifyEmailPage({ token, discardToken }) {
         ? <Link to="/home">返回首页</Link>
         : <Link to="/login" state={{ from: confirmed ? '/home' : '/verify-email' }}>{confirmed || canConfirm ? '返回登录' : '登录以重发邮件'}</Link>}
     >
-      <div className="ps-auth-form ps-fade-up" aria-busy={confirmation.busy || resend.busy}>
-        <p className="ps-body ps-auth-message" role="status">{message}</p>
+      <div className="auth-form ps-fade-up" aria-busy={confirmation.busy || resend.busy}>
+        <p className="ps-body auth-message" role="status">{message}</p>
         {action}
-        {error && <p className="ps-auth-error" role="alert">{error.message}</p>}
+        {error && <p className="auth-error" role="alert">{error.message}</p>}
       </div>
     </AuthLayout>
   )

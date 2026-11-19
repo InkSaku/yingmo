@@ -47,7 +47,7 @@ export function LoginPage() {
       last="映墨"
       footer={<>映墨只接受邀请。 <Link to="/register">邀请码注册</Link> · <Link to="/forgot-password">忘记密码</Link> · <Link to="/verify-email">邮箱验证</Link></>}
     >
-      <form className="ps-auth-form ps-fade-up" onSubmit={submit} noValidate aria-busy={busy}>
+      <form className="auth-form ps-fade-up" onSubmit={submit} noValidate aria-busy={busy}>
         <CapsuleField
           label="账号"
           name="identifier"
@@ -82,7 +82,7 @@ export function LoginPage() {
             </>
           }
         />
-        <p className="ps-auth-error" role="alert">{error}</p>
+        <p className="auth-error" role="alert">{error}</p>
       </form>
     </AuthLayout>
   )

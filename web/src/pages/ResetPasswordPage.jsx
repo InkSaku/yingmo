@@ -36,7 +36,7 @@ export function ResetPasswordPage({ token, discardToken }) {
       footer={<>{!completed && <><Link to="/forgot-password">重新申请重置邮件</Link> · </>}<Link to="/login">返回登录</Link></>}
     >
       {canReset ? (
-        <form className="ps-auth-form ps-fade-up" aria-busy={busy} onSubmit={submit} onChange={edit}>
+        <form className="auth-form ps-fade-up" aria-busy={busy} onSubmit={submit} onChange={edit}>
           <CapsuleField
             label="新密码"
             name="password"
@@ -58,13 +58,13 @@ export function ResetPasswordPage({ token, discardToken }) {
             error={mismatch || undefined}
             end={<AuthSubmit busy={busy} label="保存新密码" pending="正在保存新密码" />}
           />
-          <p className="ps-auth-error" role="alert">{mismatch || error?.message}</p>
+          <p className="auth-error" role="alert">{mismatch || error?.message}</p>
         </form>
       ) : (
-        <div className="ps-auth-form ps-fade-up">
+        <div className="auth-form ps-fade-up">
           {completed
-            ? <p className="ps-body ps-auth-message" role="status">密码已更新。请使用新密码登录。</p>
-            : <p className="ps-auth-error" role="alert">{error?.message || '缺少有效的重置链接，请重新申请。'}</p>}
+            ? <p className="ps-body auth-message" role="status">密码已更新。请使用新密码登录。</p>
+            : <p className="auth-error" role="alert">{error?.message || '缺少有效的重置链接，请重新申请。'}</p>}
         </div>
       )}
     </AuthLayout>

@@ -35,14 +35,14 @@ export function AboutPage() {
     <div className="paper" ref={root}>
       <a className="skip-link" href="#main">跳到主要内容</a>
       <Header />
-      <main id="main" className="ps-container ps-about" tabIndex={-1}>
+      <main id="main" className="ps-container about-page" tabIndex={-1}>
         <div className="ps-hero-top">
           <h1 className="ps-page-title">关于映墨</h1>
           <NotebookSticker />
         </div>
-        <div className="ps-about__intro">
+        <div className="about-page__intro">
           <p className="ps-serif-lead ps-fade-up">映墨是受邀朋友共同记录生活的地方。</p>
-          <div className="ps-about__actions">
+          <div className="about-page__actions">
             <Link className="ps-pill" to={signedIn ? '/home' : '/register'}>
               <span>{signedIn ? '回到近况' : '邀请码注册'}</span>
               <span className="ps-arrow" aria-hidden="true">→</span>
@@ -51,7 +51,7 @@ export function AboutPage() {
           </div>
         </div>
         {sections.map(({ title, text }) => (
-          <section className="ps-rule-head ps-about__row ps-reveal" key={title}>
+          <section className="ps-rule-head about-page__row ps-reveal" key={title}>
             <h2 className="ps-h3">{title}</h2>
             <p className="ps-lede">{text}</p>
           </section>
