@@ -66,7 +66,7 @@ def _archive_response(actor_id, year=None, month=None):
         if row.year is not None and row.month is not None
     ]
     return success_response(
-        {"items": serialize_browse_posts(rows, actor_id=actor_id), "month_facets": facets},
+        {"items": serialize_browse_posts(rows), "month_facets": facets},
         meta=pagination_meta(page, size, total),
     )
 

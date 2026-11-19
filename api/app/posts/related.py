@@ -73,7 +73,7 @@ def related_articles(post, actor_id, *, limit=RELATED_LIMIT):
 
     source_tag_names = {tag.id: tag.name for tag in active_tags}
     candidates = [candidate for candidate, _relation_score in rows]
-    items = serialize_browse_posts(candidates, actor_id=actor_id)
+    items = serialize_browse_posts(candidates)
     for candidate, item in zip(candidates, items, strict=True):
         reasons = []
         if (

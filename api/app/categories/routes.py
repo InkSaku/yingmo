@@ -146,7 +146,7 @@ def category_detail(slug):
         )
     total=db.session.scalar(db.select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
     posts=db.session.scalars(stmt.order_by(Post.published_at.desc(),Post.id.desc()).offset((page-1)*size).limit(size)).all()
-    items=serialize_browse_posts(posts,actor_id=actor.id)
+    items=serialize_browse_posts(posts)
     return success_response({
         "category":category.to_dict(),
         "posts":items,

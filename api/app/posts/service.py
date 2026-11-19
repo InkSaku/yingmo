@@ -95,15 +95,10 @@ def apply_category(post, category_id):
     post.category = category
 
 
-def _locked(statement):
-    return statement.with_for_update().execution_options(populate_existing=True)
-
-
-def lock_post_scope(post_id, *, extra_post_ids=()):
-    posts = db.session.scalars(_locked(
-        db.select(Post).where(Post.id.in_({post_id, *extra_post_ids})).order_by(Post.id)
-    )).all()
-    return next((post for post in posts if post.id == post_id), None)
+def lock_post(post_id):
+    return db.session.scalar(
+        db.select(Post).where(Post.id == post_id).with_for_update().execution_options(populate_existing=True)
+    )
 
 
 def validate_publish(post, requested_slug=None):

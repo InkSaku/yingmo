@@ -115,7 +115,7 @@ def logical_media_item(actor, media, *, management=False, post=None):
 
     if post is None and image.bound_type == "post":
         post = db.session.get(Post, image.bound_id)
-    post_data = serialize_browse_post(post, actor_id=actor.id) if post else None
+    post_data = serialize_browse_post(post) if post else None
     if post_data:
         post_data.pop("display_media", None)
 

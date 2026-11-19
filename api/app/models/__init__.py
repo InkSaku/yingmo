@@ -8,7 +8,6 @@ from .post import (
 from .revision import PostRevision
 from .session import RefreshSession
 from .admin import AdminLog, SiteSetting
-from .continuation import PostContinuation
 
 __all__ = [
     "User", "UserRole", "UserStatus",
@@ -19,6 +18,5 @@ __all__ = [
     "PostRevision",
     "RefreshSession",
     "AdminLog", "SiteSetting",
-    "PostContinuation",
 ]
 

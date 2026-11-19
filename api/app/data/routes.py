@@ -9,7 +9,7 @@ from flask_jwt_extended import jwt_required
 from app.common.auth import current_user
 from app.common.responses import error_response
 from app.extensions import db
-from app.models import Media, Post, PostContinuation
+from app.models import Media, Post
 from app.posts.service import current_article_slug
 from app.storage import get_storage
 
@@ -41,14 +41,6 @@ def export_my_data():
         Media.owner_id == actor.id,
         Media.deleted_at.is_(None),
     ).order_by(Media.id.asc())).all()
-    continuations = db.session.scalars(
-        db.select(PostContinuation).join(Post, Post.id == PostContinuation.post_id).where(
-            PostContinuation.author_id == actor.id,
-            PostContinuation.broken_at.is_(None),
-            Post.deleted_at.is_(None),
-        ).order_by(PostContinuation.id.asc())
-    ).all()
-
     archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
         manifest = {
@@ -58,18 +50,9 @@ def export_my_data():
             "counts": {
                 "posts": len(posts),
                 "media": len(media),
-                "continuations": len(continuations),
             },
         }
         bundle.writestr("manifest.json", _json_bytes(manifest))
-        bundle.writestr("continuations.json", _json_bytes({
-            "version": 1,
-            "items": [{
-                "post_id": item.post_id,
-                "source_post_id": item.source_post_id,
-                "created_at": item.created_at,
-            } for item in continuations],
-        }))
         for post in posts:
             slug = current_article_slug(post.id) if post.post_type == "article" else None
             title = post.title or f"note-{post.id}"

@@ -20,7 +20,7 @@ from app.models import (
 )
 from app.posts.service import (
     DomainError, apply_category, apply_tags,
-    current_article_slug, lock_post_scope, publish_post, update_article_slug,
+    current_article_slug, lock_post, publish_post, update_article_slug,
 )
 from app.posts.browsing import estimate_reading_minutes, serialize_browse_posts, serialize_public_article
 from app.posts.revisions import (
@@ -29,12 +29,6 @@ from app.posts.revisions import (
 )
 from app.posts.related import related_articles
 from app.posts.note_experience import note_experience
-from app.posts.continuations import (
-    CANDIDATE_DIRECTIONS, can_continue, chain_post_ids, continuation_detail,
-    continuation_management, create_continuation_draft, discard_draft_link, guard_continuation_patch,
-    link_candidates, link_existing, posts_in_chains, prepare_continuation_publish, set_chain_visibility,
-    unlink_source,
-)
 
 
 bp = Blueprint("posts", __name__)
@@ -51,8 +45,6 @@ def _serialize(post, include_body=True, *, management=False):
     data = post.to_dict(include_body=include_body, include_inactive_taxonomy=management)
     if post.post_type == PostType.ARTICLE.value:
         data["slug"] = current_article_slug(post.id) or post.slug_candidate
-    if management:
-        data["continuation"] = continuation_management(post)
     if include_body:
         media = db.session.scalars(
             db.select(Media).where(
@@ -137,7 +129,6 @@ def _detail(post,actor):
     data=_serialize(post)
     data["canonical"]=(f"/articles/{current_article_slug(post.id)}" if post.post_type=="article" else f"/notes/{post.id}")
     data["previous"]=None; data["next"]=None; data["related"]=[]; data["experience"]=None
-    data["continuation"] = continuation_detail(post, actor.id)
     if post.post_type==PostType.ARTICLE.value and post.published_at is not None:
         base=(
             db.select(Post).where(
@@ -171,7 +162,6 @@ def _apply_patch(post, actor, data):
     unknown = sorted(set(data) - allowed)
     if unknown:
         raise DomainError("VALIDATION_ERROR", "包含不支持的字段。", 422, [{"fields": unknown}])
-    guard_continuation_patch(post, data)
 
     if "post_type" in data:
         value = data["post_type"]
@@ -336,7 +326,7 @@ def list_posts():
         .offset((page - 1) * size).limit(size)
     ).all()
     return success_response(
-        serialize_browse_posts(rows, actor_id=actor.id),
+        serialize_browse_posts(rows),
         meta=pagination_meta(page, size, total),
     )
 
@@ -388,123 +378,6 @@ def get_post(post_id):
     if not can_read_post(actor.id, post, include_archived=True):
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     return success_response(_detail(post,actor))
-
-
-@bp.post("/<int:post_id>/continuations")
-@jwt_required(locations=["headers"])
-def create_continuation(post_id):
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    # 和原帖的移动、删除互斥；连点两次也只会得到同一份草稿。
-    source = lock_post_scope(post_id)
-    try:
-        draft, created = create_continuation_draft(source, actor)
-        db.session.commit()
-    except (DomainError, IntegrityError) as error:
-        db.session.rollback()
-        if isinstance(error, IntegrityError):
-            return error_response("DUPLICATE_RESOURCE", "无法创建接着写的草稿。", 409)
-        return _handle_domain(error)
-    return success_response(_serialize(draft, management=True), 201 if created else 200)
-
-
-@bp.post("/<int:post_id>/continuation-chain/visibility")
-@jwt_required(locations=["headers"])
-def update_continuation_chain_visibility(post_id):
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict) or set(data) != {"visibility"}:
-        return error_response("VALIDATION_ERROR", "请求仅接受 visibility。", 422)
-    post = lock_post_scope(post_id, extra_post_ids=chain_post_ids(post_id))
-    if post is None or post.author_id != actor.id or post.deleted_at is not None:
-        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    try:
-        set_chain_visibility(post, actor.id, data["visibility"])
-        db.session.commit()
-    except DomainError as error:
-        db.session.rollback()
-        return _handle_domain(error)
-    return success_response(_serialize(post, management=True))
-
-
-@bp.get("/<int:post_id>/continuation-candidates")
-@jwt_required(locations=["headers"])
-def list_continuation_candidates(post_id):
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    args = parse_pagination(default_size=8, max_size=20)
-    direction = request.args.get("direction") or "earlier"
-    query = (request.args.get("q") or "").strip()
-    if not args or direction not in CANDIDATE_DIRECTIONS or len(query) > 100:
-        return error_response("VALIDATION_ERROR", "查询或分页参数不合法。", 422)
-    post = db.session.get(Post, post_id)
-    if not can_continue(post, actor.id):
-        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    page, size = args
-    items, total = link_candidates(post, actor.id, direction, query, page, size)
-    return success_response(items, meta=pagination_meta(page, size, total))
-
-
-@bp.post("/<int:post_id>/continuation-links")
-@jwt_required(locations=["headers"])
-def link_existing_continuation(post_id):
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    data = request.get_json(silent=True)
-    target_id = data.get("target_post_id") if isinstance(data, dict) else None
-    if (
-        not isinstance(data, dict)
-        or not set(data) <= {"target_post_id", "confirm_widen_chain"}
-        or not isinstance(target_id, int) or isinstance(target_id, bool)
-        or not 1 <= target_id <= 9223372036854775807
-        or not isinstance(data.get("confirm_widen_chain", False), bool)
-    ):
-        return error_response("VALIDATION_ERROR", "请求仅接受 target_post_id 和 confirm_widen_chain。", 422)
-    # 两串可能合成一串、一起放大，按 ID 升序锁住两串的全部帖子。
-    planned = chain_post_ids(post_id) | chain_post_ids(target_id)
-    post = lock_post_scope(post_id, extra_post_ids=planned)
-    if post is None or post.author_id != actor.id or post.deleted_at is not None:
-        db.session.rollback()
-        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    if (chain_post_ids(post_id) | chain_post_ids(target_id)) - planned:
-        # 取锁前后这一串又接上了别的帖子，新加入的行没有锁住；全局处理器会返回 409。
-        raise StaleDataError(f"Continuation chain of post {post_id} changed while acquiring locks.")
-    try:
-        link_existing(
-            post, db.session.get(Post, target_id), actor.id,
-            confirm_widen=data.get("confirm_widen_chain", False),
-        )
-        db.session.commit()
-    except (DomainError, IntegrityError) as error:
-        db.session.rollback()
-        if isinstance(error, IntegrityError):
-            return error_response("DUPLICATE_RESOURCE", "这篇刚刚接上了别的记录，请刷新后再试。", 409)
-        return _handle_domain(error)
-    return success_response(continuation_detail(post, actor.id))
-
-
-@bp.delete("/<int:post_id>/continuation-link")
-@jwt_required(locations=["headers"])
-def unlink_continuation(post_id):
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    post = lock_post_scope(post_id)
-    if post is None or post.author_id != actor.id or post.deleted_at is not None:
-        db.session.rollback()
-        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    try:
-        unlink_source(post, actor.id)
-        db.session.commit()
-    except DomainError as error:
-        db.session.rollback()
-        return _handle_domain(error)
-    return success_response(continuation_detail(post, actor.id))
 
 
 @bp.get("/latest")
@@ -627,15 +500,14 @@ def autosave_post(post_id):
 @jwt_required(locations=["headers"])
 def publish(post_id):
     actor = current_user()
-    post = lock_post_scope(post_id, extra_post_ids=chain_post_ids(post_id))
+    post = lock_post(post_id)
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     data = request.get_json(silent=True) or {}
     try:
-        prepare_continuation_publish(post, confirm_widen=data.get("confirm_widen_chain"))
-        slug = publish_post(post, actor.id, data.get("slug"))
+        publish_post(post, actor.id, data.get("slug"))
         db.session.commit()
     except (DomainError, IntegrityError, StaleDataError) as error:
         db.session.rollback()
@@ -674,13 +546,12 @@ def archive(post_id):
 @jwt_required(locations=["headers"])
 def delete_post(post_id):
     actor = current_user()
-    post = lock_post_scope(post_id)
+    post = lock_post(post_id)
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     if not post.was_published:
-        discard_draft_link(post.id)
         db.session.delete(post)
     else:
         post.deleted_at = utcnow()
@@ -718,14 +589,12 @@ def my_posts():
     rows = db.session.scalars(
         stmt.order_by(Post.updated_at.desc(), Post.id.desc()).offset((page - 1) * size).limit(size)
     ).all()
-    chained = posts_in_chains(p.id for p in rows)
     result = []
     for p in rows:
         item = p.to_dict(include_body=False, include_inactive_taxonomy=True)
         item["slug"] = current_article_slug(p.id) if p.post_type == PostType.ARTICLE.value else None
         if item.get("cover_media"):
             item["cover_media"] = p.cover_media.to_dict(include_manage_paths=True)
-        item["in_continuation_chain"] = p.id in chained
         result.append(item)
     return success_response(result, meta=pagination_meta(page, size, total))
 

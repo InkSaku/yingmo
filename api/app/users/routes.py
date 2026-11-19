@@ -57,7 +57,7 @@ def profile(username):
         .offset((posts_page - 1) * page_size).limit(page_size)
     ).all()
 
-    serialized_posts = serialize_browse_posts(posts, actor_id=actor.id)
+    serialized_posts = serialize_browse_posts(posts)
     return success_response({
         "user": user.public_dict(),
         "posts": serialized_posts,

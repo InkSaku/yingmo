@@ -73,7 +73,7 @@ def search():
         ).group_by(Tag.id, Tag.name, Tag.slug).order_by(func.count(Post.id).desc()).limit(20)
     ).all()
     return success_response({
-        "posts": serialize_browse_posts(posts, actor_id=actor.id),
+        "posts": serialize_browse_posts(posts),
         "users": [user.public_dict() for user in users],
         "category_facets": [dict(row._mapping) for row in category_rows],
         "tag_facets": [dict(row._mapping) for row in tag_rows],

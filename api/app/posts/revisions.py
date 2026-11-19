@@ -108,15 +108,11 @@ def restore_revision_snapshot(post, revision, actor):
     if len(post.tags) != len(tag_ids):
         warnings.append("部分原 Tag 已不可用，恢复时已跳过。")
 
-    from app.posts.continuations import chain_post_ids
 
     visibility = snapshot.get("visibility")
     if snapshot.get("collection_id") or visibility not in (PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value):
         visibility = PostVisibility.PRIVATE.value
-    if len(chain_post_ids(post.id)) <= 1:
-        post.visibility = visibility
-    elif visibility != post.visibility:
-        warnings.append("这篇接在一串记录里，阅读范围保持和这一串一致。")
+    post.visibility = visibility
 
     cover_media_id = snapshot.get("cover_media_id")
     cover = db.session.get(Media, cover_media_id) if cover_media_id else None

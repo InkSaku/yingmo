@@ -66,7 +66,7 @@ def note_experience(post, actor_id, *, limit=NOTE_EXPERIENCE_LIMIT):
     selected = candidates[:limit]
     selected.sort(key=lambda item: (_aware(item.semantic_time), item.id))
 
-    items = serialize_browse_posts(selected, actor_id=actor_id)
+    items = serialize_browse_posts(selected)
     positions = {item.id: _position(item, post) for item in selected}
     for item in items:
         item["experience_position"] = positions[item["id"]]

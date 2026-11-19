@@ -8,7 +8,6 @@ from app.common.markdown import render_safe_markdown_document
 from app.common.time import isoformat_utc
 from app.extensions import db
 from app.models import Media, MediaKind, Post, PostType, User
-from app.posts.continuations import continuation_previews
 from app.posts.service import current_article_slug, current_article_slugs
 
 
@@ -123,7 +122,7 @@ def note_visual_counts(posts):
     return {bound_id: count for bound_id, count in rows}
 
 
-def serialize_browse_post(post, *, actor_id=None, display_media=None, slugs=None, visual_counts=None, continuations=None):
+def serialize_browse_post(post, *, display_media=None, slugs=None, visual_counts=None):
     data = post.to_dict(include_body=False)
     data["content_excerpt"] = (post.summary or post.body or "")[:BROWSE_EXCERPT_SOURCE_LIMIT]
     if post.post_type == PostType.ARTICLE.value:
@@ -138,21 +137,17 @@ def serialize_browse_post(post, *, actor_id=None, display_media=None, slugs=None
     # 列表缩略图只显示第一张；随记另给出图片总数（Live Photo 按一组计），前端据此标出“共几张”。
     if post.post_type == PostType.NOTE.value and visual_counts is not None:
         data["visual_count"] = visual_counts.get(post.id, 0)
-    if continuations is None:
-        continuations = continuation_previews([post], actor_id)
-    data["continues"] = continuations.get(post.id)
     return data
 
 
-def serialize_browse_posts(posts, *, actor_id=None):
+def serialize_browse_posts(posts):
     if not posts:
         return []
     _preload_browse_relations(posts)
     media = first_display_media(posts)
     visual_counts = note_visual_counts(posts)
     slugs = current_article_slugs([post.id for post in posts if post.post_type == PostType.ARTICLE.value])
-    continuations = continuation_previews(posts, actor_id)
     return [
-        serialize_browse_post(post, actor_id=actor_id, display_media=media, slugs=slugs, visual_counts=visual_counts, continuations=continuations)
+        serialize_browse_post(post, display_media=media, slugs=slugs, visual_counts=visual_counts)
         for post in posts
     ]

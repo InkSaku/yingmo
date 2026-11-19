@@ -223,8 +223,8 @@ def delete_post(post_id):
         return error_response("PERMISSION_DENIED", "仅系统管理员可访问。", 403)
     reason, error = _reason(data)
     if error: return error
-    from app.posts.service import lock_post_scope
-    post = lock_post_scope(post_id)
+    from app.posts.service import lock_post
+    post = lock_post(post_id)
     if post is None or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     post.deleted_at = utcnow()
