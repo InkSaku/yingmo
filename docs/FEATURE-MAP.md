@@ -21,9 +21,9 @@
 
 | 功能 | 切片 | 新版做法 | 现有代码 | 旧代码与接口（参考） |
 |---|---|---|---|---|
-| 公开阅读接口 | B0 | **新增**不需要登录的读接口：最新文章（游标分页）、文章详情（按 slug）、相册照片列表、公开图片（展示图与缩略图）。只返回公开且已发布的内容；地点与心情只在该篇打开「显示地点」时返回（D-032） | `api:access.py`（裁决改写）、`posts/browsing.py`（序列化）、`posts/routes.py`、`uploads/routes.py`；`models/post.py` 的 `PostVisibility` 改为公开 / 仅自己，新增显示地点字段 | `be:posts/routes.py` 的 `GET /posts`、`/posts/slug/<slug>`；`be:uploads/routes.py` 的 `/uploads/images/<public_id>`、`/thumbnail`、`/gallery/<public_id>`（旧版全部要求登录） |
-| 照片隐私 | B0 | 公开图片只有重新编码的展示图与缩略图，不带 EXIF / GPS；原图只走作者接口（D-032） | `api:media_memory.py` 的 `encode_image_derivatives`（WebP 展示图与缩略图）；`uploads/routes.py` 的 `_read_image` 保留原图、`/manage/images/<id>/original` | — |
-| 作者登录 | B0 | 只有一个作者账号（`flask create-admin`），新增 `flask reset-password`；登录页从 `/login` 搬到 `/studio`，沿用「进入 / 映墨」设计（D-031） | `api:auth/routes.py`（只留 login / refresh / logout / me）、`common/auth.py`、`models/session.py`、`commands.py`；`web:api/client.js`、`api/auth-invalidation.js`、`app/auth/AuthProvider.jsx`、`RouteGuards.jsx`、`use-auth.js`、`AuthLayout.jsx`、`pages/LoginPage.jsx`、`ui/CapsuleField.jsx` | `fe:contexts/AuthContext.jsx`、`lib/api.js`、`authInvalidation.js` |
+| 公开阅读接口 | B0 | **后端已完成**：最新文章、按 slug 阅读、相册照片与公开图片。公开接口按 D-032 筛选内容与地点字段。路径和分页见下文 | `api:access.py`、`posts/browsing.py`、`posts/routes.py`、`uploads/routes.py`；`models/post.py` 使用 `public` / `private` 与 `show_location` | `be:posts/routes.py` 的 `GET /posts`、`/posts/slug/<slug>`；`be:uploads/routes.py` 的 `/uploads/images/<public_id>`、`/thumbnail`、`/gallery/<public_id>` |
+| 照片隐私 | B0 | **后端已完成**：公开图片只有重新编码的展示图与缩略图，不带 EXIF / GPS；原图只走作者接口（D-032） | `api:media_memory.py` 的 `encode_image_derivatives`（WebP 展示图与缩略图）；`uploads/routes.py` 的 `_read_image` 保留原图，作者下载用 `/uploads/manage/images/<public_id>/original` | — |
+| 作者登录 | B0 | **后端已完成**：用 `flask create-admin` 创建唯一作者，`flask reset-password` 重置密码并使已有会话失效。登录页在前端 B0 搬到 `/studio`，沿用「进入 / 映墨」设计（D-031） | `api:auth/routes.py`（login / refresh / logout / me）、`common/auth.py`、`models/session.py`、`commands.py`；`web:api/client.js`、`api/auth-invalidation.js`、`app/auth/AuthProvider.jsx`、`RouteGuards.jsx`、`use-auth.js`、`AuthLayout.jsx`、`pages/LoginPage.jsx`、`ui/CapsuleField.jsx` | `fe:contexts/AuthContext.jsx`、`lib/api.js`、`authInvalidation.js` |
 | 公开外壳与深色模式 | B0 | 公开页头：字标 + 导航（页面做好一个加一项）+ 主题切换（跟随系统 / 浅色 / 深色，约 0.3s 淡入，D-022） | **改造** `web:app/Shell.jsx`（去掉成员外壳与「写一笔」，保留 `ThemeToggle` 与公开 `Header`）、`motion/usePaperMotion.js` 的页头收起与纱幕 | `fe:contexts/ThemeContext.jsx`、`components/ThemeControl.jsx` |
 | 首页 | B1 | 滚动叙事在前（两个剧场 + 夜章，文案改写成作者自己的记录），最新文章在后（D-036）。巨字收尾胶囊的用途在三问里定 | **改造** `web:pages/WelcomePage.jsx`、`styles/story.css`、`motion/story-motion.js`、`useStory.js`、`assets/story/*`（参考图，等品牌照片 D-024）；`ui/PostEntry.jsx` 可改成最新文章的条目 | `fe:pages/LandingPage.jsx`（只参考文案） |
 | 内容渲染 | B1 | **移植**：后端安全 HTML → React；图片、公式（按需加载 KaTeX）、代码块（按需加载高亮、复制按钮）、站内链接。图片改用公开图片组件 | `api:common/markdown.py`（`render_safe_markdown`）；`web:content/`（待建） | `fe:components/ProtectedMarkdown.jsx`、`ProtectedMath.jsx`、`ProtectedCodeBlock.jsx`；`lib/markdownRender.js`、`contentLinks.js`、`postMedia.js`、`mathRender.js`、`codeHighlight.js`、`headingAnchors.js`、`internalMedia.js`、`codeFont.js`。P2：`RichMarkdownBlock.jsx`、`lib/textDiagram*.js`、`lib/flowDiagram*.js` |
@@ -32,6 +32,17 @@
 | 分享预览 | B1 | **新增**：后端按路径输出带 `<title>`、摘要、`og:*`、封面的 HTML，页面仍由前端渲染（D-035） | `web:index.html`（模板来源） | 旧版没有 |
 | 相册 | B2 | `/album`：照片墙按比例分档，接近视口才加载，点开进灯箱，每张能去到所在文章（D-034） | `web:data/feedFormat.js` 的 `photoShape`；`ui/PostEntry.jsx` 的 `PhotoTile` | `be:uploads/routes.py` 的 `/uploads/manage/gallery`（作者自己的照片墙，可参考查询）；`be:collections/routes.py` 的 `/collections/<slug>/media`（汇总照片的写法） |
 | 写作 | B3 | `/studio`：文章管理（草稿 / 已发布 / 仅自己）、Markdown 源码 + 实时预览（D-012）、格式工具栏、粘贴与拖拽上传、自动保存与离线草稿、发布设置（标题、Slug、封面、公开 / 仅自己、显示地点） | `api:posts/routes.py`、`posts/service.py`、`uploads/routes.py`、`models/post.py` 的 `ArticleSlug` | `fe:pages/WritePage.jsx`（1703 行，只抄逻辑）；`components/PublishDialog.jsx`、`PostMediaManager.jsx`、`UploadProgress.jsx`、`ConfirmDialog.jsx`；`lib/draftAutosave.js`、`offlineDraft.js`、`imageUpload.js`、`articleSlug.js`（依赖 `pinyin-pro`）、`markdownToolbar.js`；`fe:pages/MyPostsPage.jsx`；接口 `POST /posts`、`PATCH /posts/<id>`、`PATCH /posts/<id>/autosave`、`POST /posts/<id>/publish`、`POST /posts/preview`、`DELETE /posts/<id>`、`GET /posts/me`、`GET /posts/me/<id>`、`POST /uploads/images`、`POST|DELETE /uploads/<id>/bind`。丢弃 `WritingSketches`、`lib/paperCrumple.js`、`paperBallArt.js` |
+
+### B0 公开接口（前缀 `/api/v1`）
+
+| 路径 | 响应 |
+|---|---|
+| `GET /posts/latest` | `data` 为文章列表，按 `published_at`、文章 ID 倒序。默认每页 20 篇 |
+| `GET /posts/slug/<slug>` | `data` 为文章详情，含安全渲染的 Markdown、目录和照片。公开文章的旧 slug 返回 301，`Location` 指向当前 API 地址，`canonical` 给出页面网址 |
+| `GET /uploads/album` | `data` 为照片列表，按 `created_at`、媒体 ID 倒序。默认每页 24 张，照片的 `post` 字段包含所属文章的标题、slug 与 `/posts/<slug>` 网址 |
+| `GET /uploads/images/<public_id>` 与 `/thumbnail` | WebP 展示图和缩略图。游客只能读取已绑定到公开发布文章的图片 |
+
+列表可传 `page_size`（1–100）。下一页带回 `meta.next_cursor` 的值作为 `cursor`，该值为 `null` 时到达末页。接口日期为 UTC。文章仅在 `show_location` 为 `true` 时返回 `location` 和 `mood`。作者通过 `GET /posts/me/<id>` 读取保存的完整字段。
 
 ---
 
@@ -52,9 +63,9 @@
 
 ## 3. 删除清单（D-031、D-033、D-037，在 B0 完成）
 
-### 后端 `api/app/`
+### 后端 `api/app/`（B0 已完成）
 
-按建议顺序排列；实际顺序以 import 关系为准，每删一个跑一遍 `pytest`。
+各模块以独立提交删除，每次删除前核对引用方，删除后运行 `pytest`。站内链接索引先于接着写移除，因为链接预览调用了接着写的预览逻辑。
 
 | 功能 | 删除的文件与接口 | 注意 |
 |---|---|---|
@@ -117,10 +128,10 @@
 - **阅读统计（`models/reading.py` 的 `PostReadEvent`）** 只被 `posts/routes.py` 使用——前端不调用就不会产生数据。
 - **续火花**在自身目录外只有 6 处引用（蓝图、配置、命令、模型索引、通知类型、依赖），可以干净删除。
 - **点赞**（`POST /interactions/posts/<id>/like`）旧前端未使用。
-- 本地存储：`be:storage.py` 的 `LocalPrivateStorage`（`MEDIA_STORAGE_BACKEND=local`，默认）；邮件：`MAIL_BACKEND=console` 时打印到控制台。
+- 转向前使用 `be:storage.py` 的 `LocalPrivateStorage` 与控制台邮件。B0 继续用本地存储，邮件模块已删除。
 - Markdown 渲染：`be:common/markdown.py` 的 `render_safe_markdown` 用 bleach 白名单输出安全 HTML，包含数学与媒体占位。
 
-转向前的结论是“只删续火花，其余休眠”。转向后（D-037）要删的模块多了：上面这些耦合决定了**删除顺序**，见第 3 节和 ROADMAP B0。每个模块删之前先 `git grep` 它的引用方，断开后再删，删完跑 `pytest`。
+B0 已断开发文、修订、媒体和数据导出对多用户模块的引用。`posts/browsing.py` 继续给作者侧列表和休眠模块提供序列化，公开列表和详情在这里使用明确的公开字段。归档的北京时间分组留在第二阶段。
 
 ---
 
