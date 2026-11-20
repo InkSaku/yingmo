@@ -30,7 +30,7 @@
 | 文章阅读 | B1 | `/posts/:slug`：卷首、开篇影像、正文（默认宋体，D-021）、目录、阅读设置（字号、宋体 / 黑体）、篇末（上一篇 / 下一篇）。阅读设置与目录逻辑**移植**，界面重做。题图是墨线插画（D-039，`docs/ILLUSTRATION.md`） | — | `fe:pages/PostDetailPage.jsx`（type=article）；`components/ArticleReadingLayout.jsx`、`HeadingNavigation.jsx`；`hooks/useReadingPanels.js`、`useNarrowScreen.js`；`lib/articleReading.js`。丢弃 `ArticleInkEnding`、`lib/articleBrowseTransition.js`、`hooks/useArticlePageTurn.js` |
 | 照片灯箱 | B1 | 手势与焦点逻辑**移植**；拿起放回动画重写（旧版依赖 `paperMotion`） | `web:media/useNearViewport.js`（保留） | `fe:contexts/MediaLightboxContext.jsx`、`components/MediaLightbox.jsx`；`lib/mediaGallery.js`、`lightboxGesture.js`、`photoContinuity.js` |
 | 分享预览 | B1 | **新增**：后端按路径输出带 `<title>`、摘要、`og:*`、封面的 HTML，页面仍由前端渲染（D-035）。文章的分享图取自墨线题图，横版给 `og:image`，从中间裁出方图给微信，输出 JPEG（D-039） | `web:index.html`（模板来源） | 旧版没有 |
-| 相册 | B2 | `/album`：照片墙按比例分档，接近视口才加载，点开进灯箱，每张能去到所在文章（D-034） | `web:data/feedFormat.js` 的 `photoShape`；`ui/PostEntry.jsx` 的 `PhotoTile` | `be:uploads/routes.py` 的 `/uploads/manage/gallery`（作者自己的照片墙，可参考查询）；`be:collections/routes.py` 的 `/collections/<slug>/media`（汇总照片的写法） |
+| 相册 | B2 | `/album`：照片墙按比例分档，接近视口才加载，点开进灯箱，每张能去到所在文章（D-034） | `web:media/PublicImage.jsx` | `be:uploads/routes.py` 的 `/uploads/manage/gallery`（作者自己的照片墙，可参考查询）；`be:collections/routes.py` 的 `/collections/<slug>/media`（汇总照片的写法） |
 | 写作 | B3 | `/studio`：文章管理（草稿 / 已发布 / 仅自己）、Markdown 源码 + 实时预览（D-012）、格式工具栏、粘贴与拖拽上传、自动保存与离线草稿、发布设置（标题、Slug、封面、公开 / 仅自己、显示地点） | `api:posts/routes.py`、`posts/service.py`、`uploads/routes.py`、`models/post.py` 的 `ArticleSlug` | `fe:pages/WritePage.jsx`（1703 行，只抄逻辑）；`components/PublishDialog.jsx`、`PostMediaManager.jsx`、`UploadProgress.jsx`、`ConfirmDialog.jsx`；`lib/draftAutosave.js`、`offlineDraft.js`、`imageUpload.js`、`articleSlug.js`（依赖 `pinyin-pro`）、`markdownToolbar.js`；`fe:pages/MyPostsPage.jsx`；接口 `POST /posts`、`PATCH /posts/<id>`、`PATCH /posts/<id>/autosave`、`POST /posts/<id>/publish`、`POST /posts/preview`、`DELETE /posts/<id>`、`GET /posts/me`、`GET /posts/me/<id>`、`POST /uploads/images`、`POST|DELETE /uploads/<id>/bind`。丢弃 `WritingSketches`、`lib/paperCrumple.js`、`paperBallArt.js` |
 
 ### B0 公开接口（前缀 `/api/v1`）
@@ -91,7 +91,7 @@
 | 受保护媒体 | `media/protectedMedia.js`、`useProtectedMedia.js`、`api/client.js` 的 `blob` 方法；`media/ProtectedImage.jsx` 由 `media/PublicImage.jsx` 接替 |
 | 关于页 | `pages/AboutPage.jsx` 与 `styles/layout.css` 里的 `about-page*`（第二阶段重做） |
 
-保留 `pages/WelcomePage.jsx`、`LoginPage.jsx`、`DevKit.jsx`（`/dev/kit` 仅在开发环境）；`app/auth/` 其余文件；`motion/`；`ui/CapsuleField.jsx`、`Primitives.jsx`、`PostEntry.jsx`（B1 定去留）、`ExtraControls.jsx`；`data/feedFormat.js`；`media/useNearViewport.js`。`member.css` 中照片框和条目的样式移到 `post-entry.css`。
+保留 `pages/WelcomePage.jsx`、`LoginPage.jsx`、`DevKit.jsx`（`/dev/kit` 仅在开发环境）；`app/auth/` 其余文件；`motion/`；`ui/CapsuleField.jsx`、`Primitives.jsx`、`PostEntry.jsx`（首页最新文章条目）、`ExtraControls.jsx`；`data/feedFormat.js`；`media/useNearViewport.js`。B1 清理旧时间流遗留的条目组件和 `post-entry.css`。
 
 ---
 
