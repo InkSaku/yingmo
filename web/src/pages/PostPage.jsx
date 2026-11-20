@@ -48,7 +48,7 @@ function Article({ post, title, contentRef }) {
 
   return (
     <div className="paper" ref={root}>
-      <Header />
+      <Header navigation />
       <main>
         <PhotoGallery as="article" className="ps-container article-page" photos={photos}>
           <header className="ps-narrow article-front settle">
@@ -124,7 +124,7 @@ export default function PostPage() {
 
   return (
     <div className="paper">
-      <Header />
+      <Header navigation />
       <main className="ps-container status-page">
         {loading
           ? <p className="ps-body ps-muted" role="status">正在打开文章…</p>

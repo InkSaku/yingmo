@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
 import { canFlyPhoto, flyPhoto } from '../motion/photoFlight.js'
 import { photoEase, prefersReducedMotion } from '../motion/photoMotion.js'
 import { attachLightboxGestures } from './lightboxGestures.js'
@@ -51,7 +52,7 @@ function visibleThumbnail(trigger) {
     && right > 0 && left < window.innerWidth ? image : null
 }
 
-export function MediaLightbox({ photos, initialIndex, session, findTrigger, onClose }) {
+export function MediaLightbox({ photos, initialIndex, session, findTrigger, onClose, onOpenSource }) {
   const [index, setIndex] = useState(initialIndex)
   const [zoomed, setZoomed] = useState(false)
   const dialogRef = useRef(null)
@@ -151,7 +152,7 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
       event.preventDefault()
       gestures.current?.step(event.key === 'ArrowLeft' ? -1 : 1)
     } else if (event.key === 'Tab') {
-      const controls = event.currentTarget.querySelectorAll('button, [tabindex="0"]')
+      const controls = event.currentTarget.querySelectorAll('button, a[href], [tabindex="0"]')
       const first = controls[0]
       const last = controls[controls.length - 1]
       if (event.shiftKey && document.activeElement === first) {
@@ -203,7 +204,18 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
         {photos.length > 1 && <button type="button" className="ps-chip lightbox-control lightbox-arrow lightbox-next"
           aria-label="下一张照片" aria-disabled={!next} onClick={() => gestures.current?.step(1)}>→</button>}
 
-        {caption && <p className="lightbox-caption">{caption}</p>}
+        {(caption || photo.post) && (
+          <footer className="lightbox-footer">
+            {caption && <p className="lightbox-caption">{caption}</p>}
+            {photo.post && (
+              <Link className="ps-chip lightbox-control" to={photo.post.url}
+                aria-label={`阅读原文：${photo.post.title || '没有标题的文章'}`}
+                onClick={(event) => onOpenSource?.(event, photo.media.id)}>
+                阅读原文 <span aria-hidden="true">→</span>
+              </Link>
+            )}
+          </footer>
+        )}
       </div>
     </dialog>, document.body,
   )

@@ -1,0 +1,73 @@
+.album-page {
+  padding-block: clamp(108px, 10vw, 144px) clamp(64px, 8vw, 120px);
+}
+
+.album-front {
+  margin-block-end: clamp(20px, 3vw, 38px);
+  padding-block-end: clamp(22px, 3vw, 42px);
+  border-block-end: 1px solid var(--ps-hairline);
+}
+
+.album-wall {
+  --album-row-height: clamp(150px, 14.5vw, 224px);
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: clamp(12px, 1.8vw, 24px);
+  row-gap: clamp(22px, 3.6vw, 50px);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.album-tile {
+  --album-ratio: 1;
+  flex: var(--album-ratio) 1 calc(var(--album-row-height) * var(--album-ratio));
+  min-inline-size: 0;
+  max-inline-size: min(100%, calc(var(--album-row-height) * var(--album-ratio) * 1.5));
+}
+
+.album-tile[data-shape="landscape"] { --album-ratio: 1.5; }
+.album-tile[data-shape="portrait"] { --album-ratio: .75; }
+.album-tile:focus-within { opacity: 1; transform: none; transition: none; }
+.album-photo { aspect-ratio: var(--album-ratio); }
+.album-photo .public-image { inline-size: 100%; block-size: 100%; }
+
+.album-date {
+  display: block;
+  margin-block-start: 12px;
+  color: var(--ps-text-muted);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.album-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 40px;
+  padding-block: 3px;
+  color: var(--ps-text);
+  font-size: .875rem;
+  font-weight: 500;
+  line-height: 1.42;
+  text-decoration: none;
+}
+
+.album-source > :first-child {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.album-source > :last-child { flex: none; color: var(--ps-text-muted); }
+.album-source:hover > :first-child { text-decoration: underline; }
+.album-wall + .state, .album-more { margin-block-start: clamp(24px, 4vw, 54px); }
+.album-more { min-block-size: 44px; }
+.album-more[aria-disabled="true"] { opacity: .6; }
+
+@media (max-width: 680px) {
+  .album-wall { --album-row-height: clamp(106px, 34vw, 154px); }
+  .album-date { margin-block-start: 9px; }
+}

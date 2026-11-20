@@ -9,6 +9,8 @@
 .site-header .ps-nav-link { min-height: 40px; }
 .site-header .ps-nav-link:disabled { opacity: .45; cursor: default; }
 .site-header:focus-within { transform: none; opacity: 1; }
+.public-nav { display: flex; align-items: center; gap: clamp(16px, 2.2vw, 28px); }
+.public-nav .ps-nav-link { display: inline-flex; align-items: center; justify-content: center; min-inline-size: 40px; }
 
 .skip-link {
   position: fixed;

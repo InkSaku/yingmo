@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { StoryHeader } from '../app/Shell.jsx'
+import { restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
 import { useLatest } from '../data/useLatest.js'
 import { useStory } from '../motion/useStory.js'
+import { PaginationButton } from '../ui/PaginationButton.jsx'
 import { PostEntry } from '../ui/PostEntry.jsx'
 import { CameraSticker, InkDropSticker } from '../ui/Primitives.jsx'
 import '../styles/story.css'
@@ -43,36 +45,15 @@ function Illuminated({ text, range }) {
 }
 
 function LatestArticles({ latest, onOpen }) {
-  const { posts, hasMore, loading, error, loadNextPage } = latest
+  const { posts, loading, error } = latest
   const list = useRef(null)
-  const focusAfterLoad = useRef(null)
-
-  function loadMore(event) {
-    if (loading) return
-    if (event.detail === 0) focusAfterLoad.current = { button: event.currentTarget, index: posts.length }
-    loadNextPage()
-  }
-
-  useLayoutEffect(() => {
-    if (loading || !focusAfterLoad.current) return
-    const { button, index } = focusAfterLoad.current
-    focusAfterLoad.current = null
-    const buttonRemoved = !button.isConnected
-    const stillAtButton = document.activeElement === button || (buttonRemoved && document.activeElement === document.body)
-    if (error || !stillAtButton) return
-
-    const entries = list.current.querySelectorAll('.latest-entry')
-    let target = entries[index]
-    if (!target && buttonRemoved) target = entries[index - 1] ?? document.getElementById('latest-title')
-    target?.focus({ preventScroll: true })
-    target?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-  }, [loading, error, posts])
+  const title = useRef(null)
 
   return (
     <section className="ps-day latest-section" id="latest" aria-labelledby="latest-title">
       <div className="ps-container">
         <div className="ps-rule-head">
-          <h2 className="ps-h2" id="latest-title" tabIndex={-1}>最近写的</h2>
+          <h2 className="ps-h2" id="latest-title" ref={title} tabIndex={-1}>最近写的</h2>
         </div>
         <div className="latest-list" ref={list}>
           {posts.map((post) => <PostEntry key={post.id} post={post} onOpen={onOpen} />)}
@@ -81,11 +62,8 @@ function LatestArticles({ latest, onOpen }) {
             <p className="ps-body ps-muted latest-status" role="status">还没有写完的文章。</p>
           )}
           {error && <p className="ps-body latest-status" role="alert">文章加载失败。{error.message}</p>}
-          {(hasMore || error) && (
-            <button type="button" className="ps-chip latest-action" aria-disabled={loading} onClick={loadMore}>
-              {error ? '重试' : '再往前翻'}
-            </button>
-          )}
+          <PaginationButton page={latest} count={posts.length} areaRef={list}
+            entrySelector=".latest-entry" titleRef={title} className="latest-action" />
         </div>
       </div>
     </section>
@@ -103,6 +81,7 @@ export default function WelcomePage() {
   useLayoutEffect(() => {
     if (returnPosition || window.location.hash === '#latest') {
       document.getElementById('latest')?.scrollIntoView({ behavior: 'instant' })
+      if (!returnPosition) document.getElementById('latest-title')?.focus({ preventScroll: true })
     } else if (!window.location.hash) window.scrollTo(0, 0)
   }, [returnPosition])
 
@@ -114,23 +93,18 @@ export default function WelcomePage() {
       document.getElementById('latest-title').focus({ preventScroll: true })
       return
     }
-    const offset = Math.min(returnPosition.offset, window.innerHeight - 40)
-    window.scrollBy({ top: entry.getBoundingClientRect().top - offset, behavior: 'instant' })
-    entry.focus({ preventScroll: true })
+    restoreReadingPosition(entry, returnPosition.offset)
   }, [returnPosition, loading, error])
 
   useStory(root, storyOptions)
 
   function rememberPost(event) {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const entry = event.currentTarget
-    const position = {
+    saveReadingPosition(event, 'yingmoLatest', {
       postId: entry.dataset.postId,
       offset: entry.getBoundingClientRect().top,
       count: latest.posts.length,
-    }
-    // 只把列表篇数和位置记在当前历史条目，返回时仍向后端读取文章。
-    window.history.replaceState({ ...window.history.state, yingmoLatest: position }, '')
+    })
   }
 
   function goToLatest(event) {
@@ -168,7 +142,7 @@ export default function WelcomePage() {
         </defs>
       </svg>
 
-      <StoryHeader />
+      <StoryHeader onLatest={goToLatest} />
 
       <a href="#latest" className="ps-pill ps-float latest-float" data-ps-float onClickCapture={goToLatest}>
         <span>读最新的文章</span><span className="ps-arrow" aria-hidden="true">→</span>

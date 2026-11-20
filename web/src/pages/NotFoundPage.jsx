@@ -11,7 +11,7 @@ export function NotFoundPage() {
 
   return (
     <div className="paper" ref={root}>
-      <Header />
+      <Header navigation />
       <main className="ps-container status-page not-found-page">
         <div className="not-found-copy">
           <h1 className="ps-page-title">404</h1>

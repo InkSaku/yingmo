@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { useHeaderChrome } from '../motion/usePaperMotion.js'
 
 const themeKey = 'yingmo-theme'
@@ -51,7 +51,7 @@ function ThemeToggle() {
   )
 }
 
-function HeaderContent({ story = false, headerRef, children }) {
+function HeaderContent({ story = false, navigation = false, headerRef, onLatest, children }) {
   const wordmark = <><span>映墨</span><span lang="en">yingmo</span><span>一个人的博客</span></>
 
   return (
@@ -60,6 +60,12 @@ function HeaderContent({ story = false, headerRef, children }) {
         ? <a className="ps-logo" href="#top" aria-label="映墨首页">{wordmark}</a>
         : <Link className="ps-logo" to="/" aria-label="映墨首页">{wordmark}</Link>}
       <div className="ps-nav">
+        {navigation && (
+          <nav className="public-nav" aria-label="公开导航">
+            <Link className="ps-nav-link" to="/#latest" onClick={onLatest}>文章</Link>
+            <NavLink className="ps-nav-link" to="/album" end caseSensitive>相册</NavLink>
+          </nav>
+        )}
         <ThemeToggle />
         {children}
       </div>
@@ -67,13 +73,13 @@ function HeaderContent({ story = false, headerRef, children }) {
   )
 }
 
-export function Header({ children }) {
+export function Header({ children, navigation }) {
   const header = useRef(null)
   useHeaderChrome(header)
-  return <HeaderContent headerRef={header}>{children}</HeaderContent>
+  return <HeaderContent headerRef={header} navigation={navigation}>{children}</HeaderContent>
 }
 
 // 首页交给叙事引擎收起页头，并在夜章切换颜色。
-export function StoryHeader() {
-  return <HeaderContent story />
+export function StoryHeader({ onLatest }) {
+  return <HeaderContent story navigation onLatest={onLatest} />
 }

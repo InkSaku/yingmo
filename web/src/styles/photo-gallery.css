@@ -96,6 +96,7 @@ body:has(.photo-lightbox[open]) { overflow: hidden; overscroll-behavior: none; }
 }
 .lightbox-control:not([aria-disabled="true"]):active { background: var(--ps-paper-raised); transition-duration: 120ms; }
 .lightbox-control[aria-disabled="true"] { opacity: .45; cursor: default; }
+a.lightbox-control { gap: 6px; text-decoration: none; }
 .lightbox-close { gap: 7px; }
 .lightbox-close span { font-size: 1.1rem; line-height: 1; }
 .lightbox-arrow { padding: 0; inline-size: 46px; block-size: 46px; font-size: 1.15rem; }
@@ -149,9 +150,16 @@ body:has(.photo-lightbox[open]) { overflow: hidden; overscroll-behavior: none; }
   font-size: .875rem;
   text-align: center;
 }
-.lightbox-caption {
+.lightbox-footer {
   grid-area: caption;
   justify-self: center;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+.lightbox-caption {
+  min-inline-size: 0;
   max-inline-size: 68ch;
   max-block-size: min(5em, 16dvh);
   overflow: auto;

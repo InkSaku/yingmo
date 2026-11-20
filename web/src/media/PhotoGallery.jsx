@@ -5,7 +5,7 @@ import '../styles/photo-gallery.css'
 
 const OpenPhotoContext = createContext(null)
 
-export function PhotoGallery({ photos, as: Container = 'div', className, children }) {
+export function PhotoGallery({ photos, as: Container = 'div', className, children, onOpenSource }) {
   const root = useRef(null)
   const [session, setSession] = useState(null)
 
@@ -25,7 +25,8 @@ export function PhotoGallery({ photos, as: Container = 'div', className, childre
     <OpenPhotoContext value={open}>
       <Container ref={root} className={className}>{children}</Container>
       {index >= 0 && (
-        <MediaLightbox photos={photos} initialIndex={index} session={session} findTrigger={findTrigger} onClose={close} />
+        <MediaLightbox photos={photos} initialIndex={index} session={session} findTrigger={findTrigger}
+          onClose={close} onOpenSource={onOpenSource} />
       )}
     </OpenPhotoContext>
   )
