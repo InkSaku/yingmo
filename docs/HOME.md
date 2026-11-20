@@ -80,7 +80,7 @@
 | 交换 | .40–.78 | 两张图沿弧线互换 | 角标 A、说明 A 先走 | 无（看图） | 用手在灯箱上挪照片 |
 | 读记得的 | .78–1 | （静止） | 角标 B、说明 B 已就位 | 说明 B | — |
 
-「看到的」是 D1：照片里笔记本电脑的屏幕上就是映墨的首屏（用 `web/scripts/images/compose-screen.py` 把真实首屏截图透视贴上去，见下文「第一批图片」）。
+「看到的」用 D1。照片里笔记本电脑的屏幕是映墨的首屏，由 `web/scripts/images/compose-screen.py` 把真实截图透视贴上去，见下文「已使用的图片」。
 
 「记得的」是同一张 D1 加一层手写蜡笔批注（SVG，`#ps-crayon`）。先看清桌上的相机和屏幕，再看到圈与「×7」。其余笔迹用较细、较淡的线。SVG 用 `viewBox="0 0 400 300"`，与 D1 的 4:3 一致，下面的坐标都在这个坐标系里。
 
@@ -251,13 +251,13 @@ a person reading on a phone by a window in the morning, seen from the side, a cu
 - 屏幕上的字可以是乱码，但不要有明显的错乱图形。
 - 黏土像背景必须是纯白，四角没有灰影（页面用 multiply 叠在纸上，灰底会留下方框）。
 
-## 第一批图片（2026-11-19）
+## 已使用的图片
 
-作者生成了 16 张，已裁切、压缩放进 `web/src/assets/story/`。首页已采用下表的图片，旧的样板参考图已移除。
+2026-11-19 完成首批图片。2026-11-20 补齐短片四镜并更新首屏大图。下表的导出文件都在 `web/src/assets/story/`。
 
 | 编号 | 文件 | 尺寸 | 说明 |
 |---|---|---|---|
-| H1 | `hero-desk.jpg` | 1365×768 | 首屏大图。只有 1365px 宽，Retina 上略软；以后用 AI 放大到 2800px 再替换，文件名不变 |
+| H1 | `hero-desk.jpg`、`hero-desk-1360.jpg` | 2800×1575、1360×765 | 在原首屏构图上增强细节并导出两种尺寸，浏览器按显示宽度与像素密度选图 |
 | F0 | `film-camera.jpg` | 1365×768 | 夜章短片封面 |
 | D1 | `two-views-desk.jpg` | 1200×896 | 剧场二。电脑屏幕已合成映墨首屏，以后改版后重跑合成脚本 |
 | T1 | `trio-make.jpg` | 1195×896 | 三栏「做」 |
@@ -265,7 +265,7 @@ a person reading on a phone by a window in the morning, seen from the side, a cu
 | T3 | `trio-write.jpg` | 848×1074 | 三栏「写」 |
 | C1–C6 | `collage-solder.jpg`、`collage-camera.jpg`、`collage-sketch.jpg`、`collage-night.jpg`、`collage-wall.jpg`、`collage-walk.jpg` | 长边 640 | 剧场一的拼贴，顺序与比例同上文（4:3、1:1、1:1、4:3、5:4、5:4） |
 | B1 | `author-clay.jpg` | 1200×1200 | 作者的黏土化身，纯白底，主体约占 60% 高度，用 multiply 叠在纸上 |
-| F1–F4 | `film-1-shoot.jpg`、`film-2-write.jpg`、`film-3-keep.jpg`、`film-4-read.jpg` | 16:9 | **临时画面**，从这批里借的：桌上的相机、窗边的书桌、墙上的照片、客厅里读书。F1–F4 生成后按同名替换 |
+| F1–F4 | `film-1-shoot.jpg`、`film-2-write.jpg`、`film-3-keep.jpg`、`film-4-read.jpg` | 1600×900 | 拍桌上的电路板、写手记、收存照片、窗边读文章 |
 
 `source/two-views-desk-raw.jpg` 是 D1 的原图，只给合成脚本用，页面不引用。
 
@@ -284,4 +284,5 @@ node scripts/qa/shoot.mjs scripts/images/hero-shot.json
 - 截图矩阵：1440 × 900 与 390 × 844，浅色与深色（首页固定昼—夜—昼）。
 - 两个剧场跑胶片条：0% 是安静的开始，每帧只有一个主要的东西在动，最后两帧几乎相同。
 - 手机：首屏第二行一行排完；拼贴在手机上隐藏两张；剧场二的说明不被底部胶囊挡住。
-- 所有图片有 2× 资源，JPEG 质量 75–80；占位色 `#E5E1D6`。
+- 高分屏加载 2800px 的首图，窄屏可加载 1360px 的首图。
+- 窄屏短片的控件位于画面上下方。收起时播放控件退出 Tab 顺序，Esc 关闭后焦点回到播放入口。

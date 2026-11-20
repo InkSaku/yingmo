@@ -49,7 +49,7 @@ Only the empty gap in the book where the page used to be is bright blue, filled 
 Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY; reference-material.png is an AUXILIARY CONCEPT EXAMPLE of a material transformation. Do not copy the cassette, faces, snail or any wording.
 ```
 
-生成后放进 `web/src/assets/story/incoming/404.png`，由我裁成 16:9、压缩后放到 `web/src/assets/illustration/not-found.jpg`。
+原图放进 `web/src/assets/story/incoming/404.png`，页面使用导出的 1600 × 900 JPEG `web/src/assets/illustration/not-found.jpg`。404 和缺失文章共用这张插画。
 
 ## 页面上怎么放
 
