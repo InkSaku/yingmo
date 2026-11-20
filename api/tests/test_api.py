@@ -340,6 +340,17 @@ def test_share_images_use_the_public_display_and_crop_the_center(app, client, au
                 assert left[0] > 230 and right[2] > 230
 
 
+def test_wide_share_image_fills_the_corners_of_a_portrait_cover(client, author):
+    cover, _ = upload_jpeg(client, author, size=(480, 640))
+    create_article(client, author, "share-portrait", cover_media_id=cover["id"])
+    response = client.get(f"{API}/share/covers/{cover['public_id']}/wide.jpg")
+    assert response.status_code == 200
+    with Image.open(BytesIO(response.data)) as preview:
+        assert preview.size == (1200, 675)
+        for point in ((0, 0), (1199, 0), (0, 674), (1199, 674)):
+            assert preview.getpixel(point) == pytest.approx((70, 130, 180), abs=5)
+
+
 def test_share_previews_recheck_visibility_and_current_cover(client, author):
     for slug, fields in (("share-draft", {"published": False}), ("share-private", {"visibility": "private"})):
         cover, _ = upload_jpeg(client, author)

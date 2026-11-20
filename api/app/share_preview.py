@@ -116,10 +116,7 @@ def _share_jpeg(source, variant):
                 rgb.paste(rgba, mask=rgba.getchannel("A"))
             else:
                 rgb = image.convert("RGB")
-            if variant == "square":
-                preview = ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS)
-            else:
-                preview = ImageOps.pad(rgb, size, method=Image.Resampling.LANCZOS, color=PAPER_COLOR)
+            preview = ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS)
             preview.info.clear()
             output = BytesIO()
             preview.save(output, "JPEG", quality=88, optimize=True)
