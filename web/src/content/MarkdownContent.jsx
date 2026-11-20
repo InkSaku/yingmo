@@ -146,9 +146,15 @@ export function renderMarkdown({ html, media = EMPTY_MEDIA, title, cover }) {
   // 模板的内容保持离线，直到 React 渲染允许的节点。
   const template = document.createElement('template')
   template.innerHTML = html
-  const opening = template.content.firstElementChild
-  const openingImage = opening?.localName === 'img' ? opening : photoParagraph(opening)
-  if (cover && mediaId(openingImage) === Number(cover.id)) opening.remove()
+  if (cover) {
+    const coverId = Number(cover.id)
+    for (const image of template.content.querySelectorAll('img[data-media-id]')) {
+      if (mediaId(image) !== coverId || image.closest('a')) continue
+      const parent = image.parentNode
+      if (photoParagraph(parent) === image) parent.remove()
+      else if (parent === template.content) image.remove()
+    }
+  }
 
   const mediaById = new Map(media.map((item) => [Number(item.id), item]))
   const context = { mediaById, photos }
