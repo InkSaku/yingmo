@@ -636,37 +636,42 @@ export function mountStory(root, opts = {}) {
         if (timeEl) timeEl.textContent = `${fmt(t)} / ${fmt(total)}`
       }
       function loop(ts) {
-        if (!f.open || !alive) return
+        if (!f.open || !f.playing || !alive) return
         if (!f.last) f.last = ts
         const dt = Math.min(0.1, (ts - f.last) / 1000)
         f.last = ts
-        if (f.playing) {
-          f.t += dt
-          if (f.t >= total) { f.t = 0; f.chapter = -1 }
-        }
+        f.t += dt
+        if (f.t >= total) { f.t = 0; f.chapter = -1 }
         draw()
         f.raf = requestAnimationFrame(loop)
+      }
+      function setPlaying(playing) {
+        f.playing = playing
+        f.last = 0
+        cancelAnimationFrame(f.raf)
+        f.raf = playing ? requestAnimationFrame(loop) : 0
+        if (playBtn) playBtn.textContent = playing ? labels.pause : labels.play
+      }
+      function resizeFrame() {
+        if (!f.open) return
+        size()
+        if (!f.playing) draw()
       }
       function open() {
         audio.on = card.getAttribute('data-ps-sound') !== 'off'
         ensureAudio()
         f.open = true
-        f.playing = true
-        f.last = 0
         f.chapter = -1
         card.classList.add('is-expanded')
-        if (playBtn) playBtn.textContent = labels.pause
         if (soundBtn) soundBtn.textContent = audio.on ? labels.soundOn : labels.soundOff
-        later(size, 60)
-        cancelAnimationFrame(f.raf)
-        f.raf = requestAnimationFrame(loop)
+        later(resizeFrame, 60)
+        setPlaying(true)
         const closeBtn = $('[data-ps-film-close]', card)
         if (closeBtn) later(() => closeBtn.focus(), 80)
       }
       function close() {
         f.open = false
-        f.playing = false
-        cancelAnimationFrame(f.raf)
+        setPlaying(false)
         card.classList.remove('is-expanded')
         // 封面要 .45s 才从 visibility:hidden 淡回来，立刻 focus 会落空；等它回来再把焦点还给播放钮
         const openBtn = $('[data-ps-film-open]', card)
@@ -679,11 +684,7 @@ export function mountStory(root, opts = {}) {
       const closeBtn = $('[data-ps-film-close]', card)
       if (openBtn) listen(openBtn, 'click', open)
       if (closeBtn) listen(closeBtn, 'click', close)
-      if (playBtn) listen(playBtn, 'click', () => {
-        f.playing = !f.playing
-        f.last = 0
-        playBtn.textContent = f.playing ? labels.pause : labels.play
-      })
+      if (playBtn) listen(playBtn, 'click', () => setPlaying(!f.playing))
       if (soundBtn) listen(soundBtn, 'click', () => {
         audio.on = !audio.on
         if (audio.on) ensureAudio()
@@ -694,7 +695,10 @@ export function mountStory(root, opts = {}) {
         f.chapter = -2
         draw()
       })
-      listen(window, 'resize', () => { if (f.open) size() })
+      frames.forEach(({ img }) => listen(img, 'load', () => {
+        if (f.open && !f.playing) draw()
+      }))
+      listen(window, 'resize', resizeFrame)
     })
   }
 
