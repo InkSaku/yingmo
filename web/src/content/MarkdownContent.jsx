@@ -77,8 +77,6 @@ function renderNode(node, key, context, parentTag) {
   if (!Object.hasOwn(ATTRIBUTES, tag)) return null
 
   if (tag === 'img') return renderImage(node, key, context)
-  const image = photoParagraph(node)
-  if (image) return renderImage(image, key, context, true)
   if (tag === 'pre') {
     const code = node.firstElementChild
     const language = /^language-([-\w+.]+)$/i.exec(code?.getAttribute('class') ?? '')?.[1].toLowerCase()
@@ -94,9 +92,7 @@ function renderNode(node, key, context, parentTag) {
   for (const name of ATTRIBUTES[tag]) {
     if (node.hasAttribute(name)) props[name === 'class' ? 'className' : name] = node.getAttribute(name)
   }
-  const children = node.hasChildNodes()
-    ? Array.from(node.childNodes, (child, index) => renderNode(child, `${key}-${index}`, context, tag))
-    : undefined
+  const children = node.hasChildNodes() ? renderChildren(node, key, context) : undefined
   if (tag === 'a') return renderLink(props, children)
   if (tag === 'table') {
     return <div key={key} className="content-table" tabIndex={0} role="region" aria-label="表格">{createElement(tag, props, children)}</div>
@@ -106,6 +102,41 @@ function renderNode(node, key, context, parentTag) {
 }
 
 const headingText = (text) => text.normalize('NFC').replace(/\s+/g, ' ').trim()
+
+function renderChildren(parent, prefix, context, repeatedTitle = null) {
+  const children = []
+  let figures = []
+
+  function flushPhotos() {
+    if (!figures.length) return
+    children.push(figures.length === 1 ? figures[0] : (
+      <div className="content-photo-grid" key={`grid-${figures[0].key}`}>{figures}</div>
+    ))
+    figures = []
+  }
+
+  for (const [index, node] of parent.childNodes.entries()) {
+    const key = `${prefix}-${index}`
+    const image = photoParagraph(node)
+    if (image) {
+      const figure = renderImage(image, key, context, true)
+      if (figure) figures.push(figure)
+      continue
+    }
+    if (node.nodeType === Node.COMMENT_NODE || (figures.length && node.nodeType === Node.TEXT_NODE && !node.textContent.trim())) continue
+    flushPhotos()
+
+    if (node === repeatedTitle) {
+      // 卷首已有同名标题，保留正文里的固定锚点及旧链接。
+      const anchors = [node, ...node.querySelectorAll('.heading-anchor-alias[id]')]
+      children.push(<Fragment key={key}>{anchors.filter((anchor) => anchor.id).map((anchor) => (
+        <span key={anchor.id} id={anchor.id} aria-hidden="true" />
+      ))}</Fragment>)
+    } else children.push(renderNode(node, key, context, parent.localName))
+  }
+  flushPhotos()
+  return children
+}
 
 export function renderMarkdown({ html, media = EMPTY_MEDIA, title, cover }) {
   const photos = new Map()
@@ -122,15 +153,7 @@ export function renderMarkdown({ html, media = EMPTY_MEDIA, title, cover }) {
   const mediaById = new Map(media.map((item) => [Number(item.id), item]))
   const context = { mediaById, photos }
   const first = template.content.firstElementChild
-  const content = Array.from(template.content.childNodes, (node, index) => {
-    if (title && node === first && node.localName === 'h1' && headingText(node.textContent) === headingText(title)) {
-      // 卷首已有同名标题，保留正文里的固定锚点及旧链接。
-      const anchors = [node, ...node.querySelectorAll('.heading-anchor-alias[id]')]
-      return <Fragment key={index}>{anchors.filter((anchor) => anchor.id).map((anchor) => (
-        <span key={anchor.id} id={anchor.id} aria-hidden="true" />
-      ))}</Fragment>
-    }
-    return renderNode(node, String(index), context)
-  })
+  const repeatedTitle = title && first?.localName === 'h1' && headingText(first.textContent) === headingText(title) ? first : null
+  const content = renderChildren(template.content, 'body', context, repeatedTitle)
   return { content, photos: [...photos.values()] }
 }
