@@ -52,7 +52,7 @@ function ThemeToggle() {
 }
 
 function HeaderContent({ story = false, headerRef, children }) {
-  const wordmark = <><span>映墨</span><span lang="en">yingmo</span><span>朋友记录</span></>
+  const wordmark = <><span>映墨</span><span lang="en">yingmo</span><span>一个人的博客</span></>
 
   return (
     <header className="ps-header site-header" ref={headerRef} data-ps-header={story ? '' : undefined}>

@@ -347,21 +347,60 @@
 .ps-capsule input::placeholder { color: #7A766D; }
 .ps-capsule-error { text-align: center; min-height: 20px; margin-top: 8px; font-size: .82rem; color: var(--ps-signal-error-on-ink); }
 
-/* ---------- 11. People：哑光黏土半身像 ---------- */
-.ps-people { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(28px, 4vw, 56px); }
-.ps-person {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  /* 卡片会被 .ps-reveal 的 transform 单独成层，multiply 只能和卡片自己混合；
-     所以卡片必须铺上纸色，白底头像才会“消失” */
+/* ---------- 收尾的阅读入口 ---------- */
+.latest-float {
+  transition: background-color .35s var(--ps-ease-out), color .35s var(--ps-ease-out),
+    transform .45s var(--ps-ease-out), opacity .32s ease, visibility .32s;
+}
+.latest-float.is-docked { visibility: hidden; }
+.closing-link { justify-content: space-between; gap: 16px; font-size: .98rem; font-weight: 500; }
+.closing-note { margin-top: clamp(28px, 4vw, 52px); max-width: 390px; }
+
+/* ---------- 最近写的 ---------- */
+.latest-section { padding-block: clamp(56px, 8vw, 108px) clamp(36px, 6vw, 80px); }
+.latest-list { max-width: 940px; margin-top: clamp(14px, 2.5vw, 36px); }
+.latest-entry {
+  display: grid;
+  grid-template-columns: 8.25rem minmax(0, 1fr);
+  gap: clamp(14px, 3vw, 44px);
+  padding-block: clamp(22px, 3vw, 36px);
+  border-bottom: 1px solid var(--ps-hairline);
+}
+.latest-entry-date { padding-top: .2em; color: var(--ps-text-muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.latest-entry-body { display: flex; align-items: flex-start; gap: clamp(14px, 3vw, 44px); }
+.latest-entry-copy { flex: 1; min-width: 0; word-break: normal; overflow-wrap: anywhere; }
+.latest-entry-copy h3 { line-height: 1.35; }
+.latest-entry-excerpt {
+  margin-top: 8px;
+  font-size: .94rem;
+  line-height: 1.65;
+  color: var(--ps-text-body);
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.latest-entry-cover { flex: none; width: clamp(86px, 15vw, 152px); max-height: 11rem; border-radius: var(--ps-radius-md); }
+.latest-status { margin-top: 24px; }
+.latest-action { min-height: 44px; margin-top: 20px; }
+.latest-action[aria-disabled="true"] { opacity: .6; }
+
+/* ---------- 作者的黏土像 ---------- */
+.author-section { padding-block: clamp(54px, 8vw, 100px) clamp(64px, 8vw, 110px); }
+.author-heading { margin-bottom: clamp(18px, 3vw, 38px); }
+.author-card {
+  width: min(100%, 400px);
+  margin-inline: auto;
+  /* 显现后的卡片自成一层，给 multiply 垫上纸色。 */
   background: var(--ps-paper);
 }
-.ps-person-bust { width: min(260px, 68%); aspect-ratio: 1; margin: 0 0 20px -4%; }   /* 与文字同一左线（-4% 是光学补偿） */
-.ps-person-bust > img, .ps-person-bust > svg { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
-.ps-person-name { font-size: 1.16rem; font-weight: 600; letter-spacing: -.02em; margin-bottom: 3px; }
-.ps-person-role { font-size: .86rem; color: var(--ps-text-muted); margin-bottom: 16px; }
-.ps-person-bio { font-size: .94rem; line-height: 1.54; color: #3F3D38; max-width: 360px; }
+.author-card img { width: min(100%, 336px); height: auto; margin: 0 auto 10px; mix-blend-mode: multiply; }
+.author-card .ps-caption-kicker { margin-block: 4px 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .latest-float, .latest-float .ps-arrow, .closing-link .ps-round { transition: none; }
+}
 
 /* ---------- 12. Playground：手绘画板 ---------- */
 .ps-sketch {
@@ -416,7 +455,6 @@
   .ps-trio { grid-template-columns: 1fr 1fr; grid-template-rows: none; row-gap: 44px; }
   .ps-trio-card { grid-row: auto; grid-template-rows: auto; }
   .ps-trio-card:first-child { grid-column: 1 / -1; }
-  .ps-people { grid-template-columns: 1fr; gap: 48px; }
   .ps-manifesto-row { grid-template-columns: 1fr; gap: 12px; }
   .ps-dual-card, .ps-dual-card[data-ps-dual="b"] { width: min(460px, 76vw); }
   .ps-dual-copy[data-ps-dual="copy-b"] { top: auto; bottom: 14px; left: 0; right: 0; max-width: 440px; transform: translateY(8px); }
@@ -434,5 +472,6 @@
   .ps-stage-viewport { padding-bottom: 96px; }
   .ps-snap[data-ps-mobile="hide"] { display: none; }
   .ps-trio { grid-template-columns: 1fr; }
+  .latest-entry { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .ps-sketch-tools { flex-wrap: wrap; justify-content: center; width: calc(100% - 28px); border-radius: 22px; }
 }
