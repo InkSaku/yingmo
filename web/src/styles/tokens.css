@@ -97,8 +97,10 @@
   --ps-signal-ok: var(--ok);
   --ps-signal-error: var(--error);
   --ps-signal-error-on-ink: #f28b7b;
+  --ps-focus: var(--focus);
   --ps-font-sans: var(--font-sans);
   --ps-font-serif: var(--font-serif);
+  --ps-font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
   --ps-gutter: clamp(20px, 4.2vw, 56px);
   --ps-max: 1440px;
   --ps-radius-xl: 24px;

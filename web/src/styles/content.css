@@ -1,0 +1,98 @@
+.markdown-content {
+  color: var(--ps-text-body);
+  overflow-wrap: anywhere;
+}
+
+.markdown-content > * + * { margin-block-start: 1.15em; }
+.markdown-content :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.65em .5em;
+  color: var(--ps-text);
+  font-family: var(--ps-font-sans);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.markdown-content > :first-child { margin-block-start: 0; }
+.markdown-content h1 { font-size: 1.7em; }
+.markdown-content h2 { font-size: 1.45em; }
+.markdown-content h3 { font-size: 1.23em; }
+.markdown-content :is(h4, h5, h6) { font-size: 1.05em; }
+.markdown-content a[href] { text-decoration-color: var(--ps-text-muted); }
+.markdown-content a[href]:hover { text-decoration-color: currentColor; }
+.markdown-content blockquote {
+  margin-inline: 0;
+  padding-inline-start: 1.15em;
+  border-inline-start: 2px solid var(--ps-hairline);
+}
+.markdown-content hr { border: 0; border-block-start: 1px solid var(--ps-hairline); margin-block: 1.8em; }
+.markdown-content :is(ul, ol) { margin-block-end: 0; padding-inline-start: 1.55em; }
+.markdown-content li + li, .markdown-content :is(li, blockquote) > * + * { margin-block-start: .35em; }
+.markdown-content .task-item::marker { content: '☐  '; }
+.markdown-content .task-done::marker { content: '☑  '; }
+.markdown-content .footnote { font-size: .88em; }
+.heading-anchor-alias { display: block; }
+
+.content-photo { margin-block: clamp(24px, 4vw, 44px); margin-inline: auto; }
+.content-photo[data-size="small"] { max-inline-size: 320px; }
+.content-photo[data-portrait="true"] { max-inline-size: 420px; }
+.content-photo[data-portrait="true"][data-size="small"] { max-inline-size: 240px; }
+.content-photo[data-align="left"] { margin-inline-start: 0; }
+.content-photo[data-align="right"] { margin-inline-end: 0; }
+.content-photo .public-image { border-radius: var(--ps-radius-lg); }
+.content-photo figcaption {
+  margin-block-start: .65em;
+  font: 500 .85rem/1.6 var(--ps-font-sans);
+  color: var(--ps-text-muted);
+}
+.content-inline-image {
+  display: inline-block;
+  inline-size: min(100%, 18rem);
+  margin-block: .35em;
+  vertical-align: middle;
+  border-radius: var(--ps-radius-md);
+}
+
+.content-table { overflow-x: auto; max-inline-size: 100%; }
+.content-table table { width: 100%; border-collapse: collapse; font-size: .9em; }
+.content-table :is(th, td) { padding: .45em .75em; border-block-end: 1px solid var(--ps-hairline); }
+.content-table th { background: var(--ps-paper-raised); text-align: start; }
+
+.content-math-block { overflow-x: auto; padding: .25em 0; text-align: center; }
+.content-math-block > .katex-display { margin: 0; }
+.content-math-block .katex-html { inline-size: max-content; min-inline-size: 100%; }
+.content-math-inline { overflow-wrap: normal; }
+
+.markdown-content code { font-family: var(--ps-font-mono); font-size: .88em; }
+.markdown-content :not(pre) > code {
+  padding: .12em .3em;
+  border-radius: .25em;
+  background: var(--ps-paper-raised);
+}
+.content-code {
+  border: 1px solid var(--ps-hairline);
+  border-radius: var(--ps-radius-md);
+  background: var(--ps-paper-veil);
+}
+.content-code-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 10px 5px 16px;
+  border-block-end: 1px solid var(--ps-hairline);
+  color: var(--ps-text-muted);
+  font: 500 .84rem/1.4 var(--ps-font-sans);
+}
+.content-code-copy { flex: none; justify-content: center; min-block-size: 40px; min-inline-size: 5em; color: var(--ps-text); }
+.content-code pre {
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 12px 16px 16px;
+  overflow: auto;
+  overflow-wrap: normal;
+  font: 400 .84em/1.65 var(--ps-font-mono);
+}
+.content-code pre code { font-size: inherit; }
+.content-code :is(.hljs-comment, .hljs-quote) { color: var(--ps-text-muted); }
+.content-code :is(.hljs-keyword, .hljs-built_in, .hljs-title, .hljs-selector-tag, .hljs-variable) { color: var(--ps-focus); }
+.content-code :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attr) { color: var(--ps-signal-ok); }
+.content-code :is(.hljs-number, .hljs-literal, .hljs-deletion, .hljs-meta) { color: var(--ps-signal-error); }
