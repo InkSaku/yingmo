@@ -1,12 +1,6 @@
 import { PublicImage } from '../media/PublicImage.jsx'
 import '../styles/post-entry.css'
-import { audienceLabel, clockLabel, dayLabel, photoShape, plainExcerpt, postTime, postTypeLabel } from '../data/feedFormat.js'
-
-/*
- * 时间流的一条记录与主推卡片。真实内容是乱的，这里要同时照顾：
- * 超长标题（最多三行）、没有图、竖图、九张图（只给首图 + 张数）、只有一句话的随记、没有头像的新成员。
- * 文章与随记的详情页在 S1 做；做好之前卡片不做成链接，避免点进去又被弹回首页。
- */
+import { audienceLabel, clockLabel, dateLabel, dayLabel, photoShape, plainExcerpt, postTime, postTypeLabel } from '../data/feedFormat.js'
 
 export function Avatar({ user, size = 34 }) {
   const name = user?.nickname || user?.username || '?'
@@ -51,26 +45,17 @@ function Place({ post }) {
 }
 
 export function PostEntry({ post }) {
-  const article = post.post_type === 'article'
-  const text = plainExcerpt(post, article ? 160 : 280)
-  const media = post.display_media || post.cover_media
+  const { title, published_at: publishedAt, content_excerpt: excerpt, cover_media: cover } = post
+
   return (
-    <article className={`entry entry--${article ? 'article' : 'note'} ps-reveal`}>
-      <div className="entry__side">
-        <Byline post={post} />
-        <Place post={post} />
-      </div>
-      <div className="entry__main">
-        {article && (
-          <p className="entry__kicker">
-            文章{post.reading_minutes ? ` · 约 ${post.reading_minutes} 分钟读完` : ''}
-          </p>
-        )}
-        {article && <h3 className="entry__title" title={post.title}>{post.title || '没有标题的文章'}</h3>}
-        {text && <p className={article ? 'entry__excerpt' : 'entry__note'}>{text}</p>}
-        {!article && !text && !media && <p className="entry__note entry__note--empty">（这条随记没有文字）</p>}
-        {media && <PhotoTile media={media} count={post.visual_count || 1} />}
-        <p className="entry__audience">{audienceLabel(post)}</p>
+    <article className="latest-entry">
+      <time className="latest-entry-date" dateTime={publishedAt}>{dateLabel(publishedAt)}</time>
+      <div className="latest-entry-body">
+        <div className="latest-entry-copy">
+          <h3 className="ps-h3">{title || '没有标题的文章'}</h3>
+          {excerpt && <p className="latest-entry-excerpt">{excerpt}</p>}
+        </div>
+        {cover && <PublicImage media={cover} thumbnailOnly className="latest-entry-cover" />}
       </div>
     </article>
   )

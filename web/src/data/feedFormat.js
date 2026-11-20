@@ -33,6 +33,11 @@ export function dayKey(value) {
   return `${year}-${month}-${day}`
 }
 
+export function dateLabel(value) {
+  const date = value && toDate(value)
+  return date ? yearDayFormat.format(date) : '时间未记录'
+}
+
 // 今天 / 昨天 / 11月17日 / 2024年3月2日
 export function dayLabel(value, now = new Date()) {
   const date = toDate(value)

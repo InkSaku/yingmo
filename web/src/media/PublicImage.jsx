@@ -26,11 +26,11 @@ function ImageContent({ src, srcSet, eager, alt }) {
   )
 }
 
-export function PublicImage({ media, alt, className = '', eager = false }) {
+export function PublicImage({ media, alt, className = '', eager = false, thumbnailOnly = false }) {
   const [frame, near] = useNearViewport(eager)
   const { width, height } = media || {}
   const hasSize = Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
-  const display = media?.display_path || media?.read_path
+  const display = thumbnailOnly ? null : media?.display_path || media?.read_path
   const thumbnail = media?.thumbnail_path
   const src = display || thumbnail
   const label = alt ?? media?.alt_text ?? ''
