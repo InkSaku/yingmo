@@ -501,11 +501,15 @@ def update_owner_media(media_id):
         return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
     if media is None or media.owner_id!=actor.id or media.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND","媒体不存在。",404)
-    allowed={"alt_text","caption","display_size","alignment"}
+    allowed = {"alt_text", "caption", "display_size", "alignment", "is_illustration"}
     if not isinstance(data,dict) or not data or not set(data).issubset(allowed):
         return error_response("VALIDATION_ERROR","媒体展示字段不合法。",422)
     if media.kind=="live_photo_video":
         return error_response("VALIDATION_ERROR","Live Photo 视频文件不单独设置展示信息。",422)
+    if "is_illustration" in data:
+        if not isinstance(data["is_illustration"], bool):
+            return error_response("VALIDATION_ERROR", "is_illustration 必须为布尔值。", 422)
+        media.is_illustration = data["is_illustration"]
     if "alt_text" in data:
         alt_text=data["alt_text"]
         if alt_text is not None and (not isinstance(alt_text,str) or len(alt_text.strip())>300):

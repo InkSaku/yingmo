@@ -231,6 +231,24 @@ def test_public_photos_are_the_cover_and_what_the_body_shows(client, author):
     assert public_ids() == {cover["id"], shown["id"]}
 
 
+def test_author_can_mark_a_public_cover_as_an_illustration(client, author):
+    cover, _ = upload_jpeg(client, author)
+    create_article(client, author, "ink-cover", cover_media_id=cover["id"])
+    path = f"{UPLOADS}/manage/media/{cover['id']}"
+
+    assert cover["is_illustration"] is False
+    assert client.patch(path, json={"is_illustration": True}).status_code == 401
+    assert client.patch(path, headers=author, json={"is_illustration": "true"}).status_code == 422
+
+    for mark in (True, False):
+        updated = response_data(client.patch(path, headers=author, json={"is_illustration": mark}))
+        assert updated["is_illustration"] is mark
+        detail = response_data(article_detail(client, "ink-cover"))
+        latest, = response_data(client.get(LATEST))
+        assert detail["cover_media"]["is_illustration"] is mark
+        assert latest["cover_media"]["is_illustration"] is mark
+
+
 def test_excerpt_is_the_prose_a_reader_sees(client, author):
     photo, _ = upload_jpeg(client, author)
     body = (

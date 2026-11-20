@@ -394,6 +394,8 @@
   overflow: hidden;
 }
 .latest-entry-cover { flex: none; width: clamp(86px, 15vw, 152px); max-height: 11rem; border-radius: var(--ps-radius-md); }
+.latest-entry-illustration { background: var(--ps-paper); }
+.latest-entry-illustration img { mix-blend-mode: multiply; object-fit: contain; }
 .latest-status { margin-top: 24px; }
 .latest-action { min-height: 44px; margin-top: 20px; }
 .latest-action[aria-disabled="true"] { opacity: .6; }

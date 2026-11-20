@@ -49,6 +49,7 @@ class Media(db.Model):
     caption = db.Column(db.String(500), nullable=True)
     display_size = db.Column(db.String(20), nullable=False, default="medium", server_default="medium")
     alignment = db.Column(db.String(20), nullable=False, default="center", server_default="center")
+    is_illustration = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     width = db.Column(db.Integer, nullable=True)
     height = db.Column(db.Integer, nullable=True)
     storage_key = db.Column(db.String(500), nullable=False, unique=True)
@@ -70,7 +71,7 @@ class Media(db.Model):
         return {
             key: data[key] for key in (
                 "id", "public_id", "kind", "width", "height", "alt_text", "caption", "alignment",
-                "display_size", "read_path", "display_path", "thumbnail_path", "created_at",
+                "display_size", "is_illustration", "read_path", "display_path", "thumbnail_path", "created_at",
             )
         }
 
@@ -85,6 +86,7 @@ class Media(db.Model):
             "caption": self.caption,
             "display_size": self.display_size,
             "alignment": self.alignment,
+            "is_illustration": self.is_illustration,
             "width": self.width,
             "height": self.height,
             "display_key_ready": bool(self.display_key),

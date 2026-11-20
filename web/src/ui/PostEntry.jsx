@@ -6,6 +6,7 @@ import { dateLabel } from '../data/feedFormat.js'
 export function PostEntry({ post }) {
   const { title, published_at: publishedAt, content_excerpt: excerpt, cover_media: cover } = post
   const titleId = useId()
+  const coverClass = cover?.is_illustration ? 'latest-entry-cover latest-entry-illustration' : 'latest-entry-cover'
 
   return (
     <Link className="latest-entry" to={post.url} aria-labelledby={titleId}>
@@ -15,7 +16,7 @@ export function PostEntry({ post }) {
           <h3 className="ps-h3" id={titleId}>{title || '没有标题的文章'}</h3>
           {excerpt && <p className="latest-entry-excerpt">{excerpt}</p>}
         </div>
-        {cover && <PublicImage media={cover} thumbnailOnly className="latest-entry-cover" />}
+        {cover && <PublicImage media={cover} thumbnailOnly className={coverClass} />}
       </div>
     </Link>
   )
