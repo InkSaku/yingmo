@@ -534,7 +534,7 @@ export function mountStory(root, opts = {}) {
       }
 
       function size() {
-        const r = card.getBoundingClientRect()
+        const r = canvas.getBoundingClientRect()
         const dpr = Math.min(window.devicePixelRatio || 1, 2)
         canvas.width = Math.max(320, Math.floor(r.width * dpr))
         canvas.height = Math.max(180, Math.floor(r.height * dpr))
