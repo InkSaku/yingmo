@@ -1,0 +1,8 @@
+{
+  "url": "http://127.0.0.1:5173",
+  "outDir": "../qa-output/screen",
+  "checkLayout": true,
+  "shots": [
+    { "name": "hero-screen", "path": "/", "ready": ".story main h1", "w": 1440, "h": 900, "colorScheme": "light", "reducedMotion": "reduce", "wait": 1500 }
+  ]
+}
