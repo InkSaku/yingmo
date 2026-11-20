@@ -253,13 +253,13 @@ a person reading on a phone by a window in the morning, seen from the side, a cu
 
 ## 第一批图片（2026-11-19）
 
-作者生成了 16 张，已裁切、压缩放进 `web/src/assets/story/`。旧的样板参考图（`card-*.jpg`、`collage-1…6`、`window-real-crosswalk.jpg`、`blog-dragon.jpg`）在换完图后删除。
+作者生成了 16 张，已裁切、压缩放进 `web/src/assets/story/`。首页已采用下表的图片，旧的样板参考图已移除。
 
 | 编号 | 文件 | 尺寸 | 说明 |
 |---|---|---|---|
 | H1 | `hero-desk.jpg` | 1365×768 | 首屏大图。只有 1365px 宽，Retina 上略软；以后用 AI 放大到 2800px 再替换，文件名不变 |
 | F0 | `film-camera.jpg` | 1365×768 | 夜章短片封面 |
-| D1 | `two-views-desk.jpg` | 1200×896 | 剧场二。屏幕上的字目前还是生成时画的 JOURNAL；首屏改完后重跑合成脚本 |
+| D1 | `two-views-desk.jpg` | 1200×896 | 剧场二。电脑屏幕已合成映墨首屏，以后改版后重跑合成脚本 |
 | T1 | `trio-make.jpg` | 1195×896 | 三栏「做」 |
 | T2 | `trio-shoot.jpg` | 900×900 | 三栏「拍」 |
 | T3 | `trio-write.jpg` | 848×1074 | 三栏「写」 |
