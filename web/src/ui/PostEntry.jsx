@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom'
 import { PublicImage } from '../media/PublicImage.jsx'
 import { dateLabel } from '../data/feedFormat.js'
 
-export function PostEntry({ post }) {
+export function PostEntry({ post, onOpen }) {
   const { title, published_at: publishedAt, content_excerpt: excerpt, cover_media: cover } = post
   const titleId = useId()
   const coverClass = cover?.is_illustration ? 'latest-entry-cover latest-entry-illustration' : 'latest-entry-cover'
 
   return (
-    <Link className="latest-entry" to={post.url} aria-labelledby={titleId}>
+    <Link className="latest-entry" to={post.url} aria-labelledby={titleId} data-post-id={post.id} onClick={onOpen}>
       <time className="latest-entry-date" dateTime={publishedAt}>{dateLabel(publishedAt)}</time>
       <div className="latest-entry-body">
         <div className="latest-entry-copy">

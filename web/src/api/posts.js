@@ -1,7 +1,7 @@
 import { api } from './client.js'
 
-export function getLatestPosts({ cursor, signal }) {
-  const query = new URLSearchParams({ page_size: '6' })
+export function getLatestPosts({ cursor, pageSize, signal }) {
+  const query = new URLSearchParams({ page_size: String(pageSize) })
   if (cursor) query.set('cursor', cursor)
   return api.get(`/posts/latest?${query}`, { auth: false, signal })
 }

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { StoryHeader } from '../app/Shell.jsx'
 import { useLatest } from '../data/useLatest.js'
@@ -42,8 +42,31 @@ function Illuminated({ text, range }) {
   )
 }
 
-function LatestArticles() {
-  const { posts, hasMore, loading, error, loadNextPage } = useLatest()
+function LatestArticles({ latest, onOpen }) {
+  const { posts, hasMore, loading, error, loadNextPage } = latest
+  const list = useRef(null)
+  const focusAfterLoad = useRef(null)
+
+  function loadMore(event) {
+    if (loading) return
+    if (event.detail === 0) focusAfterLoad.current = { button: event.currentTarget, index: posts.length }
+    loadNextPage()
+  }
+
+  useLayoutEffect(() => {
+    if (loading || !focusAfterLoad.current) return
+    const { button, index } = focusAfterLoad.current
+    focusAfterLoad.current = null
+    const buttonRemoved = !button.isConnected
+    const stillAtButton = document.activeElement === button || (buttonRemoved && document.activeElement === document.body)
+    if (error || !stillAtButton) return
+
+    const entries = list.current.querySelectorAll('.latest-entry')
+    let target = entries[index]
+    if (!target && buttonRemoved) target = entries[index - 1] ?? document.getElementById('latest-title')
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }, [loading, error, posts])
 
   return (
     <section className="ps-day latest-section" id="latest" aria-labelledby="latest-title">
@@ -51,20 +74,17 @@ function LatestArticles() {
         <div className="ps-rule-head">
           <h2 className="ps-h2" id="latest-title" tabIndex={-1}>最近写的</h2>
         </div>
-        <div className="latest-list">
-          {posts.map((post) => <PostEntry key={post.id} post={post} />)}
+        <div className="latest-list" ref={list}>
+          {posts.map((post) => <PostEntry key={post.id} post={post} onOpen={onOpen} />)}
           {loading && <p className="ps-body ps-muted latest-status" role="status">正在加载文章…</p>}
           {!loading && !error && posts.length === 0 && (
             <p className="ps-body ps-muted latest-status" role="status">还没有写完的文章。</p>
           )}
-          {error && (
-            <div className="latest-status">
-              <p className="ps-body" role="alert">文章加载失败。{error.message}</p>
-              <button type="button" className="ps-chip latest-action" onClick={loadNextPage}>重试</button>
-            </div>
-          )}
-          {hasMore && !error && (
-            <button type="button" className="ps-chip latest-action" aria-disabled={loading} onClick={loadNextPage}>再往前翻</button>
+          {error && <p className="ps-body latest-status" role="alert">文章加载失败。{error.message}</p>}
+          {(hasMore || error) && (
+            <button type="button" className="ps-chip latest-action" aria-disabled={loading} onClick={loadMore}>
+              {error ? '重试' : '再往前翻'}
+            </button>
           )}
         </div>
       </div>
@@ -75,14 +95,43 @@ function LatestArticles() {
 export default function WelcomePage() {
   const root = useRef(null)
   const navigate = useNavigate()
+  const [returnPosition] = useState(() => window.history.state?.yingmoLatest)
+  const latest = useLatest(returnPosition?.count)
+  const { loading, error } = latest
+  const restorePending = useRef(Boolean(returnPosition))
 
-  // 首页是异步路由，挂载时让直接打开 #latest 的读者看到列表。
   useLayoutEffect(() => {
-    if (!window.location.hash) window.scrollTo(0, 0)
-    else if (window.location.hash === '#latest') document.getElementById('latest')?.scrollIntoView()
-  }, [])
+    if (returnPosition || window.location.hash === '#latest') {
+      document.getElementById('latest')?.scrollIntoView({ behavior: 'instant' })
+    } else if (!window.location.hash) window.scrollTo(0, 0)
+  }, [returnPosition])
+
+  useLayoutEffect(() => {
+    if (!restorePending.current || loading || error) return
+    restorePending.current = false
+    const entry = root.current.querySelector(`[data-post-id="${returnPosition.postId}"]`)
+    if (!entry) {
+      document.getElementById('latest-title').focus({ preventScroll: true })
+      return
+    }
+    const offset = Math.min(returnPosition.offset, window.innerHeight - 40)
+    window.scrollBy({ top: entry.getBoundingClientRect().top - offset, behavior: 'instant' })
+    entry.focus({ preventScroll: true })
+  }, [returnPosition, loading, error])
 
   useStory(root, storyOptions)
+
+  function rememberPost(event) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const entry = event.currentTarget
+    const position = {
+      postId: entry.dataset.postId,
+      offset: entry.getBoundingClientRect().top,
+      count: latest.posts.length,
+    }
+    // 只把列表篇数和位置记在当前历史条目，返回时仍向后端读取文章。
+    window.history.replaceState({ ...window.history.state, yingmoLatest: position }, '')
+  }
 
   function goToLatest(event) {
     // 悬浮胶囊沿用引擎的昼夜反色与停靠，点击直接去列表。
@@ -314,7 +363,7 @@ export default function WelcomePage() {
           </div>
         </section>
 
-        <LatestArticles />
+        <LatestArticles latest={latest} onOpen={rememberPost} />
 
         <section className="ps-day author-section">
           <div className="ps-container">
