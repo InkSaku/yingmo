@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canFlyPhoto, flyPhoto } from '../motion/photoFlight.js'
-import { photoEase } from '../motion/photoMotion.js'
+import { photoEase, prefersReducedMotion } from '../motion/photoMotion.js'
 import { attachLightboxGestures } from './lightboxGestures.js'
 import { publicImagePath } from './PublicImage.jsx'
 
@@ -43,7 +43,15 @@ function stopMotion(ref) {
   ref.current = null
 }
 
-export function MediaLightbox({ photos, initialIndex, session, findThumbnail, onClose }) {
+function visibleThumbnail(trigger) {
+  const image = trigger?.querySelector('img')
+  if (!image?.complete || !image.naturalWidth) return null
+  const { width, height, top, bottom, left, right } = image.getBoundingClientRect()
+  return width > 0 && height > 0 && bottom > 0 && top < window.innerHeight
+    && right > 0 && left < window.innerWidth ? image : null
+}
+
+export function MediaLightbox({ photos, initialIndex, session, findTrigger, onClose }) {
   const [index, setIndex] = useState(initialIndex)
   const [zoomed, setZoomed] = useState(false)
   const dialogRef = useRef(null)
@@ -56,6 +64,7 @@ export function MediaLightbox({ photos, initialIndex, session, findThumbnail, on
   const gestures = useRef(null)
   const motion = useRef(null)
   const closing = useRef(false)
+  const returnTo = useRef(null)
   const photo = photos[index]
   const previous = photos[index - 1]
   const next = photos[index + 1]
@@ -63,9 +72,14 @@ export function MediaLightbox({ photos, initialIndex, session, findThumbnail, on
   const caption = photo.media.caption || photo.alt || photo.media.alt_text
 
   const dismiss = useCallback((animate) => {
+    function closeAtPhoto() {
+      returnTo.current = photo.media.id
+      onClose()
+    }
+
     const dialog = dialogRef.current
     if (!animate || !canFlyPhoto(dialog)) {
-      onClose()
+      closeAtPhoto()
       return
     }
     if (closing.current) return
@@ -74,7 +88,8 @@ export function MediaLightbox({ photos, initialIndex, session, findThumbnail, on
     stopMotion(motion)
     gestures.current?.stop()
 
-    const thumbnail = gestures.current?.zoomed() ? null : findThumbnail(photo.media.id, session.opener)
+    const trigger = findTrigger(photo.media.id, session.opener)
+    const thumbnail = gestures.current?.zoomed() ? null : visibleThumbnail(trigger)
     const flight = flyPhoto(dialog, frameRef.current, thumbnail, { returning: true, duration: EXIT_MS })
     const options = { duration: EXIT_MS, easing: photoEase(dialog), fill: 'forwards' }
     const group = {
@@ -86,16 +101,16 @@ export function MediaLightbox({ photos, initialIndex, session, findThumbnail, on
     }
     motion.current = group
     void Promise.allSettled(group.animations.map((animation) => animation.finished)).then(() => {
-      if (motion.current === group) onClose()
+      if (motion.current === group) closeAtPhoto()
     })
-  }, [onClose, photo.media.id, findThumbnail, session.opener])
+  }, [onClose, photo.media.id, findTrigger, session.opener])
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current
     dialog.showModal()
     closeRef.current.focus({ preventScroll: true })
     if (session.animate && canFlyPhoto(dialog)) {
-      const thumbnail = findThumbnail(session.id, session.opener)
+      const thumbnail = visibleThumbnail(session.opener)
       motion.current = {
         flight: flyPhoto(dialog, frameRef.current, thumbnail, { duration: ENTER_MS }),
         animations: [paperRef.current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ENTER_MS, easing: photoEase(dialog) })],
@@ -104,9 +119,15 @@ export function MediaLightbox({ photos, initialIndex, session, findThumbnail, on
     return () => {
       stopMotion(motion)
       if (dialog.open) dialog.close()
-      if (session.opener.isConnected) session.opener.focus({ preventScroll: true })
+      const id = returnTo.current
+      const trigger = (id !== null && findTrigger(id, session.opener)) || session.opener
+      if (!trigger.isConnected) return
+      trigger.focus({ preventScroll: true })
+      if (id !== null) trigger.scrollIntoView({
+        block: 'nearest', inline: 'nearest', behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+      })
     }
-  }, [session, findThumbnail])
+  }, [session, findTrigger])
 
   useLayoutEffect(() => {
     const handler = attachLightboxGestures({

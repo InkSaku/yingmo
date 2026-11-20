@@ -6,6 +6,7 @@
   padding: 0;
   background: none;
   border-radius: var(--ps-radius-lg);
+  scroll-margin-block: 5rem 1rem;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }

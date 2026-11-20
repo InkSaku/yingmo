@@ -23,6 +23,7 @@
 .article-cover[data-portrait="true"] { max-inline-size: 440px; }
 .article-cover-frame { border-radius: var(--ps-radius-xl); }
 .article-cover :is(.photo-trigger, .public-image) { border-radius: inherit; }
+.article-cover .photo-trigger-mark { inset-block: 10px auto; }
 .article-cover figcaption { margin-block-start: 10px; color: var(--ps-text-muted); font-size: .85rem; }
 .article-cover[data-illustration="true"] .article-cover-frame {
   padding: clamp(12px, 2.8vw, 36px);

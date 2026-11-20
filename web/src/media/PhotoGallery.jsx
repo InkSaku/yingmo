@@ -14,16 +14,10 @@ export function PhotoGallery({ photos, as: Container = 'div', className, childre
   }, [])
   const close = useCallback(() => setSession(null), [])
 
-  const findThumbnail = useCallback((id, opener) => {
-    const buttons = [...(root.current?.querySelectorAll('[data-photo-id]') ?? [])]
-    return [opener, ...buttons].filter((button) => button?.dataset.photoId === String(id))
-      .map((button) => button.querySelector('img'))
-      .find((image) => {
-        if (!image?.complete || !image.naturalWidth) return false
-        const rect = image.getBoundingClientRect()
-        return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
-          && rect.right > 0 && rect.left < window.innerWidth
-      })
+  const findTrigger = useCallback((id, opener) => {
+    const matches = (button) => button?.isConnected && button.dataset.photoId === String(id)
+    if (matches(opener)) return opener
+    return Array.from(root.current?.querySelectorAll('[data-photo-id]') ?? []).find(matches)
   }, [])
 
   const index = session ? photos.findIndex((photo) => photo.media.id === session.id) : -1
@@ -31,7 +25,7 @@ export function PhotoGallery({ photos, as: Container = 'div', className, childre
     <OpenPhotoContext value={open}>
       <Container ref={root} className={className}>{children}</Container>
       {index >= 0 && (
-        <MediaLightbox photos={photos} initialIndex={index} session={session} findThumbnail={findThumbnail} onClose={close} />
+        <MediaLightbox photos={photos} initialIndex={index} session={session} findTrigger={findTrigger} onClose={close} />
       )}
     </OpenPhotoContext>
   )
