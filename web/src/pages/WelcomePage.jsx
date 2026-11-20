@@ -113,7 +113,7 @@ export default function WelcomePage() {
           </pattern>
           <filter id="ps-crayon" x="-5%" y="-5%" width="110%" height="110%">
             <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="t" />
-            <feDisplacementMap in="SourceGraphic" in2="t" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
+            <feDisplacementMap in="SourceGraphic" in2="t" scale="0.9" xChannelSelector="R" yChannelSelector="G" />
           </filter>
         </defs>
       </svg>
@@ -193,14 +193,18 @@ export default function WelcomePage() {
                 <div className="ps-dual-card" data-ps-dual="b">
                   <img src={twoViewsDesk} alt="同一张书桌照片，蜡笔批注圈出改了七遍的标题，还记着深夜两点四十和五杯咖啡" />
                   <div className="ps-imagine-layer" aria-hidden="true">
-                    <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" fill="none" strokeLinecap="round" strokeLinejoin="round" filter="url(#ps-crayon)">
-                      <ellipse cx="309" cy="130" rx="40.5" ry="17" transform="rotate(2 309 130)" stroke="var(--ps-crayon-yellow)" strokeWidth="4" />
-                      <path d="M356 98l9 10m-9 0 9-11m6 0 11-1-6 15" stroke="var(--ps-crayon-yellow)" strokeWidth="4" />
-                      <path d="M178 198C158 223 138 216 121 181m2 14-2-14 13 4" stroke="var(--ps-crayon-blue)" strokeWidth="5" />
-                      <path d="M38 20C19 19 17 48 36 51c6 1 12-1 16-6C40 48 31 33 38 20Z" fill="var(--ps-crayon-yellow)" />
-                      <text x="48" y="52" fill="var(--ps-crayon-red)" fontSize="15" fontWeight="600">2:40</text>
-                      <path d="M98 135l1 15m7-16 1 15m7-14 1 14m7-16 1 15m-29-2 33-10" stroke="var(--ps-ink)" strokeWidth="4" />
-                      <path d="M183 108C184 89 222 88 241 103" stroke="var(--ps-crayon-red)" strokeWidth="4" strokeDasharray="2 12" />
+                    <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" fill="none" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" filter="url(#ps-crayon)">
+                      <g stroke="var(--ps-crayon-yellow)" strokeWidth="1.85" opacity=".9">
+                        <path d="M272 126C274 117 290 115 307 115C329 115 348 120 349 130C350 140 330 146 309 145C289 145 273 139 272 132" />
+                        <path d="m356 118 5 5m-5 0 5-6m4-1 7-.6-4 10" />
+                      </g>
+                      <path d="M178 196C159 212 139 209 122 182m1 7-1-7 7 2" stroke="var(--ps-crayon-blue)" opacity=".72" />
+                      <path d="M33 28c-5 1-7.2 5.1-5.1 8.9 1.7 3.4 6.2 4.2 9.4 1.9C32.1 38.2 29.7 32.7 33 28Z" stroke="var(--ps-crayon-yellow)" opacity=".85" />
+                      <g stroke="var(--ps-crayon-red)" strokeWidth="1.2" opacity=".8">
+                        <path d="M42 33c.8-2.2 4.8-2.9 5-.4.2 2.3-3.6 4.2-5.4 6.6l5.9-.2m2.9-5.1h.1m-.3 3.6h.1m7.1-6.8-4.3 5.8 6.5-.5m-1.9-4.9.2 8.1m6.3-8.7c-3.1.2-3.5 8.3-.5 8.6 2.9.3 3.4-8.8.5-8.6Z" />
+                        <path d="M183 108C184 89 222 88 241 103" strokeDasharray="2 12" />
+                      </g>
+                      <path d="m101 139 .5 7m3.6-8 .6 7m3.5-8 .5 8m3.6-9 .6 8m-14.5.7 17-6.1" stroke="var(--ps-ink)" opacity=".72" />
                     </svg>
                   </div>
                   <span className="ps-glass-tag" data-ps-dual="tag-b">做的时候 · 三个星期</span>
