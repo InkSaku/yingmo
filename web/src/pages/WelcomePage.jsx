@@ -8,6 +8,7 @@ import { CameraSticker, InkDropSticker } from '../ui/Primitives.jsx'
 import '../styles/story.css'
 
 import heroDesk from '../assets/story/hero-desk.jpg'
+import heroDeskSmall from '../assets/story/hero-desk-1360.jpg'
 import collageSolder from '../assets/story/collage-solder.jpg'
 import collageCamera from '../assets/story/collage-camera.jpg'
 import collageSketch from '../assets/story/collage-sketch.jpg'
@@ -141,7 +142,9 @@ export default function WelcomePage() {
               </div>
             </div>
             <div className="ps-media">
-              <img src={heroDesk} alt="窗边的书桌放着相机和网页草图，一双手正在电脑前打字" data-ps-parallax fetchPriority="high" />
+              <img src={heroDeskSmall} srcSet={`${heroDeskSmall} 1360w, ${heroDesk} 2800w`}
+                sizes="(min-width: 1440px) 1328px, 92vw" width="2800" height="1575"
+                alt="窗边的书桌放着相机和网页草图，一双手正在电脑前打字" data-ps-parallax fetchPriority="high" />
             </div>
           </div>
         </section>
