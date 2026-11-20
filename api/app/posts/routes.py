@@ -405,6 +405,30 @@ def latest_articles():
     ], meta=meta)
 
 
+def _public_article_neighbors(post):
+    base = (
+        db.select(Post.title, ArticleSlug.slug)
+        .join(ArticleSlug, ArticleSlug.current_post_id == Post.id)
+        .where(Post.post_type == PostType.ARTICLE.value, readable_post_predicate(None))
+    )
+    previous = db.session.execute(base.where(or_(
+        Post.published_at < post.published_at,
+        and_(Post.published_at == post.published_at, Post.id < post.id),
+    )).order_by(Post.published_at.desc(), Post.id.desc()).limit(1)).one_or_none()
+    following = db.session.execute(base.where(or_(
+        Post.published_at > post.published_at,
+        and_(Post.published_at == post.published_at, Post.id > post.id),
+    )).order_by(Post.published_at.asc(), Post.id.asc()).limit(1)).one_or_none()
+
+    def reference(row):
+        if row is None:
+            return None
+        title, slug = row
+        return {"title": title, "slug": slug, "url": f"/posts/{slug}"}
+
+    return {"previous": reference(previous), "next": reference(following)}
+
+
 @bp.get("/slug/<slug>")
 def get_by_slug(slug):
     post = db.session.scalar(
@@ -427,7 +451,9 @@ def get_by_slug(slug):
         public_post_images().where(Post.id == post.id).order_by(Media.created_at, Media.id)
     ).all()
     cover = next((photo for photo in photos if photo.id == post.cover_media_id), None)
-    return success_response(serialize_public_article(post, current, cover, photos=photos))
+    detail = serialize_public_article(post, current, cover, photos=photos)
+    detail.update(_public_article_neighbors(post))
+    return success_response(detail)
 
 
 @bp.post("")

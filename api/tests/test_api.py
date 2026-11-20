@@ -129,6 +129,31 @@ def bind_to_post(client, author, photo, post):
     ))
 
 
+def test_article_neighbors_only_link_to_public_published_articles(app, client, author):
+    slugs = ("newest", "before", "draft-before", "private-before", "middle", "private-after", "draft-after", "after")
+    posts = {}
+    for slug in slugs:
+        visibility = "private" if slug.startswith("private-") else "public"
+        posts[slug] = create_article(client, author, slug, visibility=visibility)["id"]
+
+    timestamp = datetime(2026, 11, 19, 23, 0, tzinfo=timezone.utc)
+    with app.app_context():
+        for slug, post_id in posts.items():
+            post = db.session.get(Post, post_id)
+            post.published_at = timestamp if slug != "newest" else timestamp.replace(day=20)
+            if slug.startswith("draft-"):
+                # Keep the timestamp and slug so that public filtering must exclude drafts.
+                post.status = "draft"
+        db.session.commit()
+
+    detail = response_data(article_detail(client, "middle"))
+    assert detail["previous"] == {"title": "before", "slug": "before", "url": "/posts/before"}
+    assert detail["next"] == {"title": "after", "slug": "after", "url": "/posts/after"}
+    assert response_data(article_detail(client, "before"))["previous"] is None
+    assert response_data(article_detail(client, "after"))["next"]["slug"] == "newest"
+    assert response_data(article_detail(client, "newest"))["next"] is None
+
+
 def test_public_photos_are_the_cover_and_what_the_body_shows(client, author):
     cover, shown, unused, in_code = (upload_jpeg(client, author)[0] for _ in range(4))
     post = create_article(client, author, "photos", published=False, cover_media_id=cover["id"])
