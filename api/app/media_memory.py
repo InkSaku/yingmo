@@ -1,7 +1,7 @@
 from io import BytesIO
 
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import and_
+from sqlalchemy import and_, or_
 
 from app.access import can_read_post, readable_post_predicate
 from app.extensions import db
@@ -74,6 +74,8 @@ def public_post_images():
             Media.kind.in_((MediaKind.IMAGE, MediaKind.LIVE_PHOTO_IMAGE)),
             Post.post_type == PostType.ARTICLE.value,
             readable_post_predicate(None),
+            # 绑在文章上还不够：只有封面和正文里显示出来的图才对游客公开。
+            or_(Media.id == Post.cover_media_id, Media.shown_in_body.is_(True)),
         )
     )
 

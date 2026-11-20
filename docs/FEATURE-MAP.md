@@ -38,9 +38,9 @@
 | 路径 | 响应 |
 |---|---|
 | `GET /posts/latest` | `data` 为文章列表，按 `published_at`、文章 ID 倒序。默认每页 20 篇 |
-| `GET /posts/slug/<slug>` | `data` 为文章详情，含安全渲染的 Markdown、目录和照片。公开文章的旧 slug 返回 301，`Location` 指向当前 API 地址，`canonical` 给出页面网址 |
+| `GET /posts/slug/<slug>` | `data` 为文章详情，含安全渲染的 Markdown、目录和 `bound_media`（只有封面和正文里显示的图，D-032 变更）。公开文章的旧 slug 返回 301，`Location` 指向当前 API 地址，`canonical` 给出页面网址 |
 | `GET /uploads/album` | `data` 为照片列表，按 `created_at`、媒体 ID 倒序。默认每页 24 张，照片的 `post` 字段包含所属文章的标题、slug 与 `/posts/<slug>` 网址 |
-| `GET /uploads/images/<public_id>` 与 `/thumbnail` | WebP 展示图和缩略图。游客只能读取已绑定到公开发布文章的图片 |
+| `GET /uploads/images/<public_id>` 与 `/thumbnail` | WebP 展示图和缩略图。游客只能读取公开发布文章的封面和正文里显示的图；只绑定、没写进正文的图返回 404 |
 
 列表可传 `page_size`（1–100）。下一页带回 `meta.next_cursor` 的值作为 `cursor`，该值为 `null` 时到达末页。接口日期为 UTC。文章仅在 `show_location` 为 `true` 时返回 `location` 和 `mood`。作者通过 `GET /posts/me/<id>` 读取保存的完整字段。
 

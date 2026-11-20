@@ -42,6 +42,7 @@ def create_app(config_name=None, config_overrides=None):
     init_storage(app)
 
     from app import models  # noqa: F401
+    from app.posts import body  # noqa: F401  注册正文与公开照片的同步
     from app.blueprints import register_blueprints
     from app.commands import register_commands
     register_blueprints(app)

@@ -47,6 +47,8 @@
 
 本地 SQLite 已验证从 S0 迁移到最新版本。演示脚本给 `flask create-admin` 创建的作者追加 30 篇文章，含 3 篇草稿和 2 篇仅自己。`pytest`、`compileall` 与游客 `curl` 检查均通过。公开接口路径和游标约定见 FEATURE-MAP。
 
+B0 审查后补：只绑定、没写进正文的照片不再公开（D-032 变更）。
+
 前端 `web/`：
 
 - [x] 删除转向后不用的代码（FM: 删除清单）：四个认证页、`api/account.js`、`data/useAccountAction.js`、`app/auth/MailLinkRoute.jsx`；`HomePage`、`useHomeFeed`、`useHomeCollections`、`FeedInterludes`、`WriteCapsule`、`api/home.js`；`AboutPage`；`member.css` 里对应的样式。`PostEntry` 先留着，B1 改成首页最新文章的条目时再定去留。

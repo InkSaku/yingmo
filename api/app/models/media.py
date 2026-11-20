@@ -57,6 +57,8 @@ class Media(db.Model):
     live_photo_pair_id = db.Column(db.String(36), nullable=True, index=True)
     bound_type = db.Column(db.String(30), nullable=True)
     bound_id = db.Column(db.Integer, nullable=True)
+    # 正文里真的显示出来才为真；由 app/posts/body.py 在每次写入时重算，别手动改。
+    shown_in_body = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     status = db.Column(db.String(20), nullable=False, default="active", server_default="active")
     deleted_at = db.Column(db.DateTime(timezone=True), nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)

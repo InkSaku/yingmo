@@ -123,6 +123,52 @@ def test_guest_visibility_agrees_across_list_detail_album_and_images(client, aut
     assert response_data(client.get(ALBUM)) == []
 
 
+def bind_to_post(client, author, photo, post):
+    response_data(client.post(
+        f"{UPLOADS}/{photo['id']}/bind", headers=author, json={"bound_type": "post", "bound_id": post["id"]},
+    ))
+
+
+def test_public_photos_are_the_cover_and_what_the_body_shows(client, author):
+    cover, shown, unused, in_code = (upload_jpeg(client, author)[0] for _ in range(4))
+    post = create_article(client, author, "photos", published=False, cover_media_id=cover["id"])
+    for photo in (shown, unused, in_code):
+        bind_to_post(client, author, photo, post)
+    edit_url = f"{POSTS}/{post['id']}"
+    response_data(client.patch(edit_url, headers=author, json={"body": (
+        f"沿河走了一趟。\n\n[[ym-media:{shown['id']}]]\n\n"
+        f"占位符这样写：\n\n```text\n[[ym-media:{in_code['id']}]]\n```\n\n行内也一样：`[[ym-media:{unused['id']}]]`"
+    )}))
+    response_data(client.post(f"{edit_url}/publish", headers=author, json={}))
+
+    def public_ids():
+        detail = {photo["id"] for photo in response_data(article_detail(client, "photos"))["bound_media"]}
+        assert {photo["id"] for photo in response_data(client.get(ALBUM))} == detail
+        for photo in (cover, shown, unused, in_code):
+            expected = 200 if photo["id"] in detail else 404
+            assert client.get(photo["display_path"]).status_code == expected
+            assert client.get(photo["thumbnail_path"]).status_code == expected
+            assert client.get(photo["display_path"], headers=author).status_code == 200
+        return detail
+
+    # 绑在文章上、只出现在代码里的图都不公开
+    assert public_ids() == {cover["id"], shown["id"]}
+
+    # 作者从正文删掉这张图，即使没有解绑，游客也看不到了
+    edited = response_data(client.patch(edit_url, headers=author, json={"body": "沿河走了一趟。"}))
+    assert public_ids() == {cover["id"]}
+
+    # 恢复修订时，图跟着正文回来
+    revisions_url = f"{POSTS}/me/{post['id']}/revisions"
+    revision = next(item for item in response_data(client.get(revisions_url, headers=author))
+                    if "body" in item["changed_fields"])
+    response_data(client.post(
+        f"{revisions_url}/{revision['id']}/restore", headers=author,
+        json={"expected_version": edited["edit_version"]},
+    ))
+    assert public_ids() == {cover["id"], shown["id"]}
+
+
 def test_cursor_pagination_breaks_timestamp_ties_and_rejects_foreign_cursors(app, client, author):
     posts, photos = [], []
     for index in range(3):

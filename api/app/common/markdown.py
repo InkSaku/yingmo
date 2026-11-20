@@ -1,5 +1,6 @@
 import re
 import html as html_lib
+from html.parser import HTMLParser
 from xml.etree import ElementTree as etree
 
 import bleach
@@ -785,3 +786,69 @@ def render_safe_markdown_document(value):
 
 def render_safe_markdown(value):
     return render_safe_markdown_document(value)["html"]
+
+
+class _SafeHtmlReader(HTMLParser):
+    """Read the sanitized HTML the way a visitor sees it."""
+
+    VOID = {"img", "br", "hr", "input", "wbr"}
+    BREAKS = {"p", "li", "blockquote", "div", "ul", "ol", "br", "hr", "tr", "dd", "dt"}
+    # Code, tables, display math, headings and footnotes are not prose.
+    SKIPPED = {"pre", "table", "sup", "h1", "h2", "h3", "h4", "h5", "h6"}
+    SKIPPED_DIVS = {"math-block", "footnote"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.media_ids = set()
+        self._parts = []
+        self._open = []
+
+    def _skipping(self):
+        return bool(self._open) and self._open[-1][1]
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        media_id = attrs.get("data-media-id") if tag == "img" else None
+        # Placeholders inside code never become <img>, so only real images count.
+        if media_id and re.fullmatch(r"[0-9]{1,18}", media_id):
+            self.media_ids.add(int(media_id))
+        if tag in self.BREAKS:
+            self._parts.append("\n")
+        if tag not in self.VOID:
+            skip = self._skipping() or tag in self.SKIPPED or (
+                tag == "div" and attrs.get("class") in self.SKIPPED_DIVS
+            )
+            self._open.append((tag, skip))
+
+    def handle_endtag(self, tag):
+        if tag in self.BREAKS:
+            self._parts.append("\n")
+        for index in range(len(self._open) - 1, -1, -1):
+            if self._open[index][0] == tag:
+                del self._open[index:]
+                break
+
+    def handle_data(self, data):
+        if not self._skipping():
+            self._parts.append(re.sub(r"\s+", " ", data))
+
+    def text(self):
+        lines = (" ".join(line.split()) for line in "".join(self._parts).split("\n"))
+        return "\n".join(line for line in lines if line)
+
+
+def _read_safe_html(value):
+    reader = _SafeHtmlReader()
+    reader.feed(value or "")
+    reader.close()
+    return reader
+
+
+def media_ids_in_html(value):
+    """IDs of the media placeholders a reader actually sees as images."""
+    return _read_safe_html(value).media_ids
+
+
+def plain_text_from_html(value):
+    """Visitor-facing prose, one paragraph or list item per line."""
+    return _read_safe_html(value).text()
