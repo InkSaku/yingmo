@@ -1,11 +1,13 @@
-"""正文派生出的公开信息：读者看得见哪些图。"""
+"""正文派生出的公开信息：读者看得见哪些图，摘要读起来是什么。"""
 
 from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
 
 from app.common.markdown import (
+    MEDIA_PLACEHOLDER_RE,
     media_ids_in_html,
     media_ids_in_markdown,
+    plain_text_from_html,
     render_safe_markdown_document,
 )
 from app.models import Media, Post
@@ -17,6 +19,22 @@ def shown_media_ids(body, content_format):
     if content_format == "markdown":
         return media_ids_in_html(render_safe_markdown_document(body)["html"])
     return media_ids_in_markdown(body)
+
+
+def plain_excerpt(post, limit, *, rendered_html=None):
+    """作者写了摘要就用摘要，否则取正文里读者看得到的文字（不含代码、公式块、标题、表格、图片占位）。"""
+    if post.summary and post.summary.strip():
+        return post.summary.strip()[:limit]
+    if not post.body:
+        return ""
+    if post.content_format == "markdown":
+        if rendered_html is None:
+            rendered_html = render_safe_markdown_document(post.body)["html"]
+        text = plain_text_from_html(rendered_html)
+    else:
+        lines = (" ".join(line.split()) for line in MEDIA_PLACEHOLDER_RE.sub("", post.body).splitlines())
+        text = "\n".join(line for line in lines if line)
+    return text[:limit]
 
 
 def _changed(instance, *names):

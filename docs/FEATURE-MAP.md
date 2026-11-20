@@ -37,7 +37,7 @@
 
 | 路径 | 响应 |
 |---|---|
-| `GET /posts/latest` | `data` 为文章列表，按 `published_at`、文章 ID 倒序。默认每页 20 篇 |
+| `GET /posts/latest` | `data` 为文章列表，按 `published_at`、文章 ID 倒序。默认每页 20 篇。`content_excerpt` 是纯文本：作者写了摘要就用摘要，否则取正文里读者看得到的文字（去掉代码、公式块、标题、表格、脚注与图片占位），段落之间用换行分隔，最长 500 字 |
 | `GET /posts/slug/<slug>` | `data` 为文章详情，含安全渲染的 Markdown、目录和 `bound_media`（只有封面和正文里显示的图，D-032 变更）。公开文章的旧 slug 返回 301，`Location` 指向当前 API 地址，`canonical` 给出页面网址 |
 | `GET /uploads/album` | `data` 为照片列表，按 `created_at`、媒体 ID 倒序。默认每页 24 张，照片的 `post` 字段包含所属文章的标题、slug 与 `/posts/<slug>` 网址 |
 | `GET /uploads/images/<public_id>` 与 `/thumbnail` | WebP 展示图和缩略图。游客只能读取公开发布文章的封面和正文里显示的图；只绑定、没写进正文的图返回 404 |

@@ -8,6 +8,7 @@ from app.common.markdown import render_safe_markdown_document
 from app.common.time import isoformat_utc
 from app.extensions import db
 from app.models import Media, MediaKind, Post, PostType, User
+from app.posts.body import plain_excerpt
 from app.posts.service import current_article_slug, current_article_slugs
 
 
@@ -43,15 +44,19 @@ def public_article_reference(post, slug):
 
 def serialize_public_article(post, slug, cover=None, *, photos=None):
     data = public_article_reference(post, slug)
+    rendered = None
+    if photos is not None and post.content_format == "markdown":
+        rendered = render_safe_markdown_document(post.body)
     data.update(
         summary=post.summary,
-        content_excerpt=(post.summary or post.body or "")[:BROWSE_EXCERPT_SOURCE_LIMIT],
+        content_excerpt=plain_excerpt(
+            post, BROWSE_EXCERPT_SOURCE_LIMIT, rendered_html=rendered["html"] if rendered else None,
+        ),
         cover_media=cover.public_image_dict() if cover and cover.bound_id == post.id else None,
         reading_minutes=estimate_reading_minutes(post.body),
     )
     if photos is not None:
-        if post.content_format == "markdown":
-            rendered = render_safe_markdown_document(post.body)
+        if rendered is not None:
             data.update(rendered_html=rendered["html"], outline=rendered["outline"])
         else:
             data["body"] = post.body

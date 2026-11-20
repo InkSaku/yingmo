@@ -169,6 +169,20 @@ def test_public_photos_are_the_cover_and_what_the_body_shows(client, author):
     assert public_ids() == {cover["id"], shown["id"]}
 
 
+def test_excerpt_is_the_prose_a_reader_sees(client, author):
+    photo, _ = upload_jpeg(client, author)
+    body = (
+        "## 三段路\n\n回家把步数 $s_i$ 抄进表格。[^1]\n\n```python\nprint(1)\n```\n\n"
+        f"[[ym-media:{photo['id']}]]\n\n$$\n\\bar{{s}}\n$$\n\n| 段 | 步数 |\n|---|---|\n| 一 | 1850 |\n\n"
+        "- 列表 **加粗**\n\n[^1]: 注脚"
+    )
+    create_article(client, author, "prose", body=body, cover_media_id=photo["id"])
+    create_article(client, author, "summary", body=body, summary="  作者写的摘要。 ")
+    excerpts = {article["slug"]: article["content_excerpt"] for article in response_data(client.get(LATEST))}
+    assert excerpts == {"prose": "回家把步数 s_i 抄进表格。\n列表 加粗", "summary": "作者写的摘要。"}
+    assert response_data(article_detail(client, "prose"))["content_excerpt"] == excerpts["prose"]
+
+
 def test_cursor_pagination_breaks_timestamp_ties_and_rejects_foreign_cursors(app, client, author):
     posts, photos = [], []
     for index in range(3):
