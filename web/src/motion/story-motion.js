@@ -304,7 +304,7 @@ export function mountStory(root, opts = {}) {
       const cornerY = compact ? -vh * 0.25 : -vh * 0.23
       const cornerS = compact ? 0.28 : 0.25
       const ax = lerp(0, cornerX, morphT)
-      const ay = lerp(lerp(80, 0, enterT), cornerY, morphT) + arc * 0.6
+      const ay = lerp(lerp(Math.min(80, vh * 0.12), 0, enterT), cornerY, morphT) + arc * 0.6
       const as = lerp(lerp(0.78, 1, enterT), cornerS, morphT)
       D.a.style.transform = `translate3d(${ax.toFixed(1)}px,${ay.toFixed(1)}px,0) scale(${as.toFixed(3)})`
       D.a.style.opacity = lerp(0.45, 1, enterT).toFixed(3)
@@ -323,11 +323,14 @@ export function mountStory(root, opts = {}) {
       if (D.tagA) D.tagA.style.opacity = (1 - smoothstep(0.32, 0.52, p)).toFixed(2) // 缩成小图时角标先消失
       if (D.tagB) D.tagB.style.opacity = smoothstep(0.58, 0.78, morphT).toFixed(2) // 放大到主舞台后再出现
       if (D.copyA) {
-        const ca = smoothstep(0.07, 0.2, p) * (1 - smoothstep(0.35, 0.5, p))
+        const ca = smoothstep(0.07, 0.2, p) * (1 - smoothstep(0.35, 0.4, p))
         D.copyA.style.opacity = ca.toFixed(3)
         D.copyA.style.transform = `translate3d(0,${lerp(14, 0, ca).toFixed(1)}px,0)`
       }
-      if (D.copyB) D.copyB.classList.toggle('is-visible', morphT > 0.56)
+      if (D.copyB) {
+        const cb = reduced ? Number(p >= 0.78) : smoothstep(0.78, 0.85, p)
+        D.copyB.style.opacity = cb.toFixed(3)
+      }
     }
 
     if (st.deck) {

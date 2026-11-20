@@ -132,10 +132,19 @@
 
 /* 双视角对照（What we see / What they feel） */
 
-.ps-dual { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; margin-top: 14px; min-height: 0; }
+.ps-dual {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  margin-top: 14px;
+  min-height: 0;
+}
+.dual-photos { position: relative; display: grid; place-items: center; container-type: size; }
 .ps-dual-card {
   position: absolute;
   width: min(560px, 50vw);
+  max-width: 112cqh;
   aspect-ratio: 4 / 3;
   border-radius: var(--ps-radius-lg);
   overflow: hidden;
@@ -146,16 +155,9 @@
 }
 .ps-dual-card > img { width: 100%; height: 100%; object-fit: cover; }
 .ps-dual-card[data-ps-dual="b"] { width: min(580px, 52vw); box-shadow: 0 24px 54px rgba(20, 20, 20, .16); }
-.ps-dual-copy { position: absolute; z-index: 6; max-width: 325px; will-change: opacity, transform; }
+.ps-dual-copy { position: absolute; z-index: 6; max-width: 325px; opacity: 0; will-change: opacity, transform; }
 .ps-dual-copy[data-ps-dual="copy-a"] { left: 0; bottom: 18px; }
-.ps-dual-copy[data-ps-dual="copy-b"] {
-  right: 0; top: 50%;
-  transform: translateY(-42%);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .42s ease, transform .48s var(--ps-ease-out);
-}
-.ps-dual-copy[data-ps-dual="copy-b"].is-visible { opacity: 1; pointer-events: auto; transform: translateY(-50%); }
+.ps-dual-copy[data-ps-dual="copy-b"] { right: 0; top: 50%; transform: translateY(-50%); }
 
 /* 想象层：同一张照片 + 蜡笔涂鸦覆盖（保证“同一刻”） */
 .ps-imagine-layer { position: absolute; inset: 0; pointer-events: none; }
@@ -465,14 +467,24 @@
 .ps-tool-btn--soft { background: rgba(245, 243, 235, .14); color: var(--ps-paper); font-weight: 500; }
 
 /* ---------- 15. Responsive ---------- */
+@media (max-width: 1320px) {
+  .ps-dual { grid-template-rows: minmax(0, 1fr) auto; row-gap: clamp(14px, 2.8svh, 26px); }
+  .ps-dual-copy[data-ps-dual] {
+    position: relative;
+    grid-area: 2 / 1;
+    inset: auto;
+    align-self: end;
+    max-width: 440px;
+    transform: none;
+  }
+}
+
 @media (max-width: 960px) {
   .ps-trio { grid-template-columns: 1fr 1fr; grid-template-rows: none; row-gap: 44px; }
   .ps-trio-card { grid-row: auto; grid-template-rows: auto; }
   .ps-trio-card:first-child { grid-column: 1 / -1; }
   .ps-manifesto-row { grid-template-columns: 1fr; gap: 12px; }
   .ps-dual-card, .ps-dual-card[data-ps-dual="b"] { width: min(460px, 76vw); }
-  .ps-dual-copy[data-ps-dual="copy-b"] { top: auto; bottom: 14px; left: 0; right: 0; max-width: 440px; transform: translateY(8px); }
-  .ps-dual-copy[data-ps-dual="copy-b"].is-visible { transform: none; }
   .ps-deck-layout { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: center; gap: 28px; }
   .ps-deck { width: min(420px, 82vw); }
   .ps-deck-captions { min-height: 7em; }
