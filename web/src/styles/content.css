@@ -59,7 +59,15 @@
 .content-math-block { overflow-x: auto; padding: .25em 0; text-align: center; }
 .content-math-block > .katex-display { margin: 0; }
 .content-math-block .katex-html { inline-size: max-content; min-inline-size: 100%; }
-.content-math-inline { overflow-wrap: normal; }
+.content-math-inline {
+  display: inline-flex;
+  max-inline-size: 100%;
+  padding-block: .2em;
+  margin-block: -.2em;
+  align-items: baseline;
+  overflow-x: auto;
+  vertical-align: baseline;
+}
 
 .markdown-content code { font-family: var(--ps-font-mono); font-size: .88em; }
 .markdown-content :not(pre) > code {
@@ -96,3 +104,7 @@
 .content-code :is(.hljs-keyword, .hljs-built_in, .hljs-title, .hljs-selector-tag, .hljs-variable) { color: var(--ps-focus); }
 .content-code :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attr) { color: var(--ps-signal-ok); }
 .content-code :is(.hljs-number, .hljs-literal, .hljs-deletion, .hljs-meta) { color: var(--ps-signal-error); }
+
+@media (max-width: 520px) {
+  .content-code pre { padding-inline: 12px; font-size: .8em; }
+}

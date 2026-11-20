@@ -365,7 +365,9 @@
   gap: clamp(14px, 3vw, 44px);
   padding-block: clamp(22px, 3vw, 36px);
   border-bottom: 1px solid var(--ps-hairline);
+  text-decoration: none;
 }
+.latest-entry:hover h3 { text-decoration: underline; }
 .latest-entry-date { padding-top: .2em; color: var(--ps-text-muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
 .latest-entry-body { display: flex; align-items: flex-start; gap: clamp(14px, 3vw, 44px); }
 .latest-entry-copy { flex: 1; min-width: 0; word-break: normal; overflow-wrap: anywhere; }

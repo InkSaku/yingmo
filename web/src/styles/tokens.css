@@ -100,7 +100,10 @@
   --ps-focus: var(--focus);
   --ps-font-sans: var(--font-sans);
   --ps-font-serif: var(--font-serif);
+  --ps-font-reading-serif: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', SimSun, Georgia, serif;
   --ps-font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
+  --ps-illustration-matte: var(--paper);
+  --ps-illustration-blend: multiply;
   --ps-gutter: clamp(20px, 4.2vw, 56px);
   --ps-max: 1440px;
   --ps-radius-xl: 24px;
@@ -124,6 +127,8 @@
 
 :root[data-theme="dark"] {
   --ps-paper-veil: rgb(255 255 255 / 4%);
+  --ps-illustration-matte: #fbf9f7;
+  --ps-illustration-blend: normal;
   --ps-field: var(--raised);
   --ps-text-unlit: #4b4842;
   --ps-shadow-photo: 0 22px 54px rgb(0 0 0 / 34%);
@@ -133,6 +138,8 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --ps-paper-veil: rgb(255 255 255 / 4%);
+    --ps-illustration-matte: #fbf9f7;
+    --ps-illustration-blend: normal;
     --ps-field: var(--raised);
     --ps-text-unlit: #4b4842;
     --ps-shadow-photo: 0 22px 54px rgb(0 0 0 / 34%);

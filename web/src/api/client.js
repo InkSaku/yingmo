@@ -74,7 +74,7 @@ function requestUrl(path) {
   return path.startsWith("/api/") ? path : `${apiBase}${path}`;
 }
 
-async function send(path, { body, headers: customHeaders, ...options } = {}, token = null) {
+async function send(path, { body, headers: customHeaders, redirect = "error", ...options } = {}, token = null) {
   const url = requestUrl(path);
   const headers = new Headers(customHeaders);
   const hasBody = body !== undefined && body !== null;
@@ -88,7 +88,7 @@ async function send(path, { body, headers: customHeaders, ...options } = {}, tok
       ...options,
       headers,
       credentials: "same-origin",
-      redirect: "error",
+      redirect,
       cache: "no-store",
       body: hasBody && !form && typeof body !== "string" ? JSON.stringify(body) : body,
     });

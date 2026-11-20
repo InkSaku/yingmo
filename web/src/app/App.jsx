@@ -9,11 +9,13 @@ import { StudioPage } from '../pages/studio/StudioPage.jsx'
 
 const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
 const WelcomePage = lazy(() => import('../pages/WelcomePage.jsx'))
+const PostPage = lazy(() => import('../pages/PostPage.jsx'))
 
 export function App() {
   const { pathname } = useLocation()
   useEffect(() => {
     const path = pathname.replace(/\/+$/, '') || '/'
+    if (/^\/posts\/[^/]+$/.test(path)) return
     let label = '页面不存在'
     if (path === '/') label = ''
     if (path === '/studio') label = '写作后台'
@@ -24,6 +26,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<Suspense fallback={null}><WelcomePage /></Suspense>} />
+      <Route path="/posts/:slug" caseSensitive element={<Suspense fallback={null}><PostPage /></Suspense>} />
       <Route path="/studio" caseSensitive element={
         <AuthProvider>
           <StudioAccess guest={<LoginPage />}>
