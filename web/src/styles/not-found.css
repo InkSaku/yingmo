@@ -1,0 +1,33 @@
+.status-page.not-found-page {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 5fr);
+  align-items: center;
+  gap: clamp(28px, 5.8vw, 84px);
+  max-inline-size: 1140px;
+}
+
+.not-found-copy {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.not-found-copy .ps-pill { margin-block-start: 8px; }
+
+.not-found-art {
+  inline-size: 100%;
+  padding: clamp(12px, 2vw, 26px);
+  border-radius: var(--ps-radius-xl);
+  background: var(--ps-illustration-matte);
+}
+
+.not-found-art img {
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  mix-blend-mode: var(--ps-illustration-blend);
+  mask-image: radial-gradient(ellipse closest-side, var(--ps-ink) 78%, transparent);
+}
+
+@media (max-width: 680px) {
+  .status-page.not-found-page { grid-template-columns: minmax(0, 1fr); }
+}
