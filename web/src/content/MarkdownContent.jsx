@@ -1,6 +1,6 @@
 import { createElement, Fragment } from 'react'
 import { Link } from 'react-router-dom'
-import { PublicImage, publicImagePath } from '../media/PublicImage.jsx'
+import { PublicImage, publicImageAspectRatio, publicImagePath } from '../media/PublicImage.jsx'
 import { GalleryPhoto } from '../media/PhotoGallery.jsx'
 import { CodeBlock } from './CodeBlock.jsx'
 import { MathExpression } from './MathExpression.jsx'
@@ -61,7 +61,8 @@ function renderImage(node, key, { mediaById, photos }, standalone = false) {
 
   return (
     <figure key={key} className="content-photo" data-size={media.display_size} data-align={media.alignment}
-      data-portrait={media.height > media.width || undefined}>
+      data-portrait={media.height > media.width || undefined}
+      style={{ '--ps-photo-ratio': publicImageAspectRatio(media) ?? 4 / 3 }}>
       <Photo media={media} alt={alt} />
       {media.caption && <figcaption>{media.caption}</figcaption>}
     </figure>
@@ -109,9 +110,20 @@ function renderChildren(parent, prefix, context, repeatedTitle = null) {
 
   function flushPhotos() {
     if (!figures.length) return
-    children.push(figures.length === 1 ? figures[0] : (
-      <div className="content-photo-grid" key={`grid-${figures[0].key}`}>{figures}</div>
-    ))
+    if (figures.length === 1) children.push(figures[0])
+    else {
+      const rows = []
+      for (let index = 0; index < figures.length; index += 2) {
+        const row = figures.slice(index, index + 2)
+        const totalRatio = row.reduce((total, figure) => total + figure.props.style['--ps-photo-ratio'], 0)
+        // A combined flex-grow below one leaves part of the row unfilled.
+        const scale = Math.max(1, 1 / totalRatio)
+        rows.push(
+          <div key={row[0].key} className="content-photo-row" style={{ '--ps-photo-ratio-scale': scale }}>{row}</div>,
+        )
+      }
+      children.push(<div className="content-photo-grid" key={`grid-${figures[0].key}`}>{rows}</div>)
+    }
     figures = []
   }
 
