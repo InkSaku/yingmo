@@ -55,6 +55,7 @@ mv reference/legacy/.claude reference/legacy/.claude.legacy
 
 - 所有界面工作先加载 **`paper-story-ui`** skill（Claude Code 用户目录 `~/.claude/skills/paper-story-ui/`），遵守它的骨架与皮肤规则。没有这个 skill 的 agent，读该目录下的 `SKILL.md` 与 `references/`。
 - 滚动剧场只用在首页 `/`，最多 2 个；其余页面只用皮肤、首屏落定与 22px reveal（D-020 变更）。
+- 首页的照片、贴纸与黏土像按 `docs/HOME.md`（D-038）；文章题图、分享卡片与 404 的插画用作者的 `ink-wit-poster` 墨线画风，按 `docs/ILLUSTRATION.md`（D-039）。两套图像不混用。
 - 样式只有一套来源：`web/src/styles/` 的 tokens（浅色 + 深色）。`paper.css` 只放样板的通用组件（`ps-` 前缀），映墨自己的页面样式放在各自的样式文件里，类名不用 `ps-` 前缀。不用 Tailwind，不用图标库（用 Unicode 箭头与自绘 SVG），不为单页另造颜色、按钮或页头。
 - 真实内容是乱的：版面必须同时照顾长标题、无图、竖图、多图、很短的文章、空状态与报错。
 
