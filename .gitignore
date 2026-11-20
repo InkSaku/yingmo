@@ -28,6 +28,7 @@ api/uploads/
 *.sqlite3
 
 # 前端（web/）
+web/src/assets/story/incoming/
 node_modules/
 web/dist/
 web/dev-dist/
