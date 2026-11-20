@@ -193,16 +193,16 @@ export default function WelcomePage() {
                 <div className="ps-dual-card" data-ps-dual="b">
                   <img src={twoViewsDesk} alt="同一张书桌照片，蜡笔批注圈出改了七遍的标题，还记着深夜两点四十和五杯咖啡" />
                   <div className="ps-imagine-layer" aria-hidden="true">
-                    <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" fill="none" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" filter="url(#ps-crayon)">
-                      <g stroke="var(--ps-crayon-yellow)" strokeWidth="1.85" opacity=".9">
+                    <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" filter="url(#ps-crayon)">
+                      <g stroke="var(--ps-crayon-yellow)" strokeWidth="2.75" opacity=".9">
                         <path d="M272 126C274 117 290 115 307 115C329 115 348 120 349 130C350 140 330 146 309 145C289 145 273 139 272 132" />
                         <path d="m356 118 5 5m-5 0 5-6m4-1 7-.6-4 10" />
                       </g>
                       <path d="M178 196C159 212 139 209 122 182m1 7-1-7 7 2" stroke="var(--ps-crayon-blue)" opacity=".72" />
                       <path d="M33 28c-5 1-7.2 5.1-5.1 8.9 1.7 3.4 6.2 4.2 9.4 1.9C32.1 38.2 29.7 32.7 33 28Z" stroke="var(--ps-crayon-yellow)" opacity=".85" />
-                      <g stroke="var(--ps-crayon-red)" strokeWidth="1.2" opacity=".8">
+                      <g stroke="var(--ps-crayon-red)" opacity=".8">
                         <path d="M42 33c.8-2.2 4.8-2.9 5-.4.2 2.3-3.6 4.2-5.4 6.6l5.9-.2m2.9-5.1h.1m-.3 3.6h.1m7.1-6.8-4.3 5.8 6.5-.5m-1.9-4.9.2 8.1m6.3-8.7c-3.1.2-3.5 8.3-.5 8.6 2.9.3 3.4-8.8.5-8.6Z" />
-                        <path d="M183 108C184 89 222 88 241 103" strokeDasharray="2 12" />
+                        <path d="M183 108C184 89 222 88 241 103" strokeWidth="3" strokeDasharray="2 12" />
                       </g>
                       <path d="m101 139 .5 7m3.6-8 .6 7m3.5-8 .5 8m3.6-9 .6 8m-14.5.7 17-6.1" stroke="var(--ps-ink)" opacity=".72" />
                     </svg>
