@@ -1,6 +1,7 @@
 import { createElement, Fragment, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { PublicImage } from '../media/PublicImage.jsx'
+import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
 import { CodeBlock } from './CodeBlock.jsx'
 import { MathExpression } from './MathExpression.jsx'
 import '../styles/content.css'
@@ -37,24 +38,27 @@ function renderLink({ key, href, ...props }, children) {
   return <a key={key} href={href} {...props}>{children}</a>
 }
 
-function renderImage(node, key, mediaById, standalone = false) {
+function renderImage(node, key, { mediaById, photos }, standalone = false) {
   const id = node.getAttribute('data-media-id')
   const media = /^\d+$/.test(id ?? '') ? mediaById.get(Number(id)) : null
   if (!media) return null
 
   const alt = node.getAttribute('alt') || undefined
-  if (!standalone) return <PublicImage key={key} media={media} alt={alt} className="content-inline-image" />
+  const canOpen = photos && !node.closest('a') && (media.display_path || media.read_path || media.thumbnail_path)
+  if (canOpen && !photos.has(media.id)) photos.set(media.id, { media, alt })
+  const Photo = canOpen ? GalleryPhoto : PublicImage
+  if (!standalone) return <Photo key={key} media={media} alt={alt} className="content-inline-image" />
 
   return (
     <figure key={key} className="content-photo" data-size={media.display_size} data-align={media.alignment}
       data-portrait={media.height > media.width || undefined}>
-      <PublicImage media={media} alt={alt} />
+      <Photo media={media} alt={alt} />
       {media.caption && <figcaption>{media.caption}</figcaption>}
     </figure>
   )
 }
 
-function renderNode(node, key, mediaById, parentTag) {
+function renderNode(node, key, context, parentTag) {
   if (node.nodeType === Node.TEXT_NODE) {
     return TABLE_STRUCTURE.has(parentTag) && !node.textContent.trim() ? null : node.textContent
   }
@@ -62,9 +66,9 @@ function renderNode(node, key, mediaById, parentTag) {
   const tag = node.localName
   if (!Object.hasOwn(ATTRIBUTES, tag)) return null
 
-  if (tag === 'img') return renderImage(node, key, mediaById)
+  if (tag === 'img') return renderImage(node, key, context)
   if (tag === 'p' && node.childElementCount === 1 && node.firstElementChild.localName === 'img' && !node.textContent.trim()) {
-    return renderImage(node.firstElementChild, key, mediaById, true)
+    return renderImage(node.firstElementChild, key, context, true)
   }
   if (tag === 'pre') {
     const code = node.firstElementChild
@@ -82,7 +86,7 @@ function renderNode(node, key, mediaById, parentTag) {
     if (node.hasAttribute(name)) props[name === 'class' ? 'className' : name] = node.getAttribute(name)
   }
   const children = node.hasChildNodes()
-    ? Array.from(node.childNodes, (child, index) => renderNode(child, `${key}-${index}`, mediaById, tag))
+    ? Array.from(node.childNodes, (child, index) => renderNode(child, `${key}-${index}`, context, tag))
     : undefined
   if (tag === 'a') return renderLink(props, children)
   if (tag === 'table') {
@@ -94,15 +98,18 @@ function renderNode(node, key, mediaById, parentTag) {
 
 const headingText = (text) => text.normalize('NFC').replace(/\s+/g, ' ').trim()
 
-export function MarkdownContent({ html, media = EMPTY_MEDIA, title }) {
-  const content = useMemo(() => {
-    if (!html) return null
+export function MarkdownContent({ html, media = EMPTY_MEDIA, title, lightbox = false }) {
+  const { content, photos } = useMemo(() => {
+    if (!html) return { content: null, photos: [] }
     // 模板的内容保持离线，直到 React 渲染允许的节点。
     const template = document.createElement('template')
     template.innerHTML = html
     const mediaById = new Map(media.map((item) => [Number(item.id), item]))
+    // 按安全 HTML 的渲染顺序收集正文图片。
+    const photoIndex = lightbox ? new Map() : null
+    const context = { mediaById, photos: photoIndex }
     const first = template.content.firstElementChild
-    return Array.from(template.content.childNodes, (node, index) => {
+    const content = Array.from(template.content.childNodes, (node, index) => {
       if (title && node === first && node.localName === 'h1' && headingText(node.textContent) === headingText(title)) {
         // 卷首已有同名标题，保留正文里的固定锚点及旧链接。
         const anchors = [node, ...node.querySelectorAll('.heading-anchor-alias[id]')]
@@ -110,9 +117,11 @@ export function MarkdownContent({ html, media = EMPTY_MEDIA, title }) {
           <span key={anchor.id} id={anchor.id} aria-hidden="true" />
         ))}</Fragment>
       }
-      return renderNode(node, String(index), mediaById)
+      return renderNode(node, String(index), context)
     })
-  }, [html, media, title])
+    return { content, photos: photoIndex ? [...photoIndex.values()] : [] }
+  }, [html, media, title, lightbox])
 
+  if (photos.length) return <PhotoGallery photos={photos} className="markdown-content">{content}</PhotoGallery>
   return <div className="markdown-content">{content}</div>
 }

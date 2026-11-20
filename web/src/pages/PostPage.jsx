@@ -63,7 +63,7 @@ function Article({ post, title, contentRef }) {
             <ReadingSettings {...settings} />
             <div ref={contentRef} className="article-text" data-font={settings.font} data-size={settings.size}>
               {post.rendered_html !== undefined
-                ? <MarkdownContent html={post.rendered_html} media={post.bound_media} title={title} />
+                ? <MarkdownContent html={post.rendered_html} media={post.bound_media} title={title} lightbox />
                 : <p className="article-plain-text">{post.body}</p>}
             </div>
             {(post.previous || post.next) && (
