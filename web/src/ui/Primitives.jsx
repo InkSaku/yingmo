@@ -54,13 +54,16 @@ export function Row({ title, detail }) {
   )
 }
 
-/* 版画颗粒模切贴纸：笔记本（来自 paper-story-ui 贴纸库，D-023 变更后不再用墨团） */
-export function NotebookSticker({ className = '', tilt = '-8deg' }) {
+/*
+ * 版画颗粒模切贴纸（D-038）：映是照片，墨是文字。
+ * 四层结构照 paper-story-ui 的贴纸库：米白模切底 → 炭黑主体 → 网点 → 细节。
+ */
+function StickerFrame({ className, tilt, viewBox, label, children }) {
   const grain = useId()
   const stipple = useId()
   return (
-    <span className={`sticker ${className}`} style={{ '--sticker-tilt': tilt }} aria-hidden="true">
-      <svg viewBox="0 0 92 108" fill="none" focusable="false" filter={`url(#${grain})`}>
+    <span className={`sticker ${className}`} style={{ '--sticker-tilt': tilt }} aria-hidden="true" data-sticker={label}>
+      <svg viewBox={viewBox} fill="none" focusable="false" filter={`url(#${grain})`}>
         <defs>
           <filter id={grain} x="-12%" y="-12%" width="124%" height="124%">
             <feTurbulence type="fractalNoise" baseFrequency="1.15" numOctaves="3" seed="7" result="noise" />
@@ -73,17 +76,52 @@ export function NotebookSticker({ className = '', tilt = '-8deg' }) {
             <circle cx="3.2" cy="3.0" r=".45" fill="rgba(245,243,235,.18)" />
           </pattern>
         </defs>
-        <rect x="7" y="5" width="78" height="98" rx="13" fill="#FAF8F0" stroke="#ECD053" strokeWidth="5.5" />
-        <rect x="11" y="9" width="70" height="90" rx="9" fill="#181817" />
-        <rect x="11" y="9" width="70" height="90" rx="9" fill={`url(#${stipple})`} />
-        <rect x="15" y="13" width="62" height="82" rx="6" fill="#FAF8F0" />
-        <circle cx="26" cy="26" r="2.5" fill="#141414" />
-        <line x1="33" y1="26" x2="66" y2="26" stroke="#141414" strokeWidth="3.2" strokeLinecap="round" />
-        <line x1="24" y1="41" x2="67" y2="41" stroke="#141414" strokeWidth="2.6" strokeLinecap="round" />
-        <line x1="24" y1="54" x2="64" y2="54" stroke="#141414" strokeWidth="2.6" strokeLinecap="round" />
-        <path d="M24 70C31 66 38 74 46 68C52 64 58 72 66 67" stroke="#DF3E2D" strokeWidth="2.6" strokeLinecap="round" />
+        {children(`url(#${stipple})`)}
       </svg>
     </span>
+  )
+}
+
+/* 映：一台旁轴胶片相机。首屏照片和夜章短片里出现的是同一台（docs/HOME.md 的图片清单） */
+export function CameraSticker({ className = '', tilt = '-8deg' }) {
+  return (
+    <StickerFrame className={`sticker--camera ${className}`} tilt={tilt} viewBox="0 0 152 112" label="camera">
+      {(stipple) => (
+        <>
+          <path d="M20 22C30 18 44 19 52 20L97 20C100 12 117 11 120 19C131 19 141 23 145 34C149 50 148 81 143 95C139 105 120 107 76 107C34 107 14 106 9 95C4 81 4 48 8 34C10 27 14 24 20 22Z" fill="#FAF8F0" stroke="#141414" strokeWidth="2.4" strokeLinejoin="round" />
+          <rect x="101" y="14" width="16" height="10" rx="4" fill="#141414" />
+          <rect x="24" y="17" width="22" height="8" rx="4" fill="#FAF8F0" stroke="#141414" strokeWidth="2.2" />
+          <rect x="14" y="26" width="124" height="74" rx="16" fill="#181817" />
+          <rect x="14" y="26" width="124" height="74" rx="16" fill={stipple} />
+          <rect x="98" y="35" width="28" height="15" rx="4.5" fill="#FAF8F0" stroke="#141414" strokeWidth="2.2" />
+          <path d="M103 39L109 39" stroke="#141414" strokeWidth="2" strokeLinecap="round" />
+          <rect x="24" y="36" width="13" height="9" rx="3" fill="#FAF8F0" />
+          <circle cx="66" cy="66" r="27" fill="#FAF8F0" stroke="#141414" strokeWidth="2.6" />
+          <circle cx="66" cy="66" r="20.5" fill="#181817" />
+          <circle cx="66" cy="66" r="14" fill="#FAF8F0" />
+          <circle cx="66" cy="66" r="10" fill="#141414" />
+          <circle cx="62.2" cy="62.2" r="3" fill="#FAF8F0" />
+          <circle cx="119" cy="66" r="3.6" fill="#DF3E2D" />
+        </>
+      )}
+    </StickerFrame>
+  )
+}
+
+/* 墨：一滴墨。首页骑在昼夜分界线上，写作后台放在标题旁 */
+export function InkDropSticker({ className = '', tilt = '8deg' }) {
+  return (
+    <StickerFrame className={`sticker--ink ${className}`} tilt={tilt} viewBox="0 0 100 124" label="ink">
+      {(stipple) => (
+        <>
+          <path d="M50 4C56 13 71 32 82 50C92 66 96 77 95 88C93 108 74 120 50 120C26 120 7 108 5 88C4 77 8 66 18 50C29 32 44 13 50 4Z" fill="#FAF8F0" stroke="#141414" strokeWidth="2.6" strokeLinejoin="round" />
+          <path d="M50 17C55 25 67 41 75 55C83 68 86 77 85 86C84 101 69 110 50 110C31 110 16 101 15 86C14 77 17 68 25 55C33 41 45 25 50 17Z" fill="#181817" />
+          <path d="M50 17C55 25 67 41 75 55C83 68 86 77 85 86C84 101 69 110 50 110C31 110 16 101 15 86C14 77 17 68 25 55C33 41 45 25 50 17Z" fill={stipple} />
+          <path d="M30 84C30 74 35 64 41 56" stroke="#FAF8F0" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="62" cy="92" r="5" fill="#DF3E2D" />
+        </>
+      )}
+    </StickerFrame>
   )
 }
 

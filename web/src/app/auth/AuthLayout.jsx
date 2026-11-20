@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Header } from '../Shell.jsx'
 import { useSettle } from '../../motion/usePaperMotion.js'
-import { NotebookSticker } from '../../ui/Primitives.jsx'
+import { InkDropSticker } from '../../ui/Primitives.jsx'
 
 export function AuthLayout({ title, first, last, children }) {
   const page = useRef(null)
@@ -14,7 +14,7 @@ export function AuthLayout({ title, first, last, children }) {
         <div className="auth-lockup">
           <div className="auth-lockup__top">
             <h1 className="ps-monument" aria-label={title}>{first}</h1>
-            <NotebookSticker tilt="-6deg" />
+            <InkDropSticker tilt="7deg" />
           </div>
           {children}
           <div className="ps-line-mask auth-lockup__end" aria-hidden="true">

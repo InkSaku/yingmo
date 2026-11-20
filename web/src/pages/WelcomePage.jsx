@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { StoryHeader } from '../app/Shell.jsx'
 import { useStory } from '../motion/useStory.js'
-import { NotebookSticker } from '../ui/Primitives.jsx'
+import { CameraSticker, InkDropSticker } from '../ui/Primitives.jsx'
 import '../styles/story.css'
 
 // 图片暂用 paper-story-ui 自带的参考图，品牌照片（D-024）做好后逐张替换
@@ -19,7 +19,8 @@ import cutouts from '../assets/story/collage-6-cutouts.jpg'
 /*
  * 游客首页 /（D-027）：照搬 paper-story-ui 的 starter 样板，只换成映墨的中文。
  * 唯一任务：让第一次来的人明白映墨是什么，并找到入口。
- * 首屏三样：锁排「把今天 / 放进时间里」+ 笔记本贴纸、一句副标题、主图；入口是常驻的「进入映墨」胶囊。
+ * 首屏三样：锁排「把今天 / 放进时间里」+ 相机贴纸、一句副标题、主图；入口是常驻的「进入映墨」胶囊。
+ * B1 按 docs/HOME.md 重写文案、图片与人物段（D-038）。
  * 其余：两个剧场（信念、那天 / 后来）、夜章（为什么、短片、三栏、巨字收尾）、三种人、画板，随滚动可达。
  * 不含任何成员内容，不请求任何数据。
  */
@@ -104,7 +105,7 @@ export default function WelcomePage() {
             <div className="ps-hero-lockup">
               <div className="ps-hero-top">
                 <h1 className="ps-display" aria-label="把今天放进时间里">把今天</h1>
-                <NotebookSticker />
+                <CameraSticker />
               </div>
               <div className="ps-hero-bottom">
                 <p className="ps-hero-sub ps-fade-up">映墨是一个邀请制的朋友记录空间。写下今天的一件小事，朋友会读到，以后的你也会。</p>
@@ -203,14 +204,7 @@ export default function WelcomePage() {
 
         {/* ⑤ 夜章：为什么 → 认识它 → 能做什么 → 进入 */}
         <section className="ps-night" id="why">
-          <span className="ps-sticker ps-sticker--boundary" aria-hidden="true">
-            <svg viewBox="0 0 124 124" fill="none" filter="url(#ps-riso)">
-              <path d="M62 4L74 33L103 18L90 48L120 60L90 73L105 103L74 89L62 120L50 89L19 103L34 73L4 60L34 48L21 18L50 33L62 4Z" fill="#FAF8F0" stroke="#141414" strokeWidth="2.8" strokeLinejoin="round" />
-              <path d="M62 16L71 39L94 28L83 51L106 60L83 70L94 92L71 82L62 105L53 82L30 92L41 70L18 60L41 51L30 28L53 39L62 16Z" fill="#181817" />
-              <path d="M62 16L71 39L94 28L83 51L106 60L83 70L94 92L71 82L62 105L53 82L30 92L41 70L18 60L41 51L30 28L53 39L62 16Z" fill="url(#ps-stipple)" />
-              <circle cx="62" cy="60.5" r="7.5" fill="#FAF8F0" />
-            </svg>
-          </span>
+          <InkDropSticker className="ps-sticker--boundary" tilt="8deg" />
 
           <div className="ps-container">
             <div className="ps-manifesto">

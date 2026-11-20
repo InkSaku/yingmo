@@ -455,5 +455,15 @@
 .ps-logo > span:first-child { font-size: 1.32em; letter-spacing: .04em; }
 .ps-logo > span:not(:first-child) { font-size: .74em; opacity: .78; }
 
-/* 首屏贴纸沿用 ui/Primitives 的 NotebookSticker，尺寸对齐 .ps-sticker */
-.ps-hero-top .sticker { width: clamp(74px, 8.6vw, 130px); }
+/* 首屏贴纸是 ui/Primitives 的 CameraSticker；横版，比竖版贴纸宽一些 */
+.ps-hero-top .sticker { width: clamp(92px, 10.4vw, 156px); }
+
+/* 分界线贴纸是 ui/Primitives 的 InkDropSticker：一半在纸上，一半在夜里 */
+.ps-night > .sticker.ps-sticker--boundary {
+  width: var(--ps-sticker-w);
+  transform: translateY(-52%) rotate(var(--sticker-tilt, 8deg));
+  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, .28));
+  transition: transform .55s var(--ps-ease-spring);
+}
+.ps-night > .sticker.ps-sticker--boundary:hover { transform: translateY(-52%) rotate(calc(var(--sticker-tilt, 8deg) * 3)) scale(1.07); }
+@media (prefers-reduced-motion: reduce) { .ps-night > .sticker.ps-sticker--boundary { transition: none; } }
