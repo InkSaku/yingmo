@@ -5,6 +5,10 @@ import { useNearViewport } from './useNearViewport.js'
 const THUMBNAIL_EDGE = 640
 const DISPLAY_EDGE = 2560
 
+export function publicImagePath(media) {
+  return media?.display_path || media?.read_path || media?.thumbnail_path
+}
+
 function variantWidth(width, height, edge) {
   return Math.max(1, Math.round(width * Math.min(1, edge / Math.max(width, height))))
 }

@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
-import { MarkdownContent } from '../content/MarkdownContent.jsx'
+import { renderMarkdown } from '../content/MarkdownContent.jsx'
 import { dateLabel } from '../data/feedFormat.js'
 import { usePost } from '../data/usePost.js'
 import { useReadingSettings } from '../data/useReadingSettings.js'
-import { PublicImage } from '../media/PublicImage.jsx'
+import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
 import { useReveal } from '../motion/usePaperMotion.js'
 import { ArticleOutline, ReadingSettings } from '../ui/ArticleTools.jsx'
 import { NotFoundPage } from './NotFoundPage.jsx'
@@ -16,7 +16,7 @@ function OpeningImage({ cover }) {
   return (
     <figure className="article-cover ps-reveal" data-illustration={illustration || undefined}
       data-portrait={(!illustration && cover.height > cover.width) || undefined}>
-      <div className="article-cover-frame"><PublicImage media={cover} eager /></div>
+      <div className="article-cover-frame"><GalleryPhoto media={cover} eager /></div>
       {cover.caption && <figcaption>{cover.caption}</figcaption>}
     </figure>
   )
@@ -42,13 +42,15 @@ function Article({ post, title, contentRef }) {
   useReveal(root)
 
   const { published_at: publishedAt, reading_minutes: minutes, cover_media: cover } = post
+  const { content, photos } = useMemo(() => renderMarkdown({ html: post.rendered_html, media: post.bound_media, title, cover }),
+    [post.rendered_html, post.bound_media, title, cover])
   const place = post.show_location ? [post.location, post.mood].filter(Boolean).join(' · ') : ''
 
   return (
     <div className="paper" ref={root}>
       <Header />
       <main>
-        <article className="ps-container article-page">
+        <PhotoGallery as="article" className="ps-container article-page" photos={photos}>
           <header className="ps-narrow article-front settle">
             <h1 className="ps-article-title" data-long={title.length > 70 || undefined}>{title}</h1>
             <p className="article-meta">
@@ -63,7 +65,7 @@ function Article({ post, title, contentRef }) {
             <ReadingSettings {...settings} />
             <div ref={contentRef} className="article-text" data-font={settings.font} data-size={settings.size}>
               {post.rendered_html !== undefined
-                ? <MarkdownContent html={post.rendered_html} media={post.bound_media} title={title} lightbox />
+                ? <div className="markdown-content">{content}</div>
                 : <p className="article-plain-text">{post.body}</p>}
             </div>
             {(post.previous || post.next) && (
@@ -73,7 +75,7 @@ function Article({ post, title, contentRef }) {
               </nav>
             )}
           </div>
-        </article>
+        </PhotoGallery>
       </main>
     </div>
   )

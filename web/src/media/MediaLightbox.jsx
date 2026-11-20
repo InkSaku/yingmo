@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { canFlyPhoto, flyPhoto } from '../motion/photoFlight.js'
 import { photoEase } from '../motion/photoMotion.js'
 import { attachLightboxGestures } from './lightboxGestures.js'
+import { publicImagePath } from './PublicImage.jsx'
 
 const ENTER_MS = 260
 const EXIT_MS = 210
@@ -10,7 +11,7 @@ const EXIT_MS = 210
 function LightboxFrame({ photo, preview = false, frameRef }) {
   const { media, alt } = photo
   const thumbnail = media.thumbnail_path
-  const display = media.display_path || media.read_path || thumbnail
+  const display = publicImagePath(media)
   const [source, setSource] = useState(preview ? thumbnail || display : display)
   const [loaded, setLoaded] = useState(false)
   const [naturalSize, setNaturalSize] = useState(null)

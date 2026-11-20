@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import { MediaLightbox } from './MediaLightbox.jsx'
-import { PublicImage } from './PublicImage.jsx'
+import { PublicImage, publicImagePath } from './PublicImage.jsx'
 import '../styles/photo-gallery.css'
 
 const OpenPhotoContext = createContext(null)
 
-export function PhotoGallery({ photos, className, children }) {
+export function PhotoGallery({ photos, as: Container = 'div', className, children }) {
   const root = useRef(null)
   const [session, setSession] = useState(null)
 
@@ -29,7 +29,7 @@ export function PhotoGallery({ photos, className, children }) {
   const index = session ? photos.findIndex((photo) => photo.media.id === session.id) : -1
   return (
     <OpenPhotoContext value={open}>
-      <div ref={root} className={className}>{children}</div>
+      <Container ref={root} className={className}>{children}</Container>
       {index >= 0 && (
         <MediaLightbox photos={photos} initialIndex={index} session={session} findThumbnail={findThumbnail} onClose={close} />
       )}
@@ -37,16 +37,16 @@ export function PhotoGallery({ photos, className, children }) {
   )
 }
 
-export function GalleryPhoto({ media, alt, className = '' }) {
+export function GalleryPhoto({ media, alt, className = '', eager = false }) {
   const open = useContext(OpenPhotoContext)
-  if (!open) return <PublicImage media={media} alt={alt} className={className} />
+  if (!open || !publicImagePath(media)) return <PublicImage media={media} alt={alt} className={className} eager={eager} />
   const description = alt ?? media.alt_text
 
   return (
     <button type="button" className={`photo-trigger ${className}`} data-photo-id={media.id}
       aria-haspopup="dialog" aria-label={description ? `查看大图：${description}` : '查看大图'}
       onClick={(event) => open(media.id, event)}>
-      <PublicImage media={media} alt={alt} />
+      <PublicImage media={media} alt={alt} eager={eager} />
       <span className="photo-trigger-mark" aria-hidden="true">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           <path d="M8 4H4v4m8-4h4v4M4 12v4h4m8-4v4h-4" />
