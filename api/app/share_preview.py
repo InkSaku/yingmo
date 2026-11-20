@@ -13,7 +13,7 @@ from PIL import Image, ImageOps
 from app.common.time import isoformat_utc
 from app.config import BASE_DIR
 from app.extensions import db, limiter
-from app.media_memory import public_post_images, read_image_display
+from app.media_memory import public_album_images, public_post_images, read_image_display
 from app.models import Media, Post
 from app.posts.body import plain_excerpt
 from app.posts.service import resolve_public_article
@@ -25,6 +25,7 @@ WEB_ROOT = BASE_DIR.parent / "web"
 HOME_PHOTO = WEB_ROOT / "src/assets/story/hero-desk.jpg"
 HOME_DESCRIPTION = "映墨是我的博客。做东西的时候随手拍几张，做完了，把过程写清楚。"
 HOME_PHOTO_ALT = "窗边的书桌放着相机和网页草图，一双手正在电脑前打字"
+ALBUM_DESCRIPTION = "映墨公开文章里的照片。点开看大图，也可以读回所在的文章。"
 SHARE_IMAGE_SIZE = {"wide": (1200, 675), "square": (600, 600)}
 PAPER_COLOR = "#fbf9f7"
 TITLE_TAG = re.compile(r"<title\b[^>]*>.*?</title>", re.IGNORECASE | re.DOTALL)
@@ -34,8 +35,9 @@ def _site_url(path):
     return f"{current_app.config['SITE_URL'].rstrip('/')}{path}"
 
 
-def _share_images(cover=None):
-    endpoint = "share_preview.cover_image" if cover else "share_preview.home_image"
+def _share_images(cover=None, *, endpoint="share_preview.cover_image"):
+    if cover is None:
+        endpoint = "share_preview.home_image"
     params = {"public_id": cover.public_id} if cover else {}
     alt = cover.alt_text if cover else HOME_PHOTO_ALT
     # Open Graph readers prefer the first image. WeChat requests get the square first.
@@ -81,6 +83,15 @@ def home_page():
     return _document("映墨", share={
         "title": "映墨", "description": HOME_DESCRIPTION, "url": _site_url("/"),
         "type": "website", "images": _share_images(),
+    })
+
+
+@bp.get("/album", strict_slashes=False)
+def album_page():
+    photo = db.session.scalar(public_album_images().order_by(Media.created_at.desc(), Media.id.desc()).limit(1))
+    return _document("相册 · 映墨", share={
+        "title": "相册", "description": ALBUM_DESCRIPTION, "url": _site_url(url_for("share_preview.album_page")),
+        "type": "website", "images": _share_images(photo, endpoint="share_preview.album_image"),
     })
 
 
@@ -136,9 +147,19 @@ def cover_image(public_id, variant):
     cover = db.session.scalar(public_post_images().where(
         Media.public_id == public_id, Media.id == Post.cover_media_id,
     ))
-    if cover is None:
+    return _share_media_jpeg(cover, variant)
+
+
+@bp.get("/api/v1/share/album/<public_id>/<any(wide,square):variant>.jpg")
+def album_image(public_id, variant):
+    photo = db.session.scalar(public_album_images().where(Media.public_id == public_id))
+    return _share_media_jpeg(photo, variant)
+
+
+def _share_media_jpeg(photo, variant):
+    if photo is None:
         abort(404)
-    display = read_image_display(cover)
+    display = read_image_display(photo)
     if display is None:
         abort(404)
     return _share_jpeg(BytesIO(display), variant)

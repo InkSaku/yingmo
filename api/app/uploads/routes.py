@@ -23,7 +23,7 @@ from app.media_memory import (
     can_read_media,
     display_storage_key,
     encode_image_derivatives,
-    public_post_images,
+    public_album_images,
     read_image_display,
     logical_media_item,
     resolve_logical_media,
@@ -365,7 +365,7 @@ def thumbnail(public_id):
 @bp.get("/album")
 def album():
     page = descending_cursor_page(
-        public_post_images(), Media.created_at, Media.id,
+        public_album_images(), Media.created_at, Media.id,
         lambda row: (row.Media.created_at, row.Media.id), scope="album-photos", default_size=24,
     )
     if page is None:

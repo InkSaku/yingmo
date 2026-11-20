@@ -80,6 +80,10 @@ def public_post_images():
     )
 
 
+def public_album_images():
+    return public_post_images().where(Media.is_illustration.is_(False))
+
+
 def can_read_media(actor, media):
     if media is None or media.status != "active" or media.deleted_at is not None:
         return False

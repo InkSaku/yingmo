@@ -247,6 +247,8 @@ def test_author_can_mark_a_public_cover_as_an_illustration(client, author):
         latest, = response_data(client.get(LATEST))
         assert detail["cover_media"]["is_illustration"] is mark
         assert latest["cover_media"]["is_illustration"] is mark
+        photos = response_data(client.get(ALBUM))
+        assert [photo["id"] for photo in photos] == ([] if mark else [cover["id"]])
 
 
 def test_excerpt_is_the_prose_a_reader_sees(client, author):
@@ -367,6 +369,59 @@ def test_wide_share_image_fills_the_corners_of_a_portrait_cover(client, author):
         assert preview.size == (1200, 675)
         for point in ((0, 0), (1199, 0), (0, 674), (1199, 674)):
             assert preview.getpixel(point) == pytest.approx((70, 130, 180), abs=5)
+
+
+def test_album_share_uses_the_latest_album_photo_and_rechecks_visibility(app, client, author):
+    cover, _ = upload_jpeg(client, author)
+    first = create_article(client, author, "album-cover", cover_media_id=cover["id"])
+    body_photo, _ = upload_jpeg(client, author, size=(480, 640))
+    post = create_article(client, author, "album-body", published=False,
+                          body=f"沿河走。\n\n[[ym-media:{body_photo['id']}]]")
+    bind_to_post(client, author, body_photo, post)
+    response_data(client.post(f"{POSTS}/{post['id']}/publish", headers=author, json={}))
+    private, _ = upload_jpeg(client, author)
+    create_article(client, author, "album-private", visibility="private", cover_media_id=private["id"])
+
+    def photos_on_page():
+        response = client.get(ALBUM, query_string={"page_size": 1})
+        return response_data(response), response.json["meta"]["next_cursor"]
+
+    photos, cursor = photos_on_page()
+    assert [photo["id"] for photo in photos] == [body_photo["id"]]
+    assert photos[0]["post"]["url"] == "/posts/album-body"
+    assert cursor
+    assert [photo["id"] for photo in response_data(client.get(ALBUM, query_string={"cursor": cursor}))] == [cover["id"]]
+
+    response = client.get("/album/?from=chat", headers={"Host": "untrusted.test"})
+    head = DocumentHead(response)
+    canonical = f"{app.config['SITE_URL']}/album"
+    assert response.status_code == 200 and "User-Agent" in response.vary
+    assert head.title == "相册 · 映墨" and head.values("og:title") == ["相册"]
+    assert head.links["canonical"] == canonical and head.values("og:url") == [canonical]
+    assert head.values("description") == head.values("og:description")
+    paths = [f"{API}/share/album/{body_photo['public_id']}/{variant}.jpg" for variant in ("wide", "square")]
+    urls = [f"{app.config['SITE_URL']}{path}" for path in paths]
+    assert head.values("og:image") == urls
+    wechat = DocumentHead(client.get("/album", headers={"User-Agent": "MicroMessenger"}))
+    assert wechat.values("og:image") == urls[::-1]
+    for path, size in zip(paths, ((1200, 675), (600, 600)), strict=True):
+        image = client.get(path)
+        assert image.status_code == 200 and image.mimetype == "image/jpeg"
+        with Image.open(BytesIO(image.data)) as preview:
+            assert preview.size == size and not preview.getexif()
+    assert client.get(f"{API}/share/album/{private['public_id']}/wide.jpg", headers=author).status_code == 404
+
+    response_data(client.patch(f"{UPLOADS}/manage/media/{body_photo['id']}", headers=author,
+                               json={"is_illustration": True}))
+    assert [photo["id"] for photo in photos_on_page()[0]] == [cover["id"]]
+    assert client.get(paths[0]).status_code == 404
+    assert client.get(body_photo["display_path"]).status_code == 200
+    album_head = DocumentHead(client.get("/album"))
+    assert album_head.values("og:image")[0].endswith(f"/album/{cover['public_id']}/wide.jpg")
+    response_data(client.patch(f"{POSTS}/{first['id']}", headers=author, json={"visibility": "private"}))
+    assert photos_on_page() == ([], None)
+    assert client.get(urlsplit(album_head.values("og:image")[0]).path).status_code == 404
+    assert DocumentHead(client.get("/album")).values("og:image") == DocumentHead(client.get("/")).values("og:image")
 
 
 def test_share_previews_recheck_visibility_and_current_cover(client, author):
