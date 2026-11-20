@@ -8,6 +8,7 @@ def register_blueprints(app):
     from app.tags.routes import bp as tags_bp
     from app.uploads.routes import bp as uploads_bp
     from app.data.routes import bp as data_bp
+    from app.share_preview import bp as share_preview_bp
 
     for blueprint, prefix in (
         (auth_bp, "/api/v1/auth"),
@@ -21,3 +22,4 @@ def register_blueprints(app):
         (data_bp, "/api/v1/data"),
     ):
         app.register_blueprint(blueprint, url_prefix=prefix)
+    app.register_blueprint(share_preview_bp)

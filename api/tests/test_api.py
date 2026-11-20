@@ -1,5 +1,7 @@
 from datetime import date, datetime, timezone
+from html.parser import HTMLParser
 from io import BytesIO
+from urllib.parse import urlsplit
 
 import pytest
 from flask_jwt_extended import create_access_token
@@ -8,6 +10,7 @@ from PIL import Image, TiffImagePlugin
 from app.common.time import community_today
 from app.extensions import db
 from app.models import Media, Post, User
+from app.storage import get_storage
 
 
 API = "/api/v1"
@@ -59,6 +62,40 @@ def create_article(client, author, slug, *, published=True, **fields):
 
 def article_detail(client, slug):
     return client.get(f"{POSTS}/slug/{slug}")
+
+
+class DocumentHead(HTMLParser):
+    def __init__(self, response):
+        super().__init__()
+        assert response.mimetype == "text/html"
+        self.title = ""
+        self.meta = []
+        self.links = {}
+        self.scripts = []
+        self._in_title = False
+        self.feed(response.get_data(as_text=True))
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "title":
+            self._in_title = True
+        elif tag == "meta" and "content" in attrs:
+            self.meta.append((attrs.get("property") or attrs.get("name"), attrs["content"]))
+        elif tag == "link":
+            self.links[attrs["rel"]] = attrs["href"]
+        elif tag == "script":
+            self.scripts.append(attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self._in_title = False
+
+    def handle_data(self, data):
+        if self._in_title:
+            self.title += data
+
+    def values(self, name):
+        return [value for key, value in self.meta if key == name]
 
 
 def upload_jpeg(client, author, size=(20, 12), **save_options):
@@ -206,6 +243,135 @@ def test_excerpt_is_the_prose_a_reader_sees(client, author):
     excerpts = {article["slug"]: article["content_excerpt"] for article in response_data(client.get(LATEST))}
     assert excerpts == {"prose": "回家把步数 s_i 抄进表格。\n列表 加粗", "summary": "作者写的摘要。"}
     assert response_data(article_detail(client, "prose"))["content_excerpt"] == excerpts["prose"]
+
+
+def test_share_html_uses_public_metadata_and_keeps_the_vite_build(app, client, author, tmp_path):
+    dist = tmp_path / "dist"
+    app.config["WEB_DIST_DIR"] = dist
+    site = app.config["SITE_URL"]
+
+    home = client.get("/", headers={"Host": "untrusted.test"})
+    assert home.status_code == 200
+    home_head = DocumentHead(home)
+    assert home_head.title == "映墨"
+    assert home_head.values("og:type") == ["website"]
+    assert home_head.values("og:url") == [f"{site}/"]
+    assert home_head.links["canonical"] == f"{site}/"
+    assert home_head.values("description") == home_head.values("og:description")
+    assert home_head.values("og:image") == [f"{site}/api/v1/share/home/{name}.jpg" for name in ("wide", "square")]
+
+    assets = dist / "assets"
+    assets.mkdir(parents=True)
+    (assets / "index-qa.js").write_text("export {}", encoding="utf-8")
+    (dist / "index.html").write_text(
+        '<html><head><title>初始标题</title><script nonce="__YINGMO_THEME_NONCE__">/* theme */</script>'
+        '<script type="module" src="/assets/index-qa.js"></script></head><body><div id="root"></div></body></html>',
+        encoding="utf-8",
+    )
+    title = '标题 <一> & "引号"'
+    description = '摘要 <img src="x"> & "引号"'
+    create_article(client, author, "share-html", title=title, summary=description)
+    response = client.get("/posts/share-html?from=chat")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "private, no-store"
+    head = DocumentHead(response)
+    assert head.title == f"{title} · 映墨"
+    assert head.values("og:title") == [title]
+    assert head.values("description") == head.values("og:description") == [description]
+    assert head.values("og:type") == ["article"]
+    assert head.values("og:url") == [f"{site}/posts/share-html"]
+    assert head.values("og:image") == home_head.values("og:image")
+    assert b'<img src="x">' not in response.data
+    nonce = head.scripts[0]["nonce"]
+    assert nonce != "__YINGMO_THEME_NONCE__"
+    assert f"'nonce-{nonce}'" in response.headers["Content-Security-Policy"]
+    assert head.scripts[1]["src"] == "/assets/index-qa.js"
+    asset = client.get("/assets/index-qa.js")
+    assert asset.data == b"export {}"
+    assert asset.cache_control.public and asset.cache_control.immutable
+    assert client.get("/mark.svg").status_code == 200
+
+
+def test_share_images_use_the_public_display_and_crop_the_center(app, client, author):
+    # Three colored bands distinguish a centered square crop from stretching or edge cropping.
+    image = Image.new("RGB", (800, 450), "red")
+    image.paste("lime", (175, 0, 625, 450))
+    image.paste("blue", (625, 0, 800, 450))
+    exif = Image.Exif()
+    exif[271] = "Demo camera"
+    original = BytesIO()
+    image.save(original, "JPEG", exif=exif)
+    original.seek(0)
+    photo = response_data(client.post(
+        f"{UPLOADS}/images", headers=author, data={"file": (original, "share.jpg")},
+    ), 201)
+    create_article(client, author, "share-images", cover_media_id=photo["id"],
+                   body="## 路上\n\n从河边走过。\n\n```text\n不进摘要\n```\n\n在桥上停一会。")
+    with app.app_context():
+        media = db.session.get(Media, photo["id"])
+        assert media.display_key != media.storage_key
+        # The share JPEGs must still be available from the existing WebP derivative.
+        get_storage().delete(media.storage_key)
+
+    normal = client.get("/posts/share-images")
+    wechat = client.get("/posts/share-images", headers={"User-Agent": "Mozilla/5.0 MicroMessenger/8.0"})
+    normal_head, wechat_head = DocumentHead(normal), DocumentHead(wechat)
+    assert "User-Agent" in normal.vary and "User-Agent" in wechat.vary
+    assert normal_head.values("og:description") == ["从河边走过。 在桥上停一会。"]
+    assert normal_head.values("og:image:width") == ["1200", "600"]
+    assert normal_head.values("og:image:height") == ["675", "600"]
+    assert normal_head.values("og:image:type") == ["image/jpeg", "image/jpeg"]
+    urls = normal_head.values("og:image")
+    assert wechat_head.values("og:image") == urls[::-1]
+    for url, size in zip(urls, ((1200, 675), (600, 600)), strict=True):
+        response = client.get(urlsplit(url).path)
+        assert response.status_code == 200
+        assert response.mimetype == "image/jpeg"
+        assert response.headers["Cache-Control"] == "private, no-store"
+        with Image.open(BytesIO(response.data)) as preview:
+            assert preview.size == size
+            assert preview.format == "JPEG"
+            assert not preview.getexif()
+            left = preview.getpixel((12, size[1] // 2))
+            right = preview.getpixel((size[0] - 12, size[1] // 2))
+            if size[0] == size[1]:
+                assert left[1] > 230 and right[1] > 230
+            else:
+                assert left[0] > 230 and right[2] > 230
+
+
+def test_share_previews_recheck_visibility_and_current_cover(client, author):
+    for slug, fields in (("share-draft", {"published": False}), ("share-private", {"visibility": "private"})):
+        cover, _ = upload_jpeg(client, author)
+        create_article(client, author, slug, title="作者留存的标题", cover_media_id=cover["id"], **fields)
+        response = client.get(f"/posts/{slug}", headers=author)
+        assert response.status_code == 404
+        assert DocumentHead(response).values("og:title") == []
+        assert "作者留存的标题" not in response.get_data(as_text=True)
+        assert client.get(f"{API}/share/covers/{cover['public_id']}/square.jpg", headers=author).status_code == 404
+
+    cover, _ = upload_jpeg(client, author)
+    article = create_article(client, author, "share-old", cover_media_id=cover["id"],
+                             body=f"正文里也有这张。\n\n[[ym-media:{cover['id']}]]")
+    edit = f"{POSTS}/{article['id']}"
+    response_data(client.patch(edit, headers=author, json={"slug": "share-current"}))
+    old = client.get("/posts/share-old?from=wx&track=2")
+    assert old.status_code == 301
+    assert old.headers["Location"] == "/posts/share-current?from=wx&track=2"
+    assert article_detail(client, "share-old").status_code == 301
+    share_image = f"{API}/share/covers/{cover['public_id']}/wide.jpg"
+    assert client.get(share_image).status_code == 200
+
+    response_data(client.patch(edit, headers=author, json={"visibility": "private"}))
+    assert client.get("/posts/share-current").status_code == 404
+    assert client.get("/posts/share-old").status_code == 404
+    assert client.get(share_image).status_code == 404
+
+    response_data(client.patch(edit, headers=author, json={"visibility": "public"}))
+    assert client.get(share_image).status_code == 200
+    response_data(client.patch(edit, headers=author, json={"cover_media_id": None}))
+    assert client.get(share_image).status_code == 404
+    assert client.get(cover["display_path"]).status_code == 200
 
 
 def test_cursor_pagination_breaks_timestamp_ties_and_rejects_foreign_cursors(app, client, author):

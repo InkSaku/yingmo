@@ -20,7 +20,7 @@ from app.models import (
 )
 from app.posts.service import (
     DomainError, apply_category, apply_tags,
-    current_article_slug, lock_post, publish_post, update_article_slug,
+    current_article_slug, lock_post, publish_post, resolve_public_article, update_article_slug,
 )
 from app.posts.browsing import estimate_reading_minutes, serialize_browse_posts, serialize_public_article
 from app.posts.revisions import (
@@ -431,12 +431,7 @@ def _public_article_neighbors(post):
 
 @bp.get("/slug/<slug>")
 def get_by_slug(slug):
-    post = db.session.scalar(
-        db.select(Post).join(ArticleSlug, ArticleSlug.post_id == Post.id).where(
-            ArticleSlug.slug == slug, Post.post_type == PostType.ARTICLE.value, readable_post_predicate(None),
-        )
-    )
-    current = current_article_slug(post.id) if post else None
+    post, current = resolve_public_article(slug)
     if current is None:
         return error_response("RESOURCE_NOT_FOUND", "Article 不存在。", 404)
     if current != slug:

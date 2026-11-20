@@ -58,6 +58,7 @@ class BaseConfig:
     IMAGE_MAX_BYTES = int(os.getenv("IMAGE_MAX_BYTES", str(15 * 1024 * 1024)))
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(32 * 1024 * 1024)))
     SITE_URL = os.getenv("SITE_URL", "http://localhost:5173").rstrip("/")
+    WEB_DIST_DIR = BASE_DIR.parent / "web" / "dist"
     TRUST_PROXY_COUNT = int(os.getenv("TRUST_PROXY_COUNT", "0"))
 
     @classmethod

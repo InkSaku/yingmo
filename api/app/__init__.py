@@ -85,10 +85,6 @@ def _shell(indexable=False):
 
 
 def _register_document_routes(app):
-    @app.get("/")
-    def landing_page():
-        return _shell(indexable=True)
-
     @app.get("/about")
     def about_page():
         return _shell(indexable=True)
@@ -156,7 +152,18 @@ def _register_request_hooks(app):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        image_sources = "'self' blob:"
+        document_policy = ""
+        if nonce := g.get("share_page_nonce"):
+            image_sources += " data:"
+            # Vite inlines small KaTeX fonts. KaTeX attaches layout styles to the math elements.
+            document_policy = (
+                f"; script-src 'self' 'nonce-{nonce}'; font-src 'self' data:; style-src-attr 'unsafe-inline'"
+            )
+        response.headers["Content-Security-Policy"] = (
+            f"default-src 'self'; img-src {image_sources}; media-src 'self' blob:; "
+            f"object-src 'none'; base-uri 'self'; frame-ancestors 'none'{document_policy}"
+        )
         if request.path.startswith("/api/"):
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["Pragma"] = "no-cache"

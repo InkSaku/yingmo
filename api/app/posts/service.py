@@ -3,6 +3,7 @@ import hashlib
 
 from sqlalchemy.exc import IntegrityError
 
+from app.access import readable_post_predicate
 from app.common.validation import SLUG_RE, normalize_name, slugify
 from app.extensions import db
 from app.models import (
@@ -30,6 +31,15 @@ def current_article_slug(post_id):
         )
     )
     return row.slug if row else None
+
+
+def resolve_public_article(slug):
+    post = db.session.scalar(
+        db.select(Post).join(ArticleSlug, ArticleSlug.post_id == Post.id).where(
+            ArticleSlug.slug == slug, Post.post_type == PostType.ARTICLE.value, readable_post_predicate(None),
+        )
+    )
+    return post, current_article_slug(post.id) if post else None
 
 
 def current_article_slugs(post_ids):
