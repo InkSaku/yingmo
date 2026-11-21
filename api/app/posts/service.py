@@ -117,10 +117,9 @@ def validate_publish(post, requested_slug=None):
             raise DomainError("VALIDATION_ERROR", "Article 发布时标题必填。", 422)
         if not isinstance(post.body, str) or not post.body.strip():
             raise DomainError("VALIDATION_ERROR", "Article 发布时正文不能为空。", 422)
-        slug = (requested_slug or post.slug_candidate or current_article_slug(post.id) or "").strip().lower()
-        if not SLUG_RE.fullmatch(slug):
-            raise DomainError("VALIDATION_ERROR", "Article Slug 格式不合法。", 422)
-        return slug
+        return normalize_article_slug(
+            requested_slug or post.slug_candidate or current_article_slug(post.id), required=True,
+        )
     if post.post_type == PostType.NOTE.value:
         has_body = bool(isinstance(post.body, str) and post.body.strip())
         has_cover = post.cover_media_id is not None
@@ -187,7 +186,13 @@ def update_article_slug(post, actor_id, slug):
         raise DomainError("RESOURCE_NOT_FOUND", "Article 不存在。", 404)
     if not post.was_published:
         return
-    normalized = slug.strip().lower() if isinstance(slug, str) else ""
-    if not SLUG_RE.fullmatch(normalized):
-        raise DomainError("VALIDATION_ERROR", "Article Slug 格式不合法。", 422)
-    reserve_article_slug(post, normalized)
+    reserve_article_slug(post, normalize_article_slug(slug, required=True))
+
+
+def normalize_article_slug(value, *, required=False):
+    slug = value.strip().lower() if isinstance(value, str) else ""
+    if (value is not None and not isinstance(value, str)) or (
+        (required or slug) and (len(slug) > 180 or not SLUG_RE.fullmatch(slug))
+    ):
+        raise DomainError("VALIDATION_ERROR", "文章网址需使用小写字母、数字和连字符，最多 180 个字符。", 422)
+    return slug or None

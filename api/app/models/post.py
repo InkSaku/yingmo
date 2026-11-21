@@ -47,6 +47,7 @@ class Post(db.Model):
         db.CheckConstraint("visibility IN ('public', 'private')", name="ck_posts_visibility"),
         db.CheckConstraint("moderation_status IN ('active', 'hidden')", name="ck_posts_moderation"),
         db.CheckConstraint("edit_version >= 1", name="ck_posts_edit_version"),
+        db.UniqueConstraint("author_id", "client_draft_key", name="uq_posts_author_client_draft_key"),
         db.Index("ix_posts_author_published", "author_id", "published_at"),
         db.Index("ix_posts_type_status_visibility_published", "post_type", "status", "visibility", "published_at"),
         db.Index("ix_posts_category_published", "category_id", "published_at"),
@@ -72,6 +73,7 @@ class Post(db.Model):
     show_location = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     external_video_url = db.Column(db.String(1000), nullable=True)
     slug_candidate = db.Column(db.String(180), nullable=True)
+    client_draft_key = db.Column(db.String(36), nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
     edit_version = db.Column(db.Integer, nullable=False, default=1, server_default="1")

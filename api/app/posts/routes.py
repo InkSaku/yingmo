@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from uuid import UUID
 
 from flask import Blueprint, request, url_for
 from flask_jwt_extended import jwt_required
@@ -20,7 +21,7 @@ from app.models import (
 )
 from app.posts.service import (
     DomainError, apply_category, apply_tags,
-    current_article_slug, lock_post, publish_post, resolve_public_article, update_article_slug,
+    current_article_slug, lock_post, normalize_article_slug, publish_post, resolve_public_article, update_article_slug,
 )
 from app.posts.browsing import estimate_reading_minutes, serialize_browse_posts, serialize_public_article
 from app.posts.revisions import (
@@ -157,7 +158,7 @@ def _apply_patch(post, actor, data):
     allowed = {
         "post_type", "title", "summary", "body", "content_format", "cover_media_id",
         "category_id", "tag_names", "visibility", "occurred_at",
-        "location", "mood", "show_location", "external_video_url", "slug",
+        "location", "mood", "show_location", "external_video_url", "slug", "attach_image_ids",
     }
     unknown = sorted(set(data) - allowed)
     if unknown:
@@ -225,31 +226,37 @@ def _apply_patch(post, actor, data):
     if "tag_names" in data:
         apply_tags(post, data["tag_names"])
 
+    if "attach_image_ids" in data:
+        ids = data["attach_image_ids"]
+        if not isinstance(ids, list) or len(ids) > 100 or any(type(item) is not int or item <= 0 for item in ids):
+            raise DomainError("VALIDATION_ERROR", "图片编号不合法。", 422)
+        for media_id in sorted(set(ids)):
+            _attach_image(post, actor, media_id)
+
     if "cover_media_id" in data:
         cover_id = data["cover_media_id"]
         if cover_id is not None and (isinstance(cover_id, bool) or not isinstance(cover_id, int)):
             raise DomainError("VALIDATION_ERROR", "cover_media_id 不合法。", 422)
         if cover_id is not None:
-            from app.models import Media
-            media = db.session.get(Media, cover_id)
-            if media is None or media.owner_id != actor.id or media.kind != "image" or (
-                media.bound_type is not None
-                and (media.bound_type != "post" or media.bound_id != post.id)
-            ):
-                raise DomainError("RESOURCE_NOT_FOUND", "封面媒体不存在。", 404)
-            media.bound_type = "post"
-            media.bound_id = post.id
+            _attach_image(post, actor, cover_id)
         post.cover_media_id = cover_id
 
     if "slug" in data and post.was_published:
         update_article_slug(post, actor.id, data["slug"])
     elif "slug" in data:
-        slug = data["slug"]
-        from app.common.validation import SLUG_RE
-        normalized = slug.strip().lower() if isinstance(slug, str) else ""
-        if normalized and not SLUG_RE.fullmatch(normalized):
-            raise DomainError("VALIDATION_ERROR", "Article Slug 格式不合法。", 422)
-        post.slug_candidate = normalized or None
+        post.slug_candidate = normalize_article_slug(data["slug"])
+
+
+def _attach_image(post, actor, media_id):
+    with db.session.no_autoflush:
+        media = db.session.scalar(db.select(Media).where(Media.id == media_id).with_for_update())
+    if media is None or media.owner_id != actor.id or media.kind != "image" or (
+        media.status != "active" or media.deleted_at is not None
+        or (media.bound_type is not None and (media.bound_type != "post" or media.bound_id != post.id))
+    ):
+        raise DomainError("RESOURCE_NOT_FOUND", "图片不存在或已用于另一篇文章。", 404)
+    media.bound_type = "post"
+    media.bound_id = post.id
 
 
 @bp.post("/preview")
@@ -455,22 +462,53 @@ def get_by_slug(slug):
 @jwt_required(locations=["headers"])
 def create_post():
     actor = current_user()
-    data = request.get_json(silent=True) or {}
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    data = request.get_json(silent=True)
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        return error_response("VALIDATION_ERROR", "请求体必须是 JSON 对象。", 422)
     post_type = data.get("post_type", PostType.ARTICLE.value)
-    if post_type not in {PostType.ARTICLE.value, PostType.NOTE.value}:
+    if post_type not in (PostType.ARTICLE.value, PostType.NOTE.value):
         return error_response("VALIDATION_ERROR", "post_type 必须是 article 或 note。", 422)
-    post = Post(author_id=actor.id, post_type=post_type)
-    db.session.add(post)
-    db.session.flush()
+    key = data.pop("client_draft_key", None)
+    if key is not None:
+        try:
+            key = str(UUID(key))
+        except (AttributeError, TypeError, ValueError):
+            return error_response("VALIDATION_ERROR", "草稿编号不合法。", 422)
+        existing = _find_client_draft(actor.id, key)
+        if existing is not None:
+            return _replayed_draft(existing)
+
+    author_id = actor.id
+    post = Post(author_id=author_id, post_type=post_type, client_draft_key=key)
     try:
+        db.session.add(post)
+        db.session.flush()
         _apply_patch(post, actor, data)
         db.session.commit()
     except DomainError as error:
         db.session.rollback()
         return _handle_domain(error)
+    except IntegrityError:
+        db.session.rollback()
+        existing = _find_client_draft(author_id, key) if key else None
+        if existing is not None:
+            return _replayed_draft(existing)
+        return error_response("DUPLICATE_RESOURCE", "资源与现有数据冲突。", 409)
     return success_response(_serialize(post, management=True), 201)
+
+
+def _find_client_draft(author_id, key):
+    return db.session.scalar(db.select(Post).where(Post.author_id == author_id, Post.client_draft_key == key))
+
+
+def _replayed_draft(post):
+    if post.deleted_at is not None:
+        return error_response("DRAFT_DELETED", "这篇草稿已删除。", 404)
+    return success_response(_serialize(post, management=True), meta={"replayed": True})
 
 
 @bp.patch("/<int:post_id>")
@@ -526,9 +564,24 @@ def publish(post_id):
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        return error_response("VALIDATION_ERROR", "请求体必须是 JSON 对象。", 422)
+    expected_version = None
     try:
-        publish_post(post, actor.id, data.get("slug"))
+        payload, expected_version = _extract_expected_version(data)
+        if expected_version is not None and expected_version != post.edit_version:
+            return _edit_conflict(post, expected_version)
+        slug = payload.pop("slug", None)
+        if slug is not None:
+            slug = normalize_article_slug(slug)
+        if payload:
+            if post.status != PostStatus.DRAFT.value:
+                raise DomainError("VALIDATION_ERROR", "已发布的文章请使用保存修改。", 422)
+            _apply_patch(post, actor, payload)
+        publish_post(post, actor.id, slug)
         db.session.commit()
     except (DomainError, IntegrityError, StaleDataError) as error:
         db.session.rollback()
@@ -536,11 +589,11 @@ def publish(post_id):
             current = db.session.get(Post, post_id)
             if current is None or current.deleted_at is not None:
                 return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-            if current is not None and current.status in {
+            if expected_version is None and current.status in {
                 PostStatus.PUBLISHED.value, PostStatus.ARCHIVED.value,
             }:
                 return success_response(_serialize(current, management=True))
-            return _edit_conflict(current, data.get("expected_version"))
+            return _edit_conflict(current, expected_version)
         if isinstance(error, IntegrityError):
             return error_response("DUPLICATE_RESOURCE", "该 Article Slug 已被占用。", 409)
         return _handle_domain(error)
@@ -572,11 +625,16 @@ def delete_post(post_id):
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    if not post.was_published:
-        db.session.delete(post)
-    else:
-        post.deleted_at = utcnow()
-    db.session.commit()
+    # Retain the ID and retry key so a delayed save cannot recreate a deleted draft.
+    post.deleted_at = utcnow()
+    try:
+        db.session.commit()
+    except StaleDataError:
+        db.session.rollback()
+        current = db.session.get(Post, post_id)
+        if current is None or current.deleted_at is not None:
+            return success_response(None)
+        return _edit_conflict(current)
     return success_response(None)
 
 
@@ -601,6 +659,18 @@ def my_posts():
         if post_type not in {PostType.ARTICLE.value,PostType.NOTE.value}:
             return error_response("VALIDATION_ERROR","post_type 不合法。",422)
         stmt=stmt.where(Post.post_type==post_type)
+    group = request.args.get("group")
+    if group == "draft":
+        stmt = stmt.where(Post.status == PostStatus.DRAFT.value)
+    elif group == "published":
+        stmt = stmt.where(Post.status == PostStatus.PUBLISHED.value, Post.visibility == PostVisibility.PUBLIC.value)
+    elif group == "private":
+        stmt = stmt.where(or_(
+            Post.status == PostStatus.ARCHIVED.value,
+            and_(Post.status == PostStatus.PUBLISHED.value, Post.visibility == PostVisibility.PRIVATE.value),
+        ))
+    elif group is not None:
+        return error_response("VALIDATION_ERROR", "文章分组不合法。", 422)
     q=(request.args.get("q") or "").strip()
     if q:
         if len(q)>100:

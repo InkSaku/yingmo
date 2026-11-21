@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone
 from html.parser import HTMLParser
 from io import BytesIO
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import pytest
 from flask_jwt_extended import create_access_token
@@ -554,6 +555,88 @@ def test_post_and_upload_writes_require_the_author(app, client, author):
     assert saved["body"] == "保存完毕。"
     assert saved["edit_version"] > draft["edit_version"]
     response_data(client.post(f"{post_path}/publish", headers=author, json={}))
+
+
+def test_studio_groups_only_author_articles_and_filters_before_pagination(client, author):
+    draft = create_article(client, author, "studio-draft", published=False, visibility="private")
+    public = create_article(client, author, "studio-public")
+    private = create_article(client, author, "studio-private", visibility="private")
+    archived = create_article(client, author, "studio-archived")
+    response_data(client.post(f"{POSTS}/{archived['id']}/archive", headers=author))
+    response_data(client.post(POSTS, headers=author, json={"post_type": "note", "body": "随记"}), 201)
+
+    url = f"{POSTS}/me?post_type=article&page_size=1"
+    assert client.get(f"{url}&group=draft").status_code == 401
+    assert client.get(f"{url}&group=unknown", headers=author).status_code == 422
+    for group, expected in (("draft", [draft]), ("published", [public]), ("private", [archived, private])):
+        for index, article in enumerate(expected, start=1):
+            response = client.get(f"{url}&group={group}&page={index}", headers=author)
+            actual = response_data(response)
+            assert [item["id"] for item in actual] == [article["id"]]
+            pages = response.get_json()["meta"]["pagination"]
+            assert (pages["total"], pages["has_next"]) == (len(expected), index < len(expected))
+
+
+def test_studio_draft_creation_can_be_retried_without_restoring_deleted_article(client, author):
+    key = str(uuid4())
+    draft = response_data(client.post(POSTS, headers=author, json={
+        "client_draft_key": key, "body": "本机稿",
+    }), 201)
+    path = f"{POSTS}/{draft['id']}"
+    saved = response_data(client.patch(f"{path}/autosave", headers=author, json={
+        "body": "另一窗口的后续内容", "expected_version": draft["edit_version"],
+    }))
+    replay = client.post(POSTS, headers=author, json={"client_draft_key": key, "body": "本机稿"})
+    assert response_data(replay)["edit_version"] == saved["edit_version"]
+    assert response_data(replay)["body"] == saved["body"]
+    assert replay.get_json()["meta"]["replayed"] is True
+    assert client.get(f"{POSTS}/me?group=draft", headers=author).get_json()["meta"]["pagination"]["total"] == 1
+
+    response_data(client.delete(path, headers=author))
+    assert client.post(POSTS, headers=author, json={"client_draft_key": key}).status_code == 404
+    assert client.get(f"{POSTS}/me/{draft['id']}", headers=author).status_code == 404
+    replacement = response_data(client.post(POSTS, headers=author, json={"client_draft_key": str(uuid4())}), 201)
+    assert replacement["id"] != draft["id"]
+
+
+def test_studio_publish_applies_settings_and_private_uploads_in_one_transaction(client, author):
+    create_article(client, author, "taken")
+    draft = create_article(client, author, "studio-publish", published=False)
+    photo, _ = upload_jpeg(client, author)
+    second, _ = upload_jpeg(client, author)
+    publish = f"{POSTS}/{draft['id']}/publish"
+    detail = f"{POSTS}/me/{draft['id']}"
+    body = f"稿件。\n\n[[ym-media:{photo['id']}]]"
+    fields = {
+        "expected_version": draft["edit_version"], "body": body, "title": "新的标题",
+        "attach_image_ids": [photo["id"], second["id"]], "cover_media_id": photo["id"],
+        "location": "私下记录的位置", "show_location": False,
+    }
+
+    assert client.get(photo["manage_display_path"]).status_code == 401
+    preview = client.get(photo["manage_display_path"], headers=author)
+    assert preview.mimetype == "image/webp"
+    assert client.get(photo["display_path"]).status_code == 404
+    assert client.post(publish, headers=author, json={**fields, "slug": "taken"}).status_code == 409
+    unchanged = response_data(client.get(detail, headers=author))
+    assert (unchanged["body"], unchanged["edit_version"], unchanged["bound_media"]) == (draft["body"], draft["edit_version"], [])
+    assert client.post(publish, headers=author, json={**fields, "expected_version": 9}).status_code == 409
+    assert client.post(publish, headers=author, json={**fields, "attach_image_ids": [9999]}).status_code == 404
+
+    saved = response_data(client.post(publish, headers=author, json={**fields, "slug": "published-together"}))
+    assert saved["status"] == "published" and len(saved["bound_media"]) == 2
+    public = response_data(article_detail(client, "published-together"))
+    assert public["title"] == "新的标题" and "location" not in public
+    assert [item["id"] for item in public["bound_media"]] == [photo["id"]]
+    assert client.get(photo["display_path"]).status_code == 200
+    assert client.get(second["display_path"]).status_code == 404
+    assert client.post(publish, headers=author, json=fields).status_code == 409
+
+    response_data(client.patch(f"{POSTS}/{draft['id']}", headers=author, json={
+        "expected_version": saved["edit_version"], "visibility": "private",
+    }))
+    assert article_detail(client, "published-together").status_code == 404
+    assert client.get(photo["display_path"]).status_code == 404
 
 
 def test_public_photo_derivatives_strip_exif(client, author):

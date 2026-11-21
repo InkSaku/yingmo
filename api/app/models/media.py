@@ -113,6 +113,11 @@ class Media(db.Model):
             data["content_sha256"] = self.content_sha256
             data["original_filename"] = self.original_filename
             data["manage_path"] = f"/api/v1/uploads/manage/images/{self.public_id}"
+            data["manage_display_path"] = (
+                None
+                if self.kind == MediaKind.LIVE_PHOTO_VIDEO
+                else f"/api/v1/uploads/manage/images/{self.public_id}/display"
+            )
             data["manage_thumbnail_path"] = (
                 None
                 if self.kind == MediaKind.LIVE_PHOTO_VIDEO

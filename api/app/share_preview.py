@@ -65,7 +65,7 @@ def _document(title, *, share=None, status=200):
     except FileNotFoundError:
         # Vite still owns the development UI when there is no production build.
         index = render_template("share_document.html", head=head, status=status,
-                                dev_url=share["url"] if share else _site_url("/"))
+                                dev_url=share["url"] if share else _site_url(request.path if status == 200 else "/"))
     else:
         g.share_page_nonce = token_urlsafe(18)
         index = index.replace("__YINGMO_THEME_NONCE__", g.share_page_nonce, 1)
@@ -93,6 +93,12 @@ def album_page():
         "title": "相册", "description": ALBUM_DESCRIPTION, "url": _site_url(url_for("share_preview.album_page")),
         "type": "website", "images": _share_images(photo, endpoint="share_preview.album_image"),
     })
+
+
+@bp.get("/studio", strict_slashes=False)
+@bp.get("/studio/<path:entry>", strict_slashes=False)
+def studio_page(entry=None):
+    return _document("写作后台 · 映墨")
 
 
 @bp.get("/posts/<slug>", strict_slashes=False)

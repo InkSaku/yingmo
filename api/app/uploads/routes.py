@@ -417,6 +417,22 @@ def owner_thumbnail(public_id):
     return send_file(BytesIO(payload),mimetype="image/webp" if media.thumbnail_key else media.mime_type,conditional=False,max_age=0)
 
 
+@bp.get("/manage/images/<public_id>/display")
+@jwt_required(locations=["headers"])
+def owner_display(public_id):
+    actor = current_user()
+    if actor is None:
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    media = db.session.scalar(db.select(Media).where(
+        Media.public_id == public_id, Media.owner_id == actor.id,
+        Media.deleted_at.is_(None), Media.kind.in_(("image", "live_photo_image")),
+    ))
+    payload = read_image_display(media) if media is not None else None
+    if payload is None:
+        return error_response("RESOURCE_NOT_FOUND", "图片不存在。", 404)
+    return send_file(BytesIO(payload), mimetype="image/webp", conditional=False, max_age=0)
+
+
 @bp.get("/manage/images/<public_id>/original")
 @jwt_required(locations=["headers"])
 def owner_original(public_id):
