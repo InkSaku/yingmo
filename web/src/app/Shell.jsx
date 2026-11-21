@@ -20,7 +20,7 @@ function applyTheme(theme) {
   else document.documentElement.dataset.theme = theme
 }
 
-function ThemeToggle() {
+export function ThemeToggle() {
   const [theme, setTheme] = useState(readTheme)
 
   useEffect(() => {

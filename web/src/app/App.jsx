@@ -5,12 +5,14 @@ import { StudioAccess } from './auth/RouteGuards.jsx'
 import { Header } from './Shell.jsx'
 import { LoginPage } from '../pages/LoginPage.jsx'
 import { NotFoundPage } from '../pages/NotFoundPage.jsx'
-import { StudioPage } from '../pages/studio/StudioPage.jsx'
 
 const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
 const WelcomePage = lazy(() => import('../pages/WelcomePage.jsx'))
 const PostPage = lazy(() => import('../pages/PostPage.jsx'))
 const AlbumPage = lazy(() => import('../pages/AlbumPage.jsx'))
+const StudioLayout = lazy(() => import('../pages/studio/StudioLayout.jsx'))
+const StudioPage = lazy(() => import('../pages/studio/StudioPage.jsx'))
+const StudioEditorPage = lazy(() => import('../pages/studio/StudioEditorPage.jsx'))
 
 export function App() {
   const { pathname } = useLocation()
@@ -20,7 +22,7 @@ export function App() {
     let label = '页面不存在'
     if (path === '/') label = ''
     if (path === '/album') label = '相册'
-    if (path === '/studio') label = '写作后台'
+    if (/^\/studio(?:\/|$)/.test(path)) label = '写作后台'
     if (DevKit && path === '/dev/kit') label = '组件预览'
     document.title = label ? `${label} · 映墨` : '映墨'
   }, [pathname])
@@ -33,10 +35,13 @@ export function App() {
       <Route path="/studio" caseSensitive element={
         <AuthProvider>
           <StudioAccess guest={<LoginPage />}>
-            <StudioPage />
+            <Suspense fallback={null}><StudioLayout /></Suspense>
           </StudioAccess>
         </AuthProvider>
-      } />
+      }>
+        <Route index element={<StudioPage />} />
+        <Route path=":entry" caseSensitive element={<StudioEditorPage />} />
+      </Route>
       {DevKit && (
         <Route path="/dev/kit" caseSensitive element={
           <>

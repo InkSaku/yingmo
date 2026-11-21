@@ -54,5 +54,10 @@ export function useCursorPages(getPage, pageSize, initialSize = pageSize) {
   return {
     items, hasMore: Boolean(nextCursor), loading, error,
     loadNextPage: () => loadPage(nextCursor, nextCursor ? pageSize : initialSize),
+    reload: () => {
+      pending.current?.abort()
+      pending.current = null
+      return loadPage(null, initialSize)
+    },
   }
 }

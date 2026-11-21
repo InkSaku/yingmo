@@ -74,7 +74,7 @@ function requestUrl(path) {
   return path.startsWith("/api/") ? path : `${apiBase}${path}`;
 }
 
-async function send(path, { body, headers: customHeaders, redirect = "error", ...options } = {}, token = null) {
+async function send(path, { body, headers: customHeaders, redirect = "error", responseType, ...options } = {}, token = null) {
   const url = requestUrl(path);
   const headers = new Headers(customHeaders);
   const hasBody = body !== undefined && body !== null;
@@ -97,8 +97,15 @@ async function send(path, { body, headers: customHeaders, redirect = "error", ..
     throw new ApiError("无法连接服务器，请稍后重试。");
   }
 
+  const headerRequestId = response.headers.get("X-Request-ID");
+  if (response.ok && responseType === "image") {
+    if (!response.headers.get("Content-Type")?.startsWith("image/")) {
+      throw new ApiError("服务器返回了无法识别的图片。", { code: "UNEXPECTED_RESPONSE", requestId: headerRequestId });
+    }
+    return { data: await response.blob(), meta: null, requestId: headerRequestId };
+  }
   const payload = await response.json().catch(() => null);
-  const requestId = payload?.request_id ?? response.headers.get("X-Request-ID");
+  const requestId = payload?.request_id ?? headerRequestId;
   if (!response.ok || payload?.ok === false) {
     throw new ApiError(payload?.error?.message || `请求失败（${response.status}）。`, {
       status: response.status,

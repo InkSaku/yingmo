@@ -49,14 +49,14 @@ function photoParagraph(node) {
   return child.localName === 'img' ? child : null
 }
 
-function renderImage(node, key, { mediaById, photos }, standalone = false) {
+function renderImage(node, key, { mediaById, photos, imageComponent }, standalone = false) {
   const media = mediaById.get(mediaId(node))
   if (!media) return null
 
   const alt = node.getAttribute('alt') || undefined
-  const canOpen = !node.closest('a') && publicImagePath(media)
+  const canOpen = !imageComponent && !node.closest('a') && publicImagePath(media)
   if (canOpen && !photos.has(media.id)) photos.set(media.id, { media, alt })
-  const Photo = canOpen ? GalleryPhoto : PublicImage
+  const Photo = imageComponent || (canOpen ? GalleryPhoto : PublicImage)
   if (!standalone) return <Photo key={key} media={media} alt={alt} className="content-inline-image" />
 
   return (
@@ -150,9 +150,9 @@ function renderChildren(parent, prefix, context, repeatedTitle = null) {
   return children
 }
 
-export function renderMarkdown({ html, media = EMPTY_MEDIA, title, cover }) {
+export function renderMarkdown({ html, media = EMPTY_MEDIA, title, cover, imageComponent }) {
   const photos = new Map()
-  if (publicImagePath(cover)) photos.set(cover.id, { media: cover })
+  if (!imageComponent && publicImagePath(cover)) photos.set(cover.id, { media: cover })
   if (!html) return { content: null, photos: [...photos.values()] }
 
   // 模板的内容保持离线，直到 React 渲染允许的节点。
@@ -169,7 +169,7 @@ export function renderMarkdown({ html, media = EMPTY_MEDIA, title, cover }) {
   }
 
   const mediaById = new Map(media.map((item) => [Number(item.id), item]))
-  const context = { mediaById, photos }
+  const context = { mediaById, photos, imageComponent }
   const first = template.content.firstElementChild
   const repeatedTitle = title && first?.localName === 'h1' && headingText(first.textContent) === headingText(title) ? first : null
   const content = renderChildren(template.content, 'body', context, repeatedTitle)
