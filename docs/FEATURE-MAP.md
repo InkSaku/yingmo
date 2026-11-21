@@ -23,7 +23,7 @@
 |---|---|---|---|---|
 | 公开阅读接口 | B0 | **后端已完成**：最新文章、按 slug 阅读、相册照片与公开图片。公开接口按 D-032 筛选内容与地点字段。路径和分页见下文 | `api:access.py`、`posts/browsing.py`、`posts/routes.py`、`uploads/routes.py`；`models/post.py` 使用 `public` / `private` 与 `show_location` | `be:posts/routes.py` 的 `GET /posts`、`/posts/slug/<slug>`；`be:uploads/routes.py` 的 `/uploads/images/<public_id>`、`/thumbnail`、`/gallery/<public_id>` |
 | 照片隐私 | B0 | **已完成**。公开图片只有重新编码的展示图与缩略图，不带 EXIF / GPS。前端按比例占位，接近视口才直接加载图片（D-032） | `api:media_memory.py` 的 `encode_image_derivatives`；作者下载用 `/uploads/manage/images/<public_id>/original`。`web:media/PublicImage.jsx`、`useNearViewport.js` | — |
-| 作者登录 | B0 | **已完成**。用 `flask create-admin` 创建作者，用 `flask reset-password` 重置密码并使已有会话失效。`/studio` 显示「进入 / 映墨」登录页或可退出的后台占位页（D-031） | `api:auth/routes.py`、`common/auth.py`、`models/session.py`、`commands.py`。`web:api/client.js`、`app/auth/AuthProvider.jsx`、`RouteGuards.jsx`、`AuthLayout.jsx`、`pages/LoginPage.jsx`、`pages/studio/StudioPage.jsx` | `fe:contexts/AuthContext.jsx`、`lib/api.js`、`authInvalidation.js` |
+| 作者登录 | B0 | **已完成**。用 `flask create-admin` 创建作者，用 `flask reset-password` 重置密码并使已有会话失效。`/studio` 和编辑页由同一会话验证，未登录时显示「进入 / 映墨」（D-031） | `api:auth/routes.py`、`common/auth.py`、`models/session.py`、`commands.py`。`web:api/client.js`、`app/auth/AuthProvider.jsx`、`RouteGuards.jsx`、`AuthLayout.jsx`、`pages/LoginPage.jsx`、`pages/studio/StudioLayout.jsx` | `fe:contexts/AuthContext.jsx`、`lib/api.js`、`authInvalidation.js` |
 | 公开外壳与深色模式 | B0 | **已完成**。公开页头提供字标和主题切换（跟随系统 / 浅色 / 深色）。导航项随页面完成加入。首页叙事沿用 D-027 的固定昼—夜—昼 | `web:app/Shell.jsx`、`motion/usePaperMotion.js`、`pages/NotFoundPage.jsx` | `fe:contexts/ThemeContext.jsx`、`components/ThemeControl.jsx` |
 | 首页 | B1 | **已完成**。已接入作者的故事线和图片（D-038），含响应式首图与短片四镜。两个剧场和夜章之后是「最近写的」，胶囊可直达列表。公开文章按游标加载，键盘翻页后聚焦首条新文章。从文章后退时重新读取同样篇数并返回原条目（D-036）。条目展示北京时间、摘要和封面缩略图（D-028） | `web:pages/WelcomePage.jsx`、`styles/story.css`、`assets/story/`、`api/posts.js`、`data/useLatest.js`、`ui/PostEntry.jsx` | `fe:pages/LandingPage.jsx`（只参考文案） |
 | 内容渲染 | B1 | **已移植**：后端安全 HTML → React。正文图片用同篇响应里的公开媒体，卷首承接正文里独立成段的封面。连续照片按原比例两张等高排一行，组内独占一行的末张限高 `70vh`，680px 及以下一列。公式和代码高亮按需加载，代码可复制，站内文章链接交给路由 | `api:common/markdown.py`（`render_safe_markdown`）；`web:content/`、`styles/content.css` | `fe:components/ProtectedMarkdown.jsx`、`ProtectedMath.jsx`、`ProtectedCodeBlock.jsx`；`lib/markdownRender.js`、`contentLinks.js`、`postMedia.js`、`mathRender.js`、`codeHighlight.js`、`headingAnchors.js`、`internalMedia.js`、`codeFont.js`。P2：`RichMarkdownBlock.jsx`、`lib/textDiagram*.js`、`lib/flowDiagram*.js` |
@@ -31,7 +31,7 @@
 | 照片灯箱 | B1–B2 | **已接入**卷首、正文与相册。文章封面排在第一张，后续照片按正文顺序去重，放大使用公开展示图。支持拿起放回、左右翻、下拉关闭、双指缩放和键盘操作。关闭后滚到最后查看的照片并还焦点。相册灯箱可打开当前照片的原文 | `web:media/PhotoGallery.jsx`、`MediaLightbox.jsx`、`lightboxGestures.js`、`motion/photoFlight.js` | `fe:contexts/MediaLightboxContext.jsx`、`components/MediaLightbox.jsx`；`lib/mediaGallery.js`、`lightboxGesture.js`、`photoContinuity.js` |
 | 分享预览 | B1–B2 | **已接入** `/`、`/posts/<slug>` 和 `/album`。Flask 在原始 HTML 中写入标题、摘要、`og:*` 和 canonical。文章用公开封面，相册用最新公开照片，缺图时用首页照片。展示图居中裁切成横版与方形 JPEG（D-035、D-039）。旧公开 slug 返回 301，草稿和「仅自己」返回 404 | `api:share_preview.py`、`templates/share_head.html`、`posts/service.py`、`web/index.html` | 旧版没有 |
 | 相册 | B2 | **已完成** `/album`。按媒体时间倒序分页，横、竖、方三种相框混排，接近视口才加载。照片墙和灯箱都可打开原文，后退恢复浏览位置。服务端排除标记为插画的媒体（D-034、D-039） | `web:pages/AlbumPage.jsx`、`data/useAlbum.js`、`media/PublicImage.jsx`、`styles/album.css`；`api:uploads/routes.py`、`media_memory.py` | `be:uploads/routes.py` 的 `/uploads/manage/gallery`（作者自己的照片墙，可参考查询）；`be:collections/routes.py` 的 `/collections/<slug>/media`（汇总照片的写法） |
-| 写作 | B3 | `/studio`：文章管理（草稿 / 已发布 / 仅自己）、Markdown 源码 + 实时预览（D-012）、格式工具栏、粘贴与拖拽上传、自动保存与离线草稿、发布设置（标题、Slug、封面、公开 / 仅自己、显示地点） | `api:posts/routes.py`、`posts/service.py`、`uploads/routes.py`、`models/post.py` 的 `ArticleSlug` | `fe:pages/WritePage.jsx`（1703 行，只抄逻辑）；`components/PublishDialog.jsx`、`PostMediaManager.jsx`、`UploadProgress.jsx`、`ConfirmDialog.jsx`；`lib/draftAutosave.js`、`offlineDraft.js`、`imageUpload.js`、`articleSlug.js`（依赖 `pinyin-pro`）、`markdownToolbar.js`；`fe:pages/MyPostsPage.jsx`；接口 `POST /posts`、`PATCH /posts/<id>`、`PATCH /posts/<id>/autosave`、`POST /posts/<id>/publish`、`POST /posts/preview`、`DELETE /posts/<id>`、`GET /posts/me`、`GET /posts/me/<id>`、`POST /uploads/images`、`POST|DELETE /uploads/<id>/bind`。丢弃 `WritingSketches`、`lib/paperCrumple.js`、`paperBallArt.js` |
+| 写作 | B3 | **已完成**。`/studio` 按草稿、已发布、仅自己筛选并管理文章，历史归档也可在「仅自己」打开。`/studio/new` 新建，`/studio/<id>` 接着写。Markdown 实时预览复用阅读页渲染，图片支持选择文件、粘贴和拖拽。草稿自动保存并在断网时保留本机修改（D-012），已发布文章由作者手动保存。发布设置管理标题、网址、封面、可见范围和地点（D-032） | `web:pages/studio/`、`api/studio.js`、`data/useStudioArticle.js`、`content/MarkdownContent.jsx`。`api:posts/routes.py`、`posts/service.py`、`uploads/routes.py`、`models/post.py` | `fe:pages/WritePage.jsx`、`pages/MyPostsPage.jsx`；`components/PublishDialog.jsx`、`PostMediaManager.jsx`；`lib/draftAutosave.js`、`offlineDraft.js`、`imageUpload.js`、`articleSlug.js`、`markdownToolbar.js`。丢弃 `WritingSketches`、`lib/paperCrumple.js`、`paperBallArt.js` |
 
 ### 公开接口（前缀 `/api/v1`）
 
@@ -44,6 +44,15 @@
 | `GET /share/album/<public_id>/wide.jpg` 与 `/square.jpg` | 相册照片的横版和方形 JPEG。每次读取按相册的可见范围核对，超出范围时返回 404 |
 
 列表可传 `page_size`（1–100）。下一页带回 `meta.next_cursor` 的值作为 `cursor`，该值为 `null` 时到达末页。接口日期为 UTC。文章仅在 `show_location` 为 `true` 时返回 `location` 和 `mood`。作者通过 `GET /posts/me/<id>` 读取保存的完整字段。
+
+### 作者写作接口（前缀 `/api/v1`）
+
+| 路径 | 用途 |
+|---|---|
+| `GET /posts/me?post_type=article&group=<group>`、`GET /posts/me/<id>` | 按 `draft`、`published`、`private` 分组，分页读取作者文章列表与详情 |
+| `POST /posts`、`PATCH /posts/<id>/autosave`、`PATCH /posts/<id>` | 首次保存传 `client_draft_key`，后续写入用 `expected_version` 核对版本。可随正文提交新图的 `attach_image_ids` |
+| `POST /posts/<id>/publish`、`DELETE /posts/<id>` | 发布时一并写入正文与设置，并核对版本。删除后公开文章、分享图和配图随即失效 |
+| `POST /posts/preview`、`POST /uploads/images`、`GET /uploads/manage/images/<public_id>/display` | 安全 Markdown 渲染、上传原图、读取需要作者权限的 WebP 展示图 |
 
 ---
 
