@@ -435,6 +435,27 @@
   font-size: .78rem;
 }
 
+/* 稿纸眉头：哪天起笔或发表、写了多少字，下面一道发丝线 */
+.canvas-masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  margin: 0 0 clamp(1.15rem, 2.6vw, 1.9rem);
+  padding-block-end: .7rem;
+  border-block-end: 1px solid var(--ps-hairline);
+  color: var(--ps-text-muted);
+  font-size: .8rem;
+  font-weight: 500;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.canvas-masthead-kicker {
+  color: var(--ps-text);
+  font-weight: 600;
+}
+
 /* Ghost 式轻题图区 */
 .canvas-cover-zone {
   margin-block-end: clamp(1rem, 2.2vw, 1.65rem);
@@ -807,6 +828,133 @@
   overflow: hidden;
   background: transparent;
   color: var(--ps-text-body);
+  caret-color: var(--ps-text);
+}
+
+/* 着墨层：透明文本框下面垫一层同字位的源码，只改颜色和底色。
+   不改字号、字重和内外边距，否则光标会和字错开。 */
+.canvas-body-grid[data-inked] {
+  --ink-band: color-mix(in srgb, var(--ps-text) 4.5%, transparent);
+  --ink-band-math: color-mix(in srgb, var(--ps-crayon-blue) 8%, transparent);
+  --ink-mark: color-mix(in srgb, var(--ps-text-muted) 72%, transparent);
+  --ink-math: color-mix(in srgb, var(--ps-crayon-blue) 62%, var(--ps-text));
+  --ink-band-bleed: 14px;
+}
+.canvas-body-grid[data-inked] .canvas-body-input,
+.canvas-body-grid[data-inked] .canvas-body-input::selection {
+  color: transparent;
+}
+.canvas-ink-layer {
+  visibility: visible;
+  isolation: isolate;
+  color: var(--ps-text-body);
+}
+.ink-line {
+  position: relative;
+}
+.ink-line[data-kind="heading"] {
+  color: var(--ps-text);
+  -webkit-text-stroke: .5px currentColor;
+}
+.ink-line[data-kind="heading"][data-level="2"]::after {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: .2em;
+  block-size: 1px;
+  background: var(--ps-hairline);
+  content: "";
+}
+.ink-line[data-kind="quote"] {
+  color: var(--ps-text-muted);
+}
+.ink-line[data-kind="quote"]::before {
+  position: absolute;
+  inset-block: .35em;
+  inset-inline-start: calc(-1 * var(--ink-band-bleed));
+  inline-size: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ps-text-muted) 45%, transparent);
+  content: "";
+}
+.ink-line:is([data-kind="code"], [data-kind="fence"]) {
+  color: var(--ps-text);
+}
+.ink-line[data-block]::before {
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--ink-band-bleed));
+  background: var(--ink-band);
+  content: "";
+}
+.ink-line[data-block="math"] {
+  color: var(--ink-math);
+}
+.ink-line[data-block="math"]::before {
+  background: var(--ink-band-math);
+}
+/* 运行结果：不铺底，只在页边画一道虚线，像打印出来夹在稿子里的纸条 */
+.ink-line[data-block="output"] {
+  color: var(--ps-text-muted);
+}
+.ink-line[data-block="output"]::before {
+  inset-inline-end: auto;
+  inline-size: 0;
+  border-inline-start: 2px dotted color-mix(in srgb, var(--ps-text-muted) 55%, transparent);
+  background: none;
+}
+.ink-line[data-block]:is([data-edge="start"], [data-edge="both"])::before {
+  inset-block-start: -.32em;
+  border-start-start-radius: 10px;
+  border-start-end-radius: 10px;
+}
+.ink-line[data-block]:is([data-edge="end"], [data-edge="both"])::before {
+  inset-block-end: -.32em;
+  border-end-start-radius: 10px;
+  border-end-end-radius: 10px;
+}
+.ink-line[data-block="output"]::before {
+  border-radius: 0;
+}
+.ink[data-ink="mark"],
+.ink-line:is([data-kind="rule"], [data-kind="fence"], [data-kind="math-fence"]) {
+  color: var(--ink-mark);
+  -webkit-text-stroke-width: 0;
+}
+.ink[data-ink="lang"] {
+  color: var(--ps-text-muted);
+}
+.ink[data-ink="bullet"] {
+  color: var(--ps-text);
+  -webkit-text-stroke: .4px currentColor;
+}
+.ink[data-ink="strong"] {
+  color: var(--ps-text);
+  -webkit-text-stroke: .4px currentColor;
+}
+.ink[data-ink="link"] {
+  color: var(--ps-text);
+  text-decoration: underline 1px color-mix(in srgb, var(--ps-text-muted) 60%, transparent);
+  text-underline-offset: .22em;
+}
+/* 行内代码、公式与图片占位：用阴影假装内边距，不占字位 */
+.ink:is([data-ink="code"], [data-ink="media"], [data-ink="math"]) {
+  border-radius: 4px;
+  background: var(--ink-band);
+  box-shadow: 0 0 0 2px var(--ink-band);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.ink[data-ink="code"] {
+  color: var(--ps-text);
+}
+.ink[data-ink="math"] {
+  background: var(--ink-band-math);
+  box-shadow: 0 0 0 2px var(--ink-band-math);
+  color: var(--ink-math);
+}
+.ink[data-ink="media"] {
+  color: var(--ps-text-muted);
 }
 .canvas-body-input::placeholder {
   color: var(--ps-text-muted);
@@ -999,48 +1147,14 @@
   pointer-events: none;
   transition: opacity .28s var(--ps-ease-out);
 }
-.canvas-foot-left,
-.canvas-foot-right {
+.canvas-foot-left {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   pointer-events: auto;
 }
-.canvas-foot-right {
-  padding: 4px 8px 4px 12px;
-  border: 1px solid var(--ps-hairline);
-  border-radius: var(--ps-radius-pill);
-  background: var(--ps-paper);
-}
 .canvas-foot-insert {
   position: relative;
-}
-.canvas-foot-stats,
-.canvas-foot-cmd {
-  color: var(--ps-text-muted);
-  font-size: .78rem;
-  font-variant-numeric: tabular-nums;
-}
-.canvas-foot-cmd {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-block-size: 24px;
-  padding: 2px 4px 2px 10px;
-  border: 0;
-  border-inline-start: 1px solid var(--ps-hairline);
-  border-radius: 0;
-  background: transparent;
-  font-size: .75rem;
-  cursor: pointer;
-  transition: color .18s ease;
-}
-.canvas-foot-cmd-keys {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-family: var(--ps-font-mono);
-  font-size: .72rem;
 }
 
 /* 右侧无框校样（只在展开校样时挂载） */
@@ -2054,9 +2168,6 @@
     border-color: color-mix(in srgb, var(--ps-ink) 26%, transparent);
     color: var(--ps-text);
   }
-  .canvas-foot-cmd:hover {
-    color: var(--ps-text);
-  }
   .canvas-cover-ctrl:hover:not(:disabled) {
     background: var(--ps-paper-raised);
     color: var(--ps-text);
@@ -2137,13 +2248,7 @@
     position: static;
     padding-block: 0 max(5rem, calc(4.25rem + env(safe-area-inset-bottom, 0px)));
   }
-  .canvas-foot-right {
-    padding: 0;
-    border: 0;
-    background: transparent;
-  }
-  .canvas-foot-insert,
-  .canvas-foot-cmd { display: none; }
+  .canvas-foot-insert { display: none; }
   .canvas-editor[data-typing="true"] :is(.canvas-bar, .canvas-foot, .canvas-cover-actions, .canvas-gutter-handle) {
     opacity: 1;
   }
@@ -2174,6 +2279,7 @@
 }
 
 @media (max-width: 640px) {
+  .canvas-body-grid[data-inked] { --ink-band-bleed: 10px; }
   .canvas-palette-trigger { display: none; }
   .canvas-bar {
     gap: 6px 8px;
@@ -2194,13 +2300,7 @@
     position: static;
     padding-block: 0 max(5rem, calc(4.25rem + env(safe-area-inset-bottom, 0px)));
   }
-  .canvas-foot-right {
-    padding: 0;
-    border: 0;
-    background: transparent;
-  }
-  .canvas-foot-insert,
-  .canvas-foot-cmd { display: none; }
+  .canvas-foot-insert { display: none; }
   .studio-drawer {
     inline-size: 100vw;
     border-inline-start: 0;
@@ -2247,7 +2347,6 @@
     .canvas-insert-item,
     .canvas-bubble-btn,
     .canvas-foot,
-    .canvas-foot-cmd,
     .studio-drawer-backdrop,
     .studio-drawer,
     .studio-drawer-close,

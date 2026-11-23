@@ -101,6 +101,12 @@ export function dayDetail(value, now = new Date()) {
     : weekdayFormat.format(date)
 }
 
+// 写作后台稿纸眉头：2026年11月23日 星期一
+export function manuscriptDate(value) {
+  const date = (value && toDate(value)) || new Date()
+  return `${yearDayFormat.format(date)} ${weekdayFormat.format(date)}`
+}
+
 export function todayLine(now = new Date()) {
   return `${dayFormat.format(now)}，${weekdayFormat.format(now)}`
 }

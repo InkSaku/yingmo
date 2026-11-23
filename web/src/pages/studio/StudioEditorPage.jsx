@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { applyMarkdownFormat, extractMarkdownOutline, insertImagePlaceholders, measureTextareaRange } from '../../content/markdownEditing.js'
 import { continuationGapLabel, continuationLabel } from '../../data/continuations.js'
+import { manuscriptDate } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
 import { hasInvalidDraftSlug, studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
@@ -789,6 +790,16 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
           </div>
 
           <div className="canvas-sheet">
+            <p className="canvas-masthead">
+              <span>
+                <span className="canvas-masthead-kicker">{post?.status === 'published' ? '发表' : '起笔'}</span>
+                <span aria-hidden="true"> · </span>
+                <span>{manuscriptDate(post?.status === 'published' ? post.published_at : post?.created_at)}</span>
+              </span>
+              <span className="canvas-masthead-stats">
+                {stats.count.toLocaleString('zh-CN')} 字{stats.readingMinutes > 0 ? ` · 约 ${stats.readingMinutes} 分钟` : ''}
+              </span>
+            </p>
             <div className="canvas-cover-zone">
               {cover ? (
                 <figure
@@ -803,10 +814,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                     <button type="button" className="canvas-cover-ctrl" disabled={uploadBusy} onClick={pickCoverImage}>
                       <CoverImageIcon size={13} />
                       <span>更换</span>
-                    </button>
-                    <button type="button" className="canvas-cover-ctrl" onClick={() => openDrawer('settings')}>
-                      <SlidersIcon size={13} />
-                      <span>设置</span>
                     </button>
                     <button type="button" className="canvas-cover-ctrl is-danger" onClick={() => edit({ cover_media_id: null })}>
                       <TrashIcon size={13} />
@@ -930,26 +937,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               />
             </div>
           )}
-        </div>
-
-        <div className="canvas-foot-right">
-          <span className="canvas-foot-stats">
-            {stats.count.toLocaleString('zh-CN')} 字{stats.readingMinutes > 0 ? ` · 约 ${stats.readingMinutes} 分钟` : ''}
-          </span>
-          <button
-            type="button"
-            className="canvas-foot-cmd"
-            onClick={() => {
-              wakeChrome()
-              setPaletteOpen(true)
-            }}
-          >
-            <span className="canvas-foot-cmd-keys" aria-hidden="true">
-              <CommandIcon size={11} />
-              <span>K</span>
-            </span>
-            <span>指令</span>
-          </button>
         </div>
       </footer>
 

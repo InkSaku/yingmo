@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { markdownShortcut, measureTextareaRange } from '../content/markdownEditing.js'
+import { inkLines } from '../content/markdownInk.js'
 import { isNotebookFile } from '../data/notebookFile.js'
 import {
   BoldIcon,
@@ -104,6 +105,37 @@ export function QuickInsertPopover({ open, onClose, placement = 'gutter', busy, 
   )
 }
 
+// 着墨层：每个源码行一个块，块内只改颜色与底色，字位与文本框逐字对齐。
+// 末尾多垫一行，和文本框自增长时留出的空行一致。
+// 空行要放零宽空格撑出行高；行尾的换行符留在块里，块末尾的换行不会多出空行。
+const InkLayer = memo(function InkLayer({ lines }) {
+  return (
+    <div className="canvas-body-mirror canvas-ink-layer" aria-hidden="true">
+      {lines.map((item, index) => (
+        <div
+          key={index}
+          className="ink-line"
+          data-kind={item.kind}
+          data-block={item.block}
+          data-edge={item.edge}
+          data-level={item.level}
+        >
+          {item.parts.length
+            ? item.parts.map((part, partIndex) => (
+              part.kind
+                ? <span key={partIndex} className="ink" data-ink={part.kind}>{part.text}</span>
+                : part.text
+            ))
+            : '​'}
+          {/* 文本框里行尾的换行符也占宽度；块末尾补一个，换行位置才一致 */}
+          {index < lines.length - 1 ? '\n' : null}
+        </div>
+      ))}
+      <div className="ink-line">{'​'}</div>
+    </div>
+  )
+})
+
 const MOBILE_BAR_ITEMS = [
   { action: 'heading', label: '二级标题', Icon: HeadingIcon },
   { action: 'bold', label: '加粗', Icon: BoldIcon },
@@ -140,6 +172,7 @@ export function StudioSource({
   const [writing, setWriting] = useState(false)
   const [caretTop, setCaretTop] = useState(1)
   const plain = form.content_format === 'plain'
+  const inkedLines = useMemo(() => (plain ? [] : inkLines(form.body)), [form.body, plain])
 
   useEffect(() => () => window.clearTimeout(typingPulseRef.current), [])
 
@@ -262,10 +295,18 @@ export function StudioSource({
           </div>
         )}
 
-        <div className="canvas-body-grid" data-font={writingFont}>
-          <div className="canvas-body-mirror" aria-hidden="true">
-            {`${form.body || ''}\n\u200b`}
-          </div>
+        <div
+          className="canvas-body-grid"
+          data-font={writingFont}
+          data-inked={plain ? undefined : 'true'}
+        >
+          {plain ? (
+            <div className="canvas-body-mirror" aria-hidden="true">
+              {`${form.body || ''}\n\u200b`}
+            </div>
+          ) : (
+            <InkLayer lines={inkedLines} />
+          )}
           <textarea
             ref={input}
             id="studio-source"
