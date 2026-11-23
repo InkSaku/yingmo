@@ -32,7 +32,7 @@ function renderLink({ key, href, ...props }, children) {
   if (url.origin !== window.location.origin) {
     return <a key={key} href={href} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>
   }
-  if (url.pathname.startsWith('/posts/')) {
+  if (url.pathname.startsWith('/posts/') || /^\/notes(?:\/\d+)?\/?$/.test(url.pathname)) {
     return <Link key={key} to={`${url.pathname}${url.search}${url.hash}`} {...props}>{children}</Link>
   }
   return <a key={key} href={href} {...props}>{children}</a>

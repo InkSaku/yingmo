@@ -7,7 +7,9 @@ import { usePost } from '../data/usePost.js'
 import { useReadingSettings } from '../data/useReadingSettings.js'
 import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
 import { useReveal } from '../motion/usePaperMotion.js'
-import { ArticleOutline, ReadingSettings } from '../ui/ArticleTools.jsx'
+import { ArticleOutline, ReadingProgress, ReadingSettings } from '../ui/ArticleTools.jsx'
+import { ContinuationKicker, ContinuationLater, ContinuationSource } from '../ui/ContinuationViews.jsx'
+import { SiteFooter } from '../ui/SiteFooter.jsx'
 import { NotFoundPage } from './NotFoundPage.jsx'
 import '../styles/article.css'
 
@@ -27,9 +29,9 @@ function ArticleNeighbor({ post, next }) {
   return (
     <Link className={`article-neighbor${next ? ' article-neighbor-next' : ''}`} to={post.url}>
       <span className="article-neighbor-label">
-        {!next && <span aria-hidden="true">←</span>}
-        {next ? '下一篇' : '上一篇'}
-        {next && <span aria-hidden="true">→</span>}
+        {!next && <span className="article-neighbor-arrow" aria-hidden="true">←</span>}
+        <span>{next ? '下一篇' : '上一篇'}</span>
+        {next && <span className="article-neighbor-arrow" aria-hidden="true">→</span>}
       </span>
       <span className="article-neighbor-title">{post.title || '没有标题的文章'}</span>
     </Link>
@@ -42,32 +44,48 @@ function Article({ post, title, contentRef }) {
   useReveal(root)
 
   const { published_at: publishedAt, reading_minutes: minutes, cover_media: cover } = post
+  const summary = typeof post.summary === 'string' ? post.summary.trim() : ''
   const { content, photos } = useMemo(() => renderMarkdown({ html: post.rendered_html, media: post.bound_media, title, cover }),
     [post.rendered_html, post.bound_media, title, cover])
   const place = post.show_location ? [post.location, post.mood].filter(Boolean).join(' · ') : ''
 
   return (
     <div className="paper" ref={root}>
+      <ReadingProgress targetRef={contentRef} />
       <Header navigation />
-      <main>
-        <PhotoGallery as="article" className="ps-container article-page" photos={photos}>
+      <main className="ps-container article-shell" id="main" tabIndex={-1}>
+        <PhotoGallery as="article" className="article-page" photos={photos}>
           <header className="ps-narrow article-front settle">
-            <h1 className="ps-article-title" data-long={title.length > 70 || undefined}>{title}</h1>
+            <Link className="article-back" to="/posts">
+              <span className="article-back-arrow" aria-hidden="true">←</span>
+              <span>返回文章</span>
+            </Link>
+            <ContinuationKicker post={post} />
             <p className="article-meta">
               <time dateTime={publishedAt}>{dateLabel(publishedAt)}</time>
+              <span aria-hidden="true">·</span>
               <span>{minutes > 0 ? `约 ${minutes} 分钟阅读` : '少于 1 分钟'}</span>
+              {place && <span aria-hidden="true">·</span>}
               {place && <span>{place}</span>}
             </p>
+            <h1 className="ps-article-title" data-long={title.length > 70 || undefined}>{title}</h1>
           </header>
           {cover && <OpeningImage cover={cover} />}
           <div className="article-reading">
             <ArticleOutline outline={post.outline} />
             <ReadingSettings {...settings} />
             <div ref={contentRef} className="article-text" data-font={settings.font} data-size={settings.size}>
+              {summary && <p className="article-lead">{summary}</p>}
               {post.rendered_html !== undefined
                 ? <div className="markdown-content">{content}</div>
                 : <p className="article-plain-text">{post.body}</p>}
             </div>
+            {(post.continuation?.source || post.continuation?.later?.length > 0) && (
+              <div className="article-continuations ps-reveal">
+                <ContinuationSource post={post} />
+                <ContinuationLater post={post} />
+              </div>
+            )}
             {(post.previous || post.next) && (
               <nav className="article-neighbors ps-reveal" aria-label="相邻文章">
                 <ArticleNeighbor post={post.previous} />
@@ -76,6 +94,7 @@ function Article({ post, title, contentRef }) {
             )}
           </div>
         </PhotoGallery>
+        <SiteFooter />
       </main>
     </div>
   )
@@ -98,7 +117,7 @@ export default function PostPage() {
   const missing = error?.status === 404
 
   useEffect(() => {
-    const label = missing ? '页面不存在' : title
+    const label = missing ? '页面不存在' : (title || '文章')
     document.title = label ? `${label} · 映墨` : '映墨'
   }, [missing, title])
 
@@ -130,7 +149,13 @@ export default function PostPage() {
           ? <p className="ps-body ps-muted" role="status">正在打开文章…</p>
           : <>
               <h1 className="ps-h2">文章暂时打不开</h1>
-              <button className="ps-chip article-tool-toggle" type="button" onClick={retry}>重试</button>
+              <div className="not-found-actions">
+                <button className="ps-chip article-tool-toggle" type="button" onClick={retry}>重试</button>
+                <Link className="article-back" to="/posts">
+                  <span className="article-back-arrow" aria-hidden="true">←</span>
+                  <span>返回文章</span>
+                </Link>
+              </div>
             </>}
       </main>
     </div>

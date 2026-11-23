@@ -34,11 +34,12 @@ async function copyText(text) {
 }
 
 export function CodeBlock({ code, language }) {
+  const isOutput = language === 'output'
   const [highlighted, setHighlighted] = useState(null)
   const [feedback, setFeedback] = useState('')
 
   useEffect(() => {
-    if (!language || code.length > 50_000) return
+    if (!language || isOutput || code.length > 50_000) return
     let active = true
     import('highlight.js/lib/common').then(({ default: hljs }) => {
       if (!active || !hljs.getLanguage(language)) return
@@ -46,7 +47,7 @@ export function CodeBlock({ code, language }) {
       setHighlighted({ code, language, html })
     }).catch(() => { /* 高亮不可用时，代码保持为纯文本。 */ })
     return () => { active = false }
-  }, [code, language])
+  }, [code, isOutput, language])
 
   useEffect(() => {
     if (feedback !== 'copied' && feedback !== 'failed') return
@@ -65,17 +66,18 @@ export function CodeBlock({ code, language }) {
     }
   }
 
-  const html = highlighted?.code === code && highlighted.language === language ? highlighted.html : ''
+  const html = !isOutput && highlighted?.code === code && highlighted.language === language ? highlighted.html : ''
+  const label = isOutput ? '运行结果' : (language || '纯文本')
   return (
-    <div className="content-code">
+    <div className="content-code" data-output={isOutput || undefined}>
       <div className="content-code-toolbar">
-        <span>{language || '纯文本'}</span>
+        <span>{label}</span>
         <button type="button" className="ps-chip content-code-copy" aria-disabled={feedback === 'copying'} onClick={copy}>
           {COPY_LABEL[feedback] || '复制'}
         </button>
       </div>
       <span className="ps-sr-only" role="status">{COPY_LABEL[feedback]}</span>
-      <pre tabIndex={0} aria-label="代码">
+      <pre tabIndex={0} aria-label={isOutput ? '运行结果' : '代码'}>
         {html ? <code dangerouslySetInnerHTML={{ __html: html }} /> : <code>{code}</code>}
       </pre>
     </div>

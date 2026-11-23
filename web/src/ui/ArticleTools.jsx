@@ -1,4 +1,4 @@
-import { useId, useSyncExternalStore } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { READING_FONTS, READING_SIZES } from '../data/useReadingSettings.js'
 
@@ -40,10 +40,49 @@ function collapseOutline(event) {
   if (details) details.open = false
 }
 
+function useActiveHeading(items, enabled) {
+  const [activeId, setActiveId] = useState('')
+  const ids = useMemo(() => items.map(({ id }) => id), [items])
+
+  useEffect(() => {
+    if (!enabled || !ids.length) return undefined
+    let frame = 0
+    function update() {
+      frame = 0
+      const threshold = Math.min(240, Math.round(window.innerHeight * 0.28))
+      const atBottom = window.scrollY > 40
+        && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 24
+      let current = ''
+      let lastVisible = ''
+      for (const id of ids) {
+        const element = document.getElementById(id)
+        if (!element) continue
+        const top = element.getBoundingClientRect().top
+        if (top <= window.innerHeight) lastVisible = id
+        if (top <= threshold) current = id
+      }
+      if (atBottom && lastVisible) current = lastVisible
+      setActiveId((previous) => (previous === current ? previous : current))
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
+    schedule()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [ids, enabled])
+
+  return enabled ? activeId : ''
+}
+
 export function ArticleOutline({ outline }) {
   const { pathname, search, hash } = useLocation()
   const wide = useSyncExternalStore(watchWidth, isWide)
-  const items = normalizeOutline(outline)
+  const items = useMemo(() => normalizeOutline(outline), [outline])
+  const scrolledId = useActiveHeading(items, wide)
   if (!items.length) return null
 
   const firstLevel = Math.min(...items.map(({ level }) => level))
@@ -52,10 +91,11 @@ export function ArticleOutline({ outline }) {
       <ul>
         {items.map(({ id, label, level }) => {
           const fragment = `#${encodeURIComponent(id)}`
+          const current = scrolledId ? scrolledId === id : hash === fragment
           return (
             <li key={id} data-depth={level - firstLevel}>
               <Link to={{ pathname, search, hash: fragment }} onClick={collapseOutline}
-                aria-current={hash === fragment ? 'location' : undefined}>{label}</Link>
+                aria-current={current ? 'location' : undefined}>{label}</Link>
             </li>
           )
         })}
@@ -87,6 +127,38 @@ function ReadingChoice({ label, options, selected, onSelect }) {
       </div>
     </fieldset>
   )
+}
+
+export function ReadingProgress({ targetRef }) {
+  const barRef = useRef(null)
+
+  useEffect(() => {
+    let frame = 0
+    function update() {
+      frame = 0
+      const bar = barRef.current
+      const target = targetRef?.current
+      if (!bar || !target) return
+      const rect = target.getBoundingClientRect()
+      const total = Math.max(1, target.offsetHeight - window.innerHeight * 0.55)
+      const scrolled = Math.max(0, window.innerHeight * 0.2 - rect.top)
+      const ratio = Math.min(1, scrolled / total)
+      const visible = window.scrollY > 48 && target.offsetHeight > window.innerHeight * 0.8
+      bar.style.transform = `scaleX(${ratio.toFixed(4)})`
+      bar.classList.toggle('is-active', visible)
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
+    schedule()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [targetRef])
+
+  return <div className="article-progress" ref={barRef} aria-hidden="true" />
 }
 
 export function ReadingSettings({ size, font, setSize, setFont }) {
