@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import fountain from '../assets/fountain.jpg'
 import { Capsule, Dialog, Select, Sheet, Tabs, Toast } from '../ui/ExtraControls.jsx'
-import { Button, Chip, PhotoFrame, Pill, Row, State, CameraSticker, InkDropSticker, TextField } from '../ui/Primitives.jsx'
+import { Button, Chip, PhotoFrame, Pill, Row, State, CameraSticker, InkDropSticker, NibSticker, TextField } from '../ui/Primitives.jsx'
 import '../styles/kit.css'
 
 const examples = [
@@ -17,7 +17,7 @@ export default function DevKit() {
 
   return (
     <main id="main" tabIndex={-1} className="wrap kit">
-      <header className="kit-heading settle"><h1>组件预览</h1><CameraSticker /><InkDropSticker /></header>
+      <header className="kit-heading settle"><h1>组件预览</h1><NibSticker /><CameraSticker /><InkDropSticker /></header>
       <section className="kit-section" aria-labelledby="kit-controls">
         <h2 id="kit-controls">控件</h2>
         <div className="kit-controls">
@@ -28,10 +28,9 @@ export default function DevKit() {
             <Button disabled>暂不可用</Button>
           </div>
           <TextField label="标题" placeholder="写下今天的标题" />
-          <Select label="可见范围" defaultValue="self">
-            <option value="self">仅自己</option>
-            <option value="members">所有成员</option>
-            <option value="collection">合集内</option>
+          <Select label="可见范围" defaultValue="public">
+            <option value="public">公开</option>
+            <option value="private">仅自己</option>
           </Select>
           <Tabs items={examples} value={tab} label="内容类型" onChange={setTab} />
         </div>

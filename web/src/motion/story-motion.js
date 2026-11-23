@@ -14,6 +14,7 @@ const smoothstep = (e0, e1, x) => {
   const t = clamp((x - e0) / (e1 - e0), 0, 1)
   return t * t * (3 - 2 * t)
 }
+const easeBurst = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3.4)
 const hexToRgb = (hex) => {
   let h = hex.replace('#', '')
   if (h.length === 3) h = h.split('').map((c) => c + c).join('')
@@ -98,7 +99,15 @@ export function mountStory(root, opts = {}) {
       requestAnimationFrame(add)
       later(add, 80) // rAF 在后台标签、无头浏览器里可能不触发
     }
-    if (document.fonts?.ready) document.fonts.ready.then(go)
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        go()
+        if (alive) {
+          measureStageVectors()
+          stages.forEach(renderStage)
+        }
+      })
+    }
     later(go, 1200) // 字体很慢时最多等 1.2s
   }
 
@@ -129,7 +138,7 @@ export function mountStory(root, opts = {}) {
     chrome.dock = $('[data-ps-dock]')
     chrome.nights = $$('.ps-night, [data-ps-theme="ink"]')
     chrome.lastY = window.scrollY || 0
-    if (chrome.float && chrome.dock) {
+    if (chrome.float && chrome.dock && !chrome.float.matches('a[href]:not([href^="#"])')) {
       listen(chrome.float, 'click', () => {
         chrome.dock.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
         const cap = $('[data-ps-capsule]', chrome.dock)
@@ -151,7 +160,7 @@ export function mountStory(root, opts = {}) {
     if (chrome.header) {
       if (y < 90) chrome.header.classList.remove('is-tucked', 'has-veil')
       else if (d > 6) chrome.header.classList.add('is-tucked')
-      else if (d < -6) {
+      else if (d < -6 || !chrome.header.classList.contains('is-tucked')) {
         chrome.header.classList.remove('is-tucked')
         chrome.header.classList.add('has-veil')
       }
@@ -207,19 +216,125 @@ export function mountStory(root, opts = {}) {
         st.illuminate = { words: splitWords(ill), from: unlit, to: lit, a: range[0], b: range[1] }
       }
 
+      const collage = $('.ps-collage', el)
+      const isBurst = collage?.getAttribute('data-ps-burst') === 'true'
+      st.collage = collage
+      st.burst = isBurst
+
       const snaps = $$('.ps-snap', el)
       if (snaps.length) {
-        st.snaps = snaps.map((s, i) => ({
-          el: s,
-          at: parseFloat(s.getAttribute('data-ps-at') || String(0.06 + i * 0.12)),
-          drift: parseFloat(s.getAttribute('data-ps-drift') || '-24'),
-          rot: getComputedStyle(s).getPropertyValue('--rot').trim() || '0deg',
-        }))
+        st.snaps = snaps.map((s, i) => {
+          const rotStr = getComputedStyle(s).getPropertyValue('--rot').trim() || '0deg'
+          const rotNum = parseFloat(rotStr) || 0
+          return {
+            el: s,
+            at: parseFloat(s.getAttribute('data-ps-at') || String(0.06 + i * 0.12)),
+            dur: parseFloat(s.getAttribute('data-ps-dur') || (isBurst ? '0.28' : '0.17')),
+            drift: parseFloat(s.getAttribute('data-ps-drift') || '-24'),
+            spin: parseFloat(s.getAttribute('data-ps-spin') || '0'),
+            fromScale: parseFloat(s.getAttribute('data-ps-from-scale') || (s.dataset.psTier === 'spark' ? '0.18' : '0.24')),
+            rot: rotStr,
+            rotNum,
+            fromX: 0,
+            fromY: 0,
+          }
+        })
       }
 
+      const burstRays = $('[data-ps-burst-rays]', el)
+      if (burstRays) {
+        const rr = (burstRays.getAttribute('data-ps-burst-rays') || '0.24,0.48').split(',').map(parseFloat)
+        st.burstRays = { el: burstRays, a: rr[0], b: rr[1] }
+      }
+
+      const xrayRoot = $('[data-ps-xray]', el)
       const a = $('[data-ps-dual="a"]', el)
       const b = $('[data-ps-dual="b"]', el)
-      if (a && b) {
+      if (xrayRoot) {
+        const X = {
+          root: xrayRoot,
+          stage: $('[data-ps-xray-stage]', el),
+          outside: $('[data-ps-xray-outside]', el),
+          inside: $('[data-ps-xray-inside]', el),
+          loupe: $('[data-ps-xray-loupe]', el),
+          pins: $$('.blackbox-pin', el),
+          copyA: $('[data-ps-dual="copy-a"]', el),
+          copyB: $('[data-ps-dual="copy-b"]', el),
+          tagA: $('[data-ps-dual="tag-a"]', el),
+          tagB: $('[data-ps-dual="tag-b"]', el),
+          tabs: $$('[data-ps-dual-tab]', el),
+          tx: 0,
+          ty: 0,
+          tr: 0,
+          lx: 0,
+          ly: 0,
+          lr: 0,
+          active: false,
+          lastPhase: '',
+          downX: 0,
+          downY: 0,
+          dragged: false,
+        }
+        st.xray = X
+
+        const jump = (n) => {
+          const top = window.scrollY + el.getBoundingClientRect().top
+          const total = Math.max(1, el.offsetHeight - window.innerHeight)
+          window.scrollTo({ top: top + total * n, behavior: reduced ? 'auto' : 'smooth' })
+        }
+        X.tabs.forEach((t) => listen(t, 'click', () => jump(t.getAttribute('data-ps-dual-tab') === '1' ? 0.88 : 0.24)))
+
+        if (X.stage) {
+          const updateLoupeTarget = (e) => {
+            const rect = X.stage.getBoundingClientRect()
+            if (!rect.width || !rect.height) return
+            const x = clamp(e.clientX - rect.left, 0, rect.width)
+            const y = clamp(e.clientY - rect.top - (e.pointerType === 'touch' ? 36 : 0), 0, rect.height)
+            X.tx = x
+            X.ty = y
+            X.tr = clamp(rect.width * 0.19, 72, 118)
+            X.active = true
+            if (X.lr < 1) {
+              X.lx = x
+              X.ly = y
+            }
+            kick()
+          }
+          const clearLoupe = () => {
+            if (!X.active && X.tr === 0) return
+            X.active = false
+            X.tr = 0
+            kick()
+          }
+          listen(X.stage, 'pointerenter', (e) => {
+            if (!reduced && st.p < 0.44 && e.pointerType !== 'touch') updateLoupeTarget(e)
+          })
+          listen(X.stage, 'pointerdown', (e) => {
+            X.downX = e.clientX
+            X.downY = e.clientY
+            X.dragged = false
+            if (!reduced && e.pointerType === 'touch' && st.p < 0.44) updateLoupeTarget(e)
+          })
+          listen(X.stage, 'pointermove', (e) => {
+            if (e.buttons > 0 || e.pointerType === 'touch') {
+              if (Math.hypot(e.clientX - X.downX, e.clientY - X.downY) > 10) X.dragged = true
+            }
+            if (reduced || st.p >= 0.44) {
+              clearLoupe()
+              return
+            }
+            if (e.pointerType !== 'touch' || e.buttons > 0) updateLoupeTarget(e)
+          })
+          listen(X.stage, 'pointerleave', clearLoupe)
+          listen(X.stage, 'pointercancel', clearLoupe)
+          listen(X.stage, 'pointerup', (e) => {
+            if (e.pointerType !== 'mouse') clearLoupe()
+          })
+          listen(X.stage, 'click', (e) => {
+            if (st.p < 0.44 && !X.dragged && !e.target.closest('button')) jump(0.88)
+          })
+        }
+      } else if (a && b) {
         st.dual = {
           a, b,
           copyA: $('[data-ps-dual="copy-a"]', el), copyB: $('[data-ps-dual="copy-b"]', el),
@@ -287,11 +402,135 @@ export function mountStory(root, opts = {}) {
     }
 
     if (st.snaps) st.snaps.forEach((s) => {
-      const lp = reduced ? 1 : smoothstep(s.at, s.at + 0.17, p)
+      if (st.burst) {
+        if (reduced) {
+          s.el.style.visibility = 'visible'
+          s.el.style.opacity = '1'
+          s.el.style.transform = `translate3d(0,0,0) scale(1) rotate(${s.rot})`
+          return
+        }
+        const t = clamp((p - s.at) / s.dur, 0, 1)
+        const k = easeBurst(t)
+        const op = smoothstep(0, 0.34, t)
+        const drift = p > s.at ? (p - s.at) * s.drift : 0
+        const tx = lerp(s.fromX, 0, k)
+        const ty = lerp(s.fromY, 0, k) + drift
+        const sc = lerp(s.fromScale, 1, k)
+        const deg = lerp(s.rotNum + s.spin, s.rotNum, k)
+        s.el.style.visibility = op <= 0.001 ? 'hidden' : 'visible'
+        s.el.style.opacity = op.toFixed(3)
+        s.el.style.transform = `translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0) scale(${sc.toFixed(3)}) rotate(${deg.toFixed(2)}deg)`
+        return
+      }
+      const lp = reduced ? 1 : smoothstep(s.at, s.at + s.dur, p)
       const drift = reduced ? 0 : (p - s.at) * s.drift
       s.el.style.opacity = lp.toFixed(3)
       s.el.style.transform = `translate3d(0,${(lerp(28, 0, lp) + drift).toFixed(1)}px,0) scale(${lerp(0.74, 1, lp).toFixed(3)}) rotate(${s.rot})`
     })
+
+    if (st.burstRays) {
+      const R = st.burstRays
+      if (reduced) {
+        R.el.style.opacity = '0'
+      } else {
+        const t = clamp((p - R.a) / (R.b - R.a), 0, 1)
+        const k = easeBurst(t)
+        const op = smoothstep(0, 0.18, t) * (1 - smoothstep(0.45, 1, t)) * 0.42
+        const sc = lerp(0.46, 1.24, k)
+        R.el.style.opacity = op.toFixed(3)
+        R.el.style.transform = `translate3d(-50%,-50%,0) scale(${sc.toFixed(3)})`
+      }
+    }
+
+    if (st.xray) {
+      const X = st.xray
+      if (p >= 0.44 && (X.active || X.tr > 0)) {
+        X.active = false
+        X.tr = 0
+      }
+      const enterT = smoothstep(0, 0.18, p)
+      const revealT = reduced ? (p >= 0.5 ? 1 : 0) : smoothstep(0.38, 0.76, p)
+      X.tabs.forEach((t) => t.setAttribute('aria-selected', String((t.getAttribute('data-ps-dual-tab') === '1') === (revealT >= 0.5))))
+
+      const phase = revealT >= 0.92 ? 'open' : (revealT > 0.04 ? 'opening' : 'closed')
+      if (phase !== X.lastPhase) {
+        X.lastPhase = phase
+        if (X.stage) X.stage.dataset.xrayPhase = phase
+        X.root.dispatchEvent(new CustomEvent('ps:xray-phase', { detail: { phase } }))
+      }
+
+      if (X.stage) {
+        if (reduced) {
+          X.stage.style.opacity = '1'
+          X.stage.style.transform = 'none'
+        } else {
+          X.stage.style.opacity = lerp(0.4, 1, enterT).toFixed(3)
+          X.stage.style.transform = `translate3d(0,${lerp(28, 0, enterT).toFixed(1)}px,0) scale(${lerp(0.93, 1, enterT).toFixed(3)})`
+        }
+
+        const w = X.stage.clientWidth || 560
+        const h = X.stage.clientHeight || 420
+        const cx = w * 0.5
+        const cy = h * 0.56
+        const maxR = Math.hypot(w * 0.58, h * 0.62) + 48
+
+        if (X.outside && X.inside) {
+          if (reduced || revealT >= 0.995) {
+            X.outside.style.opacity = revealT >= 0.5 ? '0' : '1'
+            X.inside.style.opacity = revealT >= 0.5 ? '1' : '0'
+            X.inside.style.clipPath = 'none'
+            X.inside.style.background = 'transparent'
+            if (X.loupe) X.loupe.style.opacity = '0'
+          } else if (revealT <= 0.005 && X.lr <= 0.5) {
+            X.outside.style.opacity = '1'
+            X.inside.style.opacity = '0'
+            X.inside.style.clipPath = 'circle(0px at 50% 56%)'
+            X.inside.style.background = 'var(--ps-paper)'
+            if (X.loupe) X.loupe.style.opacity = '0'
+          } else {
+            const openEase = revealT * revealT * (3 - 2 * revealT)
+            const rx = X.lr > 0.5 ? lerp(X.lx, cx, smoothstep(0, 0.45, revealT)) : cx
+            const ry = X.lr > 0.5 ? lerp(X.ly, cy, smoothstep(0, 0.45, revealT)) : cy
+            const r = lerp(X.lr, maxR, openEase)
+            X.outside.style.opacity = (1 - smoothstep(0.84, 0.995, revealT)).toFixed(3)
+            X.inside.style.opacity = '1'
+            X.inside.style.background = 'var(--ps-paper)'
+            X.inside.style.clipPath = `circle(${r.toFixed(1)}px at ${rx.toFixed(1)}px ${ry.toFixed(1)}px)`
+            if (X.loupe) {
+              const ringOp = revealT <= 0.005
+                ? clamp(X.lr / 36, 0, 1)
+                : smoothstep(0, 0.08, revealT) * (1 - smoothstep(0.58, 0.88, revealT))
+              X.loupe.dataset.mode = revealT > 0.01 ? 'scroll' : 'peek'
+              X.loupe.style.opacity = ringOp.toFixed(3)
+              X.loupe.style.width = `${(r * 2).toFixed(1)}px`
+              X.loupe.style.height = `${(r * 2).toFixed(1)}px`
+              X.loupe.style.transform = `translate3d(${(rx - r).toFixed(1)}px,${(ry - r).toFixed(1)}px,0)`
+            }
+          }
+        }
+      }
+
+      X.pins.forEach((pin, i) => {
+        const k = reduced ? Number(phase === 'open') : smoothstep(0.72 + i * 0.035, 0.82 + i * 0.035, p)
+        pin.style.opacity = k.toFixed(3)
+        pin.style.transform = `translate3d(-50%,-50%,0) scale(${lerp(0.72, 1, k).toFixed(3)})`
+      })
+
+      if (X.tagA) X.tagA.style.opacity = (reduced ? Number(p < 0.5) : 1 - smoothstep(0.32, 0.46, p)).toFixed(2)
+      if (X.tagB) X.tagB.style.opacity = (reduced ? Number(p >= 0.5) : smoothstep(0.68, 0.80, p)).toFixed(2)
+      if (X.copyA) {
+        const ca = reduced ? Number(p < 0.5) : smoothstep(0.08, 0.20, p) * (1 - smoothstep(0.34, 0.42, p))
+        X.copyA.style.opacity = ca.toFixed(3)
+        X.copyA.style.translate = `0 ${lerp(14, 0, ca).toFixed(1)}px`
+        X.copyA.style.pointerEvents = ca > 0.5 ? 'auto' : 'none'
+      }
+      if (X.copyB) {
+        const cb = reduced ? Number(p >= 0.5) : smoothstep(0.72, 0.84, p)
+        X.copyB.style.opacity = cb.toFixed(3)
+        X.copyB.style.translate = `0 ${lerp(14, 0, cb).toFixed(1)}px`
+        X.copyB.style.pointerEvents = cb > 0.5 ? 'auto' : 'none'
+      }
+    }
 
     if (st.dual) {
       const D = st.dual
@@ -450,6 +689,28 @@ export function mountStory(root, opts = {}) {
       st.p = reduced ? st.target : st.p + d * st.factor
       if (Math.abs(d) > 0.0006) moving = true
       else st.p = st.target
+
+      if (st.xray && !reduced) {
+        const X = st.xray
+        if (st.p >= 0.44 && (X.active || X.tr > 0)) {
+          X.active = false
+          X.tr = 0
+        }
+        const dr = X.tr - X.lr
+        const dx = X.tx - X.lx
+        const dy = X.ty - X.ly
+        X.lr += dr * 0.24
+        X.lx += dx * 0.24
+        X.ly += dy * 0.24
+        if (Math.abs(dr) > 0.25 || (X.lr > 0.5 && (Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25))) {
+          moving = true
+        } else {
+          X.lr = X.tr
+          X.lx = X.tx
+          X.ly = X.ty
+        }
+      }
+
       renderStage(st)
     })
     parallax.forEach((o) => {
@@ -469,7 +730,32 @@ export function mountStory(root, opts = {}) {
       rafId = requestAnimationFrame(step)
     }
   }
+  function measureStageVectors() {
+    stages.forEach((st) => {
+      if (!st.burst || !st.collage || !st.snaps) return
+      const cw = st.collage.clientWidth
+      const ch = st.collage.clientHeight
+      if (!cw || !ch) return
+      const cx = cw * 0.5
+      const cy = ch * 0.5
+      const originFactor = 0.84
+      st.snaps.forEach((s) => {
+        const w = s.el.offsetWidth
+        const h = s.el.offsetHeight
+        if (!w && !h) {
+          s.fromX = 0
+          s.fromY = 0
+          return
+        }
+        const ix = s.el.offsetLeft + w * 0.5
+        const iy = s.el.offsetTop + h * 0.5
+        s.fromX = (cx - ix) * originFactor
+        s.fromY = (cy - iy) * originFactor
+      })
+    })
+  }
   function syncNow() {
+    measureStageVectors()
     targets()
     stages.forEach((st) => { st.p = st.target; renderStage(st) })
     parallax.forEach((o) => { o.p = o.target; if (!reduced) renderParallax(o) })
@@ -517,6 +803,8 @@ export function mountStory(root, opts = {}) {
   const films = []
   function setupFilms() {
     $$('[data-ps-film]').forEach((card) => {
+      const isIllustration = card.hasAttribute('data-illustration')
+      const paperStage = card.hasAttribute('data-paper-stage')
       const canvas = $('canvas', card)
       const ctx = canvas.getContext('2d')
       const frames = $$('[data-ps-film-frame]', card).map((img) => ({
@@ -549,6 +837,11 @@ export function mountStory(root, opts = {}) {
         if (ctx.roundRect) ctx.roundRect(x, y, w, h, r)
         else ctx.rect(x, y, w, h)
         ctx.clip()
+        if (paperStage) {
+          ctx.shadowColor = 'rgba(20, 20, 20, .14)'
+          ctx.shadowBlur = 20
+          ctx.shadowOffsetY = 10
+        }
         const ir = img.naturalWidth / img.naturalHeight
         let dw = w
         let dh = h
@@ -578,8 +871,13 @@ export function mountStory(root, opts = {}) {
         }
 
         const g = ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.05, w * 0.5, h * 0.5, w * 0.72)
-        g.addColorStop(0, '#22241F')
-        g.addColorStop(1, '#10100F')
+        if (paperStage) {
+          g.addColorStop(0, '#F5F3EB')
+          g.addColorStop(1, '#EFECE2')
+        } else {
+          g.addColorStop(0, '#22241F')
+          g.addColorStop(1, '#10100F')
+        }
         ctx.fillStyle = g
         ctx.fillRect(0, 0, w, h)
 
@@ -599,11 +897,13 @@ export function mountStory(root, opts = {}) {
           const nh = h * 0.7
           cover(next.img, (w - nw) / 2, (h - nh) / 2, nw, nh, 22, lerp(1.04, 1.02, xf))
           ctx.restore()
-          const alpha = Math.sin(xf * Math.PI) * 0.65 // 金色微尘
+          const alpha = Math.sin(xf * Math.PI) * 0.65 // 纸面舞台为浅墨尘点，暗舞台为金色微尘
           for (let p = 0; p < 14; p++) {
             const ang = p * 0.9 + t * 1.1
             const rad = (0.12 + (p % 5) * 0.06) * nw
-            ctx.fillStyle = `rgba(245,226,148,${alpha.toFixed(2)})`
+            ctx.fillStyle = paperStage
+              ? `rgba(20,20,20,${(alpha * 0.25).toFixed(2)})`
+              : `rgba(245,226,148,${alpha.toFixed(2)})`
             ctx.beginPath()
             ctx.arc(w / 2 + Math.cos(ang) * rad, h / 2 + Math.sin(ang * 1.3) * rad * 0.55, 2.6 + (p % 3), 0, Math.PI * 2)
             ctx.fill()
@@ -611,16 +911,22 @@ export function mountStory(root, opts = {}) {
         }
         const flash = Math.sin(clamp(local / 0.12, 0, 1) * Math.PI) // 每镜开头的快门闪光
         if (flash > 0.05 && !reduced) {
-          ctx.fillStyle = `rgba(245,243,235,${(flash * 0.22).toFixed(3)})`
+          ctx.fillStyle = paperStage
+            ? `rgba(250,248,240,${(flash * 0.22).toFixed(3)})`
+            : `rgba(245,243,235,${(flash * 0.22).toFixed(3)})`
           ctx.fillRect(0, 0, w, h)
-          ctx.strokeStyle = `rgba(245,243,235,${(flash * 0.7).toFixed(3)})`
+          ctx.strokeStyle = paperStage
+            ? `rgba(20,20,20,${(flash * 0.28).toFixed(3)})`
+            : `rgba(245,243,235,${(flash * 0.7).toFixed(3)})`
           ctx.lineWidth = 2.5
           ctx.beginPath()
           ctx.arc(w / 2, h / 2, Math.min(w, h) * (0.16 + (1 - flash) * 0.22), 0, Math.PI * 2)
           ctx.stroke()
         }
         if (!full) { // 取景框四角
-          ctx.strokeStyle = 'rgba(245,243,235,.78)'
+          ctx.strokeStyle = paperStage
+            ? 'rgba(20, 20, 20, .38)'
+            : (isIllustration ? 'rgba(20, 20, 20, .42)' : 'rgba(245,243,235,.78)')
           ctx.lineWidth = 2.2
           const m = 18
           const L = 22

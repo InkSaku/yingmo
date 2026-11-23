@@ -1,124 +1,119 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLayoutEffect, useRef } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { StoryHeader } from '../app/Shell.jsx'
-import { restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
-import { useLatest } from '../data/useLatest.js'
+import { useAuth } from '../app/auth/use-auth.js'
 import { useStory } from '../motion/useStory.js'
-import { PaginationButton } from '../ui/PaginationButton.jsx'
-import { PostEntry } from '../ui/PostEntry.jsx'
-import { CameraSticker, InkDropSticker } from '../ui/Primitives.jsx'
+import { BeliefBurstRays, BeliefSparks } from '../ui/BeliefSparks.jsx'
+import { BlackboxInspector } from '../ui/BlackboxInspector.jsx'
+import { EditorialFilm } from '../ui/EditorialFilm.jsx'
+import { InkDropSticker, NibSticker } from '../ui/Primitives.jsx'
+import { SiteFooter } from '../ui/SiteFooter.jsx'
 import '../styles/story.css'
 
-import heroDesk from '../assets/story/hero-desk.jpg'
-import heroDeskSmall from '../assets/story/hero-desk-1360.jpg'
-import collageSolder from '../assets/story/collage-solder.jpg'
-import collageCamera from '../assets/story/collage-camera.jpg'
-import collageSketch from '../assets/story/collage-sketch.jpg'
-import collageNight from '../assets/story/collage-night.jpg'
-import collageWall from '../assets/story/collage-wall.jpg'
-import collageWalk from '../assets/story/collage-walk.jpg'
-import twoViewsDesk from '../assets/story/two-views-desk.jpg'
-import filmCamera from '../assets/story/film-camera.jpg'
-import filmShoot from '../assets/story/film-1-shoot.jpg'
-import filmWrite from '../assets/story/film-2-write.jpg'
-import filmKeep from '../assets/story/film-3-keep.jpg'
-import filmRead from '../assets/story/film-4-read.jpg'
-import trioMake from '../assets/story/trio-make.jpg'
-import trioShoot from '../assets/story/trio-shoot.jpg'
-import trioWrite from '../assets/story/trio-write.jpg'
+import heroStudy from '../assets/story/ink/hero-study.webp'
+import heroStudySmall from '../assets/story/ink/hero-study-1360.webp'
+import collageEraser from '../assets/story/ink/collage-1.webp'
+import collagePaperclip from '../assets/story/ink/collage-2.webp'
+import collageStopwatch from '../assets/story/ink/collage-3.webp'
+import collageMug from '../assets/story/ink/collage-4.webp'
+import collageClothespin from '../assets/story/ink/collage-5.webp'
+import collageArchive from '../assets/story/ink/collage-6.webp'
+import closedBox from '../assets/story/ink/two-views-a-surface.webp'
+import openedBox from '../assets/story/ink/two-views-b-inside.webp'
+import filmCover from '../assets/story/ink/film-cover-blackbox.webp'
+import filmVideo from '../assets/story/ink/yingmo-reel.mp4'
+import trioRead from '../assets/story/ink/trio-1-read.webp'
+import trioCode from '../assets/story/ink/trio-2-code.webp'
+import trioWrite from '../assets/story/ink/trio-3-write.webp'
 import authorClay from '../assets/story/author-clay.jpg'
+import authorClayCode from '../assets/story/author-clay-code.jpg'
+import authorClayDone from '../assets/story/author-clay-done.jpg'
 
-// 故事线、分镜与素材对应 docs/HOME.md（D-038）。
-const BELIEF = '做出来的东西会被看见，做的过程却很快被忘掉。映墨留着那些照片、草稿和走过的弯路。'
+// 故事线、分镜与素材对应 docs/HOME.md（D-041 全暖纸透明实体物件版）。
+const BELIEF = '跑通的实验和写完的代码只是结果，背后推过的式子、走过的弯路和改了又改的念头，很少被看见。'
+const TRAILING_PUNCTUATION = new Set(['，', '。', '、', '；', '：', '！', '？'])
+
+const AUTHOR_STATES = [
+  {
+    src: authorClay,
+    alt: '一只哑光灰泥塑小家伙正面坐着，右手搭在肚子上，是映墨作者的化身',
+    name: '映墨的作者',
+    role: '计算机在读研究生 · 替我出镜的化身',
+    bio: '映墨最初是几个朋友共用的记录空间，后来索性留成自己的自习室。不放照片，就让这只灰泥小家伙替我待在这里。',
+  },
+  {
+    src: authorClayCode,
+    alt: '同一只哑光灰泥塑小家伙戴着头戴式耳机，双手放在笔记本键盘上敲代码',
+    name: '戴上耳机',
+    role: '读论文 · 敲代码 · 改这个站',
+    bio: '大多数时候是在看推导、查报错、把一行行代码写通。这个博客从前后端到排版也这样慢慢磨出来，卡住的地方一起记着。',
+  },
+  {
+    src: authorClayDone,
+    alt: '同一只哑光灰泥塑小家伙站着竖起大拇指，右上方浮着一颗饱满的泥塑小星星',
+    name: '跑通留档',
+    role: '验证过 · 写清楚 · 留给以后',
+    bio: '写字和做实验一样，很难一次跑对。好不容易走通一条路，就趁还没忘写明白、存进档里，给过几个月的自己和路过的人翻。',
+  },
+]
 
 const storyOptions = { sound: false, sketchFileName: '映墨-画一笔.png' }
 
-// 逐字点亮：中文按字切好交给引擎，React 只渲染一次，引擎只改颜色
+// 逐字点亮：后置中文标点并入前字 span，避免行首掉出孤立标点
+function splitIlluminatedTokens(text) {
+  const tokens = []
+  for (const char of Array.from(text)) {
+    if (TRAILING_PUNCTUATION.has(char) && tokens.length > 0) {
+      tokens[tokens.length - 1] += char
+    } else {
+      tokens.push(char)
+    }
+  }
+  return tokens
+}
+
 function Illuminated({ text, range }) {
   return (
     <p className="ps-quote ps-stage-center-text" data-ps-illuminate={range} aria-label={text}>
-      {Array.from(text).map((char, i) => (
-        <span key={i} className="ps-word" aria-hidden="true">{char}</span>
+      {splitIlluminatedTokens(text).map((token, i) => (
+        <span key={i} className="ps-word" data-punct={token.length > 1 ? 'true' : undefined} aria-hidden="true">{token}</span>
       ))}
     </p>
   )
 }
 
-function LatestArticles({ latest, onOpen }) {
-  const { posts, loading, error } = latest
-  const list = useRef(null)
-  const title = useRef(null)
-
-  return (
-    <section className="ps-day latest-section" id="latest" aria-labelledby="latest-title">
-      <div className="ps-container">
-        <div className="ps-rule-head">
-          <h2 className="ps-h2" id="latest-title" ref={title} tabIndex={-1}>最近写的</h2>
-        </div>
-        <div className="latest-list" ref={list}>
-          {posts.map((post) => <PostEntry key={post.id} post={post} onOpen={onOpen} />)}
-          {loading && <p className="ps-body ps-muted latest-status" role="status">正在加载文章…</p>}
-          {!loading && !error && posts.length === 0 && (
-            <p className="ps-body ps-muted latest-status" role="status">还没有写完的文章。</p>
-          )}
-          {error && <p className="ps-body latest-status" role="alert">文章加载失败。{error.message}</p>}
-          <PaginationButton page={latest} count={posts.length} areaRef={list}
-            entrySelector=".latest-entry" titleRef={title} className="latest-action" />
-        </div>
-      </div>
-    </section>
-  )
-}
-
 export default function WelcomePage() {
   const root = useRef(null)
+  const { status } = useAuth()
+  const signedIn = status === 'authenticated'
+  const readingLink = signedIn ? '/posts' : '/login'
+  const { hash } = useLocation()
   const navigate = useNavigate()
-  const [returnPosition] = useState(() => window.history.state?.yingmoLatest)
-  const latest = useLatest(returnPosition?.count)
-  const { loading, error } = latest
-  const restorePending = useRef(Boolean(returnPosition))
+  const previousHash = useRef(null)
 
   useLayoutEffect(() => {
-    if (returnPosition || window.location.hash === '#latest') {
-      document.getElementById('latest')?.scrollIntoView({ behavior: 'instant' })
-      if (!returnPosition) document.getElementById('latest-title')?.focus({ preventScroll: true })
-    } else if (!window.location.hash) window.scrollTo(0, 0)
-  }, [returnPosition])
+    const previous = previousHash.current
+    previousHash.current = hash
 
-  useLayoutEffect(() => {
-    if (!restorePending.current || loading || error) return
-    restorePending.current = false
-    const entry = root.current.querySelector(`[data-post-id="${returnPosition.postId}"]`)
-    if (!entry) {
-      document.getElementById('latest-title').focus({ preventScroll: true })
+    if (hash === '#latest') {
+      void navigate('/posts', { replace: true })
       return
     }
-    restoreReadingPosition(entry, returnPosition.offset)
-  }, [returnPosition, loading, error])
+    if (previous === null) {
+      if (!hash) window.scrollTo({ top: 0, behavior: 'instant' })
+      else document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
+      return
+    }
+    if (previous === hash) return
+
+    if (!hash || hash === '#top') {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    } else {
+      document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
+    }
+  }, [hash, navigate])
 
   useStory(root, storyOptions)
-
-  function rememberPost(event) {
-    const entry = event.currentTarget
-    saveReadingPosition(event, 'yingmoLatest', {
-      postId: entry.dataset.postId,
-      offset: entry.getBoundingClientRect().top,
-      count: latest.posts.length,
-    })
-  }
-
-  function goToLatest(event) {
-    // 悬浮胶囊沿用引擎的昼夜反色与停靠，点击直接去列表。
-    event.stopPropagation()
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    event.preventDefault()
-
-    if (window.location.hash !== '#latest') navigate('#latest')
-    document.getElementById('latest-title').focus({ preventScroll: true })
-    document.getElementById('latest').scrollIntoView({
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    })
-  }
 
   return (
     <div className="story" ref={root}>
@@ -135,115 +130,82 @@ export default function WelcomePage() {
             <circle cx="1.2" cy="1.2" r=".65" fill="rgba(245,243,235,.26)" />
             <circle cx="3.2" cy="3.0" r=".45" fill="rgba(245,243,235,.18)" />
           </pattern>
-          <filter id="ps-crayon" x="-5%" y="-5%" width="110%" height="110%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="t" />
-            <feDisplacementMap in="SourceGraphic" in2="t" scale="0.9" xChannelSelector="R" yChannelSelector="G" />
-          </filter>
         </defs>
       </svg>
 
-      <StoryHeader onLatest={goToLatest} />
+      <StoryHeader />
 
-      <a href="#latest" className="ps-pill ps-float latest-float" data-ps-float onClickCapture={goToLatest}>
-        <span>读最新的文章</span><span className="ps-arrow" aria-hidden="true">→</span>
-      </a>
+      <Link to={readingLink} className="ps-pill ps-float latest-float" data-ps-float>
+        <span>{signedIn ? '读最近的文章' : '登录阅读'}</span><span className="ps-arrow" aria-hidden="true">→</span>
+      </Link>
 
-      <main id="top">
+      <main id="top" tabIndex={-1}>
         {/* ① 首屏：瑞士不对称两行锁排 */}
         <section className="ps-hero ps-day">
           <div className="ps-container">
             <div className="ps-hero-lockup">
               <div className="ps-hero-top">
-                <h1 className="ps-display" aria-label="拍下来，再写清楚">拍下来</h1>
-                <CameraSticker />
+                <h1 className="ps-display" aria-label="拆开看，再写清楚">拆开看</h1>
+                <NibSticker />
               </div>
               <div className="ps-hero-bottom">
-                <p className="ps-hero-sub ps-fade-up">映墨是我的博客。做东西的时候随手拍几张，做完了，把过程写清楚。</p>
+                <p className="ps-hero-sub ps-fade-up">映墨是我的博客。记录一个计算机专业研究生的学习过程，把想明白和没想明白的都写下来。</p>
                 <div className="ps-line-mask" aria-hidden="true">
                   <span className="ps-display ps-rise">再写清楚</span>
                 </div>
               </div>
             </div>
-            <div className="ps-media">
-              <img src={heroDeskSmall} srcSet={`${heroDeskSmall} 1360w, ${heroDesk} 2800w`}
-                sizes="(min-width: 1440px) 1328px, 92vw" width="2800" height="1575"
-                alt="窗边的书桌放着相机和网页草图，一双手正在电脑前打字" data-ps-parallax fetchPriority="high" />
+            <div className="ps-media hero-object" data-illustration="true">
+              <img src={heroStudySmall} srcSet={`${heroStudySmall} 1080w, ${heroStudy} 1600w`}
+                sizes="(min-width: 1440px) 1328px, 92vw" width="1600" height="720"
+                alt="一排并立的厚重黑墨书脊从中央缓缓推开，露出亮蓝印刷字符纹理的通道，一个安静的独行剪影正迈步走入深处"
+                fetchPriority="high" />
             </div>
           </div>
         </section>
 
-        {/* ② 剧场一「留下来」：逐字点亮与拼贴 */}
+        {/* ② 剧场一「留下来」：逐字点亮与思维星爆拼贴 */}
         <section
           className="ps-stage ps-day"
           data-ps-stage
           data-ps-name="belief"
-          data-ps-beats="空场:0-0.03, 第一句:0.03-0.28, 第二句:0.28-0.78, 停顿:0.78-1"
+          data-ps-beats="蓄力:0-0.25, 迸发:0.25-0.72, 悬停:0.72-1"
           style={{ '--ps-stage-length': '270vh' }}
         >
           <div className="ps-stage-viewport ps-stage-viewport--center">
-            <div className="ps-collage" aria-hidden="true">
-              <figure className="ps-snap" data-ps-at="0.06" data-ps-drift="-22" style={{ '--y': '15.5%', '--x': '6.5%', '--rot': '-4.5deg' }}><img src={collageSolder} alt="" /></figure>
-              <figure className="ps-snap" data-ps-at="0.18" data-ps-drift="-30" style={{ '--y': '15%', '--r': '7%', '--w': 'clamp(96px,10.5vw,152px)', '--ratio': 1, '--rot': '3.5deg' }}><img src={collageCamera} alt="" /></figure>
-              <figure className="ps-snap" data-ps-at="0.30" data-ps-drift="-16" data-ps-mobile="hide" style={{ '--y': '44%', '--x': '3%', '--w': 'clamp(94px,10.5vw,152px)', '--ratio': 1, '--rot': '2.5deg' }}><img src={collageSketch} alt="" /></figure>
-              <figure className="ps-snap" data-ps-at="0.42" data-ps-drift="-26" data-ps-mobile="hide" style={{ '--y': '42%', '--r': '3.5%', '--w': 'clamp(108px,12.6vw,184px)', '--rot': '-3deg' }}><img src={collageNight} alt="" /></figure>
-              <figure className="ps-snap" data-ps-at="0.54" data-ps-drift="-18" style={{ '--b': '9%', '--x': '14%', '--w': 'clamp(104px,11.8vw,168px)', '--ratio': '5/4', '--rot': '-2deg' }}><img src={collageWall} alt="" /></figure>
-              <figure className="ps-snap" data-ps-at="0.66" data-ps-drift="-28" style={{ '--b': '8.5%', '--r': '13.5%', '--w': 'clamp(102px,11.5vw,166px)', '--ratio': '5/4', '--rot': '4deg' }}><img src={collageWalk} alt="" /></figure>
+            <div className="ps-collage" data-ps-burst="true" aria-hidden="true">
+              <BeliefBurstRays />
+              <figure className="ps-snap" data-illustration="true" data-ps-at="0.26" data-ps-dur="0.28" data-ps-drift="-14" data-ps-spin="-16" style={{ '--y': '14.5%', '--x': '6.5%', '--w': 'clamp(104px,11.4vw,164px)', '--rot': '-5deg', '--my': '10%', '--mx': '5%', '--mw': '88px' }}><img src={collageEraser} alt="" /></figure>
+              <figure className="ps-snap" data-illustration="true" data-ps-at="0.28" data-ps-dur="0.28" data-ps-drift="-18" data-ps-spin="16" style={{ '--y': '14%', '--r': '7%', '--w': 'clamp(96px,10.2vw,148px)', '--ratio': 1, '--rot': '4deg', '--my': '9.5%', '--mr': '6%', '--mw': '82px' }}><img src={collagePaperclip} alt="" /></figure>
+              <figure className="ps-snap" data-illustration="true" data-ps-at="0.30" data-ps-dur="0.28" data-ps-drift="-10" data-ps-spin="-18" data-ps-mobile="hide" style={{ '--y': '44%', '--x': '3.5%', '--w': 'clamp(92px,10vw,144px)', '--ratio': 1, '--rot': '2.5deg' }}><img src={collageStopwatch} alt="" /></figure>
+              <figure className="ps-snap" data-illustration="true" data-ps-at="0.32" data-ps-dur="0.28" data-ps-drift="-16" data-ps-spin="14" data-ps-mobile="hide" style={{ '--y': '43%', '--r': '3.5%', '--w': 'clamp(104px,11.8vw,170px)', '--rot': '-3deg' }}><img src={collageMug} alt="" /></figure>
+              <figure className="ps-snap" data-illustration="true" data-ps-at="0.34" data-ps-dur="0.28" data-ps-drift="-12" data-ps-spin="-15" style={{ '--b': '10%', '--x': '11.5%', '--w': 'clamp(100px,11vw,158px)', '--ratio': '5/4', '--rot': '-3deg', '--mb': '13.5%', '--mx': '7%', '--mw': '88px' }}><img src={collageClothespin} alt="" /></figure>
+              <figure className="ps-snap" data-illustration="true" data-ps-at="0.36" data-ps-dur="0.28" data-ps-drift="-16" data-ps-spin="16" style={{ '--b': '9.5%', '--r': '11%', '--w': 'clamp(98px,10.8vw,156px)', '--ratio': '5/4', '--rot': '4.5deg', '--mb': '13%', '--mr': '7%', '--mw': '86px' }}><img src={collageArchive} alt="" /></figure>
+              <BeliefSparks />
             </div>
             <Illuminated text={BELIEF} range="0.03,0.78" />
           </div>
         </section>
 
-        {/* ③ 剧场二「看到的 / 记得的」：同一张照片，两种看法 */}
+        {/* ③ 剧场二「表面看到 / 拆开记住」：原地 X 光透视 + 滚动拆解 + 三处批注 */}
         <section
           className="ps-stage ps-day"
           data-ps-stage
           data-ps-name="two-views"
-          data-ps-damping="0.13"
-          data-ps-beats="入场:0-0.2, 读看到的:0.2-0.4, 交换:0.4-0.78, 读记得的:0.78-1"
-          style={{ '--ps-stage-length': '300vh' }}
+          data-ps-damping="0.14"
+          data-ps-beats="入场:0-0.18, 表面看到:0.18-0.38, 拆开:0.38-0.76, 内部结构:0.76-1"
+          style={{ '--ps-stage-length': '280vh' }}
         >
           <div className="ps-stage-viewport">
             <div className="ps-container" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
               <div className="ps-rule-head">
-                <span className="ps-eyebrow">同一张照片，两种看法</span>
-                <div className="ps-tabs" role="tablist" aria-label="看法">
-                  <button type="button" className="ps-tab" role="tab" data-ps-dual-tab="0" aria-selected="true">看到的</button>
-                  <button type="button" className="ps-tab" role="tab" data-ps-dual-tab="1" aria-selected="false">记得的</button>
+                <span className="ps-eyebrow">同一个问题，两种样子</span>
+                <div className="ps-tabs" role="tablist" aria-label="黑盒对照视角">
+                  <button type="button" className="ps-tab" role="tab" data-ps-dual-tab="0" aria-selected="true">表面看到</button>
+                  <button type="button" className="ps-tab" role="tab" data-ps-dual-tab="1" aria-selected="false">拆开记住</button>
                 </div>
               </div>
-              <div className="ps-dual">
-                <div className="dual-photos">
-                  <div className="ps-dual-card" data-ps-dual="a">
-                    <img src={twoViewsDesk} alt="窗边书桌上的相机和笔记本电脑，屏幕显示映墨首页" />
-                    <span className="ps-glass-tag" data-ps-dual="tag-a">上午 9:20 · 书桌 · 第一版上线</span>
-                  </div>
-                  <div className="ps-dual-card" data-ps-dual="b">
-                    <img src={twoViewsDesk} alt="同一张书桌照片，蜡笔批注圈出改了七遍的标题，还记着深夜两点四十和五杯咖啡" />
-                    <div className="ps-imagine-layer" aria-hidden="true">
-                      <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" filter="url(#ps-crayon)">
-                        <g stroke="var(--ps-crayon-yellow)" strokeWidth="2.75" opacity=".9">
-                          <path d="M272 126C274 117 290 115 307 115C329 115 348 120 349 130C350 140 330 146 309 145C289 145 273 139 272 132" />
-                          <path d="m356 118 5 5m-5 0 5-6m4-1 7-.6-4 10" />
-                        </g>
-                        <path d="M178 196C159 212 139 209 122 182m1 7-1-7 7 2" stroke="var(--ps-crayon-blue)" opacity=".72" />
-                        <path d="M33 28c-5 1-7.2 5.1-5.1 8.9 1.7 3.4 6.2 4.2 9.4 1.9C32.1 38.2 29.7 32.7 33 28Z" stroke="var(--ps-crayon-yellow)" opacity=".85" />
-                        <g stroke="var(--ps-crayon-red)" opacity=".8">
-                          <path d="M42 33c.8-2.2 4.8-2.9 5-.4.2 2.3-3.6 4.2-5.4 6.6l5.9-.2m2.9-5.1h.1m-.3 3.6h.1m7.1-6.8-4.3 5.8 6.5-.5m-1.9-4.9.2 8.1m6.3-8.7c-3.1.2-3.5 8.3-.5 8.6 2.9.3 3.4-8.8.5-8.6Z" />
-                          <path d="M183 108C184 89 222 88 241 103" strokeWidth="3" strokeDasharray="2 12" />
-                        </g>
-                        <path d="m101 139 .5 7m3.6-8 .6 7m3.5-8 .5 8m3.6-9 .6 8m-14.5.7 17-6.1" stroke="var(--ps-ink)" opacity=".72" />
-                      </svg>
-                    </div>
-                    <span className="ps-glass-tag" data-ps-dual="tag-b">做的时候 · 三个星期</span>
-                  </div>
-                </div>
-                <div className="ps-dual-copy" data-ps-dual="copy-a">
-                  <p className="ps-caption">别人看到的，是一个打开就能读的网页。</p>
-                </div>
-                <div className="ps-dual-copy" data-ps-dual="copy-b">
-                  <p className="ps-caption">我记得的，是改了七遍的字距和熬过的三个晚上。映墨把两种样子都写下来。</p>
-                </div>
-              </div>
+              <BlackboxInspector closedBox={closedBox} openedBox={openedBox} />
             </div>
           </div>
         </section>
@@ -251,76 +213,51 @@ export default function WelcomePage() {
         {/* ④ 衬线换气段 */}
         <section className="ps-bridge ps-day">
           <div className="ps-container ps-reveal">
-            <p className="ps-serif-bridge">每一篇都从一张照片开始。做的时候拍下来，做完以后写成文字。很久以后再翻，能看见自己是怎么一点点学会的。</p>
+            <p className="ps-serif-bridge">读懂一篇论文或一段代码，往往只在一瞬间；但从模糊到写清楚，要走过很多页草稿。写下来，是为了很久以后还能顺着当时是怎么想明白的。</p>
           </div>
         </section>
 
-        {/* 夜章：为什么 → 认识映墨 → 做、拍、写 → 去读 */}
-        <section className="ps-night" id="why">
+        {/* 主体纸面章节：为什么 → 拆开映墨 → 读、算、写 → 去读（D-041 全暖纸） */}
+        <section className="ps-day story-chapter" id="why">
           <InkDropSticker className="ps-sticker--boundary" tilt="8deg" />
 
           <div className="ps-container">
             <div className="ps-manifesto">
               <div className="ps-manifesto-row ps-reveal">
-                <div className="ps-manifesto-label">为什么自己做</div>
+                <div className="ps-manifesto-label">为什么写下来</div>
                 <div>
-                  <h2 className="ps-h2">网站也是我做的东西。</h2>
-                  <p className="ps-lede">映墨的每一页都是自己写的代码。<span className="ps-dim">没有平台，没有推荐，没有阅读数，</span>只有写完的文章和拍下的照片。</p>
+                  <h2 className="ps-h2">写给自己看的说明书。</h2>
+                  <p className="ps-lede">从论文、公式到实现细节，把当时怎么推过去、在哪里卡住写清楚。<span className="ps-dim">不追热点，不搬运速成清单，</span>只记真正动手拆过、验证过的东西。</p>
                 </div>
               </div>
               <div className="ps-manifesto-row ps-reveal">
-                <div className="ps-manifesto-label">为什么公开</div>
+                <div className="ps-manifesto-label">网站本身</div>
                 <div>
-                  <h2 className="ps-h2">写给以后的自己，也写给路过的人。</h2>
-                  <p className="ps-lede">踩过的坑写清楚，下一个人就能绕过去。谁都能读，不用登录。</p>
+                  <h2 className="ps-h2">这里也是一份自留代码。</h2>
+                  <p className="ps-lede">从界面排版到后端渲染都自己写，留给以后的自己翻，也留给顺路找答案的人。</p>
                 </div>
               </div>
             </div>
 
-            {/* 分镜短片：封面 → 展开播放 */}
-            <div className="ps-film ps-reveal" data-ps-film>
-              <div className="ps-film-cover">
-                <img src={filmCamera} alt="" />
-                <button type="button" className="ps-play" data-ps-film-open aria-label="播放《认识映墨》短片">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ transform: 'translateX(2px)' }}><path d="M7 5.2v13.6c0 .8.87 1.3 1.56.88l11.1-6.8a1.03 1.03 0 0 0 0-1.76L8.56 4.32A1.02 1.02 0 0 0 7 5.2z" /></svg>
-                </button>
-                <div className="ps-film-badge"><small>认识</small><strong>映墨</strong></div>
-              </div>
-              <div className="ps-film-stage">
-                <canvas />
-                <img data-ps-film-frame data-label="01 / 拍下来" data-dur="4.5" src={filmShoot} alt="" hidden />
-                <img data-ps-film-frame data-label="02 / 写清楚" data-dur="5" src={filmWrite} alt="" hidden />
-                <img data-ps-film-frame data-label="03 / 留下来" data-dur="4.5" src={filmKeep} alt="" hidden />
-                <img data-ps-film-frame data-label="04 / 谁都能读" data-dur="4" src={filmRead} alt="" hidden />
-                <div className="ps-film-bar">
-                  <span className="ps-film-label" data-ps-film-label>01 / 拍下来</span>
-                  <button type="button" className="ps-chip" data-ps-film-close>关闭 ×</button>
-                </div>
-                <div className="ps-film-bar ps-film-bar--bottom">
-                  <button type="button" className="ps-chip" data-ps-film-play>暂停</button>
-                  <input type="range" className="ps-film-scrub" min="0" max="1000" defaultValue="0" aria-label="短片进度" data-ps-film-scrub />
-                  <button type="button" className="ps-chip" data-ps-film-sound>声音：开</button>
-                  <span className="ps-film-time" data-ps-film-time>0:00 / 0:18</span>
-                </div>
-              </div>
-            </div>
+            {/* 品牌短片 + 出版物检片台：望远镜封面 → 展开播放 15.5s 动态版画成片 */}
+            <EditorialFilm videoSrc={filmVideo} spyglassImg={filmCover} readingLink={readingLink} signedIn={signedIn} />
 
-            {/* 三栏不等宽：做 / 拍 / 写 */}
+            {/* 三栏不等宽：读 / 算 / 写 */}
             <div className="ps-trio">
               <article className="ps-trio-card ps-reveal">
-                <div className="ps-trio-media" style={{ '--ratio': '4/3' }}><img src={trioMake} alt="双手在工作台上组装一件小装置" /></div>
-                <h3 className="ps-h3">做</h3>
-                <p>一个周末做完的小东西，也有做了一年还没做完的。</p>
+                <div className="ps-trio-media" data-illustration="true" style={{ '--ratio': '4/3' }}><img src={trioRead} alt="木梯搭进翻开的厚书，书页沿着书脊向上叠成阶梯" /></div>
+                <h3 className="ps-h3">读</h3>
+                <p>论文、源码与老教材，一层一层往里翻。</p>
               </article>
               <article className="ps-trio-card ps-reveal">
-                <div className="ps-trio-media" style={{ '--ratio': 1 }}><img src={trioShoot} alt="有人举起相机拍傍晚的街角" /></div>
-                <h3 className="ps-h3">拍</h3>
-                <p>做的时候拍下来：书桌、屏幕、回家的路。</p>
+                <div className="ps-trio-media" data-illustration="true" style={{ '--ratio': 1 }}><img src={trioCode} alt="缠在一起的墨线穿过木梳，从另一侧理成四道平行线" /></div>
+                <h3 className="ps-h3">算</h3>
+                <p>把绕在一起的线头理顺，写代码、改错、再重跑一遍。</p>
               </article>
               <article className="ps-trio-card ps-reveal">
-                <div className="ps-trio-media" style={{ '--ratio': '3/3.8' }}><img src={trioWrite} alt="台灯下的笔记本电脑和手写笔记" /></div>
+                <div className="ps-trio-media" data-illustration="true" style={{ '--ratio': '3/3.8' }}><img src={trioWrite} alt="钢笔垂下的一滴墨连进书脊，铺开成亮蓝的印字书页" /></div>
                 <h3 className="ps-h3">写</h3>
-                <p>把过程写清楚，代码、踩过的坑和改过的念头都在。</p>
+                <p>从一滴墨开始，把直觉、推导和踩过的坑落在纸上。</p>
               </article>
             </div>
 
@@ -328,30 +265,34 @@ export default function WelcomePage() {
             <div className="ps-monument-cta ps-reveal" data-ps-dock>
               <div className="ps-monument">去读</div>
               <div className="ps-capsule-row">
-                <a className="ps-capsule closing-link" href="#latest" onClick={goToLatest}>
-                  <span>最近写完的几篇</span>
+                <Link className="ps-capsule closing-link" to={readingLink}>
+                  <span>{signedIn ? '最近写完的几篇' : '登录后读文章'}</span>
                   <span className="ps-round" aria-hidden="true">→</span>
-                </a>
+                </Link>
               </div>
               <div className="ps-monument ps-right">映墨</div>
-              <p className="ps-body ps-muted closing-note">不定期更新，写完一篇算一篇。写错的地方会在原文里改，并写明改了什么。</p>
+              <p className="ps-body ps-muted closing-note">不定期更新，写完一篇算一篇。写错的推导和代码会在原文里直接修正，并写明改了什么。</p>
             </div>
           </div>
         </section>
 
-        <LatestArticles latest={latest} onOpen={rememberPost} />
-
         <section className="ps-day author-section">
           <div className="ps-container">
             <div className="ps-rule-head ps-reveal author-heading">
-              <h2 className="ps-h2-pair">一个人。<span>慢慢做。</span></h2>
+              <h2 className="ps-h2-pair">一个人。<span>三种状态。</span></h2>
             </div>
-            <article className="ps-reveal author-card">
-              <img src={authorClay} alt="一只灰色黏土小家伙抱着肚子坐着，是作者的化身" width="1200" height="1200" loading="lazy" />
-              <h3 className="ps-h3">映墨的作者</h3>
-              <p className="ps-caption-kicker">写代码，也拍照片</p>
-              <p className="ps-body">映墨原来是给几个朋友用的记录空间，做着做着发现，自己最想要的只是一个安静写字的地方。相信慢一点做出来的东西，更经得起重读。照片里这只黏土小家伙替我出镜。</p>
-            </article>
+            <div className="ps-people">
+              {AUTHOR_STATES.map((item) => (
+                <article key={item.name} className="ps-person ps-reveal">
+                  <div className="ps-person-bust">
+                    <img src={item.src} alt={item.alt} width="1200" height="1200" loading="lazy" />
+                  </div>
+                  <h3 className="ps-person-name">{item.name}</h3>
+                  <div className="ps-person-role">{item.role}</div>
+                  <p className="ps-person-bio">{item.bio}</p>
+                </article>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -359,8 +300,12 @@ export default function WelcomePage() {
         <section className="ps-day" id="playground" style={{ paddingBlock: '24px 28px' }}>
           <div className="ps-container">
             <div className="ps-sketch" data-ps-sketch>
+              <svg className="ps-sketch-watermark" viewBox="0 0 360 220" fill="none" aria-hidden="true">
+                <path d="M180 18C196 68 248 42 232 88C284 82 268 134 316 142C264 158 282 198 226 176C214 214 180 182 162 212C152 174 102 198 122 156C68 158 92 114 48 98C102 88 88 44 140 68C152 28 172 52 180 18Z" stroke="rgba(20,20,20,0.08)" strokeWidth="1.4" />
+                <ellipse cx="180" cy="114" rx="112" ry="52" transform="rotate(-11 180 114)" stroke="rgba(20,20,20,0.055)" strokeWidth="1.1" strokeDasharray="4 5" />
+              </svg>
               <div className="ps-sketch-prompt">
-                <p>画下你最近在做的东西。</p>
+                <p>画下你最近在拆解的模型、架构或草稿。</p>
                 <small>按住拖动就能画，保存只存在你自己的电脑上。</small>
               </div>
               <canvas aria-label="画板" />
@@ -378,14 +323,7 @@ export default function WelcomePage() {
               </div>
             </div>
 
-            <footer className="ps-footer">
-              <div>© 映墨 2026</div>
-              <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                <a href="#why">为什么</a>
-                <a href="#latest" onClick={goToLatest}>最近写的</a>
-              </div>
-              <div>代码和字都是自己写的</div>
-            </footer>
+            <SiteFooter extra={<a href="#why">为什么</a>} />
           </div>
         </section>
       </main>

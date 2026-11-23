@@ -104,6 +104,7 @@
   --ps-font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
   --ps-illustration-matte: var(--paper);
   --ps-illustration-blend: multiply;
+  --ps-illustration-filter: brightness(1.035) contrast(1.02);
   --ps-gutter: clamp(20px, 4.2vw, 56px);
   --ps-max: 1440px;
   --ps-radius-xl: 24px;
@@ -129,9 +130,11 @@
   --ps-paper-veil: rgb(255 255 255 / 4%);
   --ps-illustration-matte: #fbf9f7;
   --ps-illustration-blend: normal;
+  --ps-illustration-filter: none;
   --ps-field: var(--raised);
   --ps-text-unlit: #4b4842;
   --ps-shadow-photo: 0 22px 54px rgb(0 0 0 / 34%);
+  --ps-shadow-card: 0 22px 48px rgb(0 0 0 / 38%);
   --ps-shadow-pill: 0 8px 24px rgb(0 0 0 / 40%);
 }
 
@@ -140,9 +143,11 @@
     --ps-paper-veil: rgb(255 255 255 / 4%);
     --ps-illustration-matte: #fbf9f7;
     --ps-illustration-blend: normal;
+    --ps-illustration-filter: none;
     --ps-field: var(--raised);
     --ps-text-unlit: #4b4842;
     --ps-shadow-photo: 0 22px 54px rgb(0 0 0 / 34%);
+    --ps-shadow-card: 0 22px 48px rgb(0 0 0 / 38%);
     --ps-shadow-pill: 0 8px 24px rgb(0 0 0 / 40%);
   }
 }
