@@ -86,6 +86,18 @@ export function StudioPublishSettings({
   const chainCount = chainPosts.length
   const laterCount = continuation?.later?.length ?? 0
   const widenPosts = saveError?.code === 'CONTINUATION_WIDEN_CONFIRM' ? (saveError.details?.posts ?? []) : null
+  const shownSlug = form.slug.trim() || (suggestion?.title === title ? suggestion.slug : '')
+  const destination = form.visibility === 'public'
+    ? {
+        title: draft ? '发布后公开' : '已公开',
+        slug: shownSlug,
+        note: '登录的读者可以在文章列表里读到这一篇。',
+      }
+    : {
+        title: draft ? '发布后仅自己可见' : '仅自己可见',
+        slug: shownSlug,
+        note: '只留在写作后台，读者看不到，也不进相册。',
+      }
 
   useLayoutEffect(() => {
     const layer = layerRef.current
@@ -269,6 +281,47 @@ export function StudioPublishSettings({
           >
             <form id={formId} onSubmit={submit} className="studio-publish-form studio-drawer-form">
               <fieldset disabled={submitting}>
+                <section className="studio-publish-summary" aria-label="发布去向" data-visibility={form.visibility}>
+                  <div className="studio-publish-summary-head">
+                    <p className="studio-publish-summary-title">{destination.title}</p>
+                    <fieldset className="studio-visibility">
+                      <legend className="ps-sr-only">可见范围</legend>
+                      <div className="ps-tabs studio-visibility-tabs">
+                        {[
+                          ['public', '公开'],
+                          ['private', '仅自己'],
+                        ].map(([value, label]) => (
+                          <label className="ps-tab studio-visibility-option" key={value}>
+                            <input
+                              name="visibility"
+                              type="radio"
+                              value={value}
+                              className="ps-sr-only"
+                              checked={form.visibility === value}
+                              onChange={() => change('visibility', value)}
+                            />
+                            <span>{label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  </div>
+                  {form.visibility === 'public' && (
+                    <p className="studio-publish-summary-url">
+                      <span aria-hidden="true">/posts/</span>
+                      {destination.slug || <span className="studio-publish-summary-pending">写好标题后自动生成</span>}
+                    </p>
+                  )}
+                  <p className="studio-publish-summary-note">{destination.note}</p>
+                  {chainCount > 0 && (
+                    <p className="studio-chain-hint ps-muted">
+                      {draft
+                        ? `同系列已有 ${chainCount} 篇已发布文章，发布时将保持可见范围一致。`
+                        : `同系列共有 ${chainCount + 1} 篇文章，修改可见范围会整串同步生效。`}
+                    </p>
+                  )}
+                </section>
+
                 <div className="studio-setting-group">
                   <label className="studio-setting-field">
                     <span>标题</span>
@@ -345,35 +398,6 @@ export function StudioPublishSettings({
                 </div>
 
                 <div className="studio-setting-group">
-                  <fieldset className="studio-visibility">
-                    <legend>可见范围</legend>
-                    <div className="ps-tabs studio-visibility-tabs">
-                      {[
-                        ['public', '公开'],
-                        ['private', '仅自己'],
-                      ].map(([value, label]) => (
-                        <label className="ps-tab studio-visibility-option" key={value}>
-                          <input
-                            name="visibility"
-                            type="radio"
-                            value={value}
-                            className="ps-sr-only"
-                            checked={form.visibility === value}
-                            onChange={() => change('visibility', value)}
-                          />
-                          <span>{label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                  {chainCount > 0 && (
-                    <p className="studio-chain-hint ps-muted">
-                      {draft
-                        ? `同系列已有 ${chainCount} 篇已发布文章，发布时将保持可见范围一致。`
-                        : `同系列共有 ${chainCount + 1} 篇文章，修改可见范围会整串同步生效。`}
-                    </p>
-                  )}
-
                   {post?.id && (
                     <div className="studio-setting-continuation">
                       <span className="studio-setting-sublabel">

@@ -396,8 +396,8 @@
 @media (min-width: 961px) {
   .canvas-stage[data-proof="open"] {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: clamp(2rem, 4vw, 4.25rem);
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr);
+    gap: clamp(1.75rem, 3.4vw, 3.5rem);
     max-inline-size: min(var(--ps-max), 92rem);
     padding-block: clamp(1.25rem, 3.2vh, 2.5rem) clamp(6rem, 14vh, 9rem);
   }
@@ -1169,16 +1169,34 @@
     max-block-size: calc(100svh - 7.5rem);
     overflow-y: auto;
     scrollbar-width: thin;
-    padding-block-end: 1.5rem;
-    padding-inline-start: clamp(1.5rem, 3.2vw, 3.25rem);
-    border-inline-start: 1px solid var(--ps-hairline);
-    background: var(--ps-paper);
+    padding: clamp(1.4rem, 2.4vw, 2.1rem) clamp(1.4rem, 2.6vw, 2.4rem) 2rem;
+    border: 1px solid var(--ps-hairline);
+    border-radius: var(--ps-radius-xl);
+  }
+}
+/* 校样是夹在稿子旁边的一张打样纸：深一档纸色，上方两角印套准十字 */
+.canvas-proof-col {
+  --crop: color-mix(in srgb, var(--ps-text-muted) 55%, transparent);
+  --crop-in: 12px;
+  --crop-len: 14px;
+  background:
+    linear-gradient(var(--crop), var(--crop)) var(--crop-in) calc(var(--crop-in) - 4px) / 1px var(--crop-len) no-repeat,
+    linear-gradient(var(--crop), var(--crop)) calc(var(--crop-in) - 4px) var(--crop-in) / var(--crop-len) 1px no-repeat,
+    linear-gradient(var(--crop), var(--crop)) calc(100% - var(--crop-in)) calc(var(--crop-in) - 4px) / 1px var(--crop-len) no-repeat,
+    linear-gradient(var(--crop), var(--crop)) calc(100% - var(--crop-in) + 4px) var(--crop-in) / var(--crop-len) 1px no-repeat,
+    var(--ps-paper-raised);
+  background-attachment: local;
+}
+@media (max-width: 960px) {
+  .canvas-proof-col {
+    padding: 1.35rem 1.25rem 1.75rem;
+    border-radius: var(--ps-radius-lg);
   }
 }
 .canvas-proof {
   min-inline-size: 0;
   overflow-wrap: anywhere;
-  font: 400 1.06rem/1.8 var(--ps-font-reading-serif);
+  font: 400 1rem/1.8 var(--ps-font-reading-serif);
 }
 .canvas-proof-head {
   display: flex;
@@ -1268,7 +1286,7 @@
 }
 .studio-preview-title {
   margin: 0;
-  font: 600 clamp(1.55rem, 2.6vw, 2.25rem)/1.2 var(--ps-font-sans);
+  font: 600 clamp(1.4rem, 2.1vw, 1.9rem)/1.2 var(--ps-font-sans);
   letter-spacing: -.028em;
   text-wrap: pretty;
 }
@@ -1785,19 +1803,77 @@
 }
 
 .studio-setting-field { display: grid; gap: .3rem; min-inline-size: 0; font-size: .9rem; font-weight: 500; }
-.studio-setting-field :is(input, select) {
+/* 字段平时是纸面加发丝线，聚焦时才亮成白色输入框。开关不是输入框，排除在外 */
+.studio-setting-field :is(input:not([type="checkbox"]), select) {
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 44px;
   padding: .45rem .7rem;
   border: 1px solid var(--ps-hairline);
   border-radius: var(--ps-radius-md);
-  background-color: var(--ps-field);
+  background-color: var(--ps-paper-veil);
   color: var(--ps-text);
   font-size: 1rem;
-  transition: border-color .2s ease;
+  transition: border-color .2s ease, background-color .2s ease;
 }
-.studio-setting-field :is(input, select):focus { outline: none; border-color: var(--ps-ink); }
+.studio-setting-field :is(input:not([type="checkbox"]), select):focus {
+  outline: none;
+  border-color: var(--ps-ink);
+  background-color: var(--ps-field);
+}
+
+/* 发布去向：抽屉最上面一张浅卡，先说清楚发到哪、谁能看 */
+.studio-publish-summary {
+  display: grid;
+  gap: .4rem;
+  margin-block-end: 1.35rem;
+  padding: 1rem 1rem 1.05rem 1.1rem;
+  border: 1px solid var(--ps-hairline);
+  border-radius: var(--ps-radius-lg);
+  background: var(--ps-paper-raised);
+}
+.studio-publish-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.studio-publish-summary-title {
+  margin: 0;
+  color: var(--ps-text);
+  font-size: 1.02rem;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.studio-publish-summary-url {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ps-text);
+  font-family: var(--ps-font-mono);
+  font-size: .86rem;
+}
+.studio-publish-summary-url > span {
+  color: var(--ps-text-muted);
+}
+.studio-publish-summary-url > .studio-publish-summary-pending {
+  font-family: var(--ps-font-sans);
+  font-size: .8rem;
+}
+.studio-publish-summary-note {
+  margin: 0;
+  color: var(--ps-text-muted);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.studio-publish-summary .studio-chain-hint {
+  margin: .15rem 0 0;
+}
+.studio-publish-summary .studio-visibility-option span {
+  min-inline-size: 56px;
+  min-block-size: 34px;
+  padding-inline: 12px;
+  font-size: .84rem;
+}
 
 .studio-slug-field, .studio-cover-control {
   display: grid;
