@@ -1,8 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
+import { photoSourceTitle } from '../data/feedFormat.js'
+import { useImage } from '../data/useImage.js'
 import { canFlyPhoto, flyPhoto } from '../motion/photoFlight.js'
 import { photoEase, prefersReducedMotion } from '../motion/photoMotion.js'
+import { preloadImage } from './imageCache.js'
 import { attachLightboxGestures } from './lightboxGestures.js'
 import { publicImagePath } from './PublicImage.jsx'
 
@@ -13,27 +16,38 @@ function LightboxFrame({ photo, preview = false, frameRef }) {
   const { media, alt } = photo
   const thumbnail = media.thumbnail_path
   const display = publicImagePath(media)
-  const [source, setSource] = useState(preview ? thumbnail || display : display)
-  const [loaded, setLoaded] = useState(false)
+  const preferred = useImage(preview ? thumbnail || display : display)
+  const fallback = useImage(!preview && thumbnail !== display ? thumbnail : null)
+  const [loaded, setLoaded] = useState(null)
+  const [broken, setBroken] = useState([])
   const [naturalSize, setNaturalSize] = useState(null)
   const width = naturalSize?.width || media.width || 800
   const height = naturalSize?.height || media.height || 600
+  const large = broken.includes(preferred?.url) ? null : preferred?.url
+  const small = broken.includes(fallback?.url) ? null : fallback?.url
+  const source = large || small
+  const instantReady = Boolean((source && source === large && preferred?.cached) || (source && source === small && fallback?.cached))
+  const failed = !display || (
+    (preferred?.failed || broken.includes(preferred?.url)) &&
+    (!thumbnail || thumbnail === display || fallback?.failed || broken.includes(fallback?.url))
+  )
 
   return (
-    <div className="lightbox-frame" ref={frameRef} style={{ '--ps-image-ratio': width / height, '--ps-image-width': `${width}px` }}>
-      {!preview && thumbnail && thumbnail !== source && source && !loaded && (
-        <img src={thumbnail} alt="" decoding="async" draggable="false" />
+    <div className="lightbox-frame" ref={frameRef} data-illustration={media.is_illustration || undefined}
+      style={{ '--ps-image-ratio': width / height, '--ps-image-width': `${width}px` }}>
+      {large && small && loaded !== large && !instantReady && (
+        <img src={small} alt="" decoding="async" draggable="false" onError={() => setBroken((urls) => [...urls, small])} />
       )}
       {source ? (
         <img className="lightbox-image" src={source} alt={preview ? '' : alt ?? media.alt_text ?? ''}
-          data-loaded={loaded} decoding="async" draggable="false"
+          data-loaded={loaded === source || instantReady} decoding="async" draggable="false"
           onLoad={(event) => {
             const image = event.currentTarget
             if (!media.width || !media.height) setNaturalSize({ width: image.naturalWidth, height: image.naturalHeight })
-            setLoaded(true)
+            setLoaded(source)
           }}
-          onError={() => setSource(!preview && source !== thumbnail ? thumbnail : null)} />
-      ) : !preview && <p className="lightbox-image-error" role="status">照片暂时无法显示。</p>}
+          onError={() => setBroken((urls) => [...urls, source])} />
+      ) : !preview && failed && <p className="lightbox-image-error" role="status">照片暂时无法显示。</p>}
     </div>
   )
 }
@@ -130,6 +144,13 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
     }
   }, [session, findTrigger])
 
+  useEffect(() => {
+    for (const item of [previous, next]) {
+      const target = item && publicImagePath(item.media)
+      if (target) preloadImage(target)
+    }
+  }, [previous, next])
+
   useLayoutEffect(() => {
     const handler = attachLightboxGestures({
       viewport: viewportRef.current, track: trackRef.current, frame: frameRef.current, paper: paperRef.current,
@@ -209,7 +230,7 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
             {caption && <p className="lightbox-caption">{caption}</p>}
             {photo.post && (
               <Link className="ps-chip lightbox-control" to={photo.post.url}
-                aria-label={`阅读原文：${photo.post.title || '没有标题的文章'}`}
+                aria-label={`阅读原文：${photoSourceTitle(photo.post)}`}
                 onClick={(event) => onOpenSource?.(event, photo.media.id)}>
                 阅读原文 <span aria-hidden="true">→</span>
               </Link>

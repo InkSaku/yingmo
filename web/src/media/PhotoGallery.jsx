@@ -32,16 +32,18 @@ export function PhotoGallery({ photos, as: Container = 'div', className, childre
   )
 }
 
-export function GalleryPhoto({ media, alt, className = '', eager = false }) {
+export function GalleryPhoto({ media, alt, className = '', eager = false, thumbnailOnly = false }) {
   const open = useContext(OpenPhotoContext)
-  if (!open || !publicImagePath(media)) return <PublicImage media={media} alt={alt} className={className} eager={eager} />
+  if (!open || !publicImagePath(media)) {
+    return <PublicImage media={media} alt={alt} className={className} eager={eager} thumbnailOnly={thumbnailOnly} />
+  }
   const description = alt ?? media.alt_text
 
   return (
     <button type="button" className={`photo-trigger ${className}`} data-photo-id={media.id}
       aria-haspopup="dialog" aria-label={description ? `查看大图：${description}` : '查看大图'}
       onClick={(event) => open(media.id, event)}>
-      <PublicImage media={media} alt={alt} eager={eager} />
+      <PublicImage media={media} alt={alt} eager={eager} thumbnailOnly={thumbnailOnly} />
       <span className="photo-trigger-mark" aria-hidden="true">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           <path d="M8 4H4v4m8-4h4v4M4 12v4h4m8-4v4h-4" />
