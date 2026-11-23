@@ -26,6 +26,7 @@ export function useCursorPages(getPage, pageSize, initialSize = pageSize) {
         if (controller.signal.aborted) return
         incoming.push(...data)
         next = meta.next_cursor
+        if (!data.length) break
       } while (next && incoming.length < size)
 
       setPage((current) => ({
@@ -54,10 +55,14 @@ export function useCursorPages(getPage, pageSize, initialSize = pageSize) {
   return {
     items, hasMore: Boolean(nextCursor), loading, error,
     loadNextPage: () => loadPage(nextCursor, nextCursor ? pageSize : initialSize),
-    reload: () => {
+    removeItems: (predicate) => setPage((current) => ({
+      ...current,
+      items: current.items.filter((item) => !predicate(item)),
+    })),
+    reload: (size = initialSize) => {
       pending.current?.abort()
       pending.current = null
-      return loadPage(null, initialSize)
+      return loadPage(null, size)
     },
   }
 }
