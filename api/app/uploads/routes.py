@@ -13,12 +13,12 @@ from flask_jwt_extended import jwt_required
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func
 
-from app.common.auth import current_user
+from app.common.auth import current_user, reader_required
 from app.common.markdown import remove_media_placeholders
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db, limiter
-from app.models import Media, Post, User
+from app.models import Media, Post, PostType, User
 from app.media_memory import (
     can_read_media,
     display_storage_key,
@@ -28,7 +28,7 @@ from app.media_memory import (
     logical_media_item,
     resolve_logical_media,
 )
-from app.posts.browsing import public_article_reference
+from app.posts.browsing import public_article_reference, public_note_reference
 from app.storage import get_storage
 
 bp=Blueprint("uploads",__name__)
@@ -91,7 +91,7 @@ def _read_image(file):
         image=Image.open(BytesIO(raw)); image.load()
         # Display the first frame/page while retaining the untouched original.
         image=ImageOps.exif_transpose(image)
-    except (UnidentifiedImageError,OSError):
+    except (UnidentifiedImageError, OSError, SyntaxError):
         raise ValueError("invalid")
     return raw,image,fmt
 
@@ -332,7 +332,7 @@ def live_photo(pair_id):
 
 
 @bp.get("/images/<public_id>")
-@jwt_required(optional=True, locations=["headers"])
+@reader_required
 def image(public_id):
     actor=current_user(); media=db.session.scalar(db.select(Media).where(Media.public_id==public_id))
     if media is None or not can_read_media(actor,media):
@@ -348,7 +348,7 @@ def image(public_id):
 
 
 @bp.get("/images/<public_id>/thumbnail")
-@jwt_required(optional=True, locations=["headers"])
+@reader_required
 def thumbnail(public_id):
     actor=current_user(); media=db.session.scalar(db.select(Media).where(Media.public_id==public_id))
     if media is None or media.kind=="live_photo_video" or not can_read_media(actor,media):
@@ -363,6 +363,7 @@ def thumbnail(public_id):
 
 
 @bp.get("/album")
+@reader_required
 def album():
     page = descending_cursor_page(
         public_album_images(), Media.created_at, Media.id,
@@ -372,7 +373,11 @@ def album():
         return error_response("VALIDATION_ERROR", "游标或分页参数不合法。", 422)
     rows, meta = page
     return success_response([
-        {**photo.public_image_dict(), "post": public_article_reference(post, slug)}
+        {
+            **photo.public_image_dict(),
+            "post": public_note_reference(post) if post.post_type == PostType.NOTE.value
+            else public_article_reference(post, slug),
+        }
         for photo, post, slug in rows
     ], meta=meta)
 

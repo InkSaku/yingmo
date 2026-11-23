@@ -8,9 +8,6 @@
 <meta property="og:url" content="{{ share.url }}">
 <meta property="og:site_name" content="映墨">
 <meta property="og:locale" content="zh_CN">
-{% if share.published_at %}
-<meta property="article:published_time" content="{{ share.published_at }}">
-{% endif %}
 {% for image in share.images %}
 <meta property="og:image" content="{{ image.url }}">
 <meta property="og:image:type" content="image/jpeg">

@@ -67,15 +67,21 @@ def public_post_images():
     return (
         db.select(Media, Post, ArticleSlug.slug)
         .join(Post, and_(Media.bound_type == "post", Media.bound_id == Post.id, Media.owner_id == Post.author_id))
-        .join(ArticleSlug, ArticleSlug.current_post_id == Post.id)
+        .outerjoin(ArticleSlug, ArticleSlug.current_post_id == Post.id)
         .where(
             Media.status == "active",
             Media.deleted_at.is_(None),
             Media.kind.in_((MediaKind.IMAGE, MediaKind.LIVE_PHOTO_IMAGE)),
-            Post.post_type == PostType.ARTICLE.value,
             readable_post_predicate(None),
-            # 绑在文章上还不够：只有封面和正文里显示出来的图才对游客公开。
-            or_(Media.id == Post.cover_media_id, Media.shown_in_body.is_(True)),
+            or_(
+                # 随记把附件作为正文的一部分展示。
+                Post.post_type == PostType.NOTE.value,
+                and_(
+                    Post.post_type == PostType.ARTICLE.value,
+                    ArticleSlug.id.is_not(None),
+                    or_(Media.id == Post.cover_media_id, Media.shown_in_body.is_(True)),
+                ),
+            ),
         )
     )
 
