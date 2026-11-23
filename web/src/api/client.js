@@ -195,6 +195,17 @@ export function logout() {
   });
 }
 
+export function confirmPasswordReset(token, password) {
+  return changeSession(async (version) => {
+    const { data } = await send("/auth/password-reset/confirm", { method: "POST", body: { token, password } });
+    if (version === sessionVersion && userId === data.user_id) {
+      await cookieRequest("/auth/logout").catch(() => undefined);
+      if (version === sessionVersion) clearLocalAccess("SESSION_REVOKED");
+    }
+    return data;
+  });
+}
+
 export async function request(path, { auth = true, ...options } = {}) {
   if (!auth) return send(path, options);
   const version = sessionVersion;
