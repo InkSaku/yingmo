@@ -20,6 +20,7 @@ def app(tmp_path):
             "RATELIMIT_STORAGE_URI": "memory://",
             "MEDIA_STORAGE_BACKEND": "local",
             "UPLOAD_ROOT": tmp_path / "media",
+            "MAIL_BACKEND": "console",
             "SITE_URL": "http://127.0.0.1:5173",
         },
     )

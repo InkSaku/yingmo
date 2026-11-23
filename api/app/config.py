@@ -46,6 +46,17 @@ class BaseConfig:
     RATE_LIMIT_LOGIN = os.getenv("RATE_LIMIT_LOGIN", "10 per minute")
     RATE_LIMIT_REFRESH = os.getenv("RATE_LIMIT_REFRESH", "30 per minute")
     RATE_LIMIT_UPLOAD = os.getenv("RATE_LIMIT_UPLOAD", "120 per hour")
+    RATE_LIMIT_ACCOUNT_IP = os.getenv("RATE_LIMIT_ACCOUNT_IP", "10 per hour")
+    RATE_LIMIT_ACCOUNT_EMAIL = os.getenv("RATE_LIMIT_ACCOUNT_EMAIL", "3 per hour")
+
+    MAIL_BACKEND = os.getenv("MAIL_BACKEND", "console").strip().lower()
+    MAIL_FROM = os.getenv("MAIL_FROM", "").strip()
+    SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+    SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USERNAME = os.getenv("SMTP_USERNAME", "")
+    SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+    SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() in {"true", "1", "yes"}
+    SMTP_TIMEOUT_SECONDS = int(os.getenv("SMTP_TIMEOUT_SECONDS", "10"))
 
     UPLOAD_ROOT = Path(os.getenv("UPLOAD_ROOT", BASE_DIR / "uploads")).expanduser()
     MEDIA_STORAGE_BACKEND = os.getenv("MEDIA_STORAGE_BACKEND", "local").strip().lower()
@@ -100,6 +111,10 @@ class ProductionConfig(BaseConfig):
             problems.append("CORS_ORIGINS must be explicit in production")
         if str(app.config.get("RATELIMIT_STORAGE_URI", "")).startswith("memory://"):
             problems.append("RATELIMIT_STORAGE_URI must use shared storage in production")
+        if app.config["MAIL_BACKEND"] != "smtp":
+            problems.append("MAIL_BACKEND must be smtp in production")
+        if app.config["SMTP_PORT"] != 465 and not app.config["SMTP_USE_TLS"]:
+            problems.append("SMTP must use TLS in production")
         if app.config.get("MEDIA_STORAGE_BACKEND") != "s3":
             problems.append("MEDIA_STORAGE_BACKEND must be s3 in production")
         elif not app.config.get("S3_BUCKET"):

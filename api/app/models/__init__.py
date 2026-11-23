@@ -5,8 +5,10 @@ from .post import (
     Post, PostType, PostStatus, PostVisibility, PostModerationStatus,
     ArticleSlug, post_tags,
 )
+from .continuation import PostContinuation
 from .revision import PostRevision
 from .session import RefreshSession
+from .account import AccountToken
 
 __all__ = [
     "User", "UserRole", "UserStatus",
@@ -14,7 +16,8 @@ __all__ = [
     "Category", "Tag",
     "Post", "PostType", "PostStatus", "PostVisibility", "PostModerationStatus",
     "ArticleSlug", "post_tags",
+    "PostContinuation",
     "PostRevision",
-    "RefreshSession",
+    "RefreshSession", "AccountToken",
 ]
 

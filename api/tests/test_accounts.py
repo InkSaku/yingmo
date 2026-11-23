@@ -1,0 +1,144 @@
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from app.extensions import db
+from app.models import AccountToken, User
+
+
+AUTH = "/api/v1/auth"
+LATEST = "/api/v1/posts/latest"
+EMAIL = "reader@example.test"
+PASSWORD = "first-test-password"
+NEW_PASSWORD = "new-test-password"
+
+
+@pytest.fixture
+def messages(monkeypatch):
+    delivered = []
+    monkeypatch.setattr("app.auth.account.send_account_mail", lambda *mail: delivered.append(mail))
+    return delivered
+
+
+def email_token(messages, path, email=EMAIL):
+    recipient, _, body = messages[-1]
+    assert recipient == email
+    link = urlsplit(body.splitlines()[2])
+    assert (link.scheme, link.netloc, link.path, link.query) == ("http", "127.0.0.1:5173", path, "")
+    return parse_qs(link.fragment)["token"][0]
+
+
+def login(client, identifier=EMAIL, password=PASSWORD):
+    return client.post(f"{AUTH}/login", json={"identifier": identifier, "password": password})
+
+
+def register_reader(client, messages):
+    assert client.post(f"{AUTH}/register", json={"email": EMAIL}).status_code == 202
+    token = email_token(messages, "/verify-email")
+    response = client.post(f"{AUTH}/email-verification/confirm", json={
+        "token": token, "username": "reader", "password": PASSWORD,
+    })
+    assert response.status_code == 201
+
+
+def authorization(session):
+    return {"Authorization": f"Bearer {session['access_token']}"}
+
+
+def test_signup_proves_email_ownership_before_creating_a_reader(app, client, messages):
+    payload = {"email": "  READER@example.test  ", "password": "ignored-password", "role": "system_admin"}
+    response = client.post(f"{AUTH}/register", json=payload, headers={"Host": "unexpected.example.test"})
+    assert response.status_code == 202 and response.json["data"] is None
+    token = email_token(messages, "/verify-email")
+    with app.app_context():
+        assert db.session.scalar(db.select(User)) is None
+        assert db.session.get(AccountToken, token) is None
+        assert db.session.get(AccountToken, sha256(token.encode()).hexdigest()) is not None
+    assert login(client).status_code == 401
+
+    credentials = {"token": token, "username": "Reader", "password": PASSWORD, "role": "system_admin"}
+    assert client.post(f"{AUTH}/password-reset/confirm", json=credentials).status_code == 422
+    assert client.post(f"{AUTH}/email-verification/confirm", json={**credentials, "username": "!"}).status_code == 422
+    assert client.post(f"{AUTH}/email-verification/confirm", json=credentials).status_code == 201
+    assert client.post(f"{AUTH}/email-verification/confirm", json=credentials).status_code == 422
+    assert client.post(f"{AUTH}/register", json=payload).status_code == 202
+    assert len(messages) == 1
+    assert login(client, password="ignored-password").status_code == 401
+
+    for identifier in (EMAIL.upper(), "Reader"):
+        response = login(client, identifier)
+        assert response.status_code == 200
+        session = response.json["data"]
+        assert session["user"]["role"] == "user"
+        assert client.get(LATEST, headers=authorization(session)).status_code == 200
+        assert client.get("/api/v1/posts/me", headers=authorization(session)).status_code == 403
+    assert client.get(LATEST).status_code == 401
+
+
+def test_signup_can_resend_an_expired_link_and_retry_a_taken_username(app, client, messages):
+    register_reader(client, messages)
+    email = "another@example.test"
+    assert client.post(f"{AUTH}/register", json={"email": email}).status_code == 202
+    expired = email_token(messages, "/verify-email", email)
+    with app.app_context():
+        token = db.session.get(AccountToken, sha256(expired.encode()).hexdigest())
+        token.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.session.commit()
+
+    confirm = f"{AUTH}/email-verification/confirm"
+    fields = {"username": "another", "password": PASSWORD}
+    assert client.post(confirm, json={**fields, "token": expired}).status_code == 422
+    assert client.post(f"{AUTH}/register", json={"email": email}).status_code == 202
+    current = email_token(messages, "/verify-email", email)
+    duplicate = client.post(confirm, json={**fields, "token": current, "username": "READER"})
+    assert duplicate.status_code == 409 and duplicate.json["error"]["code"] == "USERNAME_TAKEN"
+    assert client.post(confirm, json={**fields, "token": current}).status_code == 201
+
+
+def test_password_reset_cancels_live_and_rotated_sessions(app, client, messages):
+    register_reader(client, messages)
+    first, second = app.test_client(), app.test_client()
+    first_session = login(first).json["data"]
+    second_session = login(second).json["data"]
+    refreshed = first.post(f"{AUTH}/refresh", headers={"X-CSRF-TOKEN": first.get_cookie("csrf_refresh_token").value})
+    assert refreshed.status_code == 200
+
+    request_reset = f"{AUTH}/password-reset/request"
+    unknown = client.post(request_reset, json={"email": "other@example.test"})
+    known = client.post(request_reset, json={"email": EMAIL})
+    assert known.status_code == unknown.status_code == 202
+    assert known.json["data"] is unknown.json["data"] is None
+    assert len(messages) == 2
+    first_token = email_token(messages, "/reset-password")
+    assert client.post(request_reset, json={"email": EMAIL}).status_code == 202
+    other_token = email_token(messages, "/reset-password")
+
+    confirm = f"{AUTH}/password-reset/confirm"
+    assert client.post(confirm, json={"token": first_token, "password": "short"}).status_code == 422
+    assert client.post(confirm, json={"token": first_token, "password": NEW_PASSWORD}).status_code == 200
+    for token in (first_token, other_token):
+        assert client.post(confirm, json={"token": token, "password": PASSWORD}).status_code == 422
+    for session in (first_session, second_session, refreshed.json["data"]):
+        assert client.get(LATEST, headers=authorization(session)).status_code == 401
+    for browser in (first, second):
+        assert browser.post(f"{AUTH}/refresh", headers={"X-CSRF-TOKEN": browser.get_cookie("csrf_refresh_token").value}).status_code == 401
+    assert login(client).status_code == 401
+    assert login(client, password=NEW_PASSWORD).status_code == 200
+
+
+def test_logout_revokes_the_latest_rotation_of_the_same_browser_session(app, client, messages):
+    register_reader(client, messages)
+    browser = app.test_client()
+    signed_in = login(browser).json["data"]
+    refresh = browser.get_cookie("yingmo_refresh_token", path=AUTH).value
+    csrf = browser.get_cookie("csrf_refresh_token").value
+    cookies = {"Cookie": f"yingmo_refresh_token={refresh}", "X-CSRF-TOKEN": csrf}
+    first_rotation = client.post(f"{AUTH}/refresh", headers=cookies)
+    second_rotation = client.post(f"{AUTH}/refresh", headers=cookies)
+    assert first_rotation.status_code == second_rotation.status_code == 200
+    assert client.get(LATEST, headers=authorization(first_rotation.json["data"])).status_code == 200
+    assert client.post(f"{AUTH}/logout", headers=cookies).status_code == 200
+    for session in (signed_in, first_rotation.json["data"], second_rotation.json["data"]):
+        assert client.get(LATEST, headers=authorization(session)).status_code == 401

@@ -11,6 +11,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.config import get_config
 from app.extensions import db, init_extensions, jwt
+from app.mail import validate_mail_settings
 
 
 register_heif_opener()
@@ -29,6 +30,7 @@ def create_app(config_name=None, config_overrides=None):
         app.config.update(config_overrides)
     if environment == "production":
         config_class.validate(app)
+    validate_mail_settings(app.config)
     proxy_count = app.config.get("TRUST_PROXY_COUNT", 0)
     if proxy_count:
         app.wsgi_app = ProxyFix(
@@ -60,65 +62,25 @@ def create_app(config_name=None, config_overrides=None):
     return app
 
 
-def _shell(indexable=False):
-    robots = "index,follow" if indexable else "noindex,nofollow"
-    html = f"""<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="robots" content="{robots}">
-  <meta name="description" content="映墨，一个人的博客。写文章，拍照片。">
-  <meta property="og:title" content="映墨">
-  <meta property="og:description" content="写文章，拍照片。">
-  <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png">
-  <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="apple-touch-icon" href="/favicon.png">
-  <title>映墨</title>
-</head>
-<body><div id="root" aria-busy="true"></div></body>
-</html>"""
-    response = make_response(html)
-    response.headers["Content-Type"] = "text/html; charset=utf-8"
-    response.headers["Cache-Control"] = "private, no-store"
-    return response
-
-
 def _register_document_routes(app):
-    @app.get("/about")
-    def about_page():
-        return _shell(indexable=True)
-
-    def protected_shell(**_kwargs):
-        return _shell(indexable=False)
-
-    protected_rules = (
-        "/articles", "/articles/<path:rest>", "/notes", "/notes/<path:rest>",
-        "/archive", "/archive/<path:rest>", "/categories", "/categories/<path:rest>",
-        "/tags", "/tags/<path:rest>", "/search", "/write", "/write/<path:rest>",
-        "/me", "/me/<path:rest>",
-        "/login",
-    )
-    for index, rule in enumerate(protected_rules):
-        app.add_url_rule(rule, f"spa_shell_{index}", protected_shell, methods=["GET"])
+    from xml.sax.saxutils import escape
 
     @app.get("/sitemap.xml")
     def sitemap():
-        site_url = app.config["SITE_URL"]
+        site_url = app.config["SITE_URL"].rstrip("/")
         xml = (
             '<?xml version="1.0" encoding="UTF-8"?>'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-            f"<url><loc>{site_url}/</loc></url>"
-            f"<url><loc>{site_url}/about</loc></url>"
-            "</urlset>"
+            f"<url><loc>{escape(site_url)}/</loc></url></urlset>"
         )
         response = make_response(xml)
         response.headers["Content-Type"] = "application/xml; charset=utf-8"
+        response.headers["Cache-Control"] = "private, no-store"
         return response
 
     @app.get("/robots.txt")
     def robots():
-        body = "User-agent: *\nDisallow: /articles\nDisallow: /notes\nDisallow: /archive\nDisallow: /categories\nDisallow: /tags\nDisallow: /search\nDisallow: /me\n"
+        body = "User-agent: *\nDisallow: /studio\nDisallow: /posts\nDisallow: /notes\nDisallow: /album\nDisallow: /api/\n"
         response = make_response(body)
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
         return response
@@ -224,6 +186,13 @@ def _register_error_handlers(app):
 
     @app.errorhandler(404)
     def not_found(_error):
+        if (
+            request.method in {"GET", "HEAD"}
+            and not request.path.startswith(("/api/", "/assets/"))
+            and request.path != "/rss.xml"
+        ):
+            from app.share_preview import not_found_document
+            return not_found_document()
         return error_response("RESOURCE_NOT_FOUND", "请求的资源不存在。", 404)
 
     @app.errorhandler(405)
@@ -233,6 +202,10 @@ def _register_error_handlers(app):
     @app.errorhandler(413)
     def too_large(_error):
         return error_response("PAYLOAD_TOO_LARGE", "上传内容过大。", 413)
+
+    @app.errorhandler(429)
+    def rate_limited(_error):
+        return error_response("RATE_LIMITED", "操作太频繁，请稍后再试。", 429)
 
     @app.errorhandler(StaleDataError)
     def concurrent_modification(_error):

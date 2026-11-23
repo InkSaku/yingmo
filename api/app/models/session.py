@@ -38,7 +38,7 @@ class RefreshSession(db.Model):
     def rotated(self):
         return self.revoked_at is not None and bool(self.replaced_by_jti)
 
-    def live_head(self, now=None):
+    def live_head(self, now=None, *, for_update=False):
         """沿刷新轮换链找到当前承载这次登录的会话；链被主动撤销或已过期时返回 None。"""
         now = now or utcnow()
         current = self
@@ -49,9 +49,10 @@ class RefreshSession(db.Model):
                 return current if _aware(current.expires_at) > now else None
             if not current.replaced_by_jti:
                 return None
-            current = db.session.scalar(
-                db.select(RefreshSession).where(RefreshSession.jti == current.replaced_by_jti)
-            )
+            statement = db.select(RefreshSession).where(RefreshSession.jti == current.replaced_by_jti)
+            if for_update:
+                statement = statement.with_for_update().execution_options(populate_existing=True)
+            current = db.session.scalar(statement)
         return None
 
     def within_rotation_grace(self, grace_seconds, now=None):
@@ -59,3 +60,9 @@ class RefreshSession(db.Model):
             return False
         now = now or utcnow()
         return (now - _aware(self.revoked_at)).total_seconds() <= grace_seconds
+
+
+def revoke_account_sessions(user_id, now):
+    db.session.execute(db.update(RefreshSession).where(
+        RefreshSession.user_id == user_id, RefreshSession.revoked_at.is_(None),
+    ).values(revoked_at=now))

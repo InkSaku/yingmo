@@ -6,16 +6,18 @@ from flask import current_app
 from flask.cli import with_appcontext
 
 from app.extensions import db
-from app.models import Media, RefreshSession, User, UserRole
+from app.models import AccountToken, Media, RefreshSession, User, UserRole
+from app.models.session import revoke_account_sessions
+from app.common.auth import begin_account_write
 from app.storage import get_storage
-from app.common.validation import USERNAME_RE, normalize_email, normalize_username
+from app.common.validation import USERNAME_RE, normalize_email, normalize_username, valid_account_password
 
 
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 def _validate_password(password):
-    if not 8 <= len(password) <= 128:
+    if not valid_account_password(password):
         raise click.ClickException("密码长度需为 8–128 个字符。")
 
 
@@ -99,19 +101,16 @@ def register_commands(app):
     @with_appcontext
     def reset_password(password):
         _validate_password(password)
+        begin_account_write()
         authors = db.session.scalars(
-            db.select(User).where(User.role == UserRole.SYSTEM_ADMIN.value).limit(2)
+            db.select(User).where(User.role == UserRole.SYSTEM_ADMIN.value).limit(2).with_for_update()
         ).all()
         if len(authors) != 1:
             raise click.ClickException("重置密码需要恰好一位作者。")
         author = authors[0]
         author.set_password(password)
-        db.session.execute(
-            db.update(RefreshSession).where(
-                RefreshSession.user_id == author.id,
-                RefreshSession.revoked_at.is_(None),
-            ).values(revoked_at=datetime.now(timezone.utc))
-        )
+        db.session.execute(db.delete(AccountToken).where(AccountToken.user_id == author.id))
+        revoke_account_sessions(author.id, datetime.now(timezone.utc))
         db.session.commit()
         click.echo(f"已重置 {author.username_normalized} 的密码，现有登录会话已失效。")
 

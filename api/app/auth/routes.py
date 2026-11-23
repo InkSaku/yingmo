@@ -14,8 +14,10 @@ from flask_jwt_extended import (
     unset_jwt_cookies,
 )
 from sqlalchemy import or_
+from werkzeug.security import check_password_hash, generate_password_hash
 
-from app.common.auth import current_user, is_author
+from app.auth.account import register_account_routes
+from app.common.auth import begin_account_write, can_sign_in, current_account, reader_required
 from app.common.responses import error_response, success_response
 from app.common.validation import normalize_email
 from app.extensions import db, limiter
@@ -23,6 +25,8 @@ from app.models import RefreshSession, User
 
 
 bp = Blueprint("auth", __name__)
+register_account_routes(bp)
+_unknown_password_hash = generate_password_hash("unknown-account")
 
 
 def utcnow():
@@ -59,6 +63,18 @@ def _session_response(user, access, refresh):
     return response, status
 
 
+def _presented_session(user_id):
+    return db.session.scalar(
+        db.select(RefreshSession).where(
+            RefreshSession.jti == get_jwt()["jti"], RefreshSession.user_id == user_id,
+        ).with_for_update().execution_options(populate_existing=True)
+    )
+
+
+def _invalid_credentials():
+    return error_response("INVALID_CREDENTIALS", "用户名、邮箱或密码错误。", 401)
+
+
 @bp.post("/login")
 @limiter.limit(lambda: current_app.config["RATE_LIMIT_LOGIN"])
 def login():
@@ -67,7 +83,7 @@ def login():
         return error_response("VALIDATION_ERROR", "请求体必须是 JSON 对象。", 422)
     identifier = normalize_email(data.get("identifier"))
     password = data.get("password")
-    if not identifier or not isinstance(password, str):
+    if not identifier or len(identifier) > 254 or not isinstance(password, str) or not 1 <= len(password) <= 128:
         return error_response("VALIDATION_ERROR", "请输入用户名/邮箱和密码。", 422)
 
     user = db.session.scalar(
@@ -75,8 +91,15 @@ def login():
             or_(User.username_normalized == identifier, User.email_normalized == identifier)
         )
     )
-    if not is_author(user) or not user.check_password(password):
-        return error_response("INVALID_CREDENTIALS", "用户名、邮箱或密码错误。", 401)
+    password_hash = user.password_hash if user is not None else _unknown_password_hash
+    if not check_password_hash(password_hash, password) or not can_sign_in(user):
+        return _invalid_credentials()
+
+    begin_account_write()
+    user = db.session.get(User, user.id, populate_existing=True, with_for_update=True)
+    if not can_sign_in(user) or user.password_hash != password_hash:
+        db.session.rollback()
+        return _invalid_credentials()
 
     user.last_login_at = utcnow()
     access, refresh = _issue_session(user)
@@ -88,48 +111,45 @@ def login():
 @jwt_required(refresh=True, locations=["cookies"])
 @limiter.limit(lambda: current_app.config["RATE_LIMIT_REFRESH"])
 def refresh():
-    actor = current_user()
+    begin_account_write()
+    actor = current_account(for_update=True)
     if actor is None:
+        db.session.rollback()
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    old_jti = get_jwt()["jti"]
-    session = db.session.scalar(
-        db.select(RefreshSession).where(
-            RefreshSession.jti == old_jti,
-            RefreshSession.user_id == actor.id,
-        )
-    )
-    # 已轮换的令牌只有在宽限期内且登录链仍有效时才会通过 JWT 校验到达这里；其余失效状态一律拒绝。
-    if session is None or (session.revoked_at is not None and not session.rotated):
-        return error_response("TOKEN_REVOKED", "当前会话已失效。", 401)
+    session = _presented_session(actor.id)
     now = utcnow()
-    if session.revoked_at is None:
-        session.revoked_at = now
-    session.last_used_at = now
+    grace = current_app.config["JWT_REFRESH_REUSE_GRACE_SECONDS"]
+    head = session.live_head(now, for_update=True) if session is not None else None
+    if head is None or (head is not session and not session.within_rotation_grace(grace, now)):
+        db.session.rollback()
+        return error_response("TOKEN_REVOKED", "当前会话已失效。", 401)
+    # 刷新旧 Cookie 时从当前会话继续轮换，避免多个标签页让同一次登录分叉。
+    head.revoked_at = head.last_used_at = now
     access, refresh_token = _issue_session(actor)
-    session.replaced_by_jti = decode_token(refresh_token)["jti"]
+    head.replaced_by_jti = decode_token(refresh_token)["jti"]
     db.session.commit()
     return _session_response(actor, access, refresh_token)
 
 
 @bp.post("/logout")
-@jwt_required(refresh=True, locations=["cookies"], optional=True)
+@jwt_required(refresh=True, locations=["cookies"], optional=True, skip_revocation_check=True)
 def logout():
-    identity = get_jwt_identity()
-    if identity:
-        jti = get_jwt().get("jti")
-        session = db.session.scalar(db.select(RefreshSession).where(RefreshSession.jti == jti))
-        if session and session.revoked_at is None:
-            session.revoked_at = utcnow()
+    if get_jwt_identity() is not None:
+        begin_account_write()
+        actor = current_account(for_update=True)
+        session = _presented_session(actor.id) if actor is not None else None
+        head = session.live_head(for_update=True) if session is not None else None
+        if head is not None:
+            head.revoked_at = utcnow()
             db.session.commit()
+        else:
+            db.session.rollback()
     response, status = success_response(None, 200)
     unset_jwt_cookies(response)
     return response, status
 
 
 @bp.get("/me")
-@jwt_required(locations=["headers"])
+@reader_required
 def me():
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    return success_response(actor.self_dict())
+    return success_response(current_account().self_dict())
