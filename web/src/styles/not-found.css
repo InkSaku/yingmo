@@ -8,10 +8,20 @@
 .not-found-copy {
   display: grid;
   justify-items: start;
-  gap: 14px;
+  gap: 12px;
 }
 
-.not-found-copy .ps-pill { margin-block-start: 8px; }
+.not-found-hint {
+  font-size: .9rem;
+}
+
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-block-start: 8px;
+}
 
 .not-found-art {
   inline-size: 100%;
@@ -22,10 +32,10 @@
 
 .not-found-art img {
   inline-size: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
   mix-blend-mode: var(--ps-illustration-blend);
-  mask-image: radial-gradient(ellipse closest-side, var(--ps-ink) 78%, transparent);
+  filter: var(--ps-illustration-filter);
 }
 
 @media (max-width: 680px) {

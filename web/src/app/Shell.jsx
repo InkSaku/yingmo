@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useHeaderChrome } from '../motion/usePaperMotion.js'
+import { State } from '../ui/Primitives.jsx'
+import { useAuth } from './auth/use-auth.js'
 
 const themeKey = 'yingmo-theme'
 const themeOrder = ['system', 'light', 'dark']
 const themeLabel = { system: '跟随系统', light: '浅色', dark: '深色' }
+const SIGNOUT_CONFIRM_MS = 3500
 
 function readTheme() {
   try {
@@ -51,25 +54,95 @@ export function ThemeToggle() {
   )
 }
 
-function HeaderContent({ story = false, navigation = false, headerRef, onLatest, children }) {
+export function SignOutButton({ onError }) {
+  const { logout } = useAuth()
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [localError, setLocalError] = useState('')
+
+  useEffect(() => {
+    if (!confirming) return
+    const timer = window.setTimeout(() => setConfirming(false), SIGNOUT_CONFIRM_MS)
+    function handleWindowKeyDown(event) {
+      if (event.key === 'Escape') {
+        setConfirming(false)
+      }
+    }
+    window.addEventListener('keydown', handleWindowKeyDown)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('keydown', handleWindowKeyDown)
+    }
+  }, [confirming])
+
+  async function handleClick() {
+    if (busy) return
+    if (!confirming) {
+      setLocalError('')
+      onError?.('')
+      setConfirming(true)
+      return
+    }
+    setBusy(true)
+    setConfirming(false)
+    try {
+      await logout()
+    } catch (failure) {
+      const message = failure.message || '暂时无法退出，请稍后再试。'
+      if (onError) onError(message)
+      else setLocalError(message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="ps-nav-link site-signout"
+        data-confirming={confirming || undefined}
+        aria-label={confirming ? '再次点击确认退出登录' : '退出登录'}
+        onClick={handleClick}
+        onBlur={() => { if (!busy) setConfirming(false) }}
+        disabled={busy}
+        aria-busy={busy}
+      >
+        {busy ? '正在退出…' : confirming ? '确认退出' : '退出'}
+      </button>
+      {!onError && localError && <div className="site-session-error"><State kind="error">{localError}</State></div>}
+    </>
+  )
+}
+
+function HeaderContent({ story = false, navigation = false, headerRef, children }) {
+  const { status } = useAuth()
+  const readerNav = navigation && status === 'authenticated'
   const wordmark = <><span>映墨</span><span lang="en">yingmo</span><span>一个人的博客</span></>
 
   return (
-    <header className="ps-header site-header" ref={headerRef} data-ps-header={story ? '' : undefined}>
-      {story
-        ? <a className="ps-logo" href="#top" aria-label="映墨首页">{wordmark}</a>
-        : <Link className="ps-logo" to="/" aria-label="映墨首页">{wordmark}</Link>}
-      <div className="ps-nav">
-        {navigation && (
-          <nav className="public-nav" aria-label="公开导航">
-            <Link className="ps-nav-link" to="/#latest" onClick={onLatest}>文章</Link>
-            <NavLink className="ps-nav-link" to="/album" end caseSensitive>相册</NavLink>
-          </nav>
-        )}
-        <ThemeToggle />
-        {children}
-      </div>
-    </header>
+    <>
+      <a className="skip-link" href={story ? '#top' : '#main'}>跳到主要内容</a>
+      <header className="ps-header site-header" ref={headerRef} data-ps-header={story ? '' : undefined}>
+        {story
+          ? <a className="ps-logo" href="#top" aria-label="映墨首页">{wordmark}</a>
+          : <Link className="ps-logo" to="/" aria-label="映墨首页">{wordmark}</Link>}
+        <div className="ps-nav">
+          {readerNav && (
+            <nav className="public-nav" aria-label="阅读导航">
+              <NavLink className="ps-nav-link public-nav-home" to="/" end>首页</NavLink>
+              <NavLink className="ps-nav-link" to="/posts" caseSensitive>文章</NavLink>
+              <NavLink className="ps-nav-link" to="/notes" caseSensitive>随记</NavLink>
+              <NavLink className="ps-nav-link" to="/album" end caseSensitive>相册</NavLink>
+            </nav>
+          )}
+          <div className="site-header-utils" data-divided={readerNav || undefined}>
+            <ThemeToggle />
+            {readerNav && <SignOutButton />}
+            {children}
+          </div>
+        </div>
+      </header>
+    </>
   )
 }
 
@@ -80,6 +153,6 @@ export function Header({ children, navigation }) {
 }
 
 // 首页交给叙事引擎收起页头，并在夜章切换颜色。
-export function StoryHeader({ onLatest }) {
-  return <HeaderContent story navigation onLatest={onLatest} />
+export function StoryHeader() {
+  return <HeaderContent story navigation />
 }

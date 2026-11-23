@@ -92,6 +92,8 @@
   background: var(--ps-photo-wait);
 }
 .public-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.public-image__img { opacity: 0; transition: opacity .26s var(--ps-ease-out); }
+.public-image__img[data-ready="true"] { opacity: 1; }
 
 .record-row {
   display: flex;
@@ -121,7 +123,7 @@
   align-items: center;
   gap: 12px;
   min-height: 68px;
-  padding: 7px 8px 7px 26px;
+  padding: 7px 10px 7px 26px;
   border: 1px solid var(--ps-hairline);
   border-radius: var(--ps-radius-pill);
   background: var(--ps-field);
@@ -129,11 +131,17 @@
   cursor: text;
   transition: border-color .25s ease, box-shadow .3s ease;
 }
+.capsule-field:hover:not(:focus-within):not(.is-invalid) {
+  border-color: color-mix(in srgb, var(--ps-ink) 28%, transparent);
+}
 .capsule-field:focus-within {
   border-color: var(--ps-ink);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ps-ink) 14%, transparent), var(--ps-shadow-field-focus);
 }
 .capsule-field.is-invalid { border-color: var(--ps-signal-error); }
+.capsule-field.is-invalid:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ps-signal-error) 16%, transparent), var(--ps-shadow-field-focus);
+}
 .capsule-field__label { flex: none; min-width: 2.6em; font-size: .86rem; font-weight: 600; color: var(--ps-text-muted); cursor: text; }
 .capsule-field__input {
   flex: 1;
@@ -146,8 +154,19 @@
   font-size: 1.05rem;
 }
 .capsule-field__input::placeholder { color: var(--ps-text-muted); opacity: .75; }
-.capsule-field__toggle { flex: none; min-height: 36px; }
+.capsule-field__toggle { flex: none; min-height: 40px; }
 .capsule-field .ps-round { flex: none; }
+
+@keyframes ps-capsule-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  55% { transform: translateX(4px); }
+  80% { transform: translateX(-2px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .capsule-field.is-invalid { animation: ps-capsule-shake .3s var(--ps-ease-out); }
+}
 
 @media (max-width: 680px) {
   .capsule-field { min-height: 62px; padding-left: 20px; gap: 8px; }
@@ -156,5 +175,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .capsule-field { transition: none; }
+  .capsule-field, .sticker, .public-image__img { transition: none; }
+  .public-image__img { opacity: 1; }
+  .capsule-field.is-invalid { animation: none; }
 }

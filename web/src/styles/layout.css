@@ -1,4 +1,4 @@
-/* 共用外壳、会话状态与作者登录。 */
+/* 共用外壳、会话状态与账号表单。 */
 .paper {
   min-height: 100vh;
   font-family: var(--ps-font-sans);
@@ -9,20 +9,51 @@
 .site-header .ps-nav-link { min-height: 40px; }
 .site-header .ps-nav-link:disabled { opacity: .45; cursor: default; }
 .site-header:focus-within { transform: none; opacity: 1; }
-.public-nav { display: flex; align-items: center; gap: clamp(16px, 2.2vw, 28px); }
-.public-nav .ps-nav-link { display: inline-flex; align-items: center; justify-content: center; min-inline-size: 40px; }
+.site-session-error { position: absolute; inset: 100% var(--ps-gutter) auto auto; max-width: min(300px, 85vw); }
+.public-nav { display: flex; align-items: center; gap: clamp(12px, 2.2vw, 28px); }
+.public-nav .ps-nav-link { display: inline-flex; align-items: center; justify-content: center; min-inline-size: 38px; white-space: nowrap; }
+.site-header-utils { display: inline-flex; align-items: center; gap: clamp(12px, 2vw, 24px); }
+.site-header-utils[data-divided="true"]::before {
+  content: '';
+  inline-size: 1px;
+  block-size: 14px;
+  background: var(--ps-hairline);
+}
+.site-footer-links { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+
+.site-signout {
+  white-space: nowrap;
+  transition: opacity .22s ease, color .2s ease, border-color .2s ease, padding .22s var(--ps-ease-out);
+}
+.site-signout[data-confirming="true"] {
+  opacity: 1;
+  min-height: 40px;
+  padding-inline: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 34%, transparent);
+  border-radius: var(--ps-radius-pill);
+  color: var(--ps-signal-error);
+}
+.ps-header.on-ink .site-signout[data-confirming="true"] {
+  color: var(--ps-signal-error-on-ink, #f28b7b);
+}
 
 .skip-link {
   position: fixed;
-  inset: 10px auto auto 10px;
+  inset: 12px auto auto 12px;
   z-index: 90;
-  padding: 10px;
+  padding: 10px 18px;
+  border-radius: var(--ps-radius-pill);
   transform: translateY(-180%);
   background: var(--ps-ink);
   color: var(--ps-paper);
+  font-size: .86rem;
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: var(--ps-shadow-pill);
 }
 .skip-link:focus { transform: none; }
 
+/* ---------- 状态页：纸面居中排版 ---------- */
 .status-page {
   display: grid;
   justify-items: start;
@@ -31,8 +62,54 @@
   overflow-wrap: anywhere;
 }
 .status-page .state { max-width: 500px; }
+.status-page .not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-block-start: 8px;
+}
+.status-page--centered {
+  align-content: center;
+  min-height: 100svh;
+  padding-block: clamp(104px, 14vh, 148px) clamp(72px, 12vh, 128px);
+}
+.status-card {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  width: min(560px, 100%);
+  padding-block-start: clamp(16px, 2.4vw, 24px);
+  border-block-start: 1px solid var(--ps-hairline);
+}
+.status-card__eyebrow { color: var(--ps-text-muted); }
+.status-card__title {
+  font-size: clamp(1.85rem, 3.6vw, 2.85rem);
+  font-weight: 600;
+  line-height: 1.16;
+  letter-spacing: -.022em;
+}
+.status-card__body { max-width: 42ch; }
+.status-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  margin-block-start: 6px;
+}
+.status-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  color: var(--ps-text-body);
+  font-size: .92rem;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  transition: color .2s ease;
+}
+.status-link:hover { color: var(--ps-text); }
 
-/* 「进入 / 映墨」巨字锁排夹着胶囊表单。 */
+/* ---------- 「进入 / 映墨」巨字锁排夹着胶囊表单 ---------- */
 .auth-page {
   display: flex;
   flex-direction: column;
@@ -44,16 +121,103 @@
 .auth-lockup__top { display: flex; align-items: center; gap: clamp(16px, 2.4vw, 34px); }
 .auth-lockup__top .sticker { width: clamp(64px, 7.4vw, 112px); }
 .auth-lockup__end { font-size: clamp(3.5rem, 9.8vw, 9rem); }
-.auth-form { display: grid; gap: 14px; width: min(580px, 100%); margin-inline: auto; }
-.auth-error { min-height: 1.5em; text-align: center; font-size: .88rem; color: var(--ps-signal-error); }
+.auth-lockup h1:focus { outline: none; }
+.auth-content { width: min(560px, 100%); margin-inline: auto; }
+.auth-content.ps-fade-up {
+  transition: opacity .44s ease .06s, transform .44s var(--ps-ease-out) .06s;
+}
+.auth-form { display: grid; gap: 12px; }
+.auth-form--wide-labels .capsule-field__label { min-width: 4.4em; }
+.auth-error, .auth-help, .auth-links { font-size: .92rem; line-height: 1.65; overflow-wrap: anywhere; }
+.auth-error { color: var(--ps-signal-error); }
+.auth-error:empty { margin: -12px 0 0; }
+
+.auth-receipt {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-block-end: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--ps-hairline);
+  border-radius: var(--ps-radius-md);
+  background: var(--ps-paper-veil);
+  font-size: .92rem;
+  line-height: 1.62;
+  color: var(--ps-text);
+  overflow-wrap: anywhere;
+}
+.auth-receipt__mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ps-signal-ok) 15%, transparent);
+  color: var(--ps-signal-ok);
+}
+.auth-receipt__mark svg { width: 13px; height: 13px; }
+.auth-receipt__body strong { font-weight: 600; }
+.auth-form .auth-receipt { margin-block: 2px 4px; }
+
+.auth-hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-inline: 10px;
+  font-size: .82rem;
+  line-height: 1.5;
+  color: var(--ps-text-muted);
+}
+.auth-hints .is-ok { color: var(--ps-signal-ok); transition: color .2s ease; }
+
+.auth-help, .auth-links { color: var(--ps-text-muted); }
+.auth-help { margin-block-end: 14px; }
+.auth-links { margin-block-start: 12px; }
+.auth-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.auth-actions > a:not(.ps-pill), .auth-links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  color: var(--ps-text);
+  font-size: .92rem;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 36%, transparent);
+  text-underline-offset: .22em;
+  transition: color .2s ease, text-decoration-color .2s ease;
+}
+.auth-actions > a:not(.ps-pill):hover, .auth-links a:hover {
+  text-decoration-color: currentColor;
+}
+.auth-actions .ps-pill { margin-inline-start: auto; white-space: nowrap; }
 
 @media (max-width: 680px) {
   .auth-page {
     justify-content: flex-start;
     padding-block-end: clamp(40px, 7vh, 80px);
   }
+  .auth-lockup { gap: 20px; }
+  .auth-form--wide-labels .capsule-field__label { min-width: 4.1em; }
+  .status-page--centered {
+    align-content: start;
+    padding-block-start: clamp(104px, 14vh, 140px);
+  }
+}
+
+@media (max-width: 520px) {
+  .site-header .ps-nav, .public-nav, .site-header-utils { gap: 6px; }
+  .site-header .ps-nav-link { min-inline-size: 32px; font-size: .84rem; }
+  .public-nav .ps-nav-link { min-inline-size: 40px; }
+  .public-nav .public-nav-home { display: none; }
+  .site-header-utils[data-divided="true"]::before { block-size: 12px; }
+  .site-signout[data-confirming="true"] { padding-inline: 9px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .site-header, .story .ps-float { transition: none; }
+  .site-header, .story .ps-float, .auth-content.ps-fade-up, .site-signout, .status-link, .auth-hints .is-ok,
+  .auth-actions > a:not(.ps-pill), .auth-links a {
+    transition: none;
+  }
 }
