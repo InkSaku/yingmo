@@ -111,6 +111,17 @@ def lock_post(post_id):
     )
 
 
+def lock_posts(post_ids):
+    ids = sorted({int(post_id) for post_id in post_ids if isinstance(post_id, int) and not isinstance(post_id, bool)})
+    if not ids:
+        return {}
+    rows = db.session.scalars(
+        db.select(Post).where(Post.id.in_(ids)).order_by(Post.id.asc())
+        .with_for_update().execution_options(populate_existing=True)
+    ).all()
+    return {post.id: post for post in rows}
+
+
 def validate_publish(post, requested_slug=None):
     if post.post_type == PostType.ARTICLE.value:
         if not isinstance(post.title, str) or not post.title.strip():

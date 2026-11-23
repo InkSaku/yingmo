@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -8,8 +9,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.access import can_read_post, readable_post_predicate, semantic_time_expression
-from app.common.auth import current_user
-from app.common.markdown import render_safe_markdown_document
+from app.common.auth import current_user, reader_required
+from app.common.markdown import remove_media_placeholders, render_safe_markdown_document
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.common.validation import parse_iso_datetime, validate_external_url
@@ -17,13 +18,23 @@ from app.extensions import db
 from app.media_memory import public_post_images
 from app.models import (
     ArticleSlug, Category,
-    Media, Post, PostRevision, PostStatus, PostType, PostVisibility, Tag, User, post_tags,
+    Media, MediaKind, Post, PostRevision, PostStatus, PostType, PostVisibility, Tag, User, post_tags,
 )
+from app.posts.body import plain_excerpt
 from app.posts.service import (
     DomainError, apply_category, apply_tags,
-    current_article_slug, lock_post, normalize_article_slug, publish_post, resolve_public_article, update_article_slug,
+    current_article_slug, lock_post, lock_posts, normalize_article_slug, publish_post, resolve_public_article,
+    update_article_slug, validate_publish,
 )
-from app.posts.browsing import estimate_reading_minutes, serialize_browse_posts, serialize_public_article
+from app.posts.browsing import (
+    estimate_reading_minutes, serialize_browse_posts, serialize_public_article, serialize_public_note,
+)
+from app.posts.continuations import (
+    CANDIDATE_DIRECTIONS, can_manage_continuations, chain_post_ids, continuation_detail,
+    continuation_management, continuation_previews, create_continuation_draft, discard_draft_link,
+    guard_continuation_patch, link_candidates, link_existing, posts_in_chains,
+    prepare_continuation_publish, set_chain_visibility, unlink_source,
+)
 from app.posts.revisions import (
     changed_snapshot_fields, create_revision, restore_revision_snapshot,
     revision_detail, snapshot_post,
@@ -64,6 +75,8 @@ def _serialize(post, include_body=True, *, management=False):
             estimate_reading_minutes(post.body)
             if post.post_type == PostType.ARTICLE.value else None
         )
+    if management:
+        data["continuation"] = continuation_management(post)
     return data
 
 
@@ -109,6 +122,8 @@ def _apply_versioned_patch(post, actor, data, *, require_version=False):
     try:
         _apply_patch(post, actor, payload)
         if before is not None:
+            if post.post_type == PostType.NOTE.value:
+                validate_publish(post)
             changed_fields = changed_snapshot_fields(before, snapshot_post(post))
             create_revision(
                 post, before, changed_fields, reason="manual_edit",
@@ -158,11 +173,13 @@ def _apply_patch(post, actor, data):
     allowed = {
         "post_type", "title", "summary", "body", "content_format", "cover_media_id",
         "category_id", "tag_names", "visibility", "occurred_at",
-        "location", "mood", "show_location", "external_video_url", "slug", "attach_image_ids",
+        "location", "mood", "show_location", "external_video_url", "slug", "attach_image_ids", "detach_image_ids",
     }
     unknown = sorted(set(data) - allowed)
     if unknown:
         raise DomainError("VALIDATION_ERROR", "包含不支持的字段。", 422, [{"fields": unknown}])
+
+    guard_continuation_patch(post, data)
 
     if "post_type" in data:
         value = data["post_type"]
@@ -226,12 +243,16 @@ def _apply_patch(post, actor, data):
     if "tag_names" in data:
         apply_tags(post, data["tag_names"])
 
-    if "attach_image_ids" in data:
-        ids = data["attach_image_ids"]
-        if not isinstance(ids, list) or len(ids) > 100 or any(type(item) is not int or item <= 0 for item in ids):
-            raise DomainError("VALIDATION_ERROR", "图片编号不合法。", 422)
-        for media_id in sorted(set(ids)):
-            _attach_image(post, actor, media_id)
+    attach_ids = _image_ids(data, "attach_image_ids")
+    detach_ids = _image_ids(data, "detach_image_ids")
+    if attach_ids & detach_ids:
+        raise DomainError("VALIDATION_ERROR", "同一张图片不能同时添加和移除。", 422)
+    if detach_ids:
+        if post.post_type != PostType.NOTE.value:
+            raise DomainError("VALIDATION_ERROR", "只有随记可以通过编辑接口移除配图。", 422)
+        _detach_note_images(post, detach_ids)
+    for media_id in sorted(attach_ids):
+        _attach_image(post, actor, media_id)
 
     if "cover_media_id" in data:
         cover_id = data["cover_media_id"]
@@ -245,6 +266,37 @@ def _apply_patch(post, actor, data):
         update_article_slug(post, actor.id, data["slug"])
     elif "slug" in data:
         post.slug_candidate = normalize_article_slug(data["slug"])
+
+
+def _image_ids(data, field):
+    ids = data.get(field, [])
+    if not isinstance(ids, list) or len(ids) > 100 or any(
+        type(item) is not int or not 1 <= item <= (1 << 63) - 1 for item in ids
+    ):
+        raise DomainError("VALIDATION_ERROR", "图片编号不合法。", 422)
+    return set(ids)
+
+
+def _detach_note_images(post, ids):
+    bound = db.select(Media).where(
+        Media.bound_type == "post", Media.bound_id == post.id, Media.owner_id == post.author_id,
+    ).order_by(Media.id).with_for_update()
+    with db.session.no_autoflush:
+        images = db.session.scalars(bound.where(
+            Media.id.in_(ids), Media.kind.in_((MediaKind.IMAGE, MediaKind.LIVE_PHOTO_IMAGE)),
+        )).all()
+        if len(images) != len(ids):
+            raise DomainError("RESOURCE_NOT_FOUND", "随记中的图片不存在。", 404)
+        pairs = {image.live_photo_pair_id for image in images if image.live_photo_pair_id}
+        videos = db.session.scalars(bound.where(
+            Media.live_photo_pair_id.in_(pairs), Media.kind == MediaKind.LIVE_PHOTO_VIDEO,
+        )).all() if pairs else []
+    post.body = remove_media_placeholders(post.body, ids)
+    if post.cover_media_id in ids:
+        post.cover_media_id = None
+    for media in (*images, *videos):
+        media.bound_type = None
+        media.bound_id = None
 
 
 def _attach_image(post, actor, media_id):
@@ -388,6 +440,7 @@ def get_post(post_id):
 
 
 @bp.get("/latest")
+@reader_required
 def latest_articles():
     statement = (
         db.select(Post, ArticleSlug.slug)
@@ -407,8 +460,13 @@ def latest_articles():
         covers = {
             photo.id: photo for photo in db.session.scalars(public_post_images().where(Media.id.in_(cover_ids)))
         }
+    continuations = continuation_previews([post for post, _ in rows], actor_id=None)
     return success_response([
-        serialize_public_article(post, slug, covers.get(post.cover_media_id)) for post, slug in rows
+        {
+            **serialize_public_article(post, slug, covers.get(post.cover_media_id)),
+            "continues": continuations.get(post.id),
+        }
+        for post, slug in rows
     ], meta=meta)
 
 
@@ -437,6 +495,7 @@ def _public_article_neighbors(post):
 
 
 @bp.get("/slug/<slug>")
+@reader_required
 def get_by_slug(slug):
     post, current = resolve_public_article(slug)
     if current is None:
@@ -455,7 +514,46 @@ def get_by_slug(slug):
     cover = next((photo for photo in photos if photo.id == post.cover_media_id), None)
     detail = serialize_public_article(post, current, cover, photos=photos)
     detail.update(_public_article_neighbors(post))
+    detail["continuation"] = continuation_detail(post, actor_id=None)
     return success_response(detail)
+
+
+def _public_notes():
+    return db.select(Post).where(Post.post_type == PostType.NOTE.value, readable_post_predicate(None))
+
+
+def _public_note_images(note_ids):
+    by_note = defaultdict(list)
+    if note_ids:
+        photos = db.session.scalars(public_post_images().where(Post.id.in_(note_ids))
+                                    .order_by(Media.created_at, Media.id))
+        for photo in photos:
+            by_note[photo.bound_id].append(photo)
+    return by_note
+
+
+@bp.get("/notes")
+@reader_required
+def list_notes():
+    page = descending_cursor_page(
+        _public_notes(), semantic_time_expression(), Post.id,
+        lambda row: (row.Post.semantic_time, row.Post.id), scope="public-notes", default_size=12,
+    )
+    if page is None:
+        return error_response("VALIDATION_ERROR", "游标或分页参数不合法。", 422)
+    rows, meta = page
+    photos = _public_note_images([row.Post.id for row in rows])
+    return success_response([serialize_public_note(post, photos[post.id]) for (post,) in rows], meta=meta)
+
+
+@bp.get("/notes/<int:note_id>")
+@reader_required
+def get_note(note_id):
+    note = db.session.scalar(_public_notes().where(Post.id == note_id)) if 0 < note_id < 1 << 63 else None
+    if note is None:
+        return error_response("RESOURCE_NOT_FOUND", "随记不存在。", 404)
+    photos = _public_note_images([note.id])
+    return success_response(serialize_public_note(note, photos[note.id], detail=True))
 
 
 @bp.post("")
@@ -559,9 +657,11 @@ def autosave_post(post_id):
 @jwt_required(locations=["headers"])
 def publish(post_id):
     actor = current_user()
-    post = lock_post(post_id)
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    planned_ids = chain_post_ids(post_id)
+    posts_by_id = lock_posts(planned_ids)
+    post = posts_by_id.get(post_id)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
     data = request.get_json(silent=True)
@@ -569,9 +669,14 @@ def publish(post_id):
         data = {}
     if not isinstance(data, dict):
         return error_response("VALIDATION_ERROR", "请求体必须是 JSON 对象。", 422)
+    if chain_post_ids(post_id) - planned_ids:
+        return _edit_conflict(post, data.get("expected_version"))
     expected_version = None
     try:
         payload, expected_version = _extract_expected_version(data)
+        confirm_widen = payload.pop("confirm_widen_chain", False)
+        if not isinstance(confirm_widen, bool):
+            raise DomainError("VALIDATION_ERROR", "confirm_widen_chain 必须是布尔值。", 422)
         if expected_version is not None and expected_version != post.edit_version:
             return _edit_conflict(post, expected_version)
         slug = payload.pop("slug", None)
@@ -581,6 +686,7 @@ def publish(post_id):
             if post.status != PostStatus.DRAFT.value:
                 raise DomainError("VALIDATION_ERROR", "已发布的文章请使用保存修改。", 422)
             _apply_patch(post, actor, payload)
+        prepare_continuation_publish(post, confirm_widen=confirm_widen)
         publish_post(post, actor.id, slug)
         db.session.commit()
     except (DomainError, IntegrityError, StaleDataError) as error:
@@ -625,6 +731,8 @@ def delete_post(post_id):
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
+    if post.status == PostStatus.DRAFT.value:
+        discard_draft_link(post.id)
     # Retain the ID and retry key so a delayed save cannot recreate a deleted draft.
     post.deleted_at = utcnow()
     try:
@@ -680,14 +788,152 @@ def my_posts():
     rows = db.session.scalars(
         stmt.order_by(Post.updated_at.desc(), Post.id.desc()).offset((page - 1) * size).limit(size)
     ).all()
+    previews = continuation_previews(rows, actor.id)
+    chained = posts_in_chains([p.id for p in rows])
     result = []
     for p in rows:
         item = p.to_dict(include_body=False, include_inactive_taxonomy=True)
         item["slug"] = current_article_slug(p.id) if p.post_type == PostType.ARTICLE.value else None
+        if p.post_type == PostType.NOTE.value:
+            item["content_excerpt"] = plain_excerpt(p, 120)
         if item.get("cover_media"):
             item["cover_media"] = p.cover_media.to_dict(include_manage_paths=True)
+        item["continues"] = previews.get(p.id)
+        item["in_continuation_chain"] = p.id in chained
         result.append(item)
     return success_response(result, meta=pagination_meta(page, size, total))
+
+
+@bp.post("/<int:post_id>/continuations")
+@jwt_required(locations=["headers"])
+def create_continuation(post_id):
+    actor = current_user()
+    if actor is None:
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    source = lock_post(post_id)
+    try:
+        draft, created = create_continuation_draft(source, actor)
+        db.session.commit()
+    except (DomainError, IntegrityError) as error:
+        db.session.rollback()
+        if isinstance(error, IntegrityError):
+            return error_response("DUPLICATE_RESOURCE", "无法创建接着写的草稿。", 409)
+        return _handle_domain(error)
+    return success_response(_serialize(draft, management=True), 201 if created else 200)
+
+
+@bp.post("/<int:post_id>/continuation-chain/visibility")
+@jwt_required(locations=["headers"])
+def update_continuation_chain_visibility(post_id):
+    actor = current_user()
+    if actor is None:
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"visibility"}:
+        return error_response("VALIDATION_ERROR", "请求仅接受 visibility。", 422)
+    planned = chain_post_ids(post_id)
+    posts_by_id = lock_posts(planned)
+    post = posts_by_id.get(post_id)
+    if post is None or post.author_id != actor.id or post.deleted_at is not None:
+        db.session.rollback()
+        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
+    if chain_post_ids(post_id) - planned:
+        db.session.rollback()
+        return _edit_conflict(post)
+    try:
+        set_chain_visibility(post, actor.id, data["visibility"])
+        post.updated_at = utcnow()
+        db.session.commit()
+    except (DomainError, StaleDataError) as error:
+        db.session.rollback()
+        if isinstance(error, StaleDataError):
+            current = db.session.get(Post, post_id)
+            return _edit_conflict(current) if current else error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
+        return _handle_domain(error)
+    return success_response(_serialize(post, management=True))
+
+
+@bp.get("/<int:post_id>/continuation-candidates")
+@jwt_required(locations=["headers"])
+def list_continuation_candidates(post_id):
+    actor = current_user()
+    if actor is None:
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    args = parse_pagination(default_size=8, max_size=20)
+    direction = request.args.get("direction") or "earlier"
+    query = (request.args.get("q") or "").strip()
+    if not args or direction not in CANDIDATE_DIRECTIONS or len(query) > 100:
+        return error_response("VALIDATION_ERROR", "查询或分页参数不合法。", 422)
+    post = db.session.get(Post, post_id)
+    if not can_manage_continuations(post, actor.id):
+        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
+    page, size = args
+    items, total = link_candidates(post, actor.id, direction, query, page, size)
+    return success_response(items, meta=pagination_meta(page, size, total))
+
+
+@bp.post("/<int:post_id>/continuation-links")
+@jwt_required(locations=["headers"])
+def link_existing_continuation(post_id):
+    actor = current_user()
+    if actor is None:
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    data = request.get_json(silent=True)
+    target_id = data.get("target_post_id") if isinstance(data, dict) else None
+    if (
+        not isinstance(data, dict)
+        or not set(data) <= {"target_post_id", "confirm_widen_chain"}
+        or not isinstance(target_id, int) or isinstance(target_id, bool)
+        or not 1 <= target_id <= 9223372036854775807
+        or not isinstance(data.get("confirm_widen_chain", False), bool)
+    ):
+        return error_response("VALIDATION_ERROR", "请求仅接受 target_post_id 和 confirm_widen_chain。", 422)
+    planned = chain_post_ids(post_id) | chain_post_ids(target_id)
+    locked = lock_posts(planned)
+    post = locked.get(post_id)
+    target = locked.get(target_id)
+    if not can_manage_continuations(post, actor.id):
+        db.session.rollback()
+        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
+    if (chain_post_ids(post_id) | chain_post_ids(target_id)) - planned:
+        db.session.rollback()
+        return _edit_conflict(post)
+    try:
+        link_existing(
+            post, target, actor.id,
+            confirm_widen=data.get("confirm_widen_chain", False),
+        )
+        post.updated_at = utcnow()
+        db.session.commit()
+    except (DomainError, IntegrityError, StaleDataError) as error:
+        db.session.rollback()
+        if isinstance(error, (IntegrityError, StaleDataError)):
+            return error_response("DUPLICATE_RESOURCE", "这篇刚刚接上了别的文章，请刷新后再试。", 409)
+        return _handle_domain(error)
+    return success_response(_serialize(post, management=True))
+
+
+@bp.delete("/<int:post_id>/continuation-link")
+@jwt_required(locations=["headers"])
+def unlink_continuation(post_id):
+    actor = current_user()
+    if actor is None:
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    post = lock_post(post_id)
+    if not can_manage_continuations(post, actor.id):
+        db.session.rollback()
+        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
+    try:
+        unlink_source(post, actor.id)
+        post.updated_at = utcnow()
+        db.session.commit()
+    except (DomainError, StaleDataError) as error:
+        db.session.rollback()
+        if isinstance(error, StaleDataError):
+            current = db.session.get(Post, post_id)
+            return _edit_conflict(current) if current else error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
+        return _handle_domain(error)
+    return success_response(_serialize(post, management=True))
 
 
 @bp.get("/me/<int:post_id>")

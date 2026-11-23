@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""将一批演示文章追加到已迁移的本地 SQLite。
+"""将一批演示文章与随记追加到已迁移的本地 SQLite。
 
 从 api/ 目录运行：
     flask --app run.py db upgrade
@@ -68,6 +68,28 @@ class Article:
     location: str | None = None
     mood: str | None = None
     show_location: bool = False
+
+
+@dataclass(frozen=True)
+class Note:
+    body: str
+    hours_ago: int
+    photos: tuple[str, ...] = ()
+    title: str | None = None
+    draft: bool = False
+    visibility: PostVisibility = PostVisibility.PUBLIC
+    location: str | None = None
+
+
+NOTE_EXAMPLES = (
+    Note("在机房坐到天快黑。出来才发现，楼梯间这扇窗刚好框住一点天色。\n\n今天先写到这里。",
+         1, ("stairwell.jpg", "window.jpg"), "合上电脑以后", location="机房旁的楼梯间"),
+    Note("给一段一直报错的函数写了最小输入，才发现它在空列表上走的是另一条路。把这个例子留给明天。", 3),
+    Note("", 26, ("river-path.jpg",)),
+    Note("午饭后翻了几页书。桌边那束光只停了一小会儿。", 51, ("book.jpg", "table.jpg")),
+    Note("等把那段推导走通再补图。", 5, draft=True),
+    Note("出门时顺手记下的地址。", 10, visibility=PostVisibility.PRIVATE, location="仅用于演示的地点"),
+)
 
 
 EXAMPLES = (
@@ -234,6 +256,24 @@ def create_post(example, slug, author_id, timestamp, written_keys):
     return post
 
 
+def create_note(example, author_id, now, written_keys):
+    occurred = now - timedelta(hours=example.hours_ago)
+    post = Post(
+        author_id=author_id, post_type=PostType.NOTE.value, title=example.title,
+        body=example.body or None, occurred_at=occurred, visibility=example.visibility.value,
+        location=example.location, created_at=occurred, updated_at=occurred,
+    )
+    db.session.add(post)
+    db.session.flush()
+    for filename in example.photos:
+        store_photo(filename, post, occurred, written_keys)
+    if not example.draft:
+        publish_post(post, author_id)
+        post.published_at = occurred
+    post.updated_at = occurred
+    return post
+
+
 def main():
     args = parse_args()
     if os.getenv("APP_ENV", "development") != "development":
@@ -262,6 +302,7 @@ def main():
             for index, example in enumerate(examples(args.posts, rng)):
                 timestamp = now - timedelta(hours=2, days=TIMELINE_DAYS * index // (args.posts - 1))
                 posts.append(create_post(example, f"{batch}-{example.slug}", authors[0].id, timestamp, written_keys))
+            notes = [create_note(example, authors[0].id, now, written_keys) for example in NOTE_EXAMPLES]
             db.session.commit()
         except (Exception, KeyboardInterrupt):
             db.session.rollback()
@@ -275,6 +316,7 @@ def main():
         drafts = sum(post.status == PostStatus.DRAFT.value for post in posts)
         private = sum(post.visibility == PostVisibility.PRIVATE.value for post in posts)
         print(f"作者 {authors[0].username} 已新增 {len(posts)} 篇演示文章（{drafts} 篇草稿，{private} 篇仅自己）。")
+        print(f"已新增 {len(notes)} 条演示随记，含多图、无图、只有照片、草稿和仅自己。")
         print(f"本批次 slug 前缀为 {batch}。")
     return 0
 

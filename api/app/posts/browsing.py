@@ -4,7 +4,7 @@ import re
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload, load_only, selectinload
 
-from app.common.markdown import render_safe_markdown_document
+from app.common.markdown import MEDIA_PLACEHOLDER_RE, render_safe_markdown_document
 from app.common.time import isoformat_utc
 from app.extensions import db
 from app.models import Media, MediaKind, Post, PostType, User
@@ -63,6 +63,44 @@ def serialize_public_article(post, slug, cover=None, *, photos=None):
         data["content_format"] = post.content_format
         data["bound_media"] = [photo.public_image_dict() for photo in photos]
     return data
+
+
+def public_note_reference(post):
+    data = {
+        "id": post.id,
+        "title": post.title,
+        "post_type": PostType.NOTE.value,
+        "url": f"/notes/{post.id}",
+        "published_at": isoformat_utc(post.published_at),
+        "semantic_time": isoformat_utc(post.semantic_time),
+        "show_location": post.show_location,
+    }
+    if post.show_location:
+        data.update(location=post.location, mood=post.mood)
+    return data
+
+
+def serialize_public_note(post, photos, *, detail=False):
+    data = public_note_reference(post)
+    if not detail:
+        data.update(
+            content_excerpt=plain_excerpt(post, BROWSE_EXCERPT_SOURCE_LIMIT),
+            display_media=photos[0].public_image_dict() if photos else None,
+            visual_count=len(photos),
+        )
+        return data
+
+    markdown = post.content_format == "markdown"
+    inline = [photo for photo in photos if markdown and photo.shown_in_body]
+    inline_ids = {photo.id for photo in inline}
+    return {
+        **data,
+        "rendered_html": render_safe_markdown_document(post.body)["html"] if markdown else None,
+        "body": None if markdown else MEDIA_PLACEHOLDER_RE.sub("", post.body or ""),
+        "bound_media": [photo.public_image_dict() for photo in inline],
+        "gallery_media": [photo.public_image_dict() for photo in photos if photo.id not in inline_ids],
+        "external_video_url": post.external_video_url,
+    }
 
 
 def first_display_media(posts):
