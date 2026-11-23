@@ -6,7 +6,8 @@ import { useStory } from '../motion/useStory.js'
 import { BeliefBurstRays, BeliefSparks } from '../ui/BeliefSparks.jsx'
 import { BlackboxInspector } from '../ui/BlackboxInspector.jsx'
 import { EditorialFilm } from '../ui/EditorialFilm.jsx'
-import { InkDropSticker, NibSticker } from '../ui/Primitives.jsx'
+import { HeroPen } from '../ui/HeroPen.jsx'
+import { InkDropSticker } from '../ui/Primitives.jsx'
 import { SiteFooter } from '../ui/SiteFooter.jsx'
 import '../styles/story.css'
 
@@ -84,6 +85,7 @@ function Illuminated({ text, range }) {
 
 export default function WelcomePage() {
   const root = useRef(null)
+  const hero = useRef(null)
   const { status } = useAuth()
   const signedIn = status === 'authenticated'
   const readingLink = signedIn ? '/posts' : '/login'
@@ -141,17 +143,17 @@ export default function WelcomePage() {
 
       <main id="top" tabIndex={-1}>
         {/* ① 首屏：瑞士不对称两行锁排 */}
-        <section className="ps-hero ps-day">
+        <section className="ps-hero ps-day hero-pen-page" ref={hero}>
           <div className="ps-container">
             <div className="ps-hero-lockup">
               <div className="ps-hero-top">
-                <h1 className="ps-display" aria-label="拆开看，再写清楚">拆开看</h1>
-                <NibSticker />
+                <h1 className="ps-display" aria-label="拆开看，再写清楚"><span data-pen-note="circle">拆开看</span></h1>
+                <HeroPen heroRef={hero} />
               </div>
               <div className="ps-hero-bottom">
-                <p className="ps-hero-sub ps-fade-up">映墨是我的博客。记录一个计算机专业研究生的学习过程，把想明白和没想明白的都写下来。</p>
+                <p className="ps-hero-sub ps-fade-up">映墨是我的博客。记录一个计算机专业研究生的<span data-pen-note="under">学习过程</span>，把<span data-pen-note="under">想明白</span>和<span data-pen-note="circle">没想明白</span>的都写下来。</p>
                 <div className="ps-line-mask" aria-hidden="true">
-                  <span className="ps-display ps-rise">再写清楚</span>
+                  <span className="ps-display ps-rise"><span data-pen-note="wave">再写清楚</span></span>
                 </div>
               </div>
             </div>
