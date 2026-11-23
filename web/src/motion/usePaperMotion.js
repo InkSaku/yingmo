@@ -70,7 +70,7 @@ export function useHeaderChrome(headerRef, floatRef) {
       if (header) {
         if (y < 90) header.classList.remove('is-tucked', 'has-veil')
         else if (d > 6) header.classList.add('is-tucked')
-        else if (d < -6) {
+        else if (d < -6 || !header.classList.contains('is-tucked')) {
           header.classList.remove('is-tucked')
           header.classList.add('has-veil')
         }

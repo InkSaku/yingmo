@@ -1,0 +1,321 @@
+.notes-page, .note-page {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100svh;
+  max-inline-size: min(var(--ps-max), 78rem);
+}
+
+.notes-page {
+  padding-block-start: clamp(88px, 8.2vw, 114px);
+}
+
+.note-page {
+  padding-block-start: clamp(96px, 10vw, 136px);
+}
+
+/* ---------- 随记列表页头：与 /posts、/album 同构的瑞士双行锁排 ---------- */
+.notes-hero {
+  margin-block-end: clamp(20px, 2.8vw, 34px);
+}
+
+.notes-hero-title {
+  display: flex;
+  flex-direction: column;
+  font-size: clamp(2.85rem, 6.4vw, 5.75rem);
+  gap: clamp(2px, .5vw, 8px);
+  margin-block-end: clamp(18px, 2.4vw, 28px);
+}
+
+.notes-title-top {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(14px, 2vw, 28px);
+}
+
+.notes-sticker {
+  width: clamp(46px, 5vw, 72px);
+  filter: var(--ps-sticker-drop);
+  transition: transform .45s var(--ps-ease-spring);
+}
+
+.notes-sticker:hover {
+  transform: rotate(2deg) scale(1.06);
+}
+
+.notes-title-mask {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.notes-title-bottom {
+  text-align: right;
+}
+
+.notes-intro-bar {
+  border-block-start: 1px solid var(--ps-hairline);
+  padding-block-start: 16px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.notes-intro-bar p {
+  max-inline-size: 500px;
+  font-size: clamp(.95rem, 1.05vw, 1.02rem);
+  line-height: 1.6;
+  color: var(--ps-text-body);
+}
+
+.notes-timezone {
+  font-size: .84rem;
+  color: var(--ps-text-muted);
+  white-space: nowrap;
+}
+
+/* ---------- 随记时间线 ---------- */
+.notes-timeline { flex: 1; padding-block-end: clamp(64px, 9vw, 116px); }
+.notes-timeline > .state, .notes-timeline > p { margin-block: 2rem; }
+.note-day {
+  display: grid;
+  grid-template-columns: minmax(9.5rem, 1fr) minmax(0, 3fr);
+  column-gap: clamp(20px, 4vw, 58px);
+  padding-block: clamp(22px, 3vw, 40px);
+  border-block-end: 1px solid var(--ps-hairline);
+}
+.note-day-date h2 {
+  font-size: clamp(1.12rem, 1.8vw, 1.56rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.note-day-date p, .note-entry time, .note-entry-meta, .note-meta, .note-gallery figcaption {
+  color: var(--ps-text-muted);
+  font-size: .84rem;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.note-day-date p { margin-block-start: .25rem; }
+.note-day-entries, .recent-notes-list, .note-gallery { margin: 0; padding: 0; list-style: none; }
+.note-day-entries li + li { border-block-start: 1px solid var(--ps-hairline); margin-block-start: 1.15rem; padding-block-start: 1.15rem; }
+.note-entry {
+  display: flex;
+  align-items: center;
+  gap: clamp(.75rem, 2.6vw, 2.25rem);
+  min-block-size: 54px;
+  color: var(--ps-text);
+  text-decoration: none;
+  scroll-margin-block: 5rem 1rem;
+}
+.note-entry-copy { flex: 1; min-inline-size: 0; padding-block: .25rem; }
+.note-entry h3 {
+  font-size: clamp(1.12rem, 1.6vw, 1.44rem);
+  font-weight: 600;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+.note-entry-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-family: var(--ps-font-reading-serif);
+  font-size: clamp(1rem, 1.3vw, 1.18rem);
+  line-height: 1.72;
+  color: var(--ps-text-body);
+  transition: color .2s ease;
+}
+.note-entry h3 + p, .note-entry-meta { margin-block-start: .35rem; }
+.note-entry-photo {
+  flex: none;
+  inline-size: clamp(82px, 13vw, 176px);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--ps-radius-md);
+  box-shadow: 0 0 0 1px var(--ps-hairline);
+}
+.note-entry-photo .public-image { inline-size: 100%; block-size: 100%; }
+.note-entry-photo img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  transition: transform .55s var(--ps-ease-out), opacity .26s var(--ps-ease-out);
+}
+.note-entry-arrow {
+  flex: none;
+  color: var(--ps-text-muted);
+  transition: transform .3s var(--ps-ease-out), color .22s ease;
+}
+.notes-more { min-block-size: 44px; margin-block-start: clamp(28px, 4vw, 48px); }
+
+/* ---------- /posts 里的「最近的随记」三栏 ---------- */
+.recent-notes { margin-block: clamp(3rem, 5.5vw, 5.2rem) 0; }
+.recent-notes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  margin-block-end: clamp(14px, 2vw, 22px);
+}
+.recent-notes-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 40px;
+  font-size: .86rem;
+  font-weight: 500;
+  color: var(--ps-text-muted);
+  text-decoration: none;
+  transition: color .2s ease;
+}
+.recent-notes-all-arrow {
+  display: inline-block;
+  transition: transform .28s var(--ps-ease-out);
+}
+.recent-notes-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(18px, 2.4vw, 32px) clamp(18px, 3.6vw, 48px);
+}
+.recent-notes-list li { display: flex; }
+.note-entry--compact {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  border-block-start: 1px solid var(--ps-hairline);
+  padding-block: 14px 4px;
+}
+.note-entry-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.note-entry--compact .note-entry-copy { padding-block: 0; }
+.note-entry--compact h3 { font-size: clamp(1.06rem, 1.35vw, 1.24rem); }
+.note-entry--compact .note-entry-excerpt { font-size: .96rem; line-height: 1.68; }
+.note-entry--compact .note-entry-meta { margin-block-start: auto; padding-block-start: 6px; }
+
+/* ---------- 随记详情 /notes/:id ---------- */
+.note-content {
+  flex: 1;
+  width: min(100%, 48rem);
+  margin-inline: auto;
+  padding-block-end: clamp(64px, 9vw, 116px);
+}
+.note-front { display: grid; justify-items: start; margin-block-end: clamp(24px, 3.5vw, 40px); }
+.note-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 40px;
+  margin-block-end: clamp(16px, 2.2vw, 24px);
+  color: var(--ps-text-muted);
+  font-size: .9rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color .2s ease;
+}
+.status-page .note-back {
+  margin-block-end: 0;
+}
+.note-back-arrow {
+  display: inline-block;
+  transition: transform .25s var(--ps-ease-out);
+}
+.note-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin-block-end: 10px;
+  overflow-wrap: anywhere;
+}
+.note-front h1 {
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.note-front h1[data-long="true"] {
+  font-size: clamp(1.8rem, 3.4vw, 2.875rem);
+  line-height: 1.2;
+}
+.note-front h1 + .note-meta { margin-block: 10px 0; }
+.note-body {
+  border-block-start: 1px solid var(--ps-hairline);
+  padding-block-start: clamp(22px, 3vw, 34px);
+}
+.note-copy {
+  font-family: var(--ps-font-reading-serif);
+  font-size: clamp(1.06rem, 1.55vw, 1.22rem);
+  line-height: 1.82;
+  letter-spacing: .015em;
+  color: var(--ps-text-body);
+  overflow-wrap: anywhere;
+}
+.note-copy-plain { white-space: pre-wrap; }
+.note-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(14px, 2.2vw, 24px);
+  margin-block-start: clamp(22px, 4vw, 38px);
+}
+.note-gallery[data-single] { grid-template-columns: minmax(0, 1fr); }
+.note-gallery figure { margin: 0; min-inline-size: 0; }
+.note-gallery .photo-trigger {
+  border-radius: var(--ps-radius-lg);
+  overflow: hidden;
+  box-shadow: var(--ps-shadow-photo), 0 0 0 1px var(--ps-hairline);
+}
+.note-gallery .public-image { inline-size: 100%; border-radius: inherit; }
+.note-gallery[data-single] .public-image { max-block-size: 68svh; inline-size: auto; margin-inline: auto; }
+.note-gallery img { object-fit: cover; transition: transform .6s var(--ps-ease-out), opacity .26s var(--ps-ease-out); }
+.note-gallery[data-single] img { object-fit: contain; }
+.note-gallery figcaption { margin-block-start: .5rem; overflow-wrap: anywhere; }
+.note-video-link { margin-block-start: 24px; gap: 6px; }
+
+/* ---------- 悬停微交互（仅精细指针） ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .note-entry:is(:hover, :focus-visible) h3 { text-decoration: underline; text-underline-offset: .22em; }
+  .note-entry:is(:hover, :focus-visible) .note-entry-excerpt { color: var(--ps-text); }
+  .note-entry:is(:hover, :focus-visible) .note-entry-arrow { transform: translateX(4px); color: var(--ps-text); }
+  .note-entry:hover .note-entry-photo img { transform: scale(1.035); }
+  .recent-notes-all:hover { color: var(--ps-text); }
+  .recent-notes-all:hover > span:first-child { text-decoration: underline; text-underline-offset: .22em; }
+  .recent-notes-all:hover .recent-notes-all-arrow { transform: translateX(3px); }
+  .note-back:hover { color: var(--ps-text); }
+  .note-back:hover .note-back-arrow { transform: translateX(-3px); }
+  .note-gallery .photo-trigger .photo-trigger-mark {
+    opacity: 0;
+    transform: scale(.92);
+    transition: opacity .24s ease, transform .28s var(--ps-ease-out), background-color .2s ease;
+  }
+  .note-gallery .photo-trigger:is(:hover, :focus-visible) .photo-trigger-mark { opacity: 1; transform: none; }
+  .note-gallery .photo-trigger:hover img { transform: scale(1.02); }
+}
+
+@media (max-width: 680px) {
+  .note-day { grid-template-columns: 1fr; row-gap: .75rem; }
+  .note-day-date { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .65rem; }
+  .note-day-date p { margin: 0; }
+  .recent-notes-list, .note-gallery { grid-template-columns: minmax(0, 1fr); }
+  .note-entry--compact { border-block-start: 1px solid var(--ps-hairline); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notes-sticker,
+  .note-entry-excerpt,
+  .note-entry-photo img,
+  .note-entry-arrow,
+  .recent-notes-all-arrow,
+  .note-back-arrow,
+  .note-gallery img,
+  .note-gallery .photo-trigger .photo-trigger-mark {
+    transition: none;
+  }
+}

@@ -23,7 +23,7 @@ export function postTime(post) {
 }
 
 export function dayKey(value) {
-  const date = toDate(value)
+  const date = value && toDate(value)
   if (!date) return 'unknown'
   const { year, month, day } = calendarDay(date)
   return `${year}-${month}-${day}`
@@ -34,9 +34,54 @@ export function dateLabel(value) {
   return date ? yearDayFormat.format(date) : '时间未记录'
 }
 
+export function monthKey(value) {
+  const date = value && toDate(value)
+  if (!date) return 'unknown'
+  const { year, month } = calendarDay(date)
+  return `${year}-${String(month).padStart(2, '0')}`
+}
+
+export function monthLabel(value) {
+  const date = value && toDate(value)
+  if (!date) return '时间未记录'
+  const { year, month } = calendarDay(date)
+  return `${year} · ${String(month).padStart(2, '0')}`
+}
+
+export function dayNumber(value) {
+  const date = value && toDate(value)
+  if (!date) return ''
+  const { day } = calendarDay(date)
+  return String(day).padStart(2, '0')
+}
+
+export function dayOfMonthLabel(value) {
+  const date = value && toDate(value)
+  if (!date) return '时间未记录'
+  const { day } = calendarDay(date)
+  return `${day}日`
+}
+
+export function groupByMonth(items) {
+  const groups = []
+  for (const item of items) {
+    const time = postTime(item)
+    const key = monthKey(time)
+    const last = groups[groups.length - 1]
+    if (last && last.key === key) last.items.push(item)
+    else groups.push({ key, label: monthLabel(time), items: [item] })
+  }
+  return groups
+}
+
+export function photoSourceTitle(post) {
+  if (post.title) return post.title
+  return post.post_type === 'note' ? `${dateLabel(post.semantic_time)}的随记` : '没有标题的文章'
+}
+
 // 今天 / 昨天 / 11月17日 / 2024年3月2日
 export function dayLabel(value, now = new Date()) {
-  const date = toDate(value)
+  const date = value && toDate(value)
   if (!date) return '时间未记录'
   const today = calendarDay(now)
   const target = calendarDay(date)
@@ -48,7 +93,7 @@ export function dayLabel(value, now = new Date()) {
 
 // 分组标题旁边的小字：今天、昨天补上日期，其余补星期
 export function dayDetail(value, now = new Date()) {
-  const date = toDate(value)
+  const date = value && toDate(value)
   if (!date) return ''
   const label = dayLabel(value, now)
   return label === '今天' || label === '昨天'
