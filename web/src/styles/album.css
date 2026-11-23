@@ -1,19 +1,86 @@
+/* 相册页（/album）：与 /posts 成对的瑞士杂志双行大标题 + 慢缩放触感照片墙。 */
+
 .album-page {
-  padding-block: clamp(108px, 10vw, 144px) clamp(64px, 8vw, 120px);
+  display: flex;
+  flex-direction: column;
+  max-inline-size: min(var(--ps-max), 78rem);
+  min-block-size: 100svh;
+  padding-block-start: clamp(88px, 8.2vw, 114px);
 }
 
-.album-front {
-  margin-block-end: clamp(20px, 3vw, 38px);
-  padding-block-end: clamp(22px, 3vw, 42px);
-  border-block-end: 1px solid var(--ps-hairline);
+.album-hero {
+  margin-block-end: clamp(24px, 3vw, 40px);
 }
 
+.album-hero-title {
+  display: flex;
+  flex-direction: column;
+  font-size: clamp(2.85rem, 6.4vw, 5.75rem);
+  gap: clamp(8px, .9vw, 12px);
+  margin-block-end: clamp(18px, 2.4vw, 28px);
+}
+
+.album-title-top {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(14px, 2vw, 28px);
+}
+
+.album-sticker {
+  width: clamp(64px, 7.2vw, 108px);
+  filter: var(--ps-sticker-drop);
+  transition: transform .45s var(--ps-ease-spring);
+}
+
+.album-sticker:hover {
+  transform: rotate(-1.5deg) scale(1.06);
+}
+
+.album-title-mask {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.album-title-bottom {
+  text-align: right;
+}
+
+.album-intro-bar {
+  border-block-start: 1px solid var(--ps-hairline);
+  padding-block-start: 16px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.album-intro-bar p {
+  max-inline-size: 500px;
+  font-size: clamp(.95rem, 1.05vw, 1.02rem);
+  line-height: 1.6;
+  color: var(--ps-text-body);
+}
+
+.album-count {
+  font-size: .84rem;
+  color: var(--ps-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.album-content {
+  flex: 1;
+  padding-block-end: clamp(64px, 9vw, 116px);
+}
+
+/* ---------- 照片墙 ---------- */
 .album-wall {
-  --album-row-height: clamp(150px, 14.5vw, 224px);
+  --album-row-height: clamp(176px, 16vw, 248px);
   display: flex;
   flex-wrap: wrap;
-  column-gap: clamp(12px, 1.8vw, 24px);
-  row-gap: clamp(22px, 3.6vw, 50px);
+  column-gap: clamp(14px, 1.8vw, 24px);
+  row-gap: clamp(28px, 3.6vw, 48px);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -29,12 +96,31 @@
 .album-tile[data-shape="landscape"] { --album-ratio: 1.5; }
 .album-tile[data-shape="portrait"] { --album-ratio: .75; }
 .album-tile:focus-within { opacity: 1; transform: none; transition: none; }
-.album-photo { aspect-ratio: var(--album-ratio); }
-.album-photo .public-image { inline-size: 100%; block-size: 100%; }
+
+.album-photo {
+  aspect-ratio: var(--album-ratio);
+  overflow: hidden;
+  border-radius: var(--ps-radius-lg);
+  box-shadow: var(--ps-shadow-photo), 0 0 0 1px var(--ps-hairline);
+  transition: transform .42s var(--ps-ease-out), box-shadow .42s ease;
+}
+
+.album-photo .public-image {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
+}
+
+.album-photo .public-image img {
+  transition: transform .6s var(--ps-ease-out), opacity .26s var(--ps-ease-out);
+}
+
+.album-meta {
+  margin-block-start: 12px;
+}
 
 .album-date {
   display: block;
-  margin-block-start: 12px;
   color: var(--ps-text-muted);
   font-size: .82rem;
   font-variant-numeric: tabular-nums;
@@ -51,6 +137,7 @@
   font-weight: 500;
   line-height: 1.42;
   text-decoration: none;
+  transition: color .2s ease;
 }
 
 .album-source > :first-child {
@@ -61,13 +148,69 @@
   -webkit-line-clamp: 2;
 }
 
-.album-source > :last-child { flex: none; color: var(--ps-text-muted); }
-.album-source:hover > :first-child { text-decoration: underline; }
-.album-wall + .state, .album-more { margin-block-start: clamp(24px, 4vw, 54px); }
-.album-more { min-block-size: 44px; }
+.album-source-arrow {
+  display: inline-block;
+  flex: none;
+  color: var(--ps-text-muted);
+  transition: transform .3s var(--ps-ease-out), color .25s ease;
+}
+
+.album-status {
+  margin-block-start: 28px;
+}
+
+.album-more {
+  min-block-size: 44px;
+  margin-block-start: clamp(28px, 4vw, 54px);
+}
+
 .album-more[aria-disabled="true"] { opacity: .6; }
 
+@media (hover: hover) and (pointer: fine) {
+  .album-photo .photo-trigger-mark {
+    opacity: 0;
+    transform: scale(.92);
+    transition: opacity .24s ease, transform .28s var(--ps-ease-out), background-color .2s ease;
+  }
+  .album-photo:is(:hover, :focus-visible) .photo-trigger-mark {
+    opacity: 1;
+    transform: none;
+  }
+  .album-photo:hover {
+    transform: translateY(-2px);
+  }
+  .album-photo:hover .public-image img {
+    transform: scale(1.03);
+  }
+  .album-source:hover > :first-child {
+    text-decoration: underline;
+    text-underline-offset: .22em;
+  }
+  .album-source:hover .album-source-arrow {
+    transform: translateX(4px);
+    color: var(--ps-text);
+  }
+}
+
 @media (max-width: 680px) {
-  .album-wall { --album-row-height: clamp(106px, 34vw, 154px); }
-  .album-date { margin-block-start: 9px; }
+  .album-wall {
+    --album-row-height: clamp(118px, 34vw, 160px);
+    row-gap: 24px;
+  }
+  .album-tile {
+    max-inline-size: 100%;
+  }
+  .album-meta {
+    margin-block-start: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .album-sticker,
+  .album-photo,
+  .album-photo .public-image img,
+  .album-photo .photo-trigger-mark,
+  .album-source-arrow {
+    transition: none;
+  }
 }

@@ -139,6 +139,12 @@ a.lightbox-control { gap: 6px; text-decoration: none; }
   object-fit: contain;
   pointer-events: none;
 }
+.lightbox-frame[data-illustration] { background: var(--ps-illustration-matte); padding: clamp(12px, 2vw, 24px); }
+.lightbox-frame[data-illustration] img {
+  mix-blend-mode: var(--ps-illustration-blend);
+  filter: var(--ps-illustration-filter);
+}
+.lightbox-image { transition: opacity .2s var(--ps-ease-out); }
 .lightbox-image[data-loaded="false"] { opacity: 0; }
 .lightbox-image-error {
   position: absolute;
@@ -189,10 +195,13 @@ a.lightbox-control { gap: 6px; text-decoration: none; }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .lightbox-control:not([aria-disabled="true"]):hover { background: var(--ps-paper-raised); }
+  .lightbox-control:not([aria-disabled="true"]):hover {
+    background: var(--ps-paper-raised);
+    border-color: color-mix(in srgb, var(--ps-ink) 28%, transparent);
+  }
   .photo-trigger:hover .photo-trigger-mark { background: var(--ps-ink-raised); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lightbox-control { transition: none; }
+  .lightbox-control, .lightbox-image { transition: none; }
 }
