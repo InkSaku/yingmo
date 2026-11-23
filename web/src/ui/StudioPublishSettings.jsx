@@ -1,9 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ThemeToggle } from '../app/Shell.jsx'
+import { continuationLabel } from '../data/continuations.js'
 import { articleSlugFromTitle, validArticleSlug } from '../data/studioSlug.js'
 import { IMAGE_ACCEPT } from '../data/useStudioUpload.js'
 import { StudioImage } from '../media/StudioImage.jsx'
-import { Dialog } from './ExtraControls.jsx'
 import { State } from './Primitives.jsx'
+import {
+  ArrowRightIcon,
+  ChainSeriesIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  CoverImageIcon,
+  ExternalLinkIcon,
+  KeyCombo,
+  OutlineIcon,
+  SlidersIcon,
+  ThemeIcon,
+} from './StudioIcons.jsx'
 
 export function validateArticle(form, slug) {
   if (!form.title.trim()) return '请填写文章标题。'
@@ -12,19 +26,105 @@ export function validateArticle(form, slug) {
   return ''
 }
 
-export function StudioPublishSettings({ onClose, studio, media, cover, uploader }) {
-  const { form, post, edit, save, saving, saveError, online, conflict } = studio
+const FONT_OPTIONS = [
+  { value: 'sans', label: '无衬线', sample: 'Aa' },
+  { value: 'serif', label: '宋体', sample: '宋' },
+  { value: 'mono', label: '等宽', sample: '</>' },
+]
+
+const SHORTCUT_LEGEND = [
+  { desc: '指令面板', keys: ['⌘', 'K'] },
+  { desc: '开关校样', keys: ['⌘', '\\'] },
+  { desc: '设置与大纲', keys: ['⌘', '.'] },
+  { desc: '保存改动', keys: ['⌘', 'S'] },
+  { desc: '加粗', keys: ['⌘', 'B'] },
+  { desc: '斜体', keys: ['⌘', 'I'] },
+  { desc: '插入链接', keys: ['Shift', '⌘', 'K'] },
+]
+
+export function StudioPublishSettings({
+  open,
+  tab = 'settings',
+  onTabChange,
+  onClose,
+  studio,
+  media,
+  cover,
+  uploader,
+  outline = [],
+  onJumpHeading,
+  writingFont = 'sans',
+  onWritingFontChange,
+  onOpenContinuation,
+  onStartContinuation,
+  startingContinuation = false,
+}) {
+  const { form, post, edit, save, updateMedia, updateChainVisibility, saving, saveError, online, conflict } = studio
   const [suggestion, setSuggestion] = useState(null)
   const [validation, setValidation] = useState('')
+  const [chainError, setChainError] = useState('')
+  const [mediaError, setMediaError] = useState('')
+  const [markingIllustration, setMarkingIllustration] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const coverInput = useRef(null)
+  const layerRef = useRef(null)
+  const panelRef = useRef(null)
+  const previousFocusRef = useRef(null)
+  const wasOpenRef = useRef(false)
+  const formId = useId()
+  const settingsTabId = useId()
+  const outlineTabId = useId()
+  const settingsPanelId = useId()
+  const outlinePanelId = useId()
+
   const draft = !post || post.status === 'draft'
-  const busy = submitting || Boolean(uploader.progress)
+  const busy = submitting || markingIllustration || Boolean(uploader.progress)
   const autoSlug = draft && !form.slug.trim()
   const { title } = form
+  const continuation = post?.continuation
+  const chainPosts = continuation?.chain_posts ?? []
+  const chainCount = chainPosts.length
+  const laterCount = continuation?.later?.length ?? 0
+  const widenPosts = saveError?.code === 'CONTINUATION_WIDEN_CONFIRM' ? (saveError.details?.posts ?? []) : null
+
+  useLayoutEffect(() => {
+    const layer = layerRef.current
+    if (layer) layer.inert = !open
+  }, [open])
 
   useEffect(() => {
-    if (!autoSlug || !title.trim()) return
+    if (open && !wasOpenRef.current) {
+      previousFocusRef.current = document.activeElement
+      const frame = requestAnimationFrame(() => {
+        panelRef.current?.focus({ preventScroll: true })
+      })
+      wasOpenRef.current = true
+      return () => cancelAnimationFrame(frame)
+    }
+    if (!open && wasOpenRef.current) {
+      wasOpenRef.current = false
+      const prev = previousFocusRef.current
+      previousFocusRef.current = null
+      if (prev && prev.isConnected && !layerRef.current?.contains(prev)) {
+        prev.focus?.({ preventScroll: true })
+      }
+    }
+    return undefined
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return undefined
+    function handleKeyDown(event) {
+      if (event.key !== 'Escape' || event.isComposing || busy) return
+      event.preventDefault()
+      onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open, busy, onClose])
+
+  useEffect(() => {
+    if (!autoSlug || !title.trim()) return undefined
     let active = true
     articleSlugFromTitle(title).then((slug) => {
       if (active) setSuggestion({ title, slug })
@@ -34,6 +134,8 @@ export function StudioPublishSettings({ onClose, studio, media, cover, uploader 
 
   function change(field, value) {
     setValidation('')
+    setChainError('')
+    if (field === 'cover_media_id') setMediaError('')
     edit({ [field]: value })
   }
 
@@ -41,8 +143,22 @@ export function StudioPublishSettings({ onClose, studio, media, cover, uploader 
     const { files } = event.currentTarget
     const chosen = Array.from(files)
     event.currentTarget.value = ''
+    setMediaError('')
     const [photo] = await uploader.upload(chosen, 'cover')
     if (photo) edit({ cover_media_id: photo.id }, [photo])
+  }
+
+  async function toggleIllustration(checked) {
+    if (!cover || markingIllustration || submitting || !online) return
+    setMarkingIllustration(true)
+    setMediaError('')
+    try {
+      await updateMedia(cover.id, { is_illustration: checked })
+    } catch (failure) {
+      setMediaError(failure.message || '暂时无法更新封面插画标记，请重试。')
+    } finally {
+      setMarkingIllustration(false)
+    }
   }
 
   async function submit(event) {
@@ -50,6 +166,7 @@ export function StudioPublishSettings({ onClose, studio, media, cover, uploader 
     if (saving || busy || conflict || !online) return
     setSubmitting(true)
     setValidation('')
+    setChainError('')
     try {
       const slug = autoSlug ? await articleSlugFromTitle(title) : form.slug.trim().toLowerCase()
       const reason = validateArticle(form, slug)
@@ -57,7 +174,15 @@ export function StudioPublishSettings({ onClose, studio, media, cover, uploader 
         setValidation(reason)
         return
       }
-      if (await save(draft ? 'publish' : 'manual', slug)) onClose()
+      if (!draft && chainCount > 0 && post && form.visibility !== post.visibility) {
+        try {
+          await updateChainVisibility(form.visibility)
+        } catch (failure) {
+          setChainError(failure.message || '暂时无法同步系列可见范围，请重试。')
+          return
+        }
+      }
+      if (await save(draft ? 'publish' : 'manual', slug, { confirmWidenChain: Boolean(widenPosts) })) onClose()
     } catch {
       setValidation('暂时无法生成文章网址，请手动填写。')
     } finally {
@@ -65,67 +190,366 @@ export function StudioPublishSettings({ onClose, studio, media, cover, uploader 
     }
   }
 
+  function handleTabKeyDown(event) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      onTabChange?.(tab === 'settings' ? 'outline' : 'settings')
+    }
+  }
+
   return (
-    <Dialog open onClose={() => { if (!busy) onClose() }} title="发布设置" className="studio-dialog studio-publish-dialog">
-      <form onSubmit={submit} className="studio-publish-form">
-        <fieldset disabled={submitting}>
-          <label className="studio-setting-field">
-            <span>标题</span>
-            <input maxLength={240} value={form.title} onChange={(event) => change('title', event.target.value)} />
-          </label>
-          <label className="studio-setting-field">
-            <span>文章网址</span>
-            <span className="studio-slug-field">
-              <span aria-hidden="true">/posts/</span>
-              <input maxLength={180} value={form.slug} autoCapitalize="none" spellCheck={false} autoComplete="off"
-                placeholder={suggestion?.title === title ? suggestion.slug : (draft ? '由标题生成' : undefined)}
-                onChange={(event) => change('slug', event.target.value)} />
-            </span>
-          </label>
-          <div className="studio-setting-field">
-            <label htmlFor="studio-cover">封面</label>
-            <div className="studio-cover-control">
-              <select id="studio-cover" value={cover?.id ?? ''} onChange={(event) => change('cover_media_id', Number(event.target.value) || null)}>
-                <option value="">不设封面</option>
-                {media.filter((item) => item.kind === 'image').map((item, index) => (
-                  <option key={item.id} value={item.id}>{item.original_filename || item.alt_text || `图片 ${index + 1}`}</option>
-                ))}
-              </select>
-              <button className="ps-chip" type="button" disabled={Boolean(uploader.progress)} onClick={() => coverInput.current.click()}>上传封面</button>
-              <input ref={coverInput} hidden type="file" accept={IMAGE_ACCEPT} onChange={uploadCover} />
-            </div>
-            {cover && <StudioImage media={cover} thumbnail className="studio-cover-thumbnail" />}
+    <div
+      ref={layerRef}
+      className="studio-drawer-layer"
+      data-open={open || undefined}
+      aria-hidden={!open || undefined}
+    >
+      <div
+        className="studio-drawer-backdrop"
+        aria-hidden="true"
+        onClick={() => { if (!busy) onClose() }}
+      />
+      <aside
+        ref={panelRef}
+        className="studio-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="文章设置与大纲"
+        tabIndex={-1}
+      >
+        <header className="studio-drawer-head">
+          <div className="ps-tabs studio-drawer-tabs" role="tablist" aria-label="文章侧栏" onKeyDown={handleTabKeyDown}>
+            <button
+              id={settingsTabId}
+              type="button"
+              role="tab"
+              className="ps-tab"
+              data-qa="drawer-tab-settings"
+              aria-selected={tab === 'settings'}
+              aria-controls={settingsPanelId}
+              tabIndex={tab === 'settings' ? 0 : -1}
+              onClick={() => onTabChange?.('settings')}
+            >
+              <SlidersIcon size={14} active={tab === 'settings'} />
+              <span>设置</span>
+            </button>
+            <button
+              id={outlineTabId}
+              type="button"
+              role="tab"
+              className="ps-tab"
+              data-qa="drawer-tab-outline"
+              aria-selected={tab === 'outline'}
+              aria-controls={outlinePanelId}
+              tabIndex={tab === 'outline' ? 0 : -1}
+              onClick={() => onTabChange?.('outline')}
+            >
+              <OutlineIcon size={14} />
+              <span>大纲</span>
+              {outline.length > 0 && <span className="studio-drawer-count">{outline.length}</span>}
+            </button>
           </div>
-          <fieldset className="studio-visibility">
-            <legend>可见范围</legend>
-            {[
-              ['public', '公开'], ['private', '仅自己'],
-            ].map(([value, label]) => (
-              <label key={value}><input name="visibility" type="radio" value={value}
-                checked={form.visibility === value} onChange={() => change('visibility', value)} />{label}</label>
-            ))}
-          </fieldset>
-          <label className="studio-setting-field">
-            <span>地点</span>
-            <input value={form.location} maxLength={255} onChange={(event) => change('location', event.target.value)} />
-          </label>
-          <label className="studio-location-toggle">
-            <input type="checkbox" checked={form.show_location} onChange={(event) => change('show_location', event.target.checked)} />
-            <span>显示地点 <small>打开后，公开文章会显示地点。</small></span>
-          </label>
-        </fieldset>
-        {uploader.progress?.target === 'cover' && <p className="ps-muted" role="status">正在上传封面…</p>}
-        {uploader.error && <State kind="error">{uploader.error}</State>}
-        {conflict && <State kind="error">请先处理版本冲突。</State>}
-        {!online && <p className="ps-muted" role="status">联网后可以提交发布设置。</p>}
-        {(validation || saveError) && <State kind="error">{validation || saveError.message}</State>}
-        <div className="studio-dialog-actions">
-          <button type="button" className="ps-chip" onClick={onClose} disabled={busy}>返回编辑</button>
-          <button type="submit" className="ps-pill" disabled={busy || saving || conflict || !online}>
-            {submitting ? '正在提交…' : (draft ? '发布文章' : '保存修改')}
+          <button
+            type="button"
+            className="studio-drawer-close"
+            aria-label="关闭侧栏"
+            disabled={busy}
+            onClick={() => { if (!busy) onClose() }}
+          >
+            <CloseIcon size={15} />
           </button>
+        </header>
+
+        <div className="studio-drawer-body">
+          <div
+            id={settingsPanelId}
+            role="tabpanel"
+            aria-labelledby={settingsTabId}
+            hidden={tab !== 'settings'}
+          >
+            <form id={formId} onSubmit={submit} className="studio-publish-form studio-drawer-form">
+              <fieldset disabled={submitting}>
+                <div className="studio-setting-group">
+                  <label className="studio-setting-field">
+                    <span>标题</span>
+                    <input maxLength={240} value={form.title} onChange={(event) => change('title', event.target.value)} />
+                  </label>
+                  <label className="studio-setting-field">
+                    <span>文章网址</span>
+                    <span className="studio-slug-field">
+                      <span aria-hidden="true">/posts/</span>
+                      <input
+                        maxLength={180}
+                        value={form.slug}
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        autoComplete="off"
+                        placeholder={suggestion?.title === title ? suggestion.slug : (draft ? '由标题生成' : undefined)}
+                        onChange={(event) => change('slug', event.target.value)}
+                      />
+                    </span>
+                  </label>
+                </div>
+
+                <div className="studio-setting-group">
+                  <div className="studio-setting-field">
+                    <label htmlFor="studio-cover">封面</label>
+                    <div className="studio-cover-control">
+                      <span className="studio-select-wrap">
+                        <select
+                          id="studio-cover"
+                          value={cover?.id ?? ''}
+                          onChange={(event) => change('cover_media_id', Number(event.target.value) || null)}
+                        >
+                          <option value="">不设封面</option>
+                          {media.filter((item) => item.kind === 'image').map((item, index) => (
+                            <option key={item.id} value={item.id}>
+                              {item.original_filename || item.alt_text || `图片 ${index + 1}`}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDownIcon size={14} className="studio-select-chevron" />
+                      </span>
+                      <button
+                        className="ps-chip studio-upload-chip"
+                        type="button"
+                        disabled={Boolean(uploader.progress)}
+                        onClick={() => coverInput.current?.click()}
+                      >
+                        <CoverImageIcon size={14} />
+                        <span>上传封面</span>
+                      </button>
+                      <input ref={coverInput} hidden type="file" accept={IMAGE_ACCEPT} onChange={uploadCover} />
+                    </div>
+                    {cover && (
+                      <div className="studio-cover-preview">
+                        <div className="studio-cover-thumb-wrap" data-illustration={cover.is_illustration || undefined}>
+                          <StudioImage media={cover} thumbnail className="studio-cover-thumbnail" />
+                        </div>
+                        <label className="studio-switch-row">
+                          <span className="studio-switch-copy">
+                            <span>设为墨线题图</span>
+                            <small>按插画叠印显示，不进入相册。</small>
+                          </span>
+                          <input
+                            type="checkbox"
+                            className="studio-switch-input"
+                            checked={Boolean(cover.is_illustration)}
+                            disabled={markingIllustration || !online}
+                            onChange={(event) => void toggleIllustration(event.target.checked)}
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="studio-setting-group">
+                  <fieldset className="studio-visibility">
+                    <legend>可见范围</legend>
+                    <div className="ps-tabs studio-visibility-tabs">
+                      {[
+                        ['public', '公开'],
+                        ['private', '仅自己'],
+                      ].map(([value, label]) => (
+                        <label className="ps-tab studio-visibility-option" key={value}>
+                          <input
+                            name="visibility"
+                            type="radio"
+                            value={value}
+                            className="ps-sr-only"
+                            checked={form.visibility === value}
+                            onChange={() => change('visibility', value)}
+                          />
+                          <span>{label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {chainCount > 0 && (
+                    <p className="studio-chain-hint ps-muted">
+                      {draft
+                        ? `同系列已有 ${chainCount} 篇已发布文章，发布时将保持可见范围一致。`
+                        : `同系列共有 ${chainCount + 1} 篇文章，修改可见范围会整串同步生效。`}
+                    </p>
+                  )}
+
+                  {post?.id && (
+                    <div className="studio-setting-continuation">
+                      <span className="studio-setting-sublabel">
+                        <ChainSeriesIcon size={14} />
+                        <span>系列接续</span>
+                      </span>
+                      <div className="studio-continuation-row">
+                        <p className="ps-muted">
+                          {continuation?.is_continuation
+                            ? (continuation.source?.state === 'available'
+                              ? `↳ 接着《${continuationLabel(continuation.source)}》写`
+                              : '接着写的文章已不在')
+                            : laterCount > 0
+                              ? `已作为起点，后续接着写了 ${laterCount} 篇`
+                              : '未关联前后文章'}
+                        </p>
+                        <div className="studio-continuation-btns">
+                          <button
+                            type="button"
+                            className="ps-chip"
+                            disabled={busy || !online}
+                            onClick={onOpenContinuation}
+                          >
+                            管理接续
+                          </button>
+                          {continuation?.can_continue && (
+                            <button
+                              type="button"
+                              className="ps-chip"
+                              disabled={busy || startingContinuation || !online}
+                              onClick={onStartContinuation}
+                            >
+                              {startingContinuation ? '正在新建…' : '接着写'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <label className="studio-setting-field">
+                    <span>地点</span>
+                    <input value={form.location} maxLength={255} onChange={(event) => change('location', event.target.value)} />
+                  </label>
+                  <label className="studio-switch-row">
+                    <span className="studio-switch-copy">
+                      <span>显示地点</span>
+                      <small>打开后，登录的读者能在公开文章中看到地点。</small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      className="studio-switch-input"
+                      checked={form.show_location}
+                      onChange={(event) => change('show_location', event.target.checked)}
+                    />
+                  </label>
+                </div>
+              </fieldset>
+
+              {uploader.progress?.target === 'cover' && <p className="ps-muted" role="status">正在上传封面…</p>}
+              {uploader.error && <State kind="error">{uploader.error}</State>}
+              {mediaError && <State kind="error">{mediaError}</State>}
+              {conflict && <State kind="error">请先处理版本冲突。</State>}
+              {!online && <p className="ps-muted" role="status">联网后可以提交发布设置。</p>}
+              {widenPosts && (
+                <div className="studio-chain-warning" role="alert">
+                  <p>{saveError.message || '公开这篇后，同系列下面这些仅自己可见的文章也会一并公开：'}</p>
+                  {widenPosts.length > 0 && (
+                    <ul>
+                      {widenPosts.map((item) => <li key={item.id}>《{continuationLabel(item)}》</li>)}
+                    </ul>
+                  )}
+                </div>
+              )}
+              {!widenPosts && (validation || chainError || saveError) && (
+                <State kind="error">{validation || chainError || saveError.message}</State>
+              )}
+            </form>
+          </div>
+
+          <div
+            id={outlinePanelId}
+            role="tabpanel"
+            aria-labelledby={outlineTabId}
+            hidden={tab !== 'outline'}
+            className="studio-drawer-outline-pane"
+          >
+            <section className="studio-drawer-section" aria-label="文章大纲">
+              <h3 className="studio-drawer-section-title">大纲目录</h3>
+              {outline.length === 0 ? (
+                <p className="studio-outline-empty ps-muted">
+                  在正文中使用 <code>#</code>、<code>##</code>、<code>###</code> 划分章节，这里会自动生成可跳转的目录。
+                </p>
+              ) : (
+                <ul className="studio-outline-list">
+                  {outline.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className="studio-outline-item"
+                        data-level={item.level}
+                        onClick={() => onJumpHeading?.(item)}
+                      >
+                        <span className="studio-outline-dot" aria-hidden="true" />
+                        <span className="studio-outline-text">{item.text}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="studio-drawer-section" aria-label="排版与外观">
+              <h3 className="studio-drawer-section-title">写作字体与外观</h3>
+              <div className="studio-font-cards" role="group" aria-label="正文字体">
+                {FONT_OPTIONS.map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    className="studio-font-card"
+                    aria-pressed={writingFont === item.value}
+                    onClick={() => onWritingFontChange?.(item.value)}
+                  >
+                    <span className="studio-font-sample" data-font={item.value} aria-hidden="true">{item.sample}</span>
+                    <span className="studio-font-label">{item.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="studio-drawer-pref-row">
+                <span className="studio-pref-label">
+                  <ThemeIcon size={14} />
+                  <span>显示主题</span>
+                </span>
+                <div className="studio-drawer-theme-actions">
+                  <ThemeToggle />
+                  <Link className="ps-nav-link studio-drawer-blog-link" to="/" target="_blank" rel="noopener">
+                    <span>回到博客</span>
+                    <ExternalLinkIcon size={12} />
+                  </Link>
+                </div>
+              </div>
+            </section>
+
+            <section className="studio-drawer-section" aria-label="常用快捷键">
+              <h3 className="studio-drawer-section-title">快捷键</h3>
+              <dl className="studio-shortcut-list">
+                {SHORTCUT_LEGEND.map((item) => (
+                  <div key={item.desc} className="studio-shortcut-row">
+                    <dt>{item.desc}</dt>
+                    <dd><KeyCombo keys={item.keys} /></dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
         </div>
-      </form>
-    </Dialog>
+
+        {tab === 'settings' && (
+          <footer className="studio-drawer-footer">
+            <button type="button" className="ps-chip" onClick={onClose} disabled={busy}>
+              返回写作
+            </button>
+            <button
+              type="submit"
+              form={formId}
+              className="ps-pill"
+              disabled={busy || saving || conflict || !online}
+            >
+              <span>{submitting ? '正在提交…' : widenPosts ? '确认公开整串并发布' : (draft ? '发布文章' : '保存修改')}</span>
+              <span className="ps-arrow" aria-hidden="true">
+                <ArrowRightIcon size={12} />
+              </span>
+            </button>
+          </footer>
+        )}
+      </aside>
+    </div>
   )
 }

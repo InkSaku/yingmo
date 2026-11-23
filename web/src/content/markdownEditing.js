@@ -32,8 +32,8 @@ const prefixes = {
 
 export function markdownShortcut(event) {
   if (event.isComposing || event.repeat || event.altKey || !(event.ctrlKey || event.metaKey)) return null
-  if (event.shiftKey) return { Digit7: 'ordered', Digit8: 'list' }[event.code]
-  return { b: 'bold', i: 'italic', k: 'link' }[event.key.toLowerCase()]
+  if (event.shiftKey) return { Digit7: 'ordered', Digit8: 'list', KeyK: 'link' }[event.code]
+  return { b: 'bold', i: 'italic' }[event.key.toLowerCase()]
 }
 
 export function applyMarkdownFormat(source, start, end, action) {
@@ -63,6 +63,10 @@ export function applyMarkdownFormat(source, start, end, action) {
     const offset = fence.length + 1
     return insertBlock(source, start, end, `${fence}\n${text}\n${fence}`, offset, offset + text.length)
   }
+  if (action === 'math') {
+    const text = selected || 'E = mc^2'
+    return insertBlock(source, start, end, `$$\n${text}\n$$`, 3, 3 + text.length)
+  }
   const [prefix, marker, fallback] = prefixes[action]
   if (!selected) return insertBlock(source, start, end, prefix + fallback, prefix.length, prefix.length + fallback.length)
 
@@ -76,4 +80,154 @@ export function applyMarkdownFormat(source, start, end, action) {
     return (action === 'ordered' ? `${++number}. ` : prefix) + text
   }).join('\n')
   return insertBlock(source, start, end, formatted)
+}
+
+function cleanHeadingText(raw) {
+  return raw
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[*_~]+/g, '')
+    .trim()
+}
+
+export function extractMarkdownOutline(body) {
+  if (!body) return []
+  const source = String(body)
+  const outline = []
+  let index = 0
+  let lineIndex = 0
+  let fence = null
+
+  while (index <= source.length) {
+    const nl = source.indexOf('\n', index)
+    const lineEnd = nl === -1 ? source.length : nl
+    const rawLine = source.slice(index, lineEnd)
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})(.*)$/)
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0]
+      const length = fenceMatch[1].length
+      if (!fence) {
+        fence = { marker, length }
+      } else if (fence.marker === marker && length >= fence.length && !fenceMatch[2].trim()) {
+        fence = null
+      }
+    } else if (!fence) {
+      const headingMatch = line.match(/^ {0,3}(#{1,4})\s+(.+?)\s*#*\s*$/)
+      if (headingMatch) {
+        const text = cleanHeadingText(headingMatch[2])
+        if (text) {
+          outline.push({
+            id: `h-${lineIndex}-${index}`,
+            level: headingMatch[1].length,
+            text,
+            lineIndex,
+            charOffset: index,
+          })
+        }
+      }
+    }
+
+    if (nl === -1) break
+    index = nl + 1
+    lineIndex += 1
+  }
+
+  return outline
+}
+
+const MIRROR_STYLES = [
+  'direction',
+  'boxSizing',
+  'fontFamily',
+  'fontSize',
+  'fontWeight',
+  'fontStyle',
+  'fontVariant',
+  'letterSpacing',
+  'wordSpacing',
+  'lineHeight',
+  'textTransform',
+  'textIndent',
+  'overflowWrap',
+  'wordBreak',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+  'borderTopWidth',
+  'borderRightWidth',
+  'borderBottomWidth',
+  'borderLeftWidth',
+  'tabSize',
+  'MozTabSize',
+]
+
+let sharedMirror = null
+
+function getMirror() {
+  if (sharedMirror) return sharedMirror
+  const mirror = document.createElement('div')
+  mirror.setAttribute('aria-hidden', 'true')
+  Object.assign(mirror.style, {
+    position: 'fixed',
+    top: '0px',
+    left: '-9999px',
+    visibility: 'hidden',
+    pointerEvents: 'none',
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+    overflowWrap: 'break-word',
+    overflow: 'hidden',
+  })
+  sharedMirror = mirror
+  return mirror
+}
+
+export function measureTextareaRange(textarea, start, end = start) {
+  if (!textarea || typeof window === 'undefined') return null
+  const rect = textarea.getBoundingClientRect()
+  if (!rect.width) return null
+  const computed = window.getComputedStyle(textarea)
+  const mirror = getMirror()
+  for (const prop of MIRROR_STYLES) {
+    if (computed[prop] !== undefined) mirror.style[prop] = computed[prop]
+  }
+  mirror.style.width = `${rect.width}px`
+
+  const value = textarea.value || ''
+  const clampedStart = Math.max(0, Math.min(start, value.length))
+  const clampedEnd = Math.max(clampedStart, Math.min(end, value.length))
+  const before = document.createTextNode(value.slice(0, clampedStart))
+  const marker = document.createElement('span')
+  marker.textContent = value.slice(clampedStart, clampedEnd) || '\u200b'
+  const after = document.createTextNode(value.slice(clampedEnd) || '\u200b')
+
+  mirror.textContent = ''
+  mirror.append(before, marker, after)
+  if (!mirror.isConnected) {
+    document.body.appendChild(mirror)
+  }
+  try {
+    const mirrorRect = mirror.getBoundingClientRect()
+    const firstRect = marker.getClientRects()[0]
+    const lineHeight = parseFloat(computed.lineHeight) || 24
+    const localTop = firstRect
+      ? firstRect.top - mirrorRect.top - textarea.scrollTop
+      : marker.offsetTop - textarea.scrollTop
+    const localLeft = firstRect
+      ? firstRect.left - mirrorRect.left - textarea.scrollLeft
+      : marker.offsetLeft - textarea.scrollLeft
+    const width = firstRect?.width ?? marker.offsetWidth ?? 0
+    const height = firstRect?.height ?? marker.offsetHeight ?? lineHeight
+    const top = rect.top + localTop
+    const bottom = top + height
+    const left = rect.left + localLeft
+    const centerX = left + width / 2
+    return { top, bottom, left, centerX, width, height, localTop, localLeft }
+  } finally {
+    mirror.textContent = ''
+  }
 }

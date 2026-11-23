@@ -96,7 +96,7 @@ export function Tabs({ items, value, onChange, label }) {
   )
 }
 
-export function Dialog({ open, onClose, title, children, className = '' }) {
+export function Dialog({ open, onClose, title, children, className = '', dismissible = true }) {
   const dialog = useRef(null)
   const titleId = useId()
 
@@ -109,6 +109,10 @@ export function Dialog({ open, onClose, title, children, className = '' }) {
     }
   }, [open])
 
+  function requestClose() {
+    if (dismissible) onClose()
+  }
+
   return (
     <dialog
       ref={dialog}
@@ -116,19 +120,19 @@ export function Dialog({ open, onClose, title, children, className = '' }) {
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault()
-        onClose()
+        requestClose()
       }}
       onClose={(event) => {
-        if (open && !event.currentTarget.open) onClose()
+        if (open && !event.currentTarget.open) requestClose()
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget) requestClose()
       }}
     >
       <div className="ui-dialog__body">
         <header className="ui-dialog__header">
           <h2 id={titleId}>{title}</h2>
-          <Button variant="quiet" aria-label="关闭" onClick={() => onClose()}>×</Button>
+          <Button variant="quiet" aria-label="关闭" disabled={!dismissible} onClick={requestClose}>×</Button>
         </header>
         {children}
       </div>

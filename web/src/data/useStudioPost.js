@@ -1,0 +1,351 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  createStudioDraft,
+  getStudioPost,
+  publishStudioPost,
+  saveStudioPost,
+  setContinuationChainVisibility,
+  updateStudioMedia,
+} from '../api/studio.js'
+import {
+  AUTOSAVE_DELAY, hasInvalidDraftSlug, hasStudioPostChanges, pendingImages, studioPostChanges, studioPostForm,
+} from './studioDraft.js'
+import { readOfflineDraft, removeOfflineDraft, writeOfflineDraft } from './offlineStudioDraft.js'
+
+function replacePostMedia(post, media) {
+  if (!post) return post
+  const bound = post.bound_media?.map((item) => item.id === media.id ? media : item)
+  const cover = post.cover_media?.id === media.id ? media : post.cover_media
+  return { ...post, bound_media: bound ?? post.bound_media, cover_media: cover }
+}
+
+function newSession(ownerId, postId, postType) {
+  const storageId = postId ?? (postType === 'note' ? 'new-note' : null)
+  const offline = readOfflineDraft(ownerId, storageId)
+  const writer = crypto.randomUUID()
+  return { ownerId, postId, postType, storageId, offline, writer, draftKey: offline?.data.draftKey || writer }
+}
+
+function readyPost(post, offline, postType) {
+  const local = offline?.data
+  const baseline = studioPostForm(post, postType)
+  const localForm = local ? { ...baseline, ...local.form } : null
+  const recovered = Boolean(localForm && hasStudioPostChanges(post, localForm, local.uploads))
+  return {
+    post,
+    form: recovered ? localForm : baseline,
+    uploads: recovered ? pendingImages(post, local.uploads) : [],
+    recovered,
+    conflict: Boolean(recovered && post && (local.baseVersion !== post.edit_version || local.createdAt !== post.created_at)),
+  }
+}
+
+export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'article') {
+  // A newly assigned ID updates the URL without remounting the author’s editor.
+  const [session] = useState(() => newSession(ownerId, postId, postType))
+  const [model, setModel] = useState(() => readyPost(null, postId ? null : session.offline, postType))
+  const current = useRef(model)
+  const record = useRef(session.offline)
+  const mounted = useRef(false)
+  const flight = useRef(null)
+  const mediaSeq = useRef(0)
+  const freshMedia = useRef(new Map())
+  const [loadError, setLoadError] = useState(null)
+  const [loading, setLoading] = useState(Boolean(postId))
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [online, setOnline] = useState(navigator.onLine)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(null)
+  const [localAvailable, setLocalAvailable] = useState(true)
+  const dirty = hasStudioPostChanges(model.post, model.form, model.uploads)
+  const autoSaveable = hasStudioPostChanges(model.post, model.form, model.uploads, { skipInvalidSlug: true })
+
+  const mergeFreshMedia = useCallback((post, requestSeq) => {
+    if (!post || !freshMedia.current.size) return post
+    let next = post
+    for (const { seq, media } of freshMedia.current.values()) {
+      if (seq > requestSeq) next = replacePostMedia(next, media)
+    }
+    return next
+  }, [])
+
+  const show = useCallback((next) => {
+    current.current = next
+    if (mounted.current) setModel(next)
+  }, [])
+
+  const remember = useCallback((next, { settled = false } = {}) => {
+    if ((settled || !flight.current) && !hasStudioPostChanges(next.post, next.form, next.uploads)) {
+      removeOfflineDraft(record.current)
+      record.current = null
+      if (mounted.current) setLocalAvailable(true)
+      return
+    }
+    // Preserve the original base of a conflict until the author chooses a version.
+    const base = next.conflict ? record.current?.data : null
+    const previous = record.current
+    const stored = writeOfflineDraft(session.ownerId, next.post?.id ?? session.storageId, session.writer, {
+      draftKey: session.draftKey,
+      baseVersion: base ? base.baseVersion : next.post?.edit_version ?? null,
+      createdAt: base ? base.createdAt : next.post?.created_at ?? null,
+      form: next.form,
+      uploads: next.uploads,
+    })
+    if (stored) {
+      if (stored.key !== previous?.key) removeOfflineDraft(previous)
+      record.current = stored
+    }
+    if (mounted.current) setLocalAvailable(Boolean(stored))
+  }, [session])
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  useEffect(() => {
+    if (!session.postId) return
+    const controller = new AbortController()
+    const missing = session.postType === 'note' ? '找不到这条随记。' : '找不到这篇文章。'
+    getStudioPost(session.postId, controller.signal).then(({ data }) => {
+      if (controller.signal.aborted) return
+      if (data.post_type !== session.postType) {
+        setLoadError(missing)
+        return
+      }
+      const next = readyPost(data, record.current, session.postType)
+      if (!next.recovered) remember(next)
+      show(next)
+    }).catch((error) => {
+      if (!controller.signal.aborted) setLoadError(error.status === 404 ? missing : error.message)
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false)
+    })
+    return () => controller.abort()
+  }, [session, loadAttempt, remember, show])
+
+  useEffect(() => {
+    const disconnected = () => setOnline(false)
+    const connected = () => {
+      setOnline(true)
+      setSaveError((error) => error?.code === 'NETWORK_ERROR' ? null : error)
+    }
+    window.addEventListener('offline', disconnected)
+    window.addEventListener('online', connected)
+    return () => {
+      window.removeEventListener('offline', disconnected)
+      window.removeEventListener('online', connected)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!dirty || localAvailable) return
+    const warn = (event) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, localAvailable])
+
+  const edit = useCallback((fields, images = []) => {
+    const previous = current.current
+    const partial = typeof fields === 'function' ? fields(previous.form) : fields
+    const next = { ...previous, form: { ...previous.form, ...partial }, uploads: [...previous.uploads, ...images] }
+    remember(next)
+    show(next)
+    if (!previous.conflict) setSaveError(null)
+  }, [remember, show])
+
+  function removeNoteImage(id) {
+    const previous = current.current
+    const form = {
+      ...previous.form,
+      body: previous.form.body.replaceAll(`[[ym-media:${id}]]`, ''),
+      removedImageIds: [...previous.form.removedImageIds, id],
+    }
+    const next = { ...previous, form, uploads: previous.uploads.filter((image) => image.id !== id) }
+    remember(next)
+    show(next)
+    if (!previous.conflict) setSaveError(null)
+  }
+
+  const acknowledge = useCallback((post, submitted, preservedFields = new Set(), requestSeq = mediaSeq.current) => {
+    const previous = current.current
+    const mergedPost = mergeFreshMedia(post, requestSeq)
+    const form = studioPostForm(mergedPost, session.postType)
+    for (const field of Object.keys(form)) {
+      if (preservedFields.has(field) || previous.form[field] !== submitted.form[field]) form[field] = previous.form[field]
+    }
+    const next = { post: mergedPost, form, uploads: pendingImages(mergedPost, previous.uploads), recovered: false, conflict: false }
+    remember(next, { settled: true })
+    show(next)
+    if (!previous.post && mounted.current) onPostAssigned(mergedPost.id)
+  }, [mergeFreshMedia, onPostAssigned, remember, session.postType, show])
+
+  const updateMedia = useCallback(async (mediaId, fields) => {
+    const { data } = await updateStudioMedia(mediaId, fields)
+    if (!mounted.current) return null
+    const seq = ++mediaSeq.current
+    freshMedia.current.set(data.id, { seq, media: data })
+    const previous = current.current
+    const next = {
+      ...previous,
+      post: replacePostMedia(previous.post, data),
+      uploads: previous.uploads.map((item) => item.id === data.id ? data : item),
+    }
+    remember(next)
+    show(next)
+    return data
+  }, [remember, show])
+
+  const syncPostFromServer = useCallback((serverPost) => {
+    if (!serverPost || !mounted.current) return null
+    const previous = current.current
+    const mergedPost = mergeFreshMedia(serverPost, mediaSeq.current)
+    const nextForm = previous.form.visibility === previous.post?.visibility
+      ? { ...previous.form, visibility: mergedPost.visibility }
+      : previous.form
+    const next = { ...previous, post: mergedPost, form: nextForm }
+    remember(next, { settled: true })
+    show(next)
+    return mergedPost
+  }, [mergeFreshMedia, remember, show])
+
+  const applyContinuation = useCallback((serverPost) => syncPostFromServer(serverPost), [syncPostFromServer])
+
+  const updateChainVisibility = useCallback(async (visibility) => {
+    const previous = current.current
+    if (!previous.post) return null
+    const { data } = await setContinuationChainVisibility(previous.post.id, visibility)
+    return syncPostFromServer(data)
+  }, [syncPostFromServer])
+
+  const save = useCallback(async (mode = 'auto', slug, options = {}) => {
+    if (flight.current) {
+      if (mode === 'auto') return false
+      await flight.current
+    }
+    const submitted = current.current
+    if (!mounted.current || submitted.conflict || flight.current) return false
+    if (!navigator.onLine) {
+      setSaveError({ code: 'NETWORK_ERROR', message: '恢复网络后可以继续保存。' })
+      return false
+    }
+
+    const skipInvalidSlug = mode === 'auto'
+    const preserved = skipInvalidSlug && hasInvalidDraftSlug(submitted.form) ? new Set(['slug']) : new Set()
+    const changes = studioPostChanges(submitted.post, submitted.form, submitted.uploads, { skipInvalidSlug })
+    if (mode !== 'publish' && !Object.keys(changes).length) return true
+    const requestSeq = mediaSeq.current
+    setSaving(true)
+    setSaveError(null)
+    const task = (async () => {
+      let post = submitted.post
+      try {
+        if (!post) {
+          const { data, meta } = await createStudioDraft(session.draftKey, changes, session.postType)
+          post = data
+          if (meta?.replayed && hasStudioPostChanges(post, submitted.form, submitted.uploads, { skipInvalidSlug })) {
+            const next = { ...current.current, post: mergeFreshMedia(post, requestSeq), conflict: true }
+            remember(next)
+            show(next)
+            if (mounted.current) onPostAssigned(post.id)
+            return false
+          }
+          acknowledge(post, submitted, preserved, requestSeq)
+          if (mode !== 'publish') return true
+        }
+
+        const fields = {
+          ...studioPostChanges(post, submitted.form, submitted.uploads, { skipInvalidSlug }),
+          expected_version: post.edit_version,
+        }
+        const { data } = mode === 'publish'
+          ? await publishStudioPost(post.id, {
+              ...fields,
+              slug,
+              ...(options.confirmWidenChain ? { confirm_widen_chain: true } : {}),
+            })
+          : await saveStudioPost(post.id, fields, post.status === 'draft')
+        acknowledge(data, submitted, preserved, requestSeq)
+        return true
+      } catch (error) {
+        if (post && (error.code === 'EDIT_CONFLICT' || error.code === 'AUTOSAVE_NOT_ALLOWED')) {
+          // If a request committed before its response was lost, the server may already have this exact draft.
+          try {
+            const checkSeq = mediaSeq.current
+            const { data } = await getStudioPost(post.id)
+            const desired = mode === 'publish' && slug !== undefined ? { ...submitted.form, slug } : submitted.form
+            if (!hasStudioPostChanges(data, desired, submitted.uploads, { skipInvalidSlug }) && (mode !== 'publish' || data.status === 'published')) {
+              acknowledge(data, submitted, preserved, checkSeq)
+              return true
+            }
+          } catch { /* Keep the local copy and let the author retry loading the server version. */ }
+          show({ ...current.current, conflict: true })
+        } else if (mounted.current) setSaveError(error)
+        return false
+      }
+    })()
+    flight.current = task
+    try {
+      return await task
+    } finally {
+      flight.current = null
+      if (mounted.current) setSaving(false)
+    }
+  }, [acknowledge, mergeFreshMedia, onPostAssigned, remember, session, show])
+
+  useEffect(() => {
+    if (loading || loadError || !online || !autoSaveable || saving || saveError || model.conflict) return
+    if (model.post && model.post.status !== 'draft') return
+    const timer = setTimeout(() => { void save() }, AUTOSAVE_DELAY)
+    return () => clearTimeout(timer)
+  }, [model, autoSaveable, loading, loadError, online, save, saveError, saving])
+
+  async function resolveConflict(keepLocal) {
+    const previous = current.current
+    if (!previous.post || flight.current || saving) return false
+    const requestSeq = mediaSeq.current
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const { data } = await getStudioPost(previous.post.id)
+      if (!mounted.current) return false
+      const latestPost = mergeFreshMedia(data, requestSeq)
+      const next = keepLocal
+        ? { ...current.current, post: latestPost, conflict: false }
+        : readyPost(latestPost, null, session.postType)
+      remember(next)
+      show(next)
+      return true
+    } catch (error) {
+      if (mounted.current) setSaveError(error)
+      return false
+    } finally {
+      if (mounted.current) setSaving(false)
+    }
+  }
+
+  function retryLoad() {
+    setLoadError(null)
+    setLoading(true)
+    setLoadAttempt((attempt) => attempt + 1)
+  }
+
+  return {
+    ...model,
+    loading,
+    loadError,
+    retryLoad,
+    online,
+    saving,
+    saveError,
+    localAvailable,
+    dirty,
+    edit,
+    removeNoteImage,
+    save,
+    updateMedia,
+    applyContinuation,
+    updateChainVisibility,
+    resolveConflict,
+  }
+}

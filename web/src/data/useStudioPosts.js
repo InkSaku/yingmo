@@ -1,11 +1,11 @@
 import { useCallback } from 'react'
-import { deleteStudioPost, getStudioPosts } from '../api/studio.js'
+import { deleteStudioPost, getStudioPosts, STUDIO_PAGE_SIZE } from '../api/studio.js'
 import { removeDeletedDrafts } from './offlineStudioDraft.js'
 import { useCursorPages } from './useCursorPages.js'
 
-export function useStudioPosts(ownerId, group) {
-  const getPage = useCallback((options) => getStudioPosts(group, options), [group])
-  const page = useCursorPages(getPage, 12)
+export function useStudioPosts(ownerId, group, postType) {
+  const getPage = useCallback((options) => getStudioPosts(group, postType, options), [group, postType])
+  const page = useCursorPages(getPage, STUDIO_PAGE_SIZE)
 
   async function remove(id) {
     try {
@@ -14,8 +14,15 @@ export function useStudioPosts(ownerId, group) {
       if (error.status !== 404) throw error
     }
     removeDeletedDrafts(ownerId, id)
-    void page.reload()
+    const keepCount = Math.max(STUDIO_PAGE_SIZE, page.items.length - 1)
+    page.removeItems((item) => item.id === id)
+    await page.reload(keepCount)
   }
 
-  return { ...page, remove }
+  const refresh = useCallback(() => {
+    const keepCount = Math.max(STUDIO_PAGE_SIZE, page.items.length)
+    return page.reload(keepCount)
+  }, [page])
+
+  return { ...page, remove, refresh }
 }
