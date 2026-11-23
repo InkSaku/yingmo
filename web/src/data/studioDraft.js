@@ -76,6 +76,17 @@ export function studioSaveTone(studio) {
   return studio.post ? 'ok' : 'idle'
 }
 
+// 这次打开以来改动了多少字：去掉相同的开头和结尾，比较中间那段
+export function changedCharCount(before, after) {
+  const a = String(before ?? '')
+  const b = String(after ?? '')
+  let start = 0
+  while (start < a.length && start < b.length && a[start] === b[start]) start += 1
+  let end = 0
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end += 1
+  return Math.max(a.length - start - end, b.length - start - end)
+}
+
 export function studioDraftStats(body) {
   const cleaned = String(body || '')
     .replace(/\[\[ym-media:\d+\]\]/g, ' ')

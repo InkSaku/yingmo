@@ -212,65 +212,39 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.studio-ink-status {
-  flex: none;
-  display: block;
-  overflow: visible;
-  color: var(--ps-text-muted);
-  transition: color .24s ease, transform .24s var(--ps-ease-out);
-}
-.studio-ink-status.is-idle {
-  color: color-mix(in srgb, var(--ps-text-muted) 78%, transparent);
-}
-.studio-ink-status.is-dirty {
-  color: var(--ps-ink);
-}
-.studio-ink-status.is-dirty .studio-ink-bead {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: studio-ink-bead-settle .24s var(--ps-ease-spring);
-}
-.studio-ink-status.is-saving {
-  color: var(--ps-ink);
-}
-.studio-ink-status.is-saving .studio-ink-drop {
-  fill: color-mix(in srgb, var(--ps-ink) 14%, transparent);
-}
-.studio-ink-status .studio-ink-ripple {
-  stroke: var(--ps-ink);
-  stroke-width: 1.1;
-  opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: studio-ink-ripple 1.25s var(--ps-ease-out) infinite;
-}
-.studio-ink-status.is-ok {
-  color: var(--ps-signal-ok);
-}
-.studio-ink-status.is-ok .studio-ink-drop {
-  fill: color-mix(in srgb, var(--ps-signal-ok) 14%, transparent);
-}
-.studio-ink-status.is-ok .studio-ink-check {
-  stroke-dasharray: 10;
-  stroke-dashoffset: 0;
-  animation: studio-ink-check-draw .34s var(--ps-ease-out);
-}
 .studio-save-status[data-tone="error"] { color: var(--ps-signal-error); }
-.studio-ink-status.is-error {
-  color: var(--ps-signal-error);
+/* 研墨环 */
+.studio-inkstone {
+  position: relative;
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
 }
-@keyframes studio-ink-bead-settle {
-  from { transform: scale(.62); opacity: .4; }
-  to { transform: scale(1); opacity: 1; }
+.studio-inkstone svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
 }
-@keyframes studio-ink-ripple {
-  0% { transform: scale(.74); opacity: .55; }
-  100% { transform: scale(1.42); opacity: 0; }
+.studio-inkstone-ring {
+  fill: none;
+  stroke: var(--ps-text-muted);
+  stroke-width: 1.2;
+  stroke-dasharray: 1.2 3.1;
+  transition: stroke .3s ease;
 }
-@keyframes studio-ink-check-draw {
-  from { stroke-dashoffset: 10; }
-  to { stroke-dashoffset: 0; }
+.studio-inkstone-mark { fill: var(--ps-text); }
+.studio-inkstone-drop {
+  fill: transparent;
+  stroke: var(--ps-text);
+  stroke-width: 1.3;
+  transition: fill .3s ease;
 }
+.studio-inkstone:is([data-tone="ok"], [data-tone="idle"]) .studio-inkstone-drop { fill: var(--ps-text); }
+.studio-inkstone:is([data-tone="ok"], [data-tone="idle"]) .studio-inkstone-ring { stroke: color-mix(in srgb, var(--ps-text-muted) 55%, transparent); }
+.studio-inkstone[data-tone="error"] :is(.studio-inkstone-drop, .studio-inkstone-mark) { stroke: var(--ps-signal-error); fill: transparent; }
+.studio-inkstone[data-tone="error"] .studio-inkstone-mark { fill: var(--ps-signal-error); }
+
 
 .canvas-editor {
   position: relative;
@@ -435,26 +409,101 @@
   font-size: .78rem;
 }
 
-/* 稿纸眉头：哪天起笔或发表、写了多少字，下面一道发丝线 */
+/* 稿纸眉头：排字房读数。稿号、存稿次数、这次改了多少字、几点落墨，下面一道发丝线 */
 .canvas-masthead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: .25rem 1rem;
+  position: relative;
+  display: grid;
+  gap: 3px;
   margin: 0 0 clamp(1.15rem, 2.6vw, 1.9rem);
   padding-block-end: .7rem;
   border-block-end: 1px solid var(--ps-hairline);
   color: var(--ps-text-muted);
-  font-size: .8rem;
-  font-weight: 500;
-  line-height: 1.5;
+  font: 500 .72rem/1.55 var(--ps-font-mono);
+  letter-spacing: .02em;
   font-variant-numeric: tabular-nums;
 }
-.canvas-masthead-kicker {
+.canvas-masthead-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 1rem;
+  margin: 0;
+}
+.canvas-masthead b {
   color: var(--ps-text);
   font-weight: 600;
 }
+.canvas-masthead-row > span > :is(b, span) {
+  white-space: nowrap;
+}
+.canvas-masthead-tick {
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--ps-text-muted);
+  vertical-align: 1px;
+  transition: background-color .3s ease;
+}
+.canvas-masthead-tick[data-on] {
+  background: var(--ps-crayon-red);
+}
+
+/* 钤印：发表后留在眉头；桌面放在稿纸右侧页边，窄屏和展开校样时收进眉头右上角 */
+.studio-seal {
+  position: absolute;
+  inset-block-start: -14px;
+  inset-inline-end: -104px;
+  inline-size: 78px;
+  block-size: 78px;
+  transform: rotate(-7deg);
+  pointer-events: none;
+}
+.studio-seal svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.studio-seal-ground { fill: var(--ps-crayon-red); }
+.studio-seal-frame { fill: none; stroke: var(--ps-paper); stroke-width: 1.6; }
+.studio-seal-char {
+  fill: var(--ps-paper);
+  font-family: var(--ps-font-reading-serif);
+  font-size: 24px;
+  font-weight: 700;
+}
+.studio-seal-halo {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--ps-crayon-red);
+  border-radius: 10px;
+  opacity: 0;
+}
+.studio-seal[data-stamping] { animation: studio-seal-stamp .78s cubic-bezier(.3, .7, .2, 1) both; }
+.studio-seal[data-stamping] .studio-seal-halo { animation: studio-seal-halo .9s var(--ps-ease-out) .38s both; }
+.canvas-masthead:has(.studio-seal[data-stamping]) { animation: studio-seal-press .78s ease both; }
+@keyframes studio-seal-stamp {
+  0% { opacity: 0; transform: translateY(-18px) scale(1.75) rotate(-15deg); filter: blur(2px); }
+  48% { opacity: 1; transform: translateY(0) scale(.93) rotate(-7deg); filter: blur(0); }
+  64% { transform: scale(1.025) rotate(-7deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-7deg); }
+}
+@keyframes studio-seal-halo {
+  0% { opacity: .55; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+@keyframes studio-seal-press {
+  0%, 40% { transform: none; }
+  48% { transform: translateY(1.5px); }
+  70%, 100% { transform: none; }
+}
+@media (max-width: 1180px) {
+  .canvas-masthead[data-sealed] { padding-inline-end: 64px; }
+  .studio-seal { inset-block-start: -8px; inset-inline-end: 0; inline-size: 54px; block-size: 54px; }
+}
+.canvas-stage[data-proof="open"] .canvas-masthead[data-sealed] { padding-inline-end: 64px; }
+.canvas-stage[data-proof="open"] .studio-seal { inset-block-start: -8px; inset-inline-end: 0; inline-size: 54px; block-size: 54px; }
 
 /* Ghost 式轻题图区 */
 .canvas-cover-zone {
@@ -839,6 +888,49 @@
   --ink-mark: color-mix(in srgb, var(--ps-text-muted) 72%, transparent);
   --ink-math: color-mix(in srgb, var(--ps-crayon-blue) 62%, var(--ps-text));
   --ink-band-bleed: 14px;
+  --ink-rule: color-mix(in srgb, var(--ps-crayon-blue) 13%, transparent);
+  --ink-margin: color-mix(in srgb, var(--ps-crayon-red) 34%, transparent);
+  /* 横线稿纸：着墨层每行等高，所以横线永远压在每行字下面 */
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(1lh - .3em),
+    var(--ink-rule) calc(1lh - .3em) calc(1lh - .3em + 1px),
+    transparent calc(1lh - .3em + 1px) 1lh
+  );
+}
+/* 朱红页边线 */
+.canvas-body-grid[data-inked]::after {
+  position: absolute;
+  inset-block: -.4em 0;
+  inset-inline-start: -22px;
+  inline-size: 1px;
+  background: var(--ink-margin);
+  content: "";
+  pointer-events: none;
+}
+/* 页边分节号：每个二级标题记一节，像账本的栏号 */
+.canvas-ink-layer {
+  counter-reset: ym-section;
+}
+.ink-line[data-kind="heading"][data-level="2"] {
+  counter-increment: ym-section;
+}
+.ink-line[data-kind="heading"][data-level="2"]::before {
+  position: absolute;
+  inset-inline-end: calc(100% + 54px);
+  inset-block-start: .5em;
+  color: var(--ps-text-muted);
+  content: "§ " counter(ym-section, decimal-leading-zero);
+  font: 500 .66rem/1.4 var(--ps-font-mono);
+  letter-spacing: .02em;
+  -webkit-text-stroke-width: 0;
+  white-space: nowrap;
+}
+@media (max-width: 960px) {
+  .ink-line[data-kind="heading"][data-level="2"]::before { display: none; }
+}
+.canvas-stage[data-proof="open"] .ink-line[data-kind="heading"][data-level="2"]::before {
+  display: none;
 }
 .canvas-body-grid[data-inked] .canvas-body-input,
 .canvas-body-grid[data-inked] .canvas-body-input::selection {
@@ -2356,6 +2448,7 @@
 
 @media (max-width: 640px) {
   .canvas-body-grid[data-inked] { --ink-band-bleed: 10px; }
+  .canvas-body-grid[data-inked]::after { inset-inline-start: -11px; }
   .canvas-palette-trigger { display: none; }
   .canvas-bar {
     gap: 6px 8px;
@@ -2404,7 +2497,6 @@
     .studio-back,
     .studio-back-arrow,
     .studio-visibility-option span,
-    .studio-ink-status,
     .canvas-ink-rule-guide,
     .canvas-ink-rule-path,
     .canvas-trigger-glyph,
@@ -2433,9 +2525,6 @@
   ) {
     transition: none;
   }
-  .studio-ink-status.is-dirty .studio-ink-bead,
-  .studio-ink-status .studio-ink-ripple,
-  .studio-ink-status.is-ok .studio-ink-check,
   .canvas-ink-caret[data-visible="true"][data-idle="true"] {
     animation: none;
   }
@@ -2449,4 +2538,11 @@
     opacity: 1;
   }
   .studio .ps-pill:hover { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-seal[data-stamping],
+  .studio-seal[data-stamping] .studio-seal-halo,
+  .canvas-masthead:has(.studio-seal[data-stamping]) { animation: none; }
+  .studio-inkstone-ring, .studio-inkstone-drop, .canvas-masthead-tick { transition: none; }
 }

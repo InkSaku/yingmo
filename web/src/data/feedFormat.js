@@ -101,10 +101,18 @@ export function dayDetail(value, now = new Date()) {
     : weekdayFormat.format(date)
 }
 
-// 写作后台稿纸眉头：2026年11月23日 星期一
-export function manuscriptDate(value) {
+// 写作后台稿纸眉头的读数：2026.11.23 与 14:32（北京时间）
+const clockFormat = new Intl.DateTimeFormat('zh-CN', { ...zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+export function ledgerDate(value) {
   const date = (value && toDate(value)) || new Date()
-  return `${yearDayFormat.format(date)} ${weekdayFormat.format(date)}`
+  const { year, month, day } = calendarDay(date)
+  return `${year}.${String(month).padStart(2, '0')}.${String(day).padStart(2, '0')}`
+}
+
+export function clockTime(value) {
+  const date = value && toDate(value)
+  return date ? clockFormat.format(date) : ''
 }
 
 export function todayLine(now = new Date()) {

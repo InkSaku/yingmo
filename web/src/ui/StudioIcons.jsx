@@ -291,40 +291,6 @@ export function FountainNibIcon({ size = 14, className = '' }) {
   )
 }
 
-export function InkStatusIcon({ tone = 'idle', size = 15, className = '' }) {
-  const dropPath = 'M8 1.8C10.8 5.2 12.6 7.8 12.6 10.2A4.6 4.6 0 1 1 3.4 10.2C3.4 7.8 5.2 5.2 8 1.8Z'
-  const rootClass = ['studio-ink-status', `is-${tone}`, className].filter(Boolean).join(' ')
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.45"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={rootClass}
-    >
-      {tone === 'error' ? (
-        <>
-          <circle cx="8" cy="8" r="5.5" />
-          <path d="M8 5.1v3.4" />
-          <circle cx="8" cy="11.1" r="0.8" fill="currentColor" stroke="none" />
-        </>
-      ) : (
-        <>
-          {tone === 'saving' && <circle className="studio-ink-ripple" cx="8" cy="10.1" r="4.6" />}
-          <path className="studio-ink-drop" d={dropPath} />
-          {tone === 'dirty' && <circle className="studio-ink-bead" cx="8" cy="10.4" r="1.9" fill="currentColor" stroke="none" />}
-          {tone === 'ok' && <path className="studio-ink-check" d="M5.7 10.2l1.55 1.55 3.15-3.35" />}
-        </>
-      )}
-    </svg>
-  )
-}
-
 export function InkRuleStroke({ drawn = false, active = false, className = '' }) {
   const gradId = 'canvas-ink-rule-grad'
   const rootClass = ['canvas-ink-rule', drawn ? 'is-drawn' : '', active ? 'is-active' : '', className]

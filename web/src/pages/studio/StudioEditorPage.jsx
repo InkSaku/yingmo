@@ -3,9 +3,9 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { applyMarkdownFormat, extractMarkdownOutline, insertImagePlaceholders, measureTextareaRange } from '../../content/markdownEditing.js'
 import { continuationGapLabel, continuationLabel } from '../../data/continuations.js'
-import { manuscriptDate } from '../../data/feedFormat.js'
+import { clockTime, ledgerDate } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
-import { hasInvalidDraftSlug, studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
+import { changedCharCount, hasInvalidDraftSlug, studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
 import { useNotebookImport } from '../../data/useNotebookImport.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
@@ -15,6 +15,8 @@ import { ContinuationLinkDialog } from '../../ui/ContinuationLinkDialog.jsx'
 import { State } from '../../ui/Primitives.jsx'
 import { StudioCommandPalette } from '../../ui/StudioCommandPalette.jsx'
 import { StudioConflict } from '../../ui/StudioConflict.jsx'
+import { StudioInkstone } from '../../ui/StudioInkstone.jsx'
+import { StudioSeal } from '../../ui/StudioSeal.jsx'
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -27,7 +29,6 @@ import {
   ExternalLinkIcon,
   HeadingIcon,
   InkRuleStroke,
-  InkStatusIcon,
   ItalicIcon,
   LinkIcon,
   MathIcon,
@@ -48,6 +49,7 @@ import { QuickInsertPopover, StudioSource } from '../../ui/StudioSource.jsx'
 
 const NARROW_QUERY = '(max-width: 960px)'
 const WRITING_FONT_KEY = 'yingmo-studio-font'
+const WRITING_FONT_LABEL = { sans: '无衬线', serif: '宋体', mono: '等宽' }
 
 function readWritingFont() {
   try {
@@ -123,6 +125,9 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const [typingQuiet, setTypingQuiet] = useState(false)
   const [titleFocused, setTitleFocused] = useState(false)
   const [bodyFocused, setBodyFocused] = useState(false)
+  const [baselineBody, setBaselineBody] = useState(null)
+  const [justPublished, setJustPublished] = useState(false)
+  const lastStatus = useRef(null)
 
   const draft = !post || post.status === 'draft'
   const plain = form.content_format === 'plain'
@@ -136,7 +141,21 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const stats = useMemo(() => studioDraftStats(form.body), [form.body])
   const outline = useMemo(() => (plain ? [] : extractMarkdownOutline(form.body)), [form.body, plain])
   const saveTone = studioSaveTone(studio)
-  const saveStatusText = studioSaveLabel(studio)
+  const savedAt = post?.updated_at ? clockTime(post.updated_at) : ''
+  // 写作页用研墨、落墨的说法；离线、冲突和出错仍用原来的提示
+  // 只有草稿会自动保存，已发表的改动要手动保存，所以照旧提示「有待保存」
+  const saveStatusText = saveTone === 'dirty' && draft && online && studio.localAvailable && !studio.recovered
+    ? '研墨中'
+    : saveTone === 'saving'
+      ? '落墨中…'
+      : saveTone === 'ok' && savedAt
+        ? `已落墨 · ${savedAt}`
+        : studioSaveLabel(studio)
+  const published = post?.status === 'published'
+  const changedChars = useMemo(
+    () => (baselineBody === null ? 0 : changedCharCount(baselineBody, form.body)),
+    [baselineBody, form.body],
+  )
   const inkRuleDrawn = Boolean(form.title.trim() || form.body.trim() || titleFocused || bodyFocused)
   const inkRuleActive = titleFocused || bodyFocused
 
@@ -154,6 +173,16 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     || notebook.progress,
   )
   const isTypingFaded = typingQuiet && !overlayOpen && !hasAlert
+
+  useEffect(() => {
+    if (!loading && !loadError && baselineBody === null) setBaselineBody(form.body)
+  }, [loading, loadError, baselineBody, form.body])
+
+  useEffect(() => {
+    const status = post?.status ?? null
+    if (lastStatus.current === 'draft' && status === 'published') setJustPublished(true)
+    lastStatus.current = status
+  }, [post?.status])
 
   const wakeChrome = useCallback(() => {
     setTypingQuiet(false)
@@ -630,7 +659,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
           </Link>
           <span className="canvas-bar-divider" aria-hidden="true" />
           <p className="studio-save-status" data-tone={saveTone} role="status">
-            <InkStatusIcon tone={saveTone} size={15} />
+            <StudioInkstone tone={saveTone} activity={form.body} />
             <span>{saveStatusText}</span>
           </p>
         </div>
@@ -790,16 +819,29 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
           </div>
 
           <div className="canvas-sheet">
-            <p className="canvas-masthead">
-              <span>
-                <span className="canvas-masthead-kicker">{post?.status === 'published' ? '发表' : '起笔'}</span>
-                <span aria-hidden="true"> · </span>
-                <span>{manuscriptDate(post?.status === 'published' ? post.published_at : post?.created_at)}</span>
-              </span>
-              <span className="canvas-masthead-stats">
-                {stats.count.toLocaleString('zh-CN')} 字{stats.readingMinutes > 0 ? ` · 约 ${stats.readingMinutes} 分钟` : ''}
-              </span>
-            </p>
+            <div className="canvas-masthead" data-sealed={published || undefined} aria-label="稿件读数">
+              <p className="canvas-masthead-row">
+                <span>
+                  <b>{post?.id ? `稿号 YM-${String(post.id).padStart(4, '0')}` : '新稿 · 稿号待定'}</b>
+                  {post && <> · <span>存稿 {post.edit_version} 次</span></>}
+                  {' · '}
+                  <span>
+                    {published
+                      ? `${post.visibility === 'private' ? '仅自己 · ' : ''}已发表 ${ledgerDate(post.published_at)}`
+                      : '草稿'}
+                  </span>
+                </span>
+                <span>{stats.count.toLocaleString('zh-CN')} 字{stats.readingMinutes > 0 ? ` · 约 ${stats.readingMinutes} 分钟` : ''}</span>
+              </p>
+              <p className="canvas-masthead-row">
+                <span>
+                  <span className="canvas-masthead-tick" data-on={dirty || undefined} aria-hidden="true" />
+                  这次改了 <b>{changedChars.toLocaleString('zh-CN')}</b> 字 · {savedAt ? `${savedAt} 落墨` : '尚未落墨'}
+                </span>
+                <span>起笔 {ledgerDate(post?.created_at)} · {WRITING_FONT_LABEL[writingFont] ?? '无衬线'}书写</span>
+              </p>
+              {published && <StudioSeal stamping={justPublished} />}
+            </div>
             <div className="canvas-cover-zone">
               {cover ? (
                 <figure
