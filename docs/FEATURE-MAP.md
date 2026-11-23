@@ -2,6 +2,8 @@
 
 映墨在 2026-11-19 转向个人博客（D-030）。本文件告诉你：每个功能留还是删、新版怎么做、现在仓库里有哪些代码、旧项目里对应哪些文件和接口。
 
+D-040 将阅读范围改为登录读者。下文的「公开」对应数据库里的 `public`，表示向已登录读者发布。
+
 旧项目快照在 `reference/legacy/`（Ying-Mo V3.2，提交 `a0e1c88`，2026-11-19）。
 
 **路径简写**
@@ -21,29 +23,47 @@
 
 | 功能 | 切片 | 新版做法 | 现有代码 | 旧代码与接口（参考） |
 |---|---|---|---|---|
-| 公开阅读接口 | B0 | **后端已完成**：最新文章、按 slug 阅读、相册照片与公开图片。公开接口按 D-032 筛选内容与地点字段。路径和分页见下文 | `api:access.py`、`posts/browsing.py`、`posts/routes.py`、`uploads/routes.py`；`models/post.py` 使用 `public` / `private` 与 `show_location` | `be:posts/routes.py` 的 `GET /posts`、`/posts/slug/<slug>`；`be:uploads/routes.py` 的 `/uploads/images/<public_id>`、`/thumbnail`、`/gallery/<public_id>` |
-| 照片隐私 | B0 | **已完成**。公开图片只有重新编码的展示图与缩略图，不带 EXIF / GPS。前端按比例占位，接近视口才直接加载图片（D-032） | `api:media_memory.py` 的 `encode_image_derivatives`；作者下载用 `/uploads/manage/images/<public_id>/original`。`web:media/PublicImage.jsx`、`useNearViewport.js` | — |
-| 作者登录 | B0 | **已完成**。用 `flask create-admin` 创建作者，用 `flask reset-password` 重置密码并使已有会话失效。`/studio` 和编辑页由同一会话验证，未登录时显示「进入 / 映墨」（D-031） | `api:auth/routes.py`、`common/auth.py`、`models/session.py`、`commands.py`。`web:api/client.js`、`app/auth/AuthProvider.jsx`、`RouteGuards.jsx`、`AuthLayout.jsx`、`pages/LoginPage.jsx`、`pages/studio/StudioLayout.jsx` | `fe:contexts/AuthContext.jsx`、`lib/api.js`、`authInvalidation.js` |
-| 公开外壳与深色模式 | B0 | **已完成**。公开页头提供字标和主题切换（跟随系统 / 浅色 / 深色）。导航项随页面完成加入。首页叙事沿用 D-027 的固定昼—夜—昼 | `web:app/Shell.jsx`、`motion/usePaperMotion.js`、`pages/NotFoundPage.jsx` | `fe:contexts/ThemeContext.jsx`、`components/ThemeControl.jsx` |
-| 首页 | B1 | **已完成**。已接入作者的故事线和图片（D-038），含响应式首图与短片四镜。两个剧场和夜章之后是「最近写的」，胶囊可直达列表。公开文章按游标加载，键盘翻页后聚焦首条新文章。从文章后退时重新读取同样篇数并返回原条目（D-036）。条目展示北京时间、摘要和封面缩略图（D-028） | `web:pages/WelcomePage.jsx`、`styles/story.css`、`assets/story/`、`api/posts.js`、`data/useLatest.js`、`ui/PostEntry.jsx` | `fe:pages/LandingPage.jsx`（只参考文案） |
+| 阅读接口 | B0 / B4 | **后端已完成**。最新文章、按 slug 阅读、相册照片与派生图均要求有效会话，按 D-032 筛选内容与地点字段 | `api:common/auth.py`、`access.py`、`posts/routes.py`、`uploads/routes.py`；`models/post.py` 使用 `public` / `private` 与 `show_location` | `be:posts/routes.py` 的 `GET /posts`、`/posts/slug/<slug>`；`be:uploads/routes.py` 的 `/uploads/images/<public_id>`、`/thumbnail` |
+| 照片隐私 | B0 / B4 | **已完成**。读者可取展示图与缩略图，派生图会移除 EXIF / GPS。前端按比例占位，接近视口才带凭证加载图片 | `api:media_memory.py` 的 `encode_image_derivatives`；作者下载用 `/uploads/manage/images/<public_id>/original`。`web:media/PublicImage.jsx`、`data/useImage.js` | — |
+| 作者登录 | B0 / B4 | **已完成**。用 `flask create-admin` 创建作者，用邮件或 `flask reset-password` 重置密码。`/studio` 只接受作者账号，登录页沿用「进入 / 映墨」 | `api:auth/routes.py`、`common/auth.py`、`models/session.py`、`commands.py`。`web:api/client.js`、`app/auth/AuthProvider.jsx`、`RouteGuards.jsx`、`AuthLayout.jsx`、`pages/LoginPage.jsx`、`pages/studio/StudioLayout.jsx` | `fe:contexts/AuthContext.jsx`、`lib/api.js`、`authInvalidation.js` |
+| 读者账号 | B4 | 通过邮箱注册，验证后设置用户名和密码。支持重发链接、用用户名或邮箱登录、密码找回和退出。退出和密码重置撤销相应会话。首次从文章或相册打开登录页时保留原目标 | `api:auth/account.py`、`models/account.py`、`mail.py`；`web:pages/LoginPage.jsx`、`EmailRequestPage.jsx`、`AccountLinkPage.jsx`、`api/account.js`、`app/auth/RouteGuards.jsx` | `be:auth/service.py`、`mail.py` |
+| 公开外壳与深色模式 | B0 / B4.5 | **已完成**。公开页头提供字标和主题切换（跟随系统 / 浅色 / 深色）。导航项随页面完成加入。首页 `/` 按 D-041 变更固定为全暖纸 `#F5F3EB`（不再切炭黑夜章） | `web:app/Shell.jsx`、`motion/usePaperMotion.js`、`pages/NotFoundPage.jsx` | `fe:contexts/ThemeContext.jsx`、`components/ThemeControl.jsx` |
+| 首页 | B1 / B4 / B4.5 | **已完成 D-041 改版与全纸面化润色**。全页保持 `#F5F3EB` 暖米纸底，13 张 `ink-wit-poster` 首页插画导出为透明背景 RGBA WebP 实体物件配轮廓柔影与轻悬停微动效；首屏用 `NibSticker`，两个剧场使用无框学习碎片与同一黑盒双视角对照，纸面章节承载双宣言、纸面舞台短片、三栏与炭黑收尾大胶囊。胶囊按会话状态进入 `/login` 或 `/posts`，旧锚点 `/#latest` 仍进入阅读流程 | `web:pages/WelcomePage.jsx`、`styles/story.css`、`motion/story-motion.js`、`ui/Primitives.jsx`、`assets/story/ink/`、`scripts/images/calibrate-ink-story.py`、`ui/SiteFooter.jsx` | `fe:pages/LandingPage.jsx`（只参考文案） |
+| 文章列表（Blog） | B1 | **已完成** `/posts`。对标 `paper-story-ui` demo 的独立杂志式博客页：瑞士两行锁排大标题 + 倾斜墨滴贴纸 + 发丝线简介栏 + 首篇 7:5 纸面大头条卡 + 往期文章编排 + 共用单行页脚。公开文章按游标加载，键盘翻页聚焦首条新文章，从文章后退自动恢复篇数与原位置（D-036 变更） | `web:pages/PostsPage.jsx`、`styles/posts.css`、`api/posts.js`、`data/useLatest.js`、`ui/PostEntry.jsx`、`ui/SiteFooter.jsx`；`api:share_preview.py` | `paper-story-ui/demo/` Blog 视图 |
 | 内容渲染 | B1 | **已移植**：后端安全 HTML → React。正文图片用同篇响应里的公开媒体，卷首承接正文里独立成段的封面。连续照片按原比例两张等高排一行，组内独占一行的末张限高 `70vh`，680px 及以下一列。公式和代码高亮按需加载，代码可复制，站内文章链接交给路由 | `api:common/markdown.py`（`render_safe_markdown`）；`web:content/`、`styles/content.css` | `fe:components/ProtectedMarkdown.jsx`、`ProtectedMath.jsx`、`ProtectedCodeBlock.jsx`；`lib/markdownRender.js`、`contentLinks.js`、`postMedia.js`、`mathRender.js`、`codeHighlight.js`、`headingAnchors.js`、`internalMedia.js`、`codeFont.js`。P2：`RichMarkdownBlock.jsx`、`lib/textDiagram*.js`、`lib/flowDiagram*.js` |
-| 文章阅读 | B1 | **已接入** `/posts/:slug` 的卷首、开篇影像、正文（默认宋体，D-021）、目录、阅读设置（字号、宋体 / 黑体）及篇末（上一篇 / 下一篇）。旧网址由路由替换为当前网址，未找到时显示带墨线插画的 `NotFoundPage`。作者通过 `PATCH /uploads/manage/media/<id>` 设置布尔字段 `is_illustration`，公开封面使用该字段选择题图版式（D-039） | `web:pages/PostPage.jsx`、`pages/NotFoundPage.jsx`、`data/usePost.js`、`data/useReadingSettings.js`、`ui/ArticleTools.jsx`、`styles/article.css`；`api:models/media.py`、`uploads/routes.py` | `fe:pages/PostDetailPage.jsx`（type=article）；`components/ArticleReadingLayout.jsx`、`HeadingNavigation.jsx`；`hooks/useReadingPanels.js`、`useNarrowScreen.js`；`lib/articleReading.js`。丢弃 `ArticleInkEnding`、`lib/articleBrowseTransition.js`、`hooks/useArticlePageTurn.js` |
+| 文章阅读 | B1 | **已精修** `/posts/:slug`：卷首安静的「← 返回文章」入口、日期/阅读时长/地点在标题上方、中文大标题字距与行高微调、显式摘要以编辑导语样式呈现在正文前、开篇影像加纸面质感阴影与微缓放大悬停（插画模式保持哑光无阴影）、桌面端粘性目录随滚动实时高亮当前章节（左缘 2px 墨线）、页顶极细 2px 阅读进度线、阅读设置（字号、宋体 / 黑体）、篇末相邻文章箭头滑移与共用单行页脚。旧网址由路由替换为当前网址，未找到时显示带墨线插画的 `NotFoundPage`（D-021、D-039） | `web:pages/PostPage.jsx`、`pages/NotFoundPage.jsx`、`data/usePost.js`、`data/useReadingSettings.js`、`ui/ArticleTools.jsx`、`ui/SiteFooter.jsx`、`styles/article.css`；`api:models/media.py`、`uploads/routes.py` | `fe:pages/PostDetailPage.jsx`（type=article）；`components/ArticleReadingLayout.jsx`、`HeadingNavigation.jsx`；`hooks/useReadingPanels.js`、`useNarrowScreen.js`；`lib/articleReading.js`。丢弃 `ArticleInkEnding`、`lib/articleBrowseTransition.js`、`hooks/useArticlePageTurn.js` |
 | 照片灯箱 | B1–B2 | **已接入**卷首、正文与相册。文章封面排在第一张，后续照片按正文顺序去重，放大使用公开展示图。支持拿起放回、左右翻、下拉关闭、双指缩放和键盘操作。关闭后滚到最后查看的照片并还焦点。相册灯箱可打开当前照片的原文 | `web:media/PhotoGallery.jsx`、`MediaLightbox.jsx`、`lightboxGestures.js`、`motion/photoFlight.js` | `fe:contexts/MediaLightboxContext.jsx`、`components/MediaLightbox.jsx`；`lib/mediaGallery.js`、`lightboxGesture.js`、`photoContinuity.js` |
-| 分享预览 | B1–B2 | **已接入** `/`、`/posts/<slug>` 和 `/album`。Flask 在原始 HTML 中写入标题、摘要、`og:*` 和 canonical。文章用公开封面，相册用最新公开照片，缺图时用首页照片。展示图居中裁切成横版与方形 JPEG（D-035、D-039）。旧公开 slug 返回 301，草稿和「仅自己」返回 404 | `api:share_preview.py`、`templates/share_head.html`、`posts/service.py`、`web/index.html` | 旧版没有 |
-| 相册 | B2 | **已完成** `/album`。按媒体时间倒序分页，横、竖、方三种相框混排，接近视口才加载。照片墙和灯箱都可打开原文，后退恢复浏览位置。服务端排除标记为插画的媒体（D-034、D-039） | `web:pages/AlbumPage.jsx`、`data/useAlbum.js`、`media/PublicImage.jsx`、`styles/album.css`；`api:uploads/routes.py`、`media_memory.py` | `be:uploads/routes.py` 的 `/uploads/manage/gallery`（作者自己的照片墙，可参考查询）；`be:collections/routes.py` 的 `/collections/<slug>/media`（汇总照片的写法） |
-| 写作 | B3 | **已完成**。`/studio` 按草稿、已发布、仅自己筛选并管理文章，历史归档也可在「仅自己」打开。`/studio/new` 新建，`/studio/<id>` 接着写。Markdown 实时预览复用阅读页渲染，图片支持选择文件、粘贴和拖拽。草稿自动保存并在断网时保留本机修改（D-012），已发布文章由作者手动保存。发布设置管理标题、网址、封面、可见范围和地点（D-032） | `web:pages/studio/`、`api/studio.js`、`data/useStudioArticle.js`、`content/MarkdownContent.jsx`。`api:posts/routes.py`、`posts/service.py`、`uploads/routes.py`、`models/post.py` | `fe:pages/WritePage.jsx`、`pages/MyPostsPage.jsx`；`components/PublishDialog.jsx`、`PostMediaManager.jsx`；`lib/draftAutosave.js`、`offlineDraft.js`、`imageUpload.js`、`articleSlug.js`、`markdownToolbar.js`。丢弃 `WritingSketches`、`lib/paperCrumple.js`、`paperBallArt.js` |
+| 分享预览 | B1–B2 / B4 / B4.5 | **已接入**首页品牌卡片，以 `hero-study.jpg` 生成横版和中央方裁，微信优先方图。文章和相册的 HTML 返回通用标题，站点地图只列首页，读者登录后可取范围内的文章和相册派生分享图。详情接口会把旧 slug 指向当前网址 | `api:share_preview.py`、`templates/share_head.html`、`posts/service.py`、`web/index.html` | 旧版没有 |
+| 相册 | B2 | **已精修** `/album`。与 `/posts` 成对的瑞士双行锁排大标题 + 倾斜相机贴纸 + 发丝线简介与照片计数；横、竖、方三种触感圆角相框按时间倒序混排、接近视口才加载，悬停缓慢放大并在精细指针上浮现放大标、原文标题箭头滑移、共用单行页脚。照片墙和灯箱都可打开原文，后退恢复浏览位置；服务端排除标记为插画的媒体（D-034、D-039） | `web:pages/AlbumPage.jsx`、`data/useAlbum.js`、`media/PublicImage.jsx`、`ui/SiteFooter.jsx`、`styles/album.css`；`api:uploads/routes.py`、`media_memory.py` | `be:uploads/routes.py` 的 `/uploads/manage/gallery`（作者自己的照片墙，可参考查询）；`be:collections/routes.py` 的 `/collections/<slug>/media`（汇总照片的写法） |
+| 写作 | B3 | **已完成**。`/studio` 按草稿、已发布、仅自己筛选并管理文章，历史归档也可在「仅自己」打开，页内可直接选 `.ipynb` 一键新建文章。`/studio/new` 新建，`/studio/<id>` 接着写。Markdown 实时预览复用阅读页渲染（含 Notebook 运行结果 ` ```output `），图片支持选择文件、粘贴与拖拽排队上传，支持按钮与拖拽导入 `.ipynb`（nbformat 4 转 Markdown、统一数学公式、HTML 表格、上传内嵌图与 SVG）。草稿自动保存并在断网时保留本机修改（D-012），已发布文章支持按钮与 `Ctrl/⌘ + S` 手动保存。发布设置管理标题、网址、封面（含「设为墨线题图」开关）、可见范围和地点（D-032、D-039） | `web:pages/studio/`、`api/studio.js`、`data/useStudioArticle.js`、`data/useNotebookImport.js`、`data/notebookImport.js`、`data/notebookMath.js`、`content/MarkdownContent.jsx`、`content/CodeBlock.jsx`。`api:posts/routes.py`、`posts/service.py`、`uploads/routes.py`、`models/post.py` | `fe:pages/WritePage.jsx`、`pages/MyPostsPage.jsx`；`components/PublishDialog.jsx`、`PostMediaManager.jsx`、`ProtectedCodeBlock.jsx`；`lib/draftAutosave.js`、`offlineDraft.js`、`imageUpload.js`、`articleSlug.js`、`markdownToolbar.js`、`notebookImport.js`、`notebookMath.js`。丢弃 `WritingSketches`、`lib/paperCrumple.js`、`paperBallArt.js` |
+| 接着写（系列串联） | B3 | **已移植**（D-037 变更）。`/studio` 列表与编辑页支持对已发布文章点「接着写」一键新建续写草稿，或通过「接续」弹窗将已有文章与草稿串成同一系列（防成环、防重复来源）；同系列在发布设置里统一切换公开 / 仅自己，从仅自己扩大到公开时需二次确认。文章阅读页 `/posts/:slug` 卷首显示引语链接、篇末显示「接着写的是」引文块与「后来接着写的」有序清单；`/posts` 列表卡片显示来源小字；游客视角绝不泄露草稿、仅自己或已删除文章的标题与网址 | `api:models/continuation.py`、`posts/continuations.py`、`posts/routes.py`、`posts/service.py`。`web:data/continuations.js`、`data/useContinuations.js`、`ui/ContinuationViews.jsx`、`ui/ContinuationLinkDialog.jsx`、`pages/PostPage.jsx`、`ui/PostEntry.jsx`、`pages/studio/`、`ui/StudioPublishSettings.jsx` | `be:posts/continuations.py`、`models/continuation.py`；`fe:components/ContinuationViews.jsx`、`ContinuationLinkDialog.jsx`、`lib/continuations.js`。保留双可见范围适配，去掉合集逻辑并按 Paper Story 重写界面 |
 
-### 公开接口（前缀 `/api/v1`）
+### 阅读接口（前缀 `/api/v1`）
+
+请求使用登录后取得的 Access Token。访客请求返回 401。
 
 | 路径 | 响应 |
 |---|---|
 | `GET /posts/latest` | `data` 为文章列表，按 `published_at`、文章 ID 倒序。默认每页 20 篇。`content_excerpt` 是纯文本：作者写了摘要就用摘要，否则取正文里读者看得到的文字（去掉代码、公式块、标题、表格、脚注与图片占位），段落之间用换行分隔，最长 500 字 |
 | `GET /posts/slug/<slug>` | `data` 为文章详情，含安全渲染的 Markdown、目录和 `bound_media`（只有封面和正文里显示的图，D-032 变更）。`previous` / `next` 按 `published_at`、文章 ID 查找相邻的公开已发布文章，各含标题、slug 和页面网址，缺少相邻文章时为 `null`。公开文章的旧 slug 返回 301，`Location` 指向当前 API 地址，`canonical` 给出页面网址 |
-| `GET /uploads/album` | `data` 为照片列表，排除标记为插画的媒体，按 `created_at`、媒体 ID 倒序。默认每页 24 张，照片的 `post` 字段包含所属文章的标题、slug 与 `/posts/<slug>` 网址 |
-| `GET /uploads/images/<public_id>` 与 `/thumbnail` | WebP 展示图和缩略图。游客只能读取公开发布文章的封面和正文里显示的图；只绑定、没写进正文的图返回 404 |
+| `GET /posts/notes` | 默认每页 12 条随记，按记录时间（未填写时用发布时间）、帖子 ID 倒序。附纯文本摘录、第一张图与图片数 |
+| `GET /posts/notes/<id>` | 公开已发布的随记详情。包括安全渲染的 Markdown 或纯文本、正文内图片及配图库，地点和心情遵守 `show_location` |
+| `GET /uploads/album` | `data` 为照片列表，排除标记为插画的媒体，按 `created_at`、媒体 ID 倒序。默认每页 24 张，照片的 `post` 字段含所属文章或随记的标题与网址 |
+| `GET /uploads/images/<public_id>` 与 `/thumbnail` | WebP 展示图和缩略图。读者可以读取已公开发布的文章封面、正文图与随记配图。只绑定、没写进文章正文的非封面图对读者返回 404 |
 | `GET /share/album/<public_id>/wide.jpg` 与 `/square.jpg` | 相册照片的横版和方形 JPEG。每次读取按相册的可见范围核对，超出范围时返回 404 |
 
 列表可传 `page_size`（1–100）。下一页带回 `meta.next_cursor` 的值作为 `cursor`，该值为 `null` 时到达末页。接口日期为 UTC。文章仅在 `show_location` 为 `true` 时返回 `location` 和 `mood`。作者通过 `GET /posts/me/<id>` 读取保存的完整字段。
+
+### 账号接口（前缀 `/api/v1/auth`）
+
+| 路径 | 用途 |
+|---|---|
+| `POST /register` | 提交邮箱，发送 24 小时有效的注册链接。重发使用同一接口 |
+| `POST /email-verification/confirm` | 使用邮件链接中的令牌设置用户名和密码并创建读者账号 |
+| `POST /login`、`POST /refresh`、`POST /logout` | 用用户名或邮箱登录、续期与退出。Refresh Token 由 HttpOnly Cookie 管理，续期与退出校验 CSRF |
+| `POST /password-reset/request`、`POST /password-reset/confirm` | 发送 30 分钟有效的重置链接，设置新密码并使该账号的既有会话失效 |
+
+本地 `MAIL_BACKEND=console` 时在 Flask 终端读取邮件链接。SMTP 配置项见 `api/.env.example`，邮件链接指向 `SITE_URL`。
 
 ### 作者写作接口（前缀 `/api/v1`）
 
@@ -51,6 +71,7 @@
 |---|---|
 | `GET /posts/me?post_type=article&group=<group>`、`GET /posts/me/<id>` | 按 `draft`、`published`、`private` 分组，分页读取作者文章列表与详情 |
 | `POST /posts`、`PATCH /posts/<id>/autosave`、`PATCH /posts/<id>` | 首次保存传 `client_draft_key`，后续写入用 `expected_version` 核对版本。可随正文提交新图的 `attach_image_ids` |
+| `GET /posts/me?post_type=note&group=<group>`、`POST /posts`（`post_type=note`） | 读取与创建随记草稿，沿用共同的保存和发布端点。随记可用 `detach_image_ids` 随修改撤下照片 |
 | `POST /posts/<id>/publish`、`DELETE /posts/<id>` | 发布时一并写入正文与设置，并核对版本。删除后公开文章、分享图和配图随即失效 |
 | `POST /posts/preview`、`POST /uploads/images`、`GET /uploads/manage/images/<public_id>/display` | 安全 Markdown 渲染、上传原图、读取需要作者权限的 WebP 展示图 |
 
@@ -60,7 +81,7 @@
 
 | 功能 | 新版做法 | 现有代码 | 旧代码与接口（参考） |
 |---|---|---|---|
-| 随记 | 后台能发带图随记；首页最新内容与相册加入随记；随记时间流页与详情页 | `api:posts/note_experience.py`（**休眠**）；`web:data/feedFormat.js`（按天分组、北京时间） | `fe:components/QuickNoteComposer.jsx`、`NoteDetail.jsx`、`NoteExperience.jsx`；`lib/quickNote.js`；丢弃 `NoteSketch` |
+| 随记 | **已接入**。后台支持离线草稿、添加与撤下照片、可见范围、记录时间与地点。`/posts` 头条后显示最近三条，`/notes` 按北京时间分天，详情和相册共用灯箱，照片可回到所属随记（D-042） | `api:posts/routes.py`、`posts/browsing.py`、`media_memory.py`；`web:pages/NotesPage.jsx`、`pages/NotePage.jsx`、`pages/studio/StudioNotePage.jsx`、`data/feedFormat.js`、`data/useStudioPost.js` | `fe:components/QuickNoteComposer.jsx`、`NoteDetail.jsx`、`lib/quickNote.js`（参考写法） |
 | 归档 | 按年月翻看全部内容，年月按北京时间分组（D-029） | `api:archive/routes.py`（**休眠**，取年月要改用 `community_time()`） | `fe:pages/ArchivePage.jsx`、`components/ArchiveTimeRuler.jsx`；丢弃 `ArchiveSketch`、`ArchiveCatDrawing` |
 | 关于 | 介绍作者和这个博客 | 旧的 `web:pages/AboutPage.jsx` 在 B0 删除，届时重做 | `fe:pages/AboutPage.jsx` |
 | 分类与标签 | 公开的标签页与分类页；写作后台选择标签 | `api:categories/`、`tags/`（**休眠**） | `fe:pages/TaxonomyIndexPage.jsx`、`TaxonomyPage.jsx`；`components/TagPicker.jsx`；`lib/tagSelection.js`、`taxonomy.js` |
@@ -72,6 +93,8 @@
 ---
 
 ## 3. 删除清单（D-031、D-033、D-037，在 B0 完成）
+
+此节记录 B0 的历史删减。D-040 已恢复邮箱注册、密码找回和授权图片读取。
 
 ### 后端 `api/app/`（B0 已完成）
 
@@ -88,7 +111,7 @@
 | 阅读统计 | `models/reading.py`；`posts/routes.py` 的 `/<id>/read`、`/<id>/reading-stats` | — |
 | 共同回忆 | `posts/memory_contributions.py`、`models/memory.py` | 被 `posts/revisions.py`、`posts/routes.py`、`admin/routes.py`、`collections/` 导入 |
 | 合集与目录 | `collections/`（含 `folders.py`）、`models/collection.py`；`access.py` 里的合集裁决；`Post.collection_id` 与相关序列化 | 牵涉最广，放在后面删 |
-| 接着写、站内链接 | `posts/continuations.py`、`posts/links.py`、`models/continuation.py`、`models/link.py` | 挂在 `posts/browsing.py` 序列化与发文流程上，先断开再删 |
+| 站内链接索引（接着写后单独恢复） | `posts/links.py`、`models/link.py`（`posts/continuations.py` 与 `models/continuation.py` 已在 D-037 变更后独立移植回归） | 站内链接索引随多用户与评论一起保留删除状态 |
 | 多用户后台 | `admin/`、`models/admin.py`（`FeaturedContent`、`SiteSetting`、`AdminLog`） | 先确认 `SiteSetting` 没有被别处读取 |
 | 成员主页与概览 | `users/routes.py` 的 `GET /<username>`、`/me/overview`、`/me/collections`、`/me/comments` | 保留 `PATCH /me` 与 `/me/settings`（作者的昵称、头像、简介，关于页会用到） |
 

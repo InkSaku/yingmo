@@ -1,291 +1,331 @@
-# 首页：故事线、分镜与图片清单（B1）
+# 首页：故事线、版画资产与验收（D-041）
 
-首页 `/` 的唯一依据。改文案、换图、调剧场之前先改这里，再改 `web/src/pages/WelcomePage.jsx`。方法照 `paper-story-ui` 的 `references/narrative.md`（故事线）、`choreography.md`（分镜）、`imagery.md`（图像）。
+首页 `/` 的唯一依据。2026-11-22 定稿并完成全纸面化润色（**D-041** 及其变更）：首页由原先的暖调胶片 / demo 家庭照片转向**计算机专业研究生的学习记录 + 全套 `ink-wit-poster` 粗墨透明实体物件体系**，并**关闭炭黑夜章**，全页统一保持 `#F5F3EB` 暖米纸，13 张首页粗墨插画导出为保留内部 `#FAF8F0` 纸白的透明 RGBA WebP，配轮廓柔影与轻悬停微动效（同时保留一份不透明 `hero-study.jpg` 供后端生成分享预览图）。
 
-## 为什么重写
+> 先读 `docs/ROADMAP.md` 的 `B4.5` 与 `docs/DECISIONS.md` 的 `D-041`。这里记录首页的正式文案、透明物件抠图校准规则、页面与动效实现以及验收步骤。
 
-原版 demo 让人惊喜，靠两样真东西：
+---
 
-- **一个标志物反复出现**：那台双镜头相机先是首屏标题旁的贴纸，再出现在首屏照片的餐桌上，最后在夜章短片里占满画面。读者一路看到的都是同一件东西。
-- **人是真的**：底部三尊黏土半身像照着三位创始人塑的。
+## 一、运行状态与资产
 
-映墨照搬样板时，把样板的占位也一起搬了过来：笔记本贴纸是样板虚构品牌的道具，三个灰色小人是样板的占位图，照片是别人家孩子玩儿童产品的参考图（720px，放大后发虚）。页面讲的不是映墨，也不是作者。
+### 1. 当前运行态
 
-这次改成（D-038）：
+首页 `WelcomePage.jsx` 已全面接入 `web/src/assets/story/ink/*.webp` 透明实体物件与新版文案；原夜章区域改为由发丝线与墨滴贴纸分隔的纸面主章节（`.story-chapter`）。`api/app/share_preview.py` 继续使用 `web/src/assets/story/ink/hero-study.jpg` 生成横版与方形分享图。
 
-- **标志物**：一台旁轴胶片相机（映：拍照片）和一滴墨（墨：写文字）。
-- **照片**：全部 AI 生成的暖调胶片照片，内容是作者的书桌、做东西的过程和这台相机。
-- **人物**：只放作者一个人。作者用一只灰泥黏土小家伙当化身，不露本人的样子（D-038 变更）。
-- **主题**：做东西和技术。
-
-## 三问
-
-- **唯一任务**：让第一次来的人知道这是谁的博客、写什么，然后读到最新的一篇。
-- **首屏三样**：「拍下来 / 再写清楚」锁排加相机贴纸、一句副标题、书桌与相机的首屏大图。
-- **其余去处**：两个剧场（留下来；看到的 / 记得的）、夜章（为什么、短片、三栏、巨字收尾）、最新文章、作者黏土像、画板，都随滚动可达。页头导航放「文章」「相册」，页面做好一个加一个。
-
-## 故事线（文案）
-
-作者已同意照这份稿子先上线，看着整页再改。
-
-| # | 段落 | 文案 |
+### 2. 已就位产物
+| 资产 / 脚本 | 状态 | 位置与说明 |
 |---|---|---|
-| — | 字标第三行 | 一个人的博客（原来是「朋友记录」） |
-| — | 悬浮胶囊 | 读最新的文章 → |
-| ① | 首屏锁排 | 拍下来 ［相机贴纸］ / 再写清楚 |
-| ① | 副标题 | 映墨是我的博客。做东西的时候随手拍几张，做完了，把过程写清楚。 |
-| ② | 信念句（剧场一，逐字点亮） | 做出来的东西会被看见，做的过程却很快被忘掉。映墨留着那些照片、草稿和走过的弯路。 |
-| ③ | 对照（剧场二） | 小标：同一张照片，两种看法 · 切换钮：看到的 / 记得的 |
-| ③ | 角标 A / 说明 A | 上午 9:20 · 书桌 · 第一版上线 / 别人看到的，是一个打开就能读的网页。 |
-| ③ | 角标 B / 说明 B | 做的时候 · 三个星期 / 我记得的，是改了七遍的字距和熬过的三个晚上。映墨把两种样子都写下来。 |
-| ④ | 衬线换气 | 每一篇都从一张照片开始。做的时候拍下来，做完以后写成文字。很久以后再翻，能看见自己是怎么一点点学会的。 |
-| ⑤ | 宣言一 | 标签：为什么自己做 · 网站也是我做的东西。 · 映墨的每一页都是自己写的代码。〈压低〉没有平台，没有推荐，没有阅读数，〈/压低〉只有写完的文章和拍下的照片。 |
-| ⑤ | 宣言二 | 标签：为什么公开 · 写给以后的自己，也写给路过的人。 · 踩过的坑写清楚，下一个人就能绕过去。谁都能读，不用登录。 |
-| ⑥ | 短片 | 认识 / 映墨 · 01 / 拍下来 · 02 / 写清楚 · 03 / 留下来 · 04 / 谁都能读 |
-| ⑦ | 三栏 | **做**：一个周末做完的小东西，也有做了一年还没做完的。 · **拍**：做的时候拍下来：书桌、屏幕、回家的路。 · **写**：把过程写清楚，代码、踩过的坑和改过的念头都在。 |
-| ⑧ | 巨字收尾 | 去读 ［胶囊：最近写完的几篇 →］ 映墨 |
-| ⑧ | 小字注脚 | 不定期更新，写完一篇算一篇。写错的地方会在原文里改，并写明改了什么。 |
-| — | 最新文章 | 标题：最近写的 · 列表按发布时间倒序，每篇有标题、日期、摘要、封面缩略图；底部「再往前翻」继续加载 |
-| ⑨ | 人 | 标题：一个人。〈灰〉慢慢做。〈/灰〉 · 名字：映墨的作者 · 身份：写代码，也拍照片 · 简介：映墨原来是给几个朋友用的记录空间，做着做着发现，自己最想要的只是一个安静写字的地方。相信慢一点做出来的东西，更经得起重读。照片里这只黏土小家伙替我出镜。 · 图片 alt：一只灰色黏土小家伙抱着肚子坐着，是作者的化身 |
-| ⑩ | 画板 | 画下你最近在做的东西。 · 小字：按住拖动就能画，保存只存在你自己的电脑上。 |
-| — | 页脚 | © 映墨 2026 · 为什么 / 最近写的 · 代码和字都是自己写的 |
+| **13 张高清原稿** | **已齐备** | `web/src/assets/story/incoming/` 中按 `H1.jpg`、`D1.png`、`D2.png`、`F0.png`、`T1.png`、`T2.png`、`T3.jpg`、`C1.png`–`C6.png` 归档（旧版 `H1-keycap-backup.png` 保留备份，脚本按精确主干名匹配 `H1.jpg`） |
+| **透明物件导出脚本** | **已就位** | `web/scripts/images/calibrate-ink-story.py`（仅依赖标准库与 Pillow；按 `flood` / `wire_open` / `holes_top` / `holes_seeds` 抠除外部纸底，2px 边缘反混合去白边，保留内部 `#FAF8F0` 实体纸白，导出 18 个透明 RGBA `.webp` + 1 份 `hero-study.jpg` 分享大图并校验 1:1 安全区） |
+| **首页资源目录 `ink/`** | **已验证** | `web/src/assets/story/ink/` 下 18 个透明 `.webp`、1 份 `hero-study.jpg` 与 15.5s 品牌短片 `yingmo-reel.mp4` 均已完成视觉与色彩校准（已清理旧款 `.jpg` 导出避免混淆） |
+| **作者黏土化身（3 尊）** | **已齐备并校准** | `web/src/assets/story/author-clay.jpg`（原有化身）、`author-clay-code.jpg`（戴耳机敲代码）、`author-clay-done.jpg`（站立点赞+星），经 `web/scripts/images/calibrate-author-clays.py` 校准为 `1200×1200` 严格 `#FFFFFF` 纯白底、同一暖灰泥色与 `y=980/981` 底部基线，页面 `mix-blend-mode: multiply` 叠纸（原稿归档 `incoming/author-clay-*-raw.png`） |
+| **画风 skill 与参考图** | **在本地磁盘** | `~/Documents/skills/ink-wit-poster/`（内含 `SKILL.md`、`style-anchor.png`、`reference-function.png`、`reference-material.png`） |
 
-**巨字收尾的胶囊**（D-036 留的问题）：不再是表单，是去最新文章的入口。点它平滑滚到「最近写的」；悬浮胶囊滚到这里时收进它里面。
+### 3. 原图生成与抠图记录
 
-**最新文章的位置**：紧接夜章之后，回到纸面。顺序是夜章 → 最近写的 → 人 → 画板与页脚，所以胶囊跳过去很近。
+新增图片按第六节的提示词生成，`D2` 已按方案 A 重绘并以定稿 `D1` 为结构参考，保持同一黑盒透视与比例（原复古机械稿归档为 `D2-mech-backup.png`）。`calibrate-ink-story.py` 对 `C2` / `T2` 自动镂空线圈与齿孔并避开蓝条内白字，`C3` 镂空顶部绕绳圈并保留圆形表盘，`C4` 镂空茶杯把孔，`D2` 用 `holes_seeds` 镂空盒盖左沿外的神经网络连线网格背景，`D1` 与 `D2` 采用同比例原帧对齐且 `D1` 纵向微调 `-1%` 贴合盒底。最新全纸面透明物件截图矩阵、双剧场胶片条及 `curl` 验证在 `qa-output/b4-5-paper/`。
 
-## 剧场分镜
+---
 
-两个剧场都沿用样板已有的场景和节拍，只换内容。
+## 二、三问（D-041 计算机研究生版）
 
-### 剧场一「留下来」（点亮 + 拼贴，270vh）
+- **唯一任务**：让第一次点开网站的访客一眼看懂这是一个计算机专业研究生的个人博客，记录怎样把概念、代码与研究过程拆开并写清楚，然后顺畅去读文章。
+- **首屏三样**：「拆开看 ［钢笔尖贴纸 `NibSticker`］ / 再写清楚」两行瑞士锁排、一句交代计算机研究生学习记录定位的副标题、宽幅沉静的透明主视觉插画 `H1`（`hero-study.webp`：推开并立重书走入深处的独行者，无边框、无悬浮投影，像直接印在暖纸上）。
+- **其余去处**：剧场一「留下来」（6 件无框悬浮学习小物 + 8 件手绘计算机草稿星爆碎片 + 放射墨痕，按「蓄力 → 迸发 → 悬停」沿径向爆发配合逐字点亮）、剧场二「表面看到 / 拆开记住」（同框黑盒原地 X 光透视镜 + 随滚动圆形展开 + `01 论文` / `02 神经网络` / `03 代码` 三处可点蓝图批注）、衬线换气段、纸面主章节（`.story-chapter`：双宣言、16:9 出版物检片台与 15.5s 品牌短片 `EditorialFilm`、`4:3 / 1:1 / 3:3.8` 三栏「读 / 算 / 写」、炭黑巨字收尾胶囊直达 `/login` 或 `/posts`）、三尊哑光灰泥塑「一个人。 / 三种状态。」（`.ps-people` 三列左对齐版式）、手绘画板。实拍摄影留在 `/album`，文章配图在 `/posts/:slug` 各自承载。
 
-一句话：做的过程里有很多瞬间，映墨把它们留下来。
+---
 
-| 节拍 | 进度 | 主动作 | 配角 | 读者在读 | 物理隐喻 |
-|---|---|---|---|---|---|
-| 空场 | 0–.03 | （静止） | — | — | — |
-| 第一句 | .03–.28 | 第一句逐字点亮 | C1–C3 依次落在四周 | 第一句 | 从信封里倒出几张洗好的照片 |
-| 第二句 | .28–.78 | 第二句逐字点亮 | C4–C6 依次落下 | 第二句 | 同上 |
-| 停顿 | .78–1 | （静止） | 照片轻漂 | 整句 | — |
+## 三、完整故事线与文案定稿表
 
-### 剧场二「看到的 / 记得的」（灯箱交换，300vh）
+字标第三行保持 `Shell.jsx` 现状：**「映墨 / yingmo / 一个人的博客」**。
+首屏第二行受 `web/src/styles/paper.css` L336 限制（`≤ 6 个汉字` 以免窄屏折行），当前 **「再写清楚」为 4 个汉字**，安全合规。
 
-一句话：同一张照片，别人看到的是做好的网页，作者记得的是做的过程。
-
-| 节拍 | 进度 | 主动作 | 配角 | 读者在读 | 物理隐喻 |
-|---|---|---|---|---|---|
-| 入场 | 0–.20 | D1 从下方放大到中央 | 说明 A 在 .07 后出现 | 小标 | 把照片放到灯箱上 |
-| 读看到的 | .20–.40 | （静止） | 说明 A 在 .35–.40 淡出 | 说明 A | — |
-| 交换 | .40–.78 | 两张图沿弧线互换 | 角标 A 退场，角标 B 进场 | 无（看图） | 用手在灯箱上挪照片 |
-| 读记得的 | .78–1 | （静止） | 说明 B 在照片落定后淡入 | 说明 B | — |
-
-宽屏保留侧边说明。1320px 及以下把两段说明放在照片下方的同一行，按各自的节拍出现。
-
-「看到的」用 D1。照片里笔记本电脑的屏幕是映墨的首屏，由 `web/scripts/images/compose-screen.py` 把真实截图透视贴上去，见下文「已使用的图片」。
-
-「记得的」是同一张 D1 加一层手写蜡笔批注（SVG，`#ps-crayon`）。先看清桌上的相机和屏幕，再看到圈与「×7」。其余笔迹用较细、较淡的线。SVG 用 `viewBox="0 0 400 300"`，与 D1 的 4:3 一致，下面的坐标都在这个坐标系里。
-
-| 批注 | 位置 | 画法 |
+| # | 段落 | 文案（`WelcomePage.jsx` 直接照抄此表） |
 |---|---|---|
-| 圈出第二行标题，旁边写「×7」 | 屏幕上「再写清楚」约在 x 263–342、y 120–137 | 细黄线手圈一笔，留一点开口。「×7」贴着圈的右上角，落在屏幕外 |
-| 箭头：屏幕里的相机 → 桌上的相机 | 屏幕里首屏照片约在 x 183–343、y 140–199；桌上的相机约在 x 52–123、y 177–231 | 淡蓝细线从屏幕左下角附近弯到相机上方，箭头小一些 |
-| 月亮和「2:40」 | 左上角窗户处，约 x 20–75、y 18–60 | 细线勾出小弯月，旁边手写「2:40」 |
-| 咖啡计数 | 马克杯约在 x 83–147、y 154–207，计数画在杯子上方 | 四道短线加一道斜线（第五杯），用淡墨色 |
-| 红色虚线 | 从屏幕上首行标题左侧（约 x 187、y 108）拖到屏幕上的相机贴纸 | 红色虚线 `stroke-dasharray="2 12"`，表示改过的位置 |
+| — | 悬浮胶囊 | 游客：`登录阅读 →` · 已登录：`读最近的文章 →` |
+| ① | 首屏锁排 | 第一行：`拆开看` ＋ `<NibSticker />` · 第二行：`再写清楚` |
+| ① | 首屏副标题 | `映墨是我的博客。记录一个计算机专业研究生的学习过程，把想明白和没想明白的都写下来。` |
+| ② | 信念句（剧场一，逐字点亮） | `跑通的实验和写完的代码只是结果，背后推过的式子、走过的弯路和改了又改的念头，很少被看见。` |
+| ③ | 对照剧场（剧场二） | 小标：`同一个问题，两种样子` · 切换钮：`表面看到` / `拆开记住` |
+| ③ | 角标 A / 说明 A | 角标：`01 · 外部黑盒` · 说明：`别人看到的，是一段能跑的代码、一个黑盒模块和一页整理好的笔记。` |
+| ③ | 角标 B / 说明 B | 角标：`02 · 内部结构` · 说明：`自己记住的，是一层层打开黑盒、看清里面的连线和把直觉写出来的过程。` |
+| ④ | 衬线换气段 | `读懂一篇论文或一段代码，往往只在一瞬间；但从模糊到写清楚，要走过很多页草稿。写下来，是为了很久以后还能顺着当时是怎么想明白的。` |
+| ⑤ | 宣言一 | 标签：`为什么写下来` · 标题：`写给自己看的说明书。` · 正文：`从论文、公式到实现细节，把当时怎么推过去、在哪里卡住写清楚。`〈压低〉`不追热点，不搬运速成清单，`〈/压低〉`只记真正动手拆过、验证过的东西。` |
+| ⑤ | 宣言二 | 标签：`网站本身` · 标题：`这里也是一份自留代码。` · 正文：`从界面排版到后端渲染都自己写，留给以后的自己翻，也留给顺路找答案的人。` |
+| ⑥ | 品牌短片（四幕检片台） | 封面：`SHORT FILM · 00:15 / 拆开映墨`（`F0` 望远镜）· 展开播放 15.5s `1080p 60fps` 原生 `<video>`（`yingmo-reel.mp4`）· 四段章节条：`01 读 · 望远镜与翻书` / `02 拆 · 拆开黑盒` / `03 算 · 梳成代码` / `04 写 · 落笔成文` · 顶栏带直达 `/posts` 或 `/login` 的读文章入口 |
+| ⑦ | 三栏 | **读**（4:3）：`论文、源码与老教材，一层一层往里翻。` · **算**（1:1）：`把绕在一起的线头理顺，写代码、改错、再重跑一遍。` · **写**（3:3.8）：`从一滴墨开始，把直觉、推导和踩过的坑落在纸上。` |
+| ⑧ | 巨字收尾与注脚 | 巨字：`去读` ＋ 炭黑胶囊（游客：`登录后读文章 →` · 已登录：`最近写完的几篇 →`）＋ 巨字：`映墨` · 注脚：`不定期更新，写完一篇算一篇。写错的推导和代码会在原文里直接修正，并写明改了什么。` |
+| ⑨ | 人物段 | 标题：`一个人。<span>三种状态。</span>` · `.ps-people` 三列左对齐（`author-clay.jpg` / `author-clay-code.jpg` / `author-clay-done.jpg`）：① **映墨的作者**（`计算机在读研究生 · 替我出镜的化身`）：`映墨最初是几个朋友共用的记录空间，后来索性留成自己的自习室。不放照片，就让这只灰泥小家伙替我待在这里。` ② **戴上耳机**（`读论文 · 敲代码 · 改这个站`）：`大多数时候是在看推导、查报错、把一行行代码写通。这个博客从前后端到排版也这样慢慢磨出来，卡住的地方一起记着。` ③ **跑通留档**（`验证过 · 写清楚 · 留给以后`）：`写字和做实验一样，很难一次跑对。好不容易走通一条路，就趁还没忘写明白、存进档里，给过几个月的自己和路过的人翻。` |
+| ⑩ | 画板与页脚 | 提示：`画下你最近在拆解的模型、架构或草稿。` · 小字：`按住拖动就能画，保存只存在你自己的电脑上。` · 页脚：`© 映墨 2026` ＋ 链接（`为什么` / `首页` / 登录后加 `文章` `相册`）＋ `代码和字都是自己写的` |
 
-批注只画在「记得的」这一张上；屏幕区域（四角约 (181,86)、(351,87)、(347,201)、(175,192)）里只画圈和虚线，不盖住标题文字。
+---
 
-## 图片清单
+## 四、视觉与代码落地规范（含已排查出的关键坑点）
 
-作者用 GPT 生成，生成好的原图放进 `web/src/assets/story/incoming/`（文件名用下表的编号，如 `H1.png`），由我统一裁切、调色、压缩后替换。
+### 1. 贴纸组件 `NibSticker`（`web/src/ui/Primitives.jsx`）
+- 复用 `Primitives.jsx` 内置的 `StickerFrame`（与 `CameraSticker`、`InkDropSticker` 相同的四层版画模切结构：`#FAF8F0` 米白模切外沿 → `#141414` / `#181817` 炭黑主体 → SVG `#ps-stipple` 颗粒网点 → 细节高光与局部色点）。
+- **钢笔尖造型要点**：`viewBox="0 0 118 124"`，微倾斜放置（默认 `tilt="-8deg"`），由宽厚笔肩向上收束成饱满笔尖，中间保留清晰的 `#FAF8F0` 透气圆孔与笔尖中缝，尖端或笔环缀一点极克制的墨水点（可用 `#2968D8` 或 `#DF3E2D` 点睛，大小与相机贴纸正面红点相当），笔舌下端刻 2–3 条平直横纹。
+- **严禁删除 `CameraSticker`**：`web/src/pages/AlbumPage.jsx`（相册页头）与 `web/src/pages/DevKit.jsx` 仍在使用 `CameraSticker`。可在 `DevKit.jsx` 并排加上 `<NibSticker />` 方便检查。
+- 核对 `web/src/styles/paper.css` L468：`.ps-hero-top .sticker { width: clamp(92px, 10.4vw, 156px); }` 现按偏横版的相机设定；竖长比例的钢笔尖建议收窄为 `clamp(78px, 8.6vw, 126px)`（保持在 `paper.css` 或 `story.css` 对 `.ps-hero-top .sticker--nib` 做单行覆写），以免首屏锁排文字被竖贴纸顶得过高。
 
-下面的提示词已经把这三段拼好了，整段复制就能用。
+### 2. 全页无框透明物件规范（`WelcomePage.jsx` + `web/src/styles/story.css`）
+- **抠图与轮廓柔影**：13 张透明 RGBA `.webp` 保留物体内部暖白 `#FAF8F0`，不再包任何方框、白底卡片或矩形边框；所有物件直接用 CSS `filter: drop-shadow(...)` 沿实体轮廓投下暖灰阴影，并在 `:hover` 时呈现轻盈抬起 + 阴影拉远微动效（`@media (prefers-reduced-motion: reduce)` 下关闭）。
+- **首屏 `.ps-media[data-illustration]`**：透明底、顶部仅留 `1px` 发丝分隔线、`overflow: visible`；桌面端抬高至 `height: clamp(360px, 52vh, 560px)`（`object-position: center bottom`），并去掉悬浮投影与悬停抬升微动效，保持如直接印在暖纸上的宽幅沉静感；手机 680px 以下改为自适应高度（`height: auto`），`NibSticker` 缩至 `64px` 宽以拉开两行锁排呼吸感。
+- **剧场一拼贴 `.ps-snap[data-illustration]` 与思维星爆（`BeliefSparks.jsx`）**：无框透明悬浮小物悬停时轻微上抬放大；剧场启用 `data-ps-burst="true"` 径向思维星爆编排（6 件主物件 + 8 件手绘 CS 公式/涂鸦/星芒草稿碎片 `.belief-spark` + 放射短墨痕 `BeliefBurstRays`，按「蓄力 `0–0.25` → 迸发 `0.25–0.72` → 悬停 `0.72–1`」从中央句背后沿向量放射散开并减速落定，手机 680px 下精简为 4+4 件并独立定位）；`WelcomePage.jsx` 的 `splitIlluminatedTokens` 将后置中文标点并入前字 `<span>` 并标上 `data-punct`，配合 `.story:lang(zh) .ps-quote { max-width: min(16.5em, 100%); }` 与 `.ps-quote .ps-word[data-punct] { white-space: nowrap; }`，消除行首孤立逗号且手机 390px 不裁切。
+- **剧场二原地 X 光透视与三点批注（`BlackboxInspector.jsx` + `story-motion.js`）**：`.blackbox-stage` 将 `D1` 与 `D2` 原地叠放，桌面 `.blackbox-stage` 宽 `min(620px, 50vw)`（`≤1320px` `min(560px, 68vw)`、`≤960px` `min(460px, 82vw)`、`≤680px` `min(350px, 92vw)`）。闭合阶段（`p < 0.44`）光标移动或触摸按住拖动可开启圆形 `X-RAY` 透视镜偷看盒内；随滚动进入 `0.38–0.76` 圆形蒙版从中心撑满全盒切换至打开态，之后顺势浮出 `01 论文` / `02 神经网络` / `03 代码` 三枚批注圆点（手机收束为编号圆标）并与右侧 / 底部说明区三枚芯片联动（支持点击锁定、悬停预览、键盘操作与 `prefers-reduced-motion` 无闪烁降级）；底标 `.blackbox-tag` 居中落于 `bottom: -14px`。
 
-**统一画风**：
+### 3. 全暖纸章节与出版物检片台（`.story-chapter` + `EditorialFilm.jsx`）
+原 `.ps-night` 章节改为 `<section className="ps-day story-chapter" id="why">`，全页统一保持 `#F5F3EB` 暖米纸，通用 `.ps-night` 规则仍保留在 `paper.css` 不影响其他复用：
+1. **分界线与文字层级**：`.story-chapter` 以顶部 `1px var(--ps-hairline)` 和骑线墨滴 `<InkDropSticker className="ps-sticker--boundary" />` 分界；副文、标签与三栏说明统一用 `--ps-text-muted`（4.85:1 对比度）。
+2. **品牌短片 `.reel`（替代原 `.ps-film` 静态轮播与早先 Canvas 版画）**：
+   - 保留 `F0` 望远镜封面（`SHORT FILM · 00:15`）与右下实心炭黑圆钮，保留点开播放的仪式感；
+   - 展开后接入 `1080p 60fps` 原生 `<video>`（`yingmo-reel.mp4`，精确 `#F5F3EB` 底色 + `-movflags +faststart` + `preload="none"`），外框采用无相机边框与无重复准星的出版物检片台：底栏取消原生 `<input type="range">` 与蜡笔黄条，改为 4 段可点章节细轨（当前段用 `#0085FC` 推进，已完成段用 `#141414` 保持），顶栏右侧附去读入口、支持播放/暂停/重播与静音切换。
+3. **三栏 `.ps-trio-media` 与炭黑巨字收尾**：三栏完全无框带轮廓投影，悬停轻抬；收尾 `.story-chapter .ps-capsule` 反转为炭黑实心胶囊配米纸圆钮，保证清晰点击焦点。
 
-```text
-candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones,
-shallow depth of field, fine film grain, slightly faded highlights, lived-in home,
-nobody looking at the camera, no text, no logos, no brand names
-```
+### 4. 后端首页分享预览同步（`api/app/share_preview.py` L22–24）
+切换 `WelcomePage.jsx` 的同时，必须更新 `api/app/share_preview.py` 顶部常量：
+- `HOME_PHOTO = WEB_ROOT / "src/assets/story/ink/hero-study.jpg"`
+- `HOME_DESCRIPTION = "映墨是我的博客。记录一个计算机专业研究生的学习过程，把想明白和没想明白的都写下来。"`
+- `HOME_PHOTO_ALT = "一排并立的厚重黑墨书脊从中央缓缓推开，露出亮蓝印刷字符纹理的通道，一个安静的独行剪影正迈步走入深处"`（与实际生成成品保持一致）
 
-**同一台相机**（凡是出现相机的图都用这段描述，和贴纸是同一台）：
+---
 
-```text
-a small black compact rangefinder film camera (single lens slightly left of center ringed in silver, small rectangular viewfinder window at the top right, tiny red light on the front)
-```
+## 五、全套 13 张插画清单与分批顺序
 
-**同一张书桌**：`a light oak desk by a large window`。
+- **全部使用 `ink-wit-poster` 风格**，**零标题文字 / 零悬浮数字**（除局部亮蓝 `#0085FC` 区域内的细印刷字母与数字纹理外）。
+- **严格避开已有测试库文章题图与 404**：不得复用文章 `#31`（单座三头台灯书本）、`#33`（书页变齿轮）、`#35`（眼镜里的钥匙）以及 `404`（出走的纸页人）来充当首页固定板块，以免读者进入 `/posts` 时撞图。
 
-生成时选最大的横图（1536×1024）或方图；首屏和短片封面若能放大到 2800px 宽更好（Retina 上不发虚）。
+| 批次 | 编号 | 位置 | 画幅 | 导出文件名 & 尺寸 | 抠图与对齐 | 物件隐喻（不撞库） | 状态 |
+|---|---|---|---|---|---|---|---|
+| 第一批 | **H1** | 首屏主图 + 分享图 | 宽幅透明 (`1600×720`) + 16:9 分享图（核心门槛与人物居中 1:1） | `hero-study.webp` (`1600×720`) / `hero-study-1360.webp` (`1080×486`) / `hero-study.jpg` (`2800×1575`) | `flood` 紧框透明 WebP + 不透明 `#FBF9F7` 分享大图 | 一排并立厚重黑墨书脊从中央推开，露出亮蓝字符通道，独行剪影迈步走入深处（与 404 同系静默叙事而不撞图） | 已生成并导出 |
+| 第一批 | **F0** | 短片封面 + 第 1 镜 | 16:9 | `film-cover-blackbox.webp` (`1440×810`) / `film-1.webp` | `flood` 透明 WebP | 拧开成两截的墨黑望远镜镜筒，中间抽展出一整卷整齐的折叠蓝图长卷 | 已生成并导出 |
+| 第一批 | **D1** | 剧场二「表面看到」+ 第 2 镜 | 4:3 | `two-views-a-surface.webp` (`1200×900`) / `film-2.webp` | `flood` 透明 WebP（与 D2 同框对齐，`y_shift=-1%`） | 合上且光滑密封的哑光黑盒设备，正面有两枚搭扣与细小蓝条铭牌 | 已生成并导出 |
+| 第一批 | **D2** | 剧场二「拆开记住」+ 第 3 镜 | 4:3（同构图对齐 D1） | `two-views-b-inside.webp` (`1200×900`) / `film-3.webp` | `holes_seeds` 镂空左侧连线间隙 + 保留整帧尺度 | **同一视角、同比例的黑盒**顶盖向上翻开、前板放平，盒内立起 3 层粗墨神经网络节点（电光蓝激活通路），左侧斜插双栏论文与折线图草稿，放平的前板内壁嵌 `{ }` 缩进代码块 | 已重绘并导出 |
+| 第二批 | **T1** | 三栏「读」 | 4:3 | `trio-1-read.webp` (`960×720`) | `flood` 透明 WebP | 一本摊开的厚书中央，一道木梯顺着书脊斜架进去，纸页成为可一步步深入攀登的阶梯 | 已生成并导出 |
+| 第二批 | **T2** | 三栏「算」 | 1:1 | `trio-2-code.webp` (`800×800`) | `wire_open` 镂空线环（保留蓝条内白字） | 一团杂乱打结的粗黑线穿过木梳 / 理线齿，在右侧理顺成平直对齐的四条平行墨轨 | 已生成并导出 |
+| 第二批 | **T3** | 三栏「写」+ 第 4 镜 | 3:3.8 竖 | `trio-3-write.webp` (`800×1014`) / `film-4.webp` | `flood` 透明 WebP | 竖立钢笔垂落一滴墨，墨滴丝滑汇入摊开书页并铺满 `#0085FC` 印刷字符纹理 | 已生成并导出 |
+| 第三批 | **C1** | 剧场一拼贴（式子 / 推演） | 4:3 | `collage-1.webp` (`640×480`) | `flood` 透明 WebP | 黑板擦横向抹过纸面，留下的涂抹轨迹顺势收敛成三行平直的笔记格线 | 已生成并导出 |
+| 第三批 | **C2** | 剧场一拼贴（草稿 / 试错） | 1:1 | `collage-2.webp` (`560×560`) | `wire_open` 镂空丝圈（保留蓝条内白字） | 金属回形针被掰开一端，延伸出的细铁丝刚好绕成一个干脆的方括号与对勾 | 已生成并导出 |
+| 第三批 | **C3** | 剧场一拼贴（调试 / 弯路） | 1:1 | `collage-3.webp` (`560×560`) | `holes_top` 镂空上方绕绳圈 | 老式机械秒表上弦柄向上延长，扭出一个先绕弯再回到发条中心的回环带 | 已生成并导出 |
+| 第三批 | **C4** | 剧场一拼贴（夜里亮着的桌面） | 4:3 | `collage-4.webp` (`640×480`) | `holes_seeds` 镂空杯把孔 | 陶杯上升的热茶烟气在半空自然收拢，排成两段齐整缩进的代码行条纹 | 已生成并导出 |
+| 第三批 | **C5** | 剧场一拼贴（笔记批注） | 5:4 | `collage-5.webp` (`640×512`) | `flood` 透明 WebP | 一枚木衣夹牢牢夹住对折纸卡，纸卡沿折痕展开成一排错落的亮蓝/墨黑书签页 | 已生成并导出 |
+| 第三批 | **C6** | 剧场一拼贴（留档整理） | 5:4 | `collage-6.webp` (`640×512`) | `flood` 透明 WebP | 一只立放的档案文件盒侧面带拉环，拉出的内胆纸夹按高低错开成清晰目录台阶 | 已生成并导出 |
 
-| 编号 | 位置 | 比例 | 画面 |
-|---|---|---|---|
-| **H1** | 首屏大图 | 16:9 | 书桌一角：相机、笔记本电脑、草图、茶，一双手在打字 |
-| **F0** | 夜章短片封面 | 16:9 | 相机特写，深炭灰底（对应原版夜章的相机特写） |
-| **B1** | 人物 | 1:1 白底 | 作者的黏土半身像 |
-| **D1** | 剧场二 | 4:3 | 笔记本电脑屏幕上是做好的网页，旁边是相机 |
-| **T1** | 三栏「做」 | 4:3 | 双手在工作台上组装一个小装置 |
-| **T2** | 三栏「拍」 | 1:1 | 从肩后看，有人举起相机拍街角 |
-| **T3** | 三栏「写」 | 3:3.8 竖 | 夜里台灯下的笔记本电脑和手写笔记 |
-| **C1** | 拼贴 | 4:3 | 焊一块小电路板 |
-| **C2** | 拼贴 | 1:1 | 相机放在窗台上 |
-| **C3** | 拼贴 | 1:1 | 纸上的网页草图、橡皮屑和尺子 |
-| **C4** | 拼贴 | 4:3 | 深夜屏幕的光照着书桌 |
-| **C5** | 拼贴 | 5:4 | 墙上贴着打印的照片和便签 |
-| **C6** | 拼贴 | 5:4 | 黄昏走回家的街，背影 |
-| **F1** | 短片 01 拍下来 | 16:9 | 手拿相机，对着桌上做了一半的东西 |
-| **F2** | 短片 02 写清楚 | 16:9 | 在笔记本上写过程，相机在旁 |
-| **F3** | 短片 03 留下来 | 16:9 | 一盒洗好的照片和一本手账 |
-| **F4** | 短片 04 谁都能读 | 16:9 | 有人在窗边用手机读文章，侧面 |
+---
 
-### 提示词（每段整段复制即可）
+## 六、可直接复制执行的完整提示词
 
-**H1 · 首屏大图**
+每次向图像工具提交生成请求时，统一按以下结构拼接（参考文件全部在 `~/Documents/skills/ink-wit-poster/`）：
 
-```text
-a small black compact rangefinder film camera (single lens slightly left of center ringed in silver, small rectangular viewfinder window at the top right, tiny red light on the front) resting on a light oak desk by a large window next to an open silver laptop showing a code editor, a small notebook with pencil sketches of a web page layout, a white mug of tea, morning side light from the window, a person's hands typing at the edge of the frame, wide 16:9 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
-```
+1. 上传参考图：`style-anchor.png` 标注为 **`PRIMARY STYLE REFERENCE`**（主风格基准）；有标注辅助图时再加一张，生成 **`D2`** 时还要额外附上生成的 `D1` 标注 **`STRUCTURAL ANCHOR`**。
+2. 贴入**固定风格块**（从 `ink-wit-poster/SKILL.md` 完整复制，不可省）。
+3. 贴入对应章节的**映墨首页覆盖段**（白昼用 `#FBF9F7`，夜章用 `#F5F3EB`）。
+4. 贴入具体图号的 **Content 说明**。
 
-**F0 · 夜章短片封面**
-
-```text
-close product photograph of a small black compact rangefinder film camera (single lens slightly left of center ringed in silver, small rectangular viewfinder window at the top right, tiny red light on the front) on a dark charcoal fabric surface, soft light from the left, dark blurred background, matte textures, wide 16:9 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
-```
-
-**B1 · 人物**（先上传一张自己的正面照，再发这段）
-
-```text
-Turn the person in this photo into a matte grey clay sculpture bust, head and shoulders, hand-sculpted with visible tool marks, calm neutral expression, studio lighting from the left, soft shadow on the ground to the right, pure white seamless background (#FFFFFF), centered, the bust fills about 55% of the frame, product photography, no text
-```
-
-**D1 · 剧场二**
-
-```text
-an open silver laptop on a light oak desk by a large window showing a finished minimal blog homepage with a cream background and one large black headline, a small black compact rangefinder film camera (single lens slightly left of center ringed in silver, small rectangular viewfinder window at the top right, tiny red light on the front) beside it, a mug, morning light, seen slightly from above, the laptop screen large and centered in the frame, 4:3 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
-```
-
-**T1 · 三栏「做」**
-
-```text
-close-up of hands assembling a small wooden electronics gadget on a workbench, a soldering iron, small screws in a tin, warm desk lamp light, 4:3 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
-```
-
-**T2 · 三栏「拍」**
+### A. 固定风格块（照 `~/Documents/skills/ink-wit-poster/SKILL.md` 保持完整）
 
 ```text
-over-the-shoulder view of a person raising a small black compact rangefinder film camera (single lens slightly left of center ringed in silver, small rectangular viewfinder window at the top right, tiny red light on the front) to photograph a quiet street corner at golden hour, the person seen from behind, square composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Create a finished flat editorial poster with mature, warm, understated visual wit.
+Palette: clean warm off-white #FBF9F7, near-black ink #080808, and one localized electric blue #0085FC accent. Keep ample quiet negative space. Paper texture is barely perceptible. Render natural materials using the same paper and black ink; wood, skin, metal and fabric do not introduce extra beige, brown, pink or gray fills.
+
+Draw a single dominant, immediately recognizable everyday object using HEAVY physical black felt-tip and brush-ink strokes. Confident simple contours, irregular pressure, rough edges, local overlapping strokes, pooled ink, a few nearby ink flecks. Keep the object's proportions and weight convincing. Use broad shapes and a few decisive details, with minimal interior hatching. The drawing feels handmade and substantial, never a clean uniform vector icon or a busy shaded engraving.
+
+Build ONE clear visual pun from the object's own part, material, contour or function. Both meanings must share a visible structural element; describe exactly which part becomes what, and keep that connection legible. The transformation must remain visibly connected to the original object and directly express the topic. A familiar object at first glance, an unexpected meaning on the second look. The object performs its absurd little action completely seriously. Warm, intelligent, deadpan humor; the idea remains readable without the headline. Avoid unrelated prop collage, multiple competing jokes, exaggerated comedy faces and children's cartoon styling.
+
+Typography: warm Goudy Bookletter 1911 Regular-style oldstyle serif, softly bracketed serifs, natural letterspacing, tight leading, ordinary sentence case. Refined small sans-serif for any supplied brand or secondary label. Keep the headline visually distinct from the handmade drawing. Follow the requested text language and exact supplied wording.
+
+Place the short headline in the upper area and the main illustration in the middle-to-lower area, leaving breathing room between them. Adapt alignment and balance to the subject. One clear large silhouette, spacious margins, very little secondary copy. Keep the main object and its transformed part complete within the page margins unless the brief explicitly calls for a crop.
+
+Use blue on one small, meaningful part of the object or its transformation. Within that region, fine evenly sized black letters and digits may form a dense printed texture, with a few white characters. Keep glyphs subordinate to the illustration and let them follow its surface. Blue stays a small fraction of the page.
+
+No gradients, 3D rendering, decorative shadows, distressed yellow paper, busy doodle patterns, random arrows or unrequested logos, URLs and numbering. No wall, frame, device or photographed poster mockup around the finished graphic.
+
+If reference images are supplied, follow the designated PRIMARY STYLE REFERENCE for ink weight, roughness, typographic warmth, palette and negative-space rhythm. Any AUXILIARY CONCEPT EXAMPLE demonstrates how a structural transformation can work; it does not supply an extra subject, a new palette or a competing style. Do not average the references, combine their scenes, or copy their wording. Invent the subject and transformation from the current brief, borrowing a reference's literal subject only if the user requests it.
 ```
 
-**T3 · 三栏「写」**
+### B. 映墨首页覆盖段（按白天 / 黑夜二选一）
+
+**覆盖段 ① · 白昼章节用（`H1`、`D1`、`D2`、`C1`–`C6`）**：
 
 ```text
-a laptop with a dark text editor and a handwritten notebook under a warm desk lamp at night, a pencil, an empty mug, quiet room, vertical portrait composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Overrides for the Yingmo blog homepage (DAY CHAPTER, these take precedence over the style block above):
+- Illustration only. NO headline, NO title, NO labels, NO footer, NO page numbering, and NO letters or digits anywhere except inside the localized electric blue #0085FC printed-texture region. Ignore typography and headline placement instructions.
+- Flat warm off-white paper #FBF9F7 from edge to edge: NO vignette, NO border, NO card shadow, NO texture blotches near corners.
+- Leave clean generous paper margins on all four sides so the entire object never touches any edge.
 ```
 
-**C1 · 拼贴**
+**覆盖段 ② · 炭黑夜章 Style B 用（`F0`、`T1`、`T2`、`T3`）**：
 
 ```text
-hands soldering a small green circuit board, a wisp of smoke, warm lamp light, 4:3 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Overrides for the Yingmo blog homepage (NIGHT CHAPTER STYLE B, these take precedence over the style block above):
+- Illustration only. NO headline, NO title, NO labels, NO footer, NO page numbering, and NO letters or digits anywhere except inside the localized electric blue #0085FC printed-texture region. Ignore typography and headline placement instructions.
+- Palette adjustment for dark-room mounted print: use flat warm cream paper #F5F3EB edge-to-edge instead of #FBF9F7, keeping #080808 heavy brush ink and localized electric blue #0085FC.
+- Zero vignette, zero border, zero drop shadow; keep generous empty cream margins on all sides.
 ```
 
-**C2 · 拼贴**
+### C. 逐张 Content 说明（12 张新增图和 `T3` 的生成记录）
+
+#### 第一批：核心骨架（`H1`、`D1`、`D2`、`F0`）
+
+**1. `H1` · 首屏大图（16:9 原稿 → 紧框宽幅 `1600×720` 透明 WebP + `2800×1575` 分享图）**
 
 ```text
-a small black compact rangefinder film camera (single lens slightly left of center ringed in silver, small rectangular viewfinder window at the top right, tiny red light on the front) on a white windowsill in late afternoon light, a plant leaf in the corner, square composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Content: one wide, quiet, deeply contemplative 16:9 horizontal illustration for a computer science graduate student's personal blog ("taking dense things apart to see inside and write clearly").
+Wide horizontal composition spanning roughly 72%–82% of canvas width and 58%–68% of canvas height, centered vertically slightly below middle with a subtle broken hand-inked horizontal ground line: draw a stately, solemn horizontal row of 7 to 9 tall, thick, monolithic hardcover books standing upright tightly side-by-side in heavy brush-ink black (#080808) with bold rough contours, sparse spine ribs, and crisp warm off-white paper page highlights along their top edges.
+Dead-center in the horizontal row of books, two tall thick volumes hinge and swing smoothly outward like heavy quiet double doors, parting the dense black wall of spines to open a deep, clean, rectangular recessed doorway straight through the center.
+Localized electric blue #0085FC: ONLY the recessed inner doorway wall revealed between the two parted center volumes is solid electric blue #0085FC, densely patterned with fine evenly sized black printed letters and digits (plus a few crisp white glyphs) following its flat planes. Everything else uses only #080808 brush ink on flat #FBF9F7 paper.
+Lone quiet human figure (matching the exact scale, restraint, and hand-inked outline / off-white body silhouette of not-found.jpg): right in front of / stepping calmly into the parted central doorway, draw ONE small solitary unhurried human figure seen from a three-quarter rear view walking quietly inward toward the blue threshold — serious, unhurried, reflective, zero cartoon face. Keep the parted central doorway, blue inner wall, and lone stepping figure centered in the middle 1:1 square so square share thumbnails frame the focal story cleanly.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY; not-found.jpg is an AUXILIARY CONCEPT EXAMPLE for quiet figure scale and contemplative wide horizontal sweep.
 ```
 
-**C3 · 拼贴**
+**2. `D1` · 剧场二「表面看到」（4:3，白昼 `#FBF9F7` — 先于 `D2` 生成）**
 
 ```text
-a pencil sketch of a web page layout on paper, eraser crumbs, a metal ruler, top-down view, square composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Content: one flat 4:3 horizontal editorial illustration representing "an opaque black box seen from the outside".
+Subject: Draw a single, clean matte-black rectangular hardware enclosure (a classic sealed "black box" with a hinged lid seam, two subtle front latches, and flat beveled sides) sitting calmly centered on #FBF9F7 paper in a clear three-quarter isometric view, filling about 50% of canvas width with wide quiet margins all around. The lid is firmly CLOSED and shut. Zero inner detail is visible — it looks sleek, opaque, and finished from the outside.
+Localized blue: Use electric blue #0085FC ONLY on one small rectangular front nameplate bezel near the bottom-left face of the box, textured with fine dense black printed letters and digits and a few tiny white characters. Everything else is bold #080808 brush strokes on flat #FBF9F7 paper.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY. Keep framing symmetrical and well-centered so a paired "opened" companion image can match this exact box geometry.
 ```
 
-**C4 · 拼贴**
+**3. `D2` · 剧场二「拆开记住」方案 A 重绘版（4:3，白昼 `#FBF9F7` — 必须把 `D1` 原图一并传给生图工具）**
 
 ```text
-a laptop screen glowing on a desk at night, a small desk lamp, a half-empty glass of water, dim warm room, 4:3 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Content: one flat 4:3 horizontal editorial illustration paired directly with the supplied STRUCTURAL ANCHOR image (D1). It represents "opening the black box to see a neural network, academic paper drafts, and indented source code inside".
+CRITICAL ALIGNMENT RULE: Keep the EXACT SAME matte-black rectangular enclosure from the structural anchor (D1) in the lower-center frame (~48–54% chassis width, wide quiet #FBF9F7 margins on all four sides) and the exact three-quarter angle. Now the hinged top lid is swung wide open upright (showing the matte charcoal-black brush-ink lid interior with two silver latch catches on the top rim), and the front wall folds gently forward-downward toward the front-left with the two front latches along its edge.
+Visual hierarchy inside the opened box:
+- Centerpiece (~70% weight — Neural Network): 2 to 3 staggered dimensional layers of crisp hand-inked circular neuron nodes connected by diagonal graph lines rising from the cavity; highlight ONLY ONE continuous forward pathway (active nodes and connecting edge band) in flat localized electric blue #0085FC.
+- Left interior pocket (Academic Paper): 2 overlapping #FBF9F7 sheets with a small dog-ear corner tucked neatly inside the left pocket, rendered with bold shorthand double-column horizontal ink bars and ONE framed curve-chart sketch (no unreadable micro-text).
+- Folded-down front flap interior (Source Code): one clean #FBF9F7 plate set on the folded front wall bearing loose hand-brushed indented ink code bars flanked by `{` and `}` braces, with ONE indented line highlighted in flat #0085FC.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE for heavy dry brushwork and ink weight; D1.png is STRUCTURAL ANCHOR ONLY so the closed (D1) and opened (D2) boxes align seamlessly when overlaid.
 ```
 
-**C5 · 拼贴**
+**4. `F0` · 夜章短片封面（16:9，炭黑夜章 Style B `#F5F3EB`）**
 
 ```text
-printed photos and handwritten notes taped on a wall above a desk, washi tape, soft daylight, 5:4 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Content: one flat 16:9 horizontal editorial illustration for a blog showcase cover representing "unscrewing an instrument to examine what sits inside".
+Subject & visual pun: Draw a classic sturdy vintage pocket spyglass / compact brass-and-ink telescope lying cleanly horizontal across the center of the canvas (filling ~68% width, generous #F5F3EB margins all around). The middle barrel joint is unscrewed cleanly apart by a small gap, and emerging directly out of the parted cylinder barrel is an unrolled accordion scroll strip / folded schematic blueprint ribbon that fans gently upward and outward along the gap — the optical tube opens up into an organized technical diagram rather than mere glass lenses.
+Localized blue: Use electric blue #0085FC ONLY on the center unfolded panel of that emerging schematic strip, filled with dense fine black printed letters and digits and a few white glyphs. Everything else uses heavy #080808 brush ink on flat #F5F3EB warm cream paper.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY; reference-material.png is an AUXILIARY CONCEPT EXAMPLE of an object smoothly continuing into an unexpected paper-like structure. Do not copy cassette or snail.
 ```
 
-**C6 · 拼贴**
+#### 第二批：夜章三栏补齐（`T1`、`T2`；`T3` 已完成）
+
+**5. `T1` · 夜章三栏「读」（4:3，炭黑夜章 Style B `#F5F3EB`）**
 
 ```text
-a person walking home on a quiet city street at dusk, seen from behind, a camera strap over the shoulder, 5:4 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Content: one flat 4:3 horizontal editorial illustration representing "reading papers and source code deeply, step by step".
+Subject & visual pun: Draw ONE thick hardcover book lying open on a flat #F5F3EB surface at a gentle front-facing angle. Resting neatly from the front paper up into the opened central V-gutter of the book is a simple wooden step-ladder; as the ladder climbs into the spine, the open folded pages themselves align cleanly like ascending architectural steps leading upward into the depth of the book — making reading look like climbing inside a structure. Keep the entire ladder and book cleanly centered with generous margins.
+Localized blue: Use electric blue #0085FC ONLY on the middle rising central spread/step behind the top of the ladder, patterned with fine dense black printed letters and digits and a few white glyphs following the page curve. Everything else uses bold #080808 brush strokes on flat #F5F3EB cream paper.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY.
 ```
 
-**F1 · 短片 01 拍下来**
+**6. `T2` · 夜章三栏「算」（1:1 正方，炭黑夜章 Style B `#F5F3EB`）**
 
 ```text
-a hand holding a small black compact rangefinder film camera (single lens slightly left of center ringed in silver, small rectangular viewfinder window at the top right, tiny red light on the front) to photograph a half-finished circuit board on a light oak desk by a large window, morning light, wide 16:9 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Content: one flat 1:1 square editorial illustration representing "untangling logic, debugging code and organizing chaos into straight order".
+Subject & visual pun: Draw ONE clean heavy brush-ink fine-toothed wooden pocket comb upright in the middle of the frame. On the left side, a loose, unruly knot of thick black ink loops and messy scribbled lines feeds directly into the comb's teeth; passing seamlessly through the comb, the exact same strokes emerge cleanly on the right side as four perfectly straight, evenly spaced horizontal ink tracks. Keep the tangled side, comb, and combed parallel lines as ONE continuous connected silhouette centered inside ample #F5F3EB cream paper margins.
+Localized blue: Use electric blue #0085FC ONLY on the rectangular grip spine of the comb itself, filled with dense fine black printed letters and digits and a few white characters. Zero extra props.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY.
 ```
 
-**F2 · 短片 02 写清楚**
+**7. `T3` · 夜章三栏「写」（3:4 竖版，炭黑夜章 Style B `#F5F3EB`）— 已生成**
+
+- 真实产物已归档至 `web/src/assets/story/incoming/T3.jpg`，并导出至 `web/src/assets/story/ink/trio-3-write.jpg` 与 `web/src/assets/story/ink/film-4.jpg`。无需再次生成。
+
+#### 第三批：剧场一拼贴小卡（`C1`–`C6`，白昼 `#FBF9F7` — 画面极简大轮廓以保证缩略图清晰）
+
+**8. `C1` · 推演抹平（4:3，白昼 `#FBF9F7`）**
 
 ```text
-hands writing notes in a small notebook beside a small black compact rangefinder film camera (single lens slightly left of center ringed in silver, small rectangular viewfinder window at the top right, tiny red light on the front) and a laptop, warm lamp light in the evening, wide 16:9 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Content: one minimal flat 4:3 horizontal editorial illustration built to read clearly even at small thumbnail size (140px wide). Concept: "turning rough erasure drafts into clear ruled lines".
+Subject & visual pun: Draw ONE classic wooden felt-backed board eraser angled slightly mid-sweep across center canvas. Behind its trailing bottom edge, a rough smeared ink swath narrows smoothly into three crisp parallel ruled lines trailing to the left — wiping turns messy drafts straight into clean order. Bold heavy #080808 brush outlines, minimal small lines, generous #FBF9F7 paper margins.
+Localized blue: Use electric blue #0085FC ONLY on the rectangular wooden handle block along the top of the eraser, textured with fine dense black printed letters and digits and a few white characters.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY.
 ```
 
-**F3 · 短片 03 留下来**
+**9. `C2` · 试错与简化（1:1 正方，白昼 `#FBF9F7`）**
 
 ```text
-a wooden box of printed photographs and a worn notebook on a shelf, soft daylight, wide 16:9 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Content: one minimal flat 1:1 square editorial illustration built to read clearly even at small thumbnail size (130px wide). Concept: "iterating a messy wire into one clear conclusion".
+Subject & visual pun: Draw ONE large, heavy-stroke metal wire paperclip centered cleanly on #FBF9F7 paper. While its outer loop forms a bold recognizable paperclip, its inner bent wire tail springs cleanly up and turns into one sharp, confident handwritten checkmark / angled bracket extending softly above the top of the clip. Simple crisp silhouette with minimal clutter and wide quiet margins.
+Localized blue: Use electric blue #0085FC ONLY on a small folded rectangular tab clipped inside the center body of the paperclip, patterned with fine dense black letters and digits and a few white glyphs.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY.
 ```
 
-**F4 · 短片 04 谁都能读**
+**10. `C3` · 走过的弯路（1:1 正方，白昼 `#FBF9F7`）**
 
 ```text
-a person reading on a phone by a window in the morning, seen from the side, a cup of coffee, wide 16:9 landscape composition, candid 35mm film photograph, Kodak Portra 400, soft natural light, warm muted tones, shallow depth of field, fine film grain, slightly faded highlights, lived-in home, nobody looking at the camera, no text, no logos, no brand names
+Content: one minimal flat 1:1 square editorial illustration built to read clearly even at small thumbnail size (130px wide). Concept: "detours and time spent debugging".
+Subject & visual pun: Draw ONE chunky vintage round mechanical stopwatch / pocket timer in bold simple contours on #FBF9F7 paper. Instead of a short top stem loop, its thick winding cord extends cleanly upward into one single graceful tangled detour loop that winds back down into the crown — visibly showing the winding path taken before clicking back on track.
+Localized blue: Use electric blue #0085FC ONLY across one clean quarter wedge inside the stopwatch dial, filled with fine dense black printed characters and digits and a few white glyphs; keep the rest of the watch dial crisp white paper and bold black hand/ticks.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY.
 ```
 
-**先做哪几张**：H1、F0、B1 最要紧，首屏、夜章和人物段马上就能立起来；然后 D1 和 T1–T3；拼贴 C1–C6 与短片 F1–F4 最后。
+**11. `C4` · 深夜亮着的桌面（4:3，白昼 `#FBF9F7`）**
 
-**生成后挑图**：
+```text
+Content: one minimal flat 4:3 horizontal editorial illustration built to read clearly even at small thumbnail size (150px wide). Concept: "late-night desk thinking turning steam into tidy lines of code".
+Subject & visual pun: Draw ONE simple heavyweight ceramic desk mug resting calmly in the lower center of #FBF9F7 paper. Rising cleanly above the hot mug, two curling wisps of black brush-ink steam straighten horizontally mid-air into neat indented rectangular bar lines — like quiet paragraphs or clean lines of code floating softly out of the mug. Very simple silhouette, zero tiny details.
+Localized blue: Use electric blue #0085FC ONLY on a neat horizontal band wrapped halfway down the side of the ceramic mug, textured with dense fine black printed letters and digits and a few white glyphs.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY.
+```
 
-- 相机要像贴纸：单镜头偏左、右上有取景窗、正面一个小红点。
-- 人物不看镜头，画面里没有可读的品牌字。
-- 屏幕上的字可以是乱码，但不要有明显的错乱图形。
-- 黏土像背景必须是纯白，四角没有灰影（页面用 multiply 叠在纸上，灰底会留下方框）。
+**12. `C5` · 贴满批注的草纸（5:4，白昼 `#FBF9F7`）**
 
-## 已使用的图片
+```text
+Content: one minimal flat 5:4 horizontal editorial illustration built to read clearly even at small thumbnail size (140px wide). Concept: "clipping rough thoughts into clear index bookmarks".
+Subject & visual pun: Draw ONE classic wooden spring clothespin standing vertically in the upper center on #FBF9F7 paper, pinching the top seam of a crisp folded index card. Below the pinch, the folded card fans open cleanly downward into three stepped, angled bookmark flags. Heavy simple brush strokes, spacious margins.
+Localized blue: Use electric blue #0085FC ONLY on the center front stepped bookmark flag of the card, textured with fine dense black letters and digits and a few white glyphs.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY.
+```
 
-2026-11-19 完成首批图片。2026-11-20 补齐短片四镜并更新首屏大图。下表的导出文件都在 `web/src/assets/story/`。
+**13. `C6` · 留档收存（5:4，白昼 `#FBF9F7`）**
 
-| 编号 | 文件 | 尺寸 | 说明 |
-|---|---|---|---|
-| H1 | `hero-desk.jpg`、`hero-desk-1360.jpg` | 2800×1575、1360×765 | 在原首屏构图上增强细节并导出两种尺寸，浏览器按显示宽度与像素密度选图 |
-| F0 | `film-camera.jpg` | 1365×768 | 夜章短片封面 |
-| D1 | `two-views-desk.jpg` | 1200×896 | 剧场二。电脑屏幕已合成映墨首屏，以后改版后重跑合成脚本 |
-| T1 | `trio-make.jpg` | 1195×896 | 三栏「做」 |
-| T2 | `trio-shoot.jpg` | 900×900 | 三栏「拍」 |
-| T3 | `trio-write.jpg` | 848×1074 | 三栏「写」 |
-| C1–C6 | `collage-solder.jpg`、`collage-camera.jpg`、`collage-sketch.jpg`、`collage-night.jpg`、`collage-wall.jpg`、`collage-walk.jpg` | 长边 640 | 剧场一的拼贴，顺序与比例同上文（4:3、1:1、1:1、4:3、5:4、5:4） |
-| B1 | `author-clay.jpg` | 1200×1200 | 作者的黏土化身，纯白底，主体约占 60% 高度，用 multiply 叠在纸上 |
-| F1–F4 | `film-1-shoot.jpg`、`film-2-write.jpg`、`film-3-keep.jpg`、`film-4-read.jpg` | 1600×900 | 拍桌上的电路板、写手记、收存照片、窗边读文章 |
+```text
+Content: one minimal flat 5:4 horizontal editorial illustration built to read clearly even at small thumbnail size (140px wide). Concept: "archiving finished experiments and notes cleanly for future reference".
+Subject & visual pun: Draw ONE upright archival box file / sturdy cardboard magazine holder at a clean three-quarter angle on #FBF9F7 paper, featuring its round finger-pull ring on the front spine. Rising steadily upward out of its open top, the packed file dividers step outward cleanly like an ascending miniature staircase of tidy tabs — turning storage into something easy to climb back through later.
+Localized blue: Use electric blue #0085FC ONLY on one pulled front spine label tab of the archive box, textured with fine dense black printed letters and digits and a few white glyphs.
+Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY.
+```
 
-`source/two-views-desk-raw.jpg` 是 D1 的原图，只给合成脚本用，页面不引用。
+---
 
-**剧场二的屏幕合成**（首屏文案和图片换好之后做，以后首屏改版也重跑）：
+## 七、重导出与验收 Runbook
 
+更新 `web/src/assets/story/incoming/` 原图或调整抠图参数后，按下面顺序验证：
+
+### 1. 导出透明物件并肉眼验图
 ```bash
-cd web
-node scripts/qa/shoot.mjs scripts/images/hero-shot.json
-../api/.venv/bin/python scripts/images/compose-screen.py ../qa-output/screen/hero-screen.png
+cd /Users/hannn/Documents/yingmo
+python3 web/scripts/images/calibrate-ink-story.py
 ```
+- 确认控制台输出 **Exported 19 files**（18 个透明 RGBA `.webp` + 1 个不透明 `hero-study.jpg`），`Pending slots: None`，且 `H1` 打印 **`1:1_safe=PASS`**；
+- 检查轮廓边缘无白毛刺、`wire_open`/`holes_*` 镂空正常、内部 `#FAF8F0` 实体纸白完整。
 
-第一条在开发服务器上截 1440×900 的首屏（减少动态），第二条把截图按量好的屏幕四角透视贴进 D1，调成照片里屏幕的暖白，输出覆盖 `two-views-desk.jpg`。
+### 2. 代码联动要点
+1. `web/src/ui/Primitives.jsx` + `web/src/styles/story.css`：已保留 `CameraSticker` 并在首屏接入 `NibSticker`；
+2. `web/src/styles/story.css`：维护无框 `[data-illustration]` 轮廓柔影、悬停轻抬与全纸面 `.story-chapter` 配色；
+3. `web/src/motion/story-motion.js`：`setupFilms()` 判断 `[data-paper-stage]` 渲染暖纸舞台与暗色取景框；
+4. `web/src/pages/WelcomePage.jsx`：导入 `web/src/assets/story/ink/*.webp`，保持 `splitIlluminatedTokens` 标点防折行；
+5. `api/app/share_preview.py`：保持 `HOME_PHOTO` 指向 `hero-study.jpg`。
 
-## 做完的检查
+### 3. 全套构建、接口、分享与视觉截图验收
+```bash
+# 前端构建与包体预算 + 后端全部测试
+cd /Users/hannn/Documents/yingmo/web && npm run check
+cd /Users/hannn/Documents/yingmo/api && .venv/bin/pytest -q
 
-- 截图矩阵：1440 × 900 与 390 × 844，浅色与深色（首页固定昼—夜—昼）。
-- 两个剧场跑胶片条：0% 是安静的开始，每帧只有一个主要的东西在动，最后两帧几乎相同。
-- 手机：首屏第二行一行排完；拼贴在手机上隐藏两张；剧场二的说明不被底部胶囊挡住。
-- 高分屏加载 2800px 的首图，窄屏可加载 1360px 的首图。
-- 窄屏短片的控件位于画面上下方。收起时播放控件退出 Tab 顺序，Esc 关闭后焦点回到播放入口。
-- 短片暂停时停止画布的逐帧绘制，拖动进度或调整窗口大小时重绘当前画面。
+# 启动本地前后端后，跑截图矩阵与首页双剧场胶片条（产出放 qa-output/b4-5-paper/，不提交）
+cd /Users/hannn/Documents/yingmo/web
+node scripts/qa/shoot.mjs
+```
+- 截图矩阵必须覆盖：**1440×900 与 390×844（浅色 & 深色均保持全暖纸）**、**剧场一与剧场二胶片条**（验证行首无孤立逗号、6 枚悬浮小物无方框、D1→D2 同视角切换无透底与遮挡）、**主章节 `.story-chapter` 短片封面态（播放键在右下角）与展开播放第 1 / 第 3 镜（暖纸舞台 + 悬浮药丸底栏）**、**三栏「读 / 算 / 写」无框实体物件与炭黑巨字收尾胶囊**、**390 宽手机端无横向滚动**；
+- 分享预览 `curl` 验真：用普通 UA 和 `MicroMessenger` UA 请求 `/`，检查 `<title>`、`og:description` 与两种 `og:image` 的顺序；确认横版与微信方裁缩略图均包含完整 `H1` 主体。
+
+---
+
+## 历史图片归档说明
+
+- `web/src/assets/story/demo/`：B4 期间暂用的 13 张 `paper-story-ui` 暖调胶片参考图；
+- `web/src/assets/story/` 根目录旧文件（`hero-desk.jpg`、`two-views-desk.jpg`、`film-camera.jpg`、`two-views-ink-bear.jpg` 等）：除了三尊作者灰泥像（`author-clay.jpg`、`author-clay-code.jpg`、`author-clay-done.jpg`）继续用于首页底部人物段外，其余旧桌面照片在确认全套 `ink/` 切换上线稳妥后可再决定清理；
+- `web/scripts/images/compose-screen.py` 与 `hero-shot.json`：原用于 D1 电脑屏幕透视合成，随 D-041 改用粗墨双视角黑盒对照后保留备查，不再作为首页换图必需步骤。

@@ -6,13 +6,18 @@
 
 | 用途 | 比例 | 尺寸 | 从哪来 | 页面上 |
 |---|---|---|---|---|
-| 文章题图 | 16:9 | 长边至少 1536px，能放大到 2400px 更好 | 上传并标记为插画，设为这一篇的封面 | 文章页卷首；首页「最近写的」条目 |
+| 首页 `/` 全套叙事（D-041） | 16:9 / 4:3 / 1:1 / 3:3.8 / 5:4 | 详见 `docs/HOME.md` | `web/src/assets/story/ink/*.webp` | 首页全暖纸 `#F5F3EB` 透明背景实体物件配轮廓柔影（`hero-study.jpg` 保留供分享预览） |
+| 文章题图 | 16:9 | 长边至少 1536px，能放大到 2400px 更好 | 上传并标记为插画，设为这一篇的封面 | 文章页卷首；`/posts` 文章列表条目 |
 | 分享卡片 | 横版 + 1:1 | 后端从题图生成，不另外出图 | 自动 | 横版给 `og:image`；方图给微信对话里的小缩略图；输出 JPEG |
 | 404 插画 | 16:9 | 同题图 | `web/src/assets/illustration/not-found.jpg` | 404 页，也用于文章不存在 |
+| 写作后台空校样 | 4:3 | 960 × 720 透明 WebP | `web/src/assets/illustration/studio-proof-empty.webp` | `/studio/new` 与草稿空校样；浅色直接落纸，深色置入纸色圆角卡片（D-039） |
 
-**不用在**：首页叙事（照片、相机贴纸、黏土像都按 D-038）、界面元素。亮蓝 `#0085FC` 只在图里，不进颜色 token。
+**不用在**：`/album` 摄影相册（按 `is_illustration` 标记自动排除）与界面元素（按钮、徽标、边框等）。亮蓝 `#0085FC` 只在图里，不进颜色 token。
 
-作者可通过 `PATCH /api/v1/uploads/manage/media/<媒体 ID>` 设置 `{"is_illustration": true}`。写作后台在 B3 接入这个设置。B2 相册按该标记排除插画。
+- **首页与文章切勿撞图**：已有文章（例如测试库中的 `#31` 多头台灯、`#33` 书页齿轮、`#35` 眼镜钥匙）的题图不长期复用到首页固定槽位，首页各栏按 `docs/HOME.md` 独立构思生成。
+- **skill 与参考图位置**：`~/Documents/skills/ink-wit-poster/`（包含 `SKILL.md`、`style-anchor.png`、`reference-function.png`、`reference-material.png`）。
+
+作者可通过 `PATCH /api/v1/uploads/manage/media/<媒体 ID>` 设置 `{"is_illustration": true}`。写作后台在 B3 接入这个设置。B2 相册按该标记排除插画。全屏灯箱（`MediaLightbox`）遇到 `is_illustration` 时同样采用 `--ps-illustration-matte` 纸卡衬底，防止深色模式下黑墨线直接浮在暗底上。
 
 ## 怎么生成
 
