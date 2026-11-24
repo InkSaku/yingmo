@@ -291,48 +291,6 @@ export function FountainNibIcon({ size = 14, className = '' }) {
   )
 }
 
-export function InkRuleStroke({ drawn = false, active = false, className = '' }) {
-  const gradId = 'canvas-ink-rule-grad'
-  const rootClass = ['canvas-ink-rule', drawn ? 'is-drawn' : '', active ? 'is-active' : '', className]
-    .filter(Boolean)
-    .join(' ')
-  return (
-    <svg
-      className={rootClass}
-      viewBox="0 0 720 8"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="720" y2="0">
-          <stop offset="0%" stopColor="currentColor" stopOpacity="0.18" />
-          <stop offset="7%" stopColor="currentColor" stopOpacity="0.72" />
-          <stop offset="76%" stopColor="currentColor" stopOpacity="0.54" />
-          <stop offset="100%" stopColor="currentColor" stopOpacity="0.06" />
-        </linearGradient>
-      </defs>
-      <path
-        className="canvas-ink-rule-guide"
-        d="M 0 4 H 720"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1"
-        vectorEffect="non-scaling-stroke"
-      />
-      <path
-        className="canvas-ink-rule-path"
-        d="M 0 4 H 720"
-        fill="none"
-        stroke={`url(#${gradId})`}
-        strokeWidth="1.25"
-        strokeLinecap="round"
-        pathLength="1"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  )
-}
-
 export function KeyCombo({ keys, className = '' }) {
   if (!keys?.length) return null
   return (

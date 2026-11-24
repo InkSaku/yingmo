@@ -101,13 +101,52 @@ export function dayDetail(value, now = new Date()) {
     : weekdayFormat.format(date)
 }
 
-// 写作后台稿纸眉头的读数：2026.11.23 与 14:32（北京时间）
+// 写作后台：稿纸眉头用中文数字写日期和字数，顶栏用 14:32 写落墨时间（北京时间）
 const clockFormat = new Intl.DateTimeFormat('zh-CN', { ...zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const CN_DIGITS = '零一二三四五六七八九'
+const CN_UNITS = ['', '十', '百', '千']
 
-export function ledgerDate(value) {
+// 0–9999：一千零五、三百二十、十二
+function chineseSection(n, leading) {
+  const digits = String(n).split('').map(Number)
+  let out = ''
+  let zero = false
+  digits.forEach((d, i) => {
+    const unit = CN_UNITS[digits.length - 1 - i]
+    if (d === 0) {
+      zero = out !== ''
+      return
+    }
+    if (zero) out += '零'
+    zero = false
+    out += leading && out === '' && d === 1 && unit === '十' ? '十' : CN_DIGITS[d] + unit
+  })
+  return out
+}
+
+export function chineseNumber(value) {
+  const n = Math.max(0, Math.floor(value))
+  if (n === 0) return '零'
+  if (n < 10000) return chineseSection(n, true)
+  const high = Math.floor(n / 10000)
+  const low = n % 10000
+  const rest = low === 0 ? '' : (low < 1000 ? '零' : '') + chineseSection(low, false)
+  return `${chineseSection(high, true)}万${rest}`
+}
+
+export function chineseDate(value) {
   const date = (value && toDate(value)) || new Date()
   const { year, month, day } = calendarDay(date)
-  return `${year}.${String(month).padStart(2, '0')}.${String(day).padStart(2, '0')}`
+  const now = calendarDay(new Date())
+  const head = year === now.year ? '' : `${String(year).split('').map((d) => '〇一二三四五六七八九'[d]).join('')}年`
+  return `${head}${chineseNumber(month)}月${chineseNumber(day)}日`
+}
+
+// 眉头的字数：一百以内写准数，再往上取整到十或百，前面加「约」
+export function chineseWordCount(count) {
+  if (!count) return '还没有字'
+  const rounded = count < 100 ? count : count < 1000 ? Math.floor(count / 10) * 10 : Math.floor(count / 100) * 100
+  return `${rounded === count ? '' : '约'}${chineseNumber(rounded)}字`
 }
 
 export function clockTime(value) {

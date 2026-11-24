@@ -3,9 +3,9 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { applyMarkdownFormat, extractMarkdownOutline, insertImagePlaceholders, measureTextareaRange } from '../../content/markdownEditing.js'
 import { continuationGapLabel, continuationLabel } from '../../data/continuations.js'
-import { clockTime, ledgerDate } from '../../data/feedFormat.js'
+import { chineseDate, chineseWordCount, clockTime } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
-import { changedCharCount, hasInvalidDraftSlug, studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
+import { hasInvalidDraftSlug, studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
 import { useNotebookImport } from '../../data/useNotebookImport.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
@@ -28,7 +28,6 @@ import {
   CoverImageIcon,
   ExternalLinkIcon,
   HeadingIcon,
-  InkRuleStroke,
   ItalicIcon,
   LinkIcon,
   MathIcon,
@@ -49,14 +48,14 @@ import { QuickInsertPopover, StudioSource } from '../../ui/StudioSource.jsx'
 
 const NARROW_QUERY = '(max-width: 960px)'
 const WRITING_FONT_KEY = 'yingmo-studio-font'
-const WRITING_FONT_LABEL = { sans: '无衬线', serif: '宋体', mono: '等宽' }
 
 function readWritingFont() {
   try {
     const saved = localStorage.getItem(WRITING_FONT_KEY)
-    return saved === 'serif' || saved === 'mono' ? saved : 'sans'
+    // 稿纸上默认用宋体书写，和文章阅读页一致（D-021、D-045）
+    return saved === 'sans' || saved === 'mono' ? saved : 'serif'
   } catch {
-    return 'sans'
+    return 'serif'
   }
 }
 
@@ -123,9 +122,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const [writingFont, setWritingFont] = useState(readWritingFont)
   const [scrolled, setScrolled] = useState(() => (typeof window !== 'undefined' ? window.scrollY > 20 : false))
   const [typingQuiet, setTypingQuiet] = useState(false)
-  const [titleFocused, setTitleFocused] = useState(false)
-  const [bodyFocused, setBodyFocused] = useState(false)
-  const [baselineBody, setBaselineBody] = useState(null)
   const [justPublished, setJustPublished] = useState(false)
   const lastStatus = useRef(null)
 
@@ -152,12 +148,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         ? `已落墨 · ${savedAt}`
         : studioSaveLabel(studio)
   const published = post?.status === 'published'
-  const changedChars = useMemo(
-    () => (baselineBody === null ? 0 : changedCharCount(baselineBody, form.body)),
-    [baselineBody, form.body],
-  )
-  const inkRuleDrawn = Boolean(form.title.trim() || form.body.trim() || titleFocused || bodyFocused)
-  const inkRuleActive = titleFocused || bodyFocused
 
   const overlayOpen = drawer.open || paletteOpen || Boolean(dialog) || gutterInsertOpen || footerInsertOpen
   const hasAlert = Boolean(
@@ -173,10 +163,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     || notebook.progress,
   )
   const isTypingFaded = typingQuiet && !overlayOpen && !hasAlert
-
-  useEffect(() => {
-    if (!loading && !loadError && baselineBody === null) setBaselineBody(form.body)
-  }, [loading, loadError, baselineBody, form.body])
 
   useEffect(() => {
     const status = post?.status ?? null
@@ -657,12 +643,12 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
             <ArrowLeftIcon size={14} className="studio-back-arrow" />
             <span>文章</span>
           </Link>
-          <span className="canvas-bar-divider" aria-hidden="true" />
-          <p className="studio-save-status" data-tone={saveTone} role="status">
-            <StudioInkstone tone={saveTone} activity={form.body} />
-            <span>{saveStatusText}</span>
-          </p>
         </div>
+
+        <p className="studio-save-status canvas-bar-center" data-tone={saveTone} role="status">
+          <StudioInkstone tone={saveTone} activity={form.body} />
+          <span>{saveStatusText}</span>
+        </p>
 
         <div className="canvas-bar-right">
           <button
@@ -819,29 +805,11 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
           </div>
 
           <div className="canvas-sheet">
-            <div className="canvas-masthead" data-sealed={published || undefined} aria-label="稿件读数">
-              <p className="canvas-masthead-row">
-                <span>
-                  <b>{post?.id ? `稿号 YM-${String(post.id).padStart(4, '0')}` : '新稿 · 稿号待定'}</b>
-                  {post && <> · <span>存稿 {post.edit_version} 次</span></>}
-                  {' · '}
-                  <span>
-                    {published
-                      ? `${post.visibility === 'private' ? '仅自己 · ' : ''}已发表 ${ledgerDate(post.published_at)}`
-                      : '草稿'}
-                  </span>
-                </span>
-                <span>{stats.count.toLocaleString('zh-CN')} 字{stats.readingMinutes > 0 ? ` · 约 ${stats.readingMinutes} 分钟` : ''}</span>
-              </p>
-              <p className="canvas-masthead-row">
-                <span>
-                  <span className="canvas-masthead-tick" data-on={dirty || undefined} aria-hidden="true" />
-                  这次改了 <b>{changedChars.toLocaleString('zh-CN')}</b> 字 · {savedAt ? `${savedAt} 落墨` : '尚未落墨'}
-                </span>
-                <span>起笔 {ledgerDate(post?.created_at)} · {WRITING_FONT_LABEL[writingFont] ?? '无衬线'}书写</span>
-              </p>
-              {published && <StudioSeal stamping={justPublished} />}
-            </div>
+            {justPublished && <StudioSeal stamping />}
+            <p className="canvas-masthead">
+              <span>{chineseDate(published ? post.published_at : post?.created_at)} · {published ? '发表' : '起笔'}</span>
+              <span>{chineseWordCount(stats.count)}</span>
+            </p>
             <div className="canvas-cover-zone">
               {cover ? (
                 <figure
@@ -898,8 +866,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 value={form.title}
                 placeholder="无题"
                 data-long={form.title.length > 48 || undefined}
-                onFocus={() => setTitleFocused(true)}
-                onBlur={() => setTitleFocused(false)}
                 onChange={(event) => {
                   setValidation('')
                   markTyping()
@@ -914,9 +880,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               />
             </label>
 
-            <div className="canvas-ink-rule-wrap" aria-hidden="true">
-              <InkRuleStroke drawn={inkRuleDrawn} active={inkRuleActive} />
-            </div>
+            <span className="canvas-title-dash" aria-hidden="true" />
 
             <StudioSource
               form={form}
@@ -930,7 +894,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               onPickImages={pickBodyImages}
               onPickNotebook={pickNotebook}
               onTypingActivity={markTyping}
-              onFocusChange={setBodyFocused}
               insertOpen={gutterInsertOpen}
               onInsertOpenChange={setGutterInsertOpen}
             />

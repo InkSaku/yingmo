@@ -409,54 +409,26 @@
   font-size: .78rem;
 }
 
-/* 稿纸眉头：排字房读数。稿号、存稿次数、这次改了多少字、几点落墨，下面一道发丝线 */
+/* 稿纸眉头：中文日期与字数，像信笺抬头 */
 .canvas-masthead {
-  position: relative;
-  display: grid;
-  gap: 3px;
-  margin: 0 0 clamp(1.15rem, 2.6vw, 1.9rem);
-  padding-block-end: .7rem;
-  border-block-end: 1px solid var(--ps-hairline);
-  color: var(--ps-text-muted);
-  font: 500 .72rem/1.55 var(--ps-font-mono);
-  letter-spacing: .02em;
-  font-variant-numeric: tabular-nums;
-}
-.canvas-masthead-row {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 2px 1rem;
-  margin: 0;
-}
-.canvas-masthead b {
-  color: var(--ps-text);
-  font-weight: 600;
-}
-.canvas-masthead-row > span > :is(b, span) {
-  white-space: nowrap;
-}
-.canvas-masthead-tick {
-  display: inline-block;
-  inline-size: 6px;
-  block-size: 6px;
-  margin-inline-end: 6px;
-  border-radius: 50%;
-  background: var(--ps-text-muted);
-  vertical-align: 1px;
-  transition: background-color .3s ease;
-}
-.canvas-masthead-tick[data-on] {
-  background: var(--ps-crayon-red);
+  gap: .4rem 1rem;
+  margin: 0 0 clamp(1.75rem, 4vw, 2.75rem);
+  color: var(--ps-text-muted);
+  font: 400 .82rem/1.6 var(--ps-font-reading-serif);
+  letter-spacing: .14em;
 }
 
-/* 钤印：发表后留在眉头；桌面放在稿纸右侧页边，窄屏和展开校样时收进眉头右上角 */
+/* 钤印：只在这次打开里首次发布的那一刻盖在稿纸右上角 */
 .studio-seal {
   position: absolute;
-  inset-block-start: -14px;
-  inset-inline-end: -104px;
-  inline-size: 78px;
-  block-size: 78px;
+  z-index: 2;
+  inset-block-start: clamp(12px, 1.8vw, 22px);
+  inset-inline-end: clamp(12px, 1.8vw, 22px);
+  inline-size: clamp(48px, 5vw, 66px);
+  block-size: clamp(48px, 5vw, 66px);
   transform: rotate(-7deg);
   pointer-events: none;
 }
@@ -482,7 +454,7 @@
 }
 .studio-seal[data-stamping] { animation: studio-seal-stamp .78s cubic-bezier(.3, .7, .2, 1) both; }
 .studio-seal[data-stamping] .studio-seal-halo { animation: studio-seal-halo .9s var(--ps-ease-out) .38s both; }
-.canvas-masthead:has(.studio-seal[data-stamping]) { animation: studio-seal-press .78s ease both; }
+.canvas-sheet:has(> .studio-seal[data-stamping]) { animation: studio-seal-press .78s ease both; }
 @keyframes studio-seal-stamp {
   0% { opacity: 0; transform: translateY(-18px) scale(1.75) rotate(-15deg); filter: blur(2px); }
   48% { opacity: 1; transform: translateY(0) scale(.93) rotate(-7deg); filter: blur(0); }
@@ -498,12 +470,6 @@
   48% { transform: translateY(1.5px); }
   70%, 100% { transform: none; }
 }
-@media (max-width: 1180px) {
-  .canvas-masthead[data-sealed] { padding-inline-end: 64px; }
-  .studio-seal { inset-block-start: -8px; inset-inline-end: 0; inline-size: 54px; block-size: 54px; }
-}
-.canvas-stage[data-proof="open"] .canvas-masthead[data-sealed] { padding-inline-end: 64px; }
-.canvas-stage[data-proof="open"] .studio-seal { inset-block-start: -8px; inset-inline-end: 0; inline-size: 54px; block-size: 54px; }
 
 /* Ghost 式轻题图区 */
 .canvas-cover-zone {
@@ -657,38 +623,14 @@
   color: var(--ps-text);
 }
 
-/* 标题与正文间钢笔划墨分隔线 */
-.canvas-ink-rule-wrap {
-  margin: 0 0 clamp(1.05rem, 2.15vw, 1.55rem);
-}
-.canvas-ink-rule {
+/* 标题下一小段墨线 */
+.canvas-title-dash {
   display: block;
-  inline-size: 100%;
-  block-size: 8px;
-  color: var(--ps-ink);
-  overflow: visible;
-}
-.canvas-ink-rule-guide {
-  opacity: .12;
-  transition: opacity .24s ease;
-}
-.canvas-ink-rule.is-active .canvas-ink-rule-guide {
-  opacity: .18;
-}
-.canvas-ink-rule-path {
-  opacity: 0;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  transition:
-    stroke-dashoffset .52s cubic-bezier(.22, 1, .36, 1),
-    opacity .26s ease;
-}
-.canvas-ink-rule.is-drawn .canvas-ink-rule-path {
-  opacity: .72;
-  stroke-dashoffset: 0;
-}
-.canvas-ink-rule.is-drawn.is-active .canvas-ink-rule-path {
-  opacity: .96;
+  inline-size: 44px;
+  block-size: 2px;
+  margin: clamp(1.4rem, 3vw, 1.9rem) 0 clamp(1.6rem, 3.4vw, 2.2rem);
+  border-radius: 1px;
+  background: var(--ps-ink);
 }
 
 /* 正文自增长区与左侧钢笔尖 / + 触发点 */
@@ -888,49 +830,6 @@
   --ink-mark: color-mix(in srgb, var(--ps-text-muted) 72%, transparent);
   --ink-math: color-mix(in srgb, var(--ps-crayon-blue) 62%, var(--ps-text));
   --ink-band-bleed: 14px;
-  --ink-rule: color-mix(in srgb, var(--ps-crayon-blue) 13%, transparent);
-  --ink-margin: color-mix(in srgb, var(--ps-crayon-red) 34%, transparent);
-  /* 横线稿纸：着墨层每行等高，所以横线永远压在每行字下面 */
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0 calc(1lh - .3em),
-    var(--ink-rule) calc(1lh - .3em) calc(1lh - .3em + 1px),
-    transparent calc(1lh - .3em + 1px) 1lh
-  );
-}
-/* 朱红页边线 */
-.canvas-body-grid[data-inked]::after {
-  position: absolute;
-  inset-block: -.4em 0;
-  inset-inline-start: -22px;
-  inline-size: 1px;
-  background: var(--ink-margin);
-  content: "";
-  pointer-events: none;
-}
-/* 页边分节号：每个二级标题记一节，像账本的栏号 */
-.canvas-ink-layer {
-  counter-reset: ym-section;
-}
-.ink-line[data-kind="heading"][data-level="2"] {
-  counter-increment: ym-section;
-}
-.ink-line[data-kind="heading"][data-level="2"]::before {
-  position: absolute;
-  inset-inline-end: calc(100% + 54px);
-  inset-block-start: .5em;
-  color: var(--ps-text-muted);
-  content: "§ " counter(ym-section, decimal-leading-zero);
-  font: 500 .66rem/1.4 var(--ps-font-mono);
-  letter-spacing: .02em;
-  -webkit-text-stroke-width: 0;
-  white-space: nowrap;
-}
-@media (max-width: 960px) {
-  .ink-line[data-kind="heading"][data-level="2"]::before { display: none; }
-}
-.canvas-stage[data-proof="open"] .ink-line[data-kind="heading"][data-level="2"]::before {
-  display: none;
 }
 .canvas-body-grid[data-inked] .canvas-body-input,
 .canvas-body-grid[data-inked] .canvas-body-input::selection {
@@ -947,14 +846,6 @@
 .ink-line[data-kind="heading"] {
   color: var(--ps-text);
   -webkit-text-stroke: .5px currentColor;
-}
-.ink-line[data-kind="heading"][data-level="2"]::after {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: .2em;
-  block-size: 1px;
-  background: var(--ps-hairline);
-  content: "";
 }
 .ink-line[data-kind="quote"] {
   color: var(--ps-text-muted);
@@ -2448,7 +2339,6 @@
 
 @media (max-width: 640px) {
   .canvas-body-grid[data-inked] { --ink-band-bleed: 10px; }
-  .canvas-body-grid[data-inked]::after { inset-inline-start: -11px; }
   .canvas-palette-trigger { display: none; }
   .canvas-bar {
     gap: 6px 8px;
@@ -2497,8 +2387,6 @@
     .studio-back,
     .studio-back-arrow,
     .studio-visibility-option span,
-    .canvas-ink-rule-guide,
-    .canvas-ink-rule-path,
     .canvas-trigger-glyph,
     .canvas-ink-caret,
     .studio-note-input,
@@ -2543,6 +2431,116 @@
 @media (prefers-reduced-motion: reduce) {
   .studio-seal[data-stamping],
   .studio-seal[data-stamping] .studio-seal-halo,
-  .canvas-masthead:has(.studio-seal[data-stamping]) { animation: none; }
-  .studio-inkstone-ring, .studio-inkstone-drop, .canvas-masthead-tick { transition: none; }
+  .canvas-sheet:has(> .studio-seal[data-stamping]) { animation: none; }
+  .studio-inkstone-ring, .studio-inkstone-drop { transition: none; }
+}
+
+/* ───────── 写作页 · 书桌上的一张稿纸（D-045） ───────── */
+/* 桌面暗一档，正文写在一张有厚度的纸上，后面垫着另一张；按钮都留在纸外 */
+.studio.studio--canvas {
+  --desk: var(--ps-paper-raised);
+  --sheet: var(--ps-paper-sticker);
+  --sheet-under: color-mix(in srgb, var(--ps-paper-raised) 45%, var(--ps-paper-sticker));
+  --proof-sheet: var(--ps-paper);
+  --sheet-shadow: 0 1px 1px rgb(60 45 20 / 6%), 0 14px 28px -14px rgb(60 45 20 / 22%), 0 48px 90px -48px rgb(60 45 20 / 30%);
+  --sheet-under-shadow: 0 10px 24px -14px rgb(60 45 20 / 30%);
+  background: var(--desk);
+}
+:root[data-theme="dark"] .studio.studio--canvas {
+  --desk: var(--ps-paper);
+  --sheet: var(--ps-paper-raised);
+  --sheet-under: color-mix(in srgb, var(--ps-paper) 50%, var(--ps-paper-raised));
+  --proof-sheet: color-mix(in srgb, var(--ps-paper) 40%, var(--ps-paper-raised));
+  --sheet-shadow: 0 1px 1px rgb(0 0 0 / 30%), 0 14px 28px -14px rgb(0 0 0 / 55%), 0 48px 90px -48px rgb(0 0 0 / 70%);
+  --sheet-under-shadow: 0 10px 24px -14px rgb(0 0 0 / 50%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .studio.studio--canvas {
+    --desk: var(--ps-paper);
+    --sheet: var(--ps-paper-raised);
+    --sheet-under: color-mix(in srgb, var(--ps-paper) 50%, var(--ps-paper-raised));
+    --proof-sheet: color-mix(in srgb, var(--ps-paper) 40%, var(--ps-paper-raised));
+    --sheet-shadow: 0 1px 1px rgb(0 0 0 / 30%), 0 14px 28px -14px rgb(0 0 0 / 55%), 0 48px 90px -48px rgb(0 0 0 / 70%);
+    --sheet-under-shadow: 0 10px 24px -14px rgb(0 0 0 / 50%);
+  }
+}
+
+/* 顶栏浮在桌面上：左边返回，中间研墨环，右边操作 */
+.studio--canvas .canvas-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  background: color-mix(in srgb, var(--desk) 88%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.canvas-bar-center {
+  justify-self: center;
+  min-inline-size: 0;
+}
+.studio--canvas .canvas-bar-right { justify-self: end; }
+
+/* 稿纸 */
+.canvas-stage[data-proof="closed"] {
+  max-inline-size: calc(54rem + 2 * var(--ps-gutter));
+  padding-block-start: clamp(.75rem, 2.4vh, 1.5rem);
+}
+.canvas-writing-col {
+  position: relative;
+  isolation: isolate;
+}
+.canvas-sheet {
+  position: relative;
+  padding: clamp(2.25rem, 7vw, 5.5rem) clamp(1.4rem, 8vw, 6.5rem) clamp(3rem, 8vw, 6rem);
+  border-radius: 6px;
+  background: var(--sheet);
+  box-shadow: var(--sheet-shadow);
+}
+.canvas-sheet::before {
+  position: absolute;
+  z-index: -1;
+  /* 只错开不旋转：长文的纸很高，转一点角度两侧就会伸出去很多 */
+  inset: 9px -5px -9px 5px;
+  border-radius: 6px;
+  background: var(--sheet-under);
+  box-shadow: var(--sheet-under-shadow);
+  content: "";
+}
+@media (min-width: 961px) {
+  .canvas-stage[data-proof="open"] .canvas-sheet { padding-inline: clamp(1.6rem, 4vw, 3.5rem); }
+}
+.studio--canvas .canvas-proof-col { background-color: var(--proof-sheet); }
+
+/* 题图居中，像版画贴在纸上 */
+.canvas-cover-zone { margin-block-end: clamp(1.5rem, 3.4vw, 2.25rem); }
+.canvas-cover-figure { margin-inline: auto; }
+.canvas-cover-figure[data-illustration="true"] { max-inline-size: 20rem; }
+
+/* 标题与正文用宋体 */
+.canvas-title-field textarea {
+  font-family: var(--ps-font-reading-serif);
+  font-size: clamp(1.9rem, 3.4vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: .04em;
+}
+.canvas-title-field textarea[data-long="true"] {
+  font-size: clamp(1.6rem, 2.6vw, 2.05rem);
+  line-height: 1.36;
+}
+.canvas-body-grid[data-font="serif"] {
+  font-size: 1.125rem;
+  line-height: 2.05;
+  letter-spacing: .02em;
+}
+
+@media (max-width: 640px) {
+  .canvas-stage[data-proof="closed"],
+  .canvas-stage[data-proof="open"] {
+    padding-inline: max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px));
+  }
+  .canvas-sheet { padding: 1.9rem 1.25rem 2.5rem; border-radius: 4px; }
+  .canvas-sheet::before { inset: 7px -3px -7px 3px; border-radius: 4px; }
+  .studio--canvas .canvas-bar { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .canvas-bar-center > span:last-child { display: none; }
+  .canvas-sheet:has(> .studio-seal) .canvas-masthead { padding-inline-end: 48px; }
 }
