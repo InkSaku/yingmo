@@ -1,0 +1,61 @@
+# 上线准备
+
+## 反向代理
+
+Caddy 接收站点的 HTTPS 请求，转发给本机 Gunicorn。Flask 返回页面、Vite 构建资源、接口和分享图。首页 HTML 使用 `SITE_URL` 生成绝对地址。文章和相册使用通用 HTML，内容及读者图片由登录后的接口提供。Gunicorn 监听 `127.0.0.1:8000`，Flask 信任这一层代理的转发头。[Caddy 反向代理文档](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
+
+从仓库根目录构建前端并检查代理配置。将示例域名换成站点域名。
+
+```sh
+(cd web && npm ci && npm run check)
+export YINGMO_SITE_ADDRESS=blog.example.com
+caddy validate --config deploy/Caddyfile --adapter caddyfile
+```
+
+部署时保留 `web/dist`、`web/public/mark.svg` 和 `web/src/assets/story/ink/hero-study.jpg`。Caddy 进程需要读取 `deploy/Caddyfile` 及 `YINGMO_SITE_ADDRESS`。上游端口变化时，同步设置 `YINGMO_UPSTREAM` 与 Gunicorn 的 `BIND`。
+
+在 Gunicorn 和迁移命令的进程环境中设置以下配置。
+
+- `BIND=127.0.0.1:8000`、`TRUST_PROXY_COUNT=1`、`APP_ENV=production`。`SITE_URL` 和 `CORS_ORIGINS` 使用最终的 HTTPS 站点地址。
+- `DATABASE_URL` 使用 `mysql+pymysql://` 并包含 `charset=utf8mb4`。`RATELIMIT_STORAGE_URI` 使用共享存储。
+- `MEDIA_STORAGE_BACKEND=s3`，并配置私有存储桶和访问凭据。`MAIL_BACKEND=smtp`，并配置使用 TLS 的邮件服务。
+- `SECRET_KEY` 与 `JWT_SECRET_KEY` 分别设置不同的值，各至少 32 字节。
+
+环境变量就绪后，从 `api/` 执行迁移，再启动 Gunicorn。全新站点使用 `flask --app run.py create-admin` 建立作者账号。
+
+```sh
+flask --app run.py db upgrade
+gunicorn -c gunicorn.conf.py run:app
+```
+
+从仓库根目录启动 Caddy。
+
+```sh
+caddy run --config deploy/Caddyfile --adapter caddyfile
+```
+
+正式站点启动后，从外部网络检查 `/api/v1/health`、首页分享图及微信卡片。用读者和作者会话复验登录、令牌刷新、已发布文章和媒体的访问权限。主机地区、域名和正式服务待维护者确定。
+
+## 备份与恢复
+
+备份归档包含账户、稿件、原图和派生媒体，按私有数据保管。在应用停止写入期间备份与恢复，以保持数据库和媒体存储一致。恢复会覆盖目标库中的应用表及归档中的同名媒体。先迁移目标库至与备份对应的应用版本，再校验和恢复。
+
+在 `api/` 下激活虚拟环境后执行下列命令。演练创建两个临时 SQLite 文件及各自的媒体目录。
+
+```sh
+work=$(mktemp -d "${TMPDIR:-/tmp}/yingmo-backup.XXXXXX")
+export APP_ENV=development MAIL_BACKEND=console MEDIA_STORAGE_BACKEND=local
+export RATELIMIT_STORAGE_URI=memory://
+export DATABASE_URL="sqlite+pysqlite:///$work/source.db" UPLOAD_ROOT="$work/source-media"
+flask --app run.py db upgrade
+flask --app run.py create-admin
+python scripts/seed_demo.py
+flask --app run.py backup-create --output "$work/yingmo.zip"
+
+export DATABASE_URL="sqlite+pysqlite:///$work/restored.db" UPLOAD_ROOT="$work/restored-media"
+flask --app run.py db upgrade
+flask --app run.py backup-verify --input "$work/yingmo.zip"
+flask --app run.py backup-restore --input "$work/yingmo.zip" --confirm RESTORE
+```
+
+恢复后确认作者可以登录、已发布文章可以打开、派生图和原图按角色授权。命令输出的文件数包含 `database.json`。演练中 11 张应用表逐行一致，72 个媒体文件逐字节一致。

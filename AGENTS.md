@@ -53,7 +53,7 @@ mv reference/legacy/.claude reference/legacy/.claude.legacy
 
 ### 3. 界面
 
-- 所有界面工作先加载 **`paper-story-ui`** skill（Claude Code 用户目录 `~/.claude/skills/paper-story-ui/`），遵守它的骨架与皮肤规则。没有这个 skill 的 agent，读该目录下的 `SKILL.md` 与 `references/`。
+- 所有界面工作先加载 **`paper-story-ui`** skill（骨架、滚动剧场与纸/夜皮肤；Claude Code 用户目录 `~/.claude/skills/paper-story-ui/`，或直接读其 `SKILL.md` 与 `references/`）；涉及**交互组件、按钮、工具栏、弹层、图标或微交互**时，同时加载项目内置的 **`ink-cut-ui`** skill（`.agents/skills/ink-cut-ui/SKILL.md`），先看 `assets/` 视觉基准图再动手，杜绝 1.45px 细线通用图标与灰药丸泛滥。
 - 滚动剧场只用在首页 `/`，最多 2 个；其余页面只用皮肤、首屏落定与 22px reveal（D-020 变更）。
 - 首页的全暖纸透明粗墨物件（`.webp`，保留 `hero-study.jpg` 作分享图）、贴纸与黏土像按 `docs/HOME.md`（D-038、D-041）；文章题图、分享卡片与 404 的插画用作者的 `ink-wit-poster` 墨线画风，按 `docs/ILLUSTRATION.md`（D-039）。实拍照片留在 `/album` 与正文配图中，不与插画混用。
 - 样式只有一套来源：`web/src/styles/` 的 tokens（浅色 + 深色）。`paper.css` 只放样板的通用组件（`ps-` 前缀），映墨自己的页面样式放在各自的样式文件里，类名不用 `ps-` 前缀。不用 Tailwind，不用图标库（用 Unicode 箭头与自绘 SVG），不为单页另造颜色、按钮或页头。

@@ -10,6 +10,7 @@
 | 文章题图 | 16:9 | 长边至少 1536px，能放大到 2400px 更好 | 上传并标记为插画，设为这一篇的封面 | 文章页卷首；`/posts` 文章列表条目 |
 | 分享卡片 | 横版 + 1:1 | 后端从题图生成，不另外出图 | 自动 | 横版给 `og:image`；方图给微信对话里的小缩略图；输出 JPEG |
 | 404 插画 | 16:9 | 同题图 | `web/src/assets/illustration/not-found.jpg` | 404 页，也用于文章不存在 |
+| 搜索未命中插画 | 16:9 | 1280 × 714 WebP | `web/src/assets/illustration/search-empty.webp` | `/search` 零结果空境（放大镜滤字网）；浅色叠纸，深色装裱暖纸展垫（D-039） |
 | 写作后台空校样 | 4:3 | 960 × 720 透明 WebP | `web/src/assets/illustration/studio-proof-empty.webp` | `/studio/new` 与草稿空校样；浅色直接落纸，深色置入纸色圆角卡片（D-039） |
 
 **不用在**：`/album` 摄影相册（按 `is_illustration` 标记自动排除）与界面元素（按钮、徽标、边框等）。亮蓝 `#0085FC` 只在图里，不进颜色 token。
