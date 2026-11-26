@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { READING_FONTS, READING_SIZES } from '../data/useReadingSettings.js'
+import { StudioInkMark } from './StudioInkMarks.jsx'
 
 const wideQuery = '(min-width: 1170px)'
 const isWide = () => window.matchMedia(wideQuery).matches
@@ -106,7 +107,10 @@ export function ArticleOutline({ outline }) {
   return wide
     ? <aside className="article-outline"><p>目录</p>{links}</aside>
     : <details className="article-outline" onKeyDown={closeOnEscape}>
-        <summary className="ps-chip article-tool-toggle">目录</summary>
+        <summary className="wood-tool-btn article-tool-toggle">
+          <StudioInkMark name="list" size={19} />
+          <span>目录</span>
+        </summary>
         {links}
       </details>
 }
@@ -116,9 +120,9 @@ function ReadingChoice({ label, options, selected, onSelect }) {
   return (
     <fieldset>
       <legend>{label}</legend>
-      <div className="ps-tabs">
+      <div className="wood-seg">
         {options.map(({ value, label }) => (
-          <label className="ps-tab article-setting-option" key={value} data-value={value}>
+          <label className="wood-seg-btn article-setting-option" key={value} data-value={value}>
             <input type="radio" name={name} value={value} checked={selected === value}
               className="ps-sr-only" onChange={() => onSelect(value)} />
             <span>{label}</span>
@@ -164,7 +168,10 @@ export function ReadingProgress({ targetRef }) {
 export function ReadingSettings({ size, font, setSize, setFont }) {
   return (
     <details className="article-settings" onKeyDown={closeOnEscape}>
-      <summary className="ps-chip article-tool-toggle">阅读设置</summary>
+      <summary className="wood-tool-btn article-tool-toggle">
+        <StudioInkMark name="settings" size={19} />
+        <span>阅读设置</span>
+      </summary>
       <div className="article-setting-panel">
         <ReadingChoice label="字号" options={READING_SIZES} selected={size} onSelect={setSize} />
         <ReadingChoice label="字形" options={READING_FONTS} selected={font} onSelect={setFont} />

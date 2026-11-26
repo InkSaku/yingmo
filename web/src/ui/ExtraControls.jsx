@@ -96,14 +96,16 @@ export function Tabs({ items, value, onChange, label }) {
   )
 }
 
-export function Dialog({ open, onClose, title, children, className = '', dismissible = true }) {
+export function Dialog({ open, onClose, title, icon, children, className = '', dismissible = true }) {
   const dialog = useRef(null)
+  const heading = useRef(null)
   const titleId = useId()
 
   useLayoutEffect(() => {
     const element = dialog.current
     if (!open) return
     element.showModal()
+    heading.current?.focus({ preventScroll: true })
     return () => {
       if (element.open) element.close()
     }
@@ -131,8 +133,11 @@ export function Dialog({ open, onClose, title, children, className = '', dismiss
     >
       <div className="ui-dialog__body">
         <header className="ui-dialog__header">
-          <h2 id={titleId}>{title}</h2>
-          <Button variant="quiet" aria-label="关闭" disabled={!dismissible} onClick={requestClose}>×</Button>
+          <div className="ui-dialog__heading">
+            {icon && <span className="ui-dialog__icon" aria-hidden="true">{icon}</span>}
+            <h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>
+          </div>
+          <Button variant="quiet" className="ui-dialog__close" aria-label="关闭" disabled={!dismissible} onClick={requestClose}>×</Button>
         </header>
         {children}
       </div>

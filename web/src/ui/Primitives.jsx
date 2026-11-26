@@ -108,7 +108,7 @@ export function CameraSticker({ className = '', tilt = '-8deg' }) {
   )
 }
 
-export function NibSticker({ className = '', tilt = '-8deg' }) {
+export function NibSticker({ className = '', tilt = '-8deg', dotColor = '#2968D8', dotRadius = 3.5 }) {
   const body = 'M59 15C51 25 34 43 24 58L34 84V106Q34 111 40 111H78Q84 111 84 106V84L94 58C84 43 67 25 59 15Z'
   return (
     <StickerFrame className={`sticker--nib ${className}`} tilt={tilt} viewBox="0 0 118 124" label="nib">
@@ -121,15 +121,15 @@ export function NibSticker({ className = '', tilt = '-8deg' }) {
           <path d="M59 16V57M36 58C40 51 46 44 50 40M43 91H75M43 97H75M47 103H71"
             stroke="#FAF8F0" strokeWidth="2.5" strokeLinecap="round" />
           <circle cx="59" cy="59" r="7.5" fill="#FAF8F0" />
-          <circle cx="77" cy="78" r="3.5" fill="#2968D8" />
+          <circle cx="77" cy="78" r={dotRadius} fill={dotColor} />
         </>
       )}
     </StickerFrame>
   )
 }
 
-/* 墨：一滴墨。首页骑在昼夜分界线上，写作后台放在标题旁 */
-export function InkDropSticker({ className = '', tilt = '8deg' }) {
+/* 墨：一滴墨。首页骑在昼夜分界线上，写作后台放在标题旁，写作页顶栏状态胶囊以蜡笔点色标示存稿状态 */
+export function InkDropSticker({ className = '', tilt = '8deg', dotColor = '#DF3E2D', dotRadius = 5 }) {
   return (
     <StickerFrame className={`sticker--ink ${className}`} tilt={tilt} viewBox="0 0 100 124" label="ink">
       {(stipple) => (
@@ -138,10 +138,19 @@ export function InkDropSticker({ className = '', tilt = '8deg' }) {
           <path d="M50 17C55 25 67 41 75 55C83 68 86 77 85 86C84 101 69 110 50 110C31 110 16 101 15 86C14 77 17 68 25 55C33 41 45 25 50 17Z" fill="#181817" />
           <path d="M50 17C55 25 67 41 75 55C83 68 86 77 85 86C84 101 69 110 50 110C31 110 16 101 15 86C14 77 17 68 25 55C33 41 45 25 50 17Z" fill={stipple} />
           <path d="M30 84C30 74 35 64 41 56" stroke="#FAF8F0" strokeWidth="4" strokeLinecap="round" />
-          <circle cx="62" cy="92" r="5" fill="#DF3E2D" />
+          <circle cx="62" cy="92" r={dotRadius} fill={dotColor} />
         </>
       )}
     </StickerFrame>
+  )
+}
+
+export function KeyCombo({ keys, className = '' }) {
+  if (!keys?.length) return null
+  return (
+    <span className={`studio-keycombo ${className}`.trim()} aria-hidden="true">
+      {keys.map((key) => <kbd key={key} className="studio-keycap">{key}</kbd>)}
+    </span>
   )
 }
 

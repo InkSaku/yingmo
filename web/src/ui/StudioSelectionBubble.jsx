@@ -1,14 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { measureTextareaRange } from '../content/markdownEditing.js'
-import {
-  BoldIcon,
-  CodeIcon,
-  HeadingIcon,
-  ItalicIcon,
-  LinkIcon,
-  MathIcon,
-  QuoteIcon,
-} from './StudioIcons.jsx'
+import { StudioInkMark } from './StudioInkMarks.jsx'
 
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)'
 
@@ -25,16 +17,16 @@ function getFinePointerSnapshot() {
 }
 
 const INLINE_ITEMS = [
-  { action: 'bold', label: '加粗', title: '加粗 (⌘B)', Icon: BoldIcon },
-  { action: 'italic', label: '斜体', title: '斜体 (⌘I)', Icon: ItalicIcon },
-  { action: 'link', label: '链接', title: '链接 (Shift ⌘ K)', Icon: LinkIcon },
+  { action: 'bold', label: '加粗', title: '加粗 (⌘B)' },
+  { action: 'italic', label: '斜体', title: '斜体 (⌘I)' },
+  { action: 'link', label: '链接', title: '链接 (Shift ⌘ K)' },
 ]
 
 const BLOCK_ITEMS = [
-  { action: 'heading', label: '二级标题', title: '二级标题 (##)', Icon: HeadingIcon },
-  { action: 'quote', label: '引用', title: '引用 (>)', Icon: QuoteIcon },
-  { action: 'code', label: '代码块', title: '代码块', Icon: CodeIcon },
-  { action: 'math', label: '数学公式', title: '数学公式 ($$)', Icon: MathIcon },
+  { action: 'heading', label: '二级标题', title: '二级标题 (##)' },
+  { action: 'quote', label: '引用', title: '引用 (>)' },
+  { action: 'code', label: '代码块', title: '代码块' },
+  { action: 'math', label: '数学公式', title: '数学公式 ($$)' },
 ]
 
 export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }) {
@@ -64,12 +56,12 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
         return
       }
       const viewportWidth = window.innerWidth || 1024
-      const margin = Math.min(168, viewportWidth / 2 - 12)
+      const margin = Math.min(180, viewportWidth / 2 - 12)
       const left = Math.max(margin, Math.min(viewportWidth - margin, measured.centerX))
       const placement = measured.top < 78 ? 'bottom' : 'top'
       const top = placement === 'bottom'
-        ? Math.min(window.innerHeight - 56, measured.bottom + 11)
-        : Math.max(12, measured.top - 11)
+        ? Math.min(window.innerHeight - 56, measured.bottom + 12)
+        : Math.max(12, measured.top - 12)
       setCoords({ left, top, placement })
     }
 
@@ -114,7 +106,7 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
 
   if (disabled || !finePointer || !coords) return null
 
-  function renderButton({ action, label, title, Icon }) {
+  function renderButton({ action, label, title }) {
     return (
       <button
         key={action}
@@ -125,7 +117,7 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => onFormat(action)}
       >
-        <Icon size={15} />
+        <StudioInkMark name={action} size={23} />
       </button>
     )
   }

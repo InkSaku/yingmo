@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-const COPY_LABEL = { copying: '复制中…', copied: '已复制', failed: '复制失败' }
+const COPY_LABEL = { copying: '复制中…', copied: '已复制 ✓', failed: '复制失败' }
 
 async function copyText(text) {
   if (navigator.clipboard?.writeText) {
@@ -72,7 +72,13 @@ export function CodeBlock({ code, language }) {
     <div className="content-code" data-output={isOutput || undefined}>
       <div className="content-code-toolbar">
         <span>{label}</span>
-        <button type="button" className="ps-chip content-code-copy" aria-disabled={feedback === 'copying'} onClick={copy}>
+        <button
+          type="button"
+          className="wood-mini-btn content-code-copy"
+          data-state={feedback === 'copied' ? 'ok' : undefined}
+          aria-disabled={feedback === 'copying'}
+          onClick={copy}
+        >
           {COPY_LABEL[feedback] || '复制'}
         </button>
       </div>

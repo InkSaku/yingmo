@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Header } from '../Shell.jsx'
 import { useSettle } from '../../motion/usePaperMotion.js'
+import { InkArrow } from '../../ui/InkArrow.jsx'
 import { InkDropSticker } from '../../ui/Primitives.jsx'
 
 export function AuthLayout({ title, first, last, children }) {
@@ -35,8 +36,9 @@ export function AuthLayout({ title, first, last, children }) {
 
 export function AuthSubmit({ busy, disabled = false, label, pending }) {
   return (
-    <button type="submit" className="ps-pill" disabled={busy || disabled}>
-      {busy ? pending : label}<span className="ps-arrow" aria-hidden="true">→</span>
+    <button type="submit" className="wood-cta auth-submit" disabled={busy || disabled}>
+      <span>{busy ? pending : label}</span>
+      <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
     </button>
   )
 }

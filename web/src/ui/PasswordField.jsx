@@ -6,7 +6,7 @@ export function PasswordField(props) {
   return (
     <CapsuleField {...props} type={visible ? 'text' : 'password'} spellCheck={false} autoCapitalize="none" required
       end={
-        <button type="button" className="ps-chip capsule-field__toggle" aria-pressed={visible}
+        <button type="button" className="wood-mini-btn capsule-field__toggle" aria-pressed={visible}
           aria-label={visible ? '隐藏密码' : '显示密码'} onClick={() => setVisible((value) => !value)}>
           {visible ? '隐藏' : '显示'}
         </button>

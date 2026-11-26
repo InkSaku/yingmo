@@ -26,6 +26,8 @@ export default function StudioLayout() {
               <NavLink className="ps-nav-link" to="/studio" end>文章</NavLink>
               <NavLink className="ps-nav-link" to="/studio/new" end>写新文章</NavLink>
               <NavLink className="ps-nav-link" to="/studio/notes">随记</NavLink>
+              <NavLink className="ps-nav-link" to="/studio/taxonomy" end>主题</NavLink>
+              <NavLink className="ps-nav-link" to="/studio/profile" end>资料</NavLink>
             </nav>
             <div className="ps-nav studio-utilities">
               <ThemeToggle />

@@ -7,6 +7,7 @@ import { accountPage, readingDestination } from '../app/auth/reading-return.js'
 import { useAuth } from '../app/auth/use-auth.js'
 import { fieldError, useAccountAction } from '../data/useAccountAction.js'
 import { CapsuleField } from '../ui/CapsuleField.jsx'
+import { InkArrow } from '../ui/InkArrow.jsx'
 import { PasswordField } from '../ui/PasswordField.jsx'
 
 const USERNAME_RE = /^[a-zA-Z0-9_-]{3,32}$/
@@ -108,8 +109,9 @@ export default function AccountLinkPage({ registration = false, token = '', disc
           <AuthError error={error} />
           <div className="auth-actions">
             <Link to={next}>继续当前账号阅读</Link>
-            <button type="button" className="ps-pill" onClick={switchAccount} disabled={busy}>
-              {busy ? '正在退出…' : '退出并登录该账号'}<span className="ps-arrow" aria-hidden="true">→</span>
+            <button type="button" className="wood-cta" onClick={switchAccount} disabled={busy}>
+              <span>{busy ? '正在退出…' : '退出并登录该账号'}</span>
+              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
             </button>
           </div>
         </>
@@ -168,7 +170,10 @@ export default function AccountLinkPage({ registration = false, token = '', disc
           <AuthError error={error || { message: '未找到有效链接，请从邮件中打开链接或重新申请。' }} />
           <div className="auth-actions">
             <Link to={accountPage('/login', next)}>返回登录</Link>
-            <Link className="ps-pill" to={restart}>{restartLabel}<span className="ps-arrow" aria-hidden="true">→</span></Link>
+            <Link className="wood-cta" to={restart}>
+              <span>{restartLabel}</span>
+              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
+            </Link>
           </div>
         </>
       )}

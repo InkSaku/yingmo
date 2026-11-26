@@ -116,45 +116,80 @@
 .sticker:hover { transform: rotate(calc(var(--sticker-tilt, -8deg) * .25)) translateY(2px) scale(1.06); }
 .state { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-small); color: var(--muted); }
 .state--error { color: var(--error); }
+.state--ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 34%, transparent); }
 
-/* ---------- 胶囊输入框（ui/CapsuleField）：纸上的白色药丸，深色模式下是抬起的墨色 ---------- */
+/* ---------- 硬墨信笺输入框（ui/CapsuleField）：暖纸硬墨底托 + 焦聚亮蓝偏影 ---------- */
 .capsule-field {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 68px;
-  padding: 7px 10px 7px 26px;
-  border: 1px solid var(--ps-hairline);
-  border-radius: var(--ps-radius-pill);
-  background: var(--ps-field);
-  box-shadow: var(--ps-shadow-field);
+  min-height: 60px;
+  padding: 6px 10px 6px 20px;
+  border: 2px solid #141414;
+  border-radius: 16px;
+  background: #faf8f0;
+  box-shadow: 0 3px 0 #141414;
   cursor: text;
-  transition: border-color .25s ease, box-shadow .3s ease;
+  transition: border-color .2s ease, box-shadow .2s ease, transform .18s var(--ps-ease-spring);
+}
+:root[data-theme="dark"] .capsule-field {
+  background: var(--ps-ink-raised);
+  border-color: rgb(250 248 240 / 48%);
+  box-shadow: 0 3px 0 #000;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .capsule-field {
+    background: var(--ps-ink-raised);
+    border-color: rgb(250 248 240 / 48%);
+    box-shadow: 0 3px 0 #000;
+  }
 }
 .capsule-field:hover:not(:focus-within):not(.is-invalid) {
-  border-color: color-mix(in srgb, var(--ps-ink) 28%, transparent);
+  border-color: #141414;
+}
+:root[data-theme="dark"] .capsule-field:hover:not(:focus-within):not(.is-invalid) {
+  border-color: rgb(250 248 240 / 78%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .capsule-field:hover:not(:focus-within):not(.is-invalid) {
+    border-color: rgb(250 248 240 / 78%);
+  }
 }
 .capsule-field:focus-within {
-  border-color: var(--ps-ink);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ps-ink) 14%, transparent), var(--ps-shadow-field-focus);
+  border-color: #141414;
+  box-shadow: 3px 3px 0 var(--wood-blue);
 }
-.capsule-field.is-invalid { border-color: var(--ps-signal-error); }
+:root[data-theme="dark"] .capsule-field:focus-within {
+  border-color: #faf8f0;
+  box-shadow: 3px 3px 0 var(--wood-blue);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .capsule-field:focus-within {
+    border-color: #faf8f0;
+    box-shadow: 3px 3px 0 var(--wood-blue);
+  }
+}
+.capsule-field.is-invalid {
+  border-color: var(--ps-signal-error);
+  box-shadow: 0 3px 0 var(--ps-signal-error);
+}
 .capsule-field.is-invalid:focus-within {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ps-signal-error) 16%, transparent), var(--ps-shadow-field-focus);
+  border-color: var(--ps-signal-error);
+  box-shadow: 3px 3px 0 var(--ps-signal-error);
 }
 .capsule-field__label { flex: none; min-width: 2.6em; font-size: .86rem; font-weight: 600; color: var(--ps-text-muted); cursor: text; }
 .capsule-field__input {
   flex: 1;
   min-width: 0;
-  padding: 12px 0;
+  padding: 10px 0;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--ps-text);
-  font-size: 1.05rem;
+  font-size: 1rem;
 }
 .capsule-field__input::placeholder { color: var(--ps-text-muted); opacity: .75; }
-.capsule-field__toggle { flex: none; min-height: 40px; }
+.capsule-field__toggle { flex: none; }
 .capsule-field .ps-round { flex: none; }
 
 @keyframes ps-capsule-shake {

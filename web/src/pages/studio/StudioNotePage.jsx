@@ -6,7 +6,12 @@ import { useStudioPost } from '../../data/useStudioPost.js'
 import { IMAGE_ACCEPT, useStudioUpload } from '../../data/useStudioUpload.js'
 import { StudioImage } from '../../media/StudioImage.jsx'
 import { State } from '../../ui/Primitives.jsx'
+import { InkArrow } from '../../ui/InkArrow.jsx'
 import { StudioConflict } from '../../ui/StudioConflict.jsx'
+import { StudioInkMark } from '../../ui/StudioInkMarks.jsx'
+import { StudioRevisionsDialog } from '../../ui/StudioRevisionsDialog.jsx'
+import { StudioTagPicker } from '../../ui/StudioTagPicker.jsx'
+import '../../styles/studio-manage.css'
 
 const noteStudio = '/studio/notes'
 const isPhoto = ({ kind }) => kind === 'image' || kind === 'live_photo_image'
@@ -16,9 +21,11 @@ function EditorStatus({ error, retry }) {
     <main className="ps-container studio-workspace studio-notice" id="main" tabIndex={-1}>
       <h1 className="ps-h2">{error ? '随记暂时打不开' : '正在打开随记…'}</h1>
       {error && <State kind="error">{error}</State>}
-      {retry && <button type="button" className="ps-chip" onClick={retry}>重试</button>}
-      <Link className="studio-back" to={noteStudio}>
-        <span className="studio-back-arrow" aria-hidden="true">←</span>
+      {retry && <button type="button" className="wood-tool-btn wood-save-btn" onClick={retry}>重试</button>}
+      <Link className="wood-bookmark-link studio-back" to={noteStudio}>
+        <span className="wood-bookmark-plate" aria-hidden="true">
+          <StudioInkMark name="back" size={18} />
+        </span>
         <span>回到随记</span>
       </Link>
     </main>
@@ -39,6 +46,7 @@ function NoteEditor({ postId, editorKey }) {
   const [validation, setValidation] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showConflict, setShowConflict] = useState(false)
+  const [showRevisions, setShowRevisions] = useState(false)
   const { post, form, edit, save, loading, loadError, saving, conflict, online, dirty } = studio
   const removed = new Set(form.removedImageIds)
   const photos = [...(post?.bound_media ?? []), ...studio.uploads].filter((image) => isPhoto(image) && !removed.has(image.id))
@@ -102,8 +110,10 @@ function NoteEditor({ postId, editorKey }) {
   return (
     <main className="ps-container studio-workspace studio-note" id="main" tabIndex={-1}>
       <header className="studio-note-heading settle">
-        <Link className="studio-back" to={noteStudio}>
-          <span className="studio-back-arrow" aria-hidden="true">←</span>
+        <Link className="wood-bookmark-link studio-back" to={noteStudio}>
+          <span className="wood-bookmark-plate" aria-hidden="true">
+            <StudioInkMark name="back" size={18} />
+          </span>
           <span>回到随记</span>
         </Link>
         <h1 className="ps-h2">{draft ? '写随记' : '编辑随记'}</h1>
@@ -126,7 +136,7 @@ function NoteEditor({ postId, editorKey }) {
                 {photos.map((photo, index) => (
                   <li key={photo.id}>
                     <StudioImage media={photo} thumbnail />
-                    <button className="ps-chip studio-note-remove" type="button" aria-label={`移除第 ${index + 1} 张照片`}
+                    <button className="wood-mini-btn studio-note-remove" type="button" aria-label={`移除第 ${index + 1} 张照片`}
                       onClick={() => {
                         setValidation('')
                         studio.removeNoteImage(photo.id)
@@ -136,8 +146,9 @@ function NoteEditor({ postId, editorKey }) {
                 ))}
               </ul>
             )}
-            <button ref={addButton} className="ps-chip" type="button" disabled={!online || busy || conflict} onClick={() => files.current.click()}>
-              <span aria-hidden="true">＋</span> 添加照片
+            <button ref={addButton} className="wood-tool-btn" type="button" disabled={!online || busy || conflict} onClick={() => files.current.click()}>
+              <StudioInkMark name="image" size={20} />
+              <span>添加照片</span>
             </button>
             <input ref={files} type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={(event) => {
               const selected = [...event.currentTarget.files]
@@ -152,13 +163,13 @@ function NoteEditor({ postId, editorKey }) {
 
           <fieldset className="studio-visibility">
             <legend>可见范围</legend>
-            <div className="ps-tabs studio-visibility-tabs">
-              <label className="ps-tab studio-visibility-option">
+            <div className="wood-seg studio-visibility-tabs">
+              <label className="wood-seg-btn studio-visibility-option">
                 <input type="radio" name="note-visibility" className="ps-sr-only" checked={form.visibility === 'public'}
                   onChange={() => change('visibility', 'public')} />
                 <span>公开</span>
               </label>
-              <label className="ps-tab studio-visibility-option">
+              <label className="wood-seg-btn studio-visibility-option">
                 <input type="radio" name="note-visibility" className="ps-sr-only" checked={form.visibility === 'private'}
                   onChange={() => change('visibility', 'private')} />
                 <span>仅自己</span>
@@ -169,7 +180,7 @@ function NoteEditor({ postId, editorKey }) {
         {conflict && (
           <div className="studio-conflict-bar">
             <p role="status">随记已在另一处修改，本机内容仍在。</p>
-            <button type="button" className="ps-chip" onClick={() => setShowConflict(true)}>处理冲突</button>
+            <button type="button" className="wood-mini-btn" onClick={() => setShowConflict(true)}>处理冲突</button>
           </div>
         )}
         {!studio.localAvailable && dirty && <State kind="error">离开前请先保存或复制正文。</State>}
@@ -177,18 +188,34 @@ function NoteEditor({ postId, editorKey }) {
         <div className="ps-rule-head studio-note-actions">
           <p className="ps-muted" role="status">{studioSaveLabel(studio)}</p>
           <div className="studio-workspace-actions">
-            {readable && <Link className="ps-chip" to={`/notes/${post.id}`} target="_blank" rel="noopener">查看随记 <span aria-hidden="true">↗</span></Link>}
-            {draft && <button type="button" className="ps-chip" disabled={!canSave || !dirty} onClick={() => void save('manual')}>
+            {post?.published_at && (
+              <button type="button" className="wood-tool-btn wood-save-btn" disabled={!online || busy} onClick={() => setShowRevisions(true)}>
+                修订历史
+              </button>
+            )}
+            {readable && <Link className="wood-tool-btn wood-save-btn" to={`/notes/${post.id}`} target="_blank" rel="noopener"><span>查看随记</span><InkArrow direction="up-right" size={14} /></Link>}
+            {draft && <button type="button" className="wood-tool-btn wood-save-btn" disabled={!canSave || !dirty} onClick={() => void save('manual')}>
               保存草稿
             </button>}
-            <button type="submit" className="ps-pill" disabled={!canSave || (!draft && !dirty)}>
-              {submitting ? '正在提交…' : draft ? '发布随记' : '保存修改'}
+            <button type="submit" className="wood-cta" disabled={!canSave || (!draft && !dirty)}>
+              <span>{submitting ? '正在提交…' : draft ? '发布随记' : '保存修改'}</span>
+              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
             </button>
           </div>
         </div>
         <fieldset className="studio-note-details" disabled={submitting}>
           <details>
-            <summary>时间、标题与地点</summary>
+            <summary>标签、时间、标题与地点</summary>
+            <div className="studio-setting-field">
+              <span>标签（选填）</span>
+              <StudioTagPicker
+                value={form.tag_names}
+                onChange={(nextTags) => change('tag_names', nextTags)}
+                disabled={submitting || !online}
+                initialTags={post?.tags ?? []}
+                active={online}
+              />
+            </div>
             <label className="studio-setting-field">
               <span>记录时间（北京时间）</span>
               <input type="datetime-local" value={form.occurred_at} onChange={(event) => change('occurred_at', event.currentTarget.value)} />
@@ -209,6 +236,14 @@ function NoteEditor({ postId, editorKey }) {
         </fieldset>
       </form>
       {showConflict && <StudioConflict studio={studio} label="随记" onClose={() => setShowConflict(false)} />}
+      <StudioRevisionsDialog
+        open={showRevisions}
+        post={post}
+        dirty={dirty}
+        online={online}
+        onRestored={(restoredPost) => studio.replacePostFromServer(restoredPost)}
+        onClose={() => setShowRevisions(false)}
+      />
     </main>
   )
 }

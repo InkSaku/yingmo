@@ -125,12 +125,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 5px 10px 5px 16px;
+  padding: 6px 10px 6px 16px;
   border-block-end: 1px solid var(--ps-hairline);
   color: var(--ps-text-muted);
   font: 500 .84rem/1.4 var(--ps-font-sans);
 }
-.content-code-copy { flex: none; justify-content: center; min-block-size: 40px; min-inline-size: 5em; color: var(--ps-text); }
+.content-code-copy { flex: none; min-inline-size: 4.6em; }
 .content-code pre {
   max-inline-size: 100%;
   margin: 0;

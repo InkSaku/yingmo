@@ -9,7 +9,9 @@ import { useStudioPosts } from '../../data/useStudioPosts.js'
 import { ContinuationLinkDialog } from '../../ui/ContinuationLinkDialog.jsx'
 import { Dialog } from '../../ui/ExtraControls.jsx'
 import { PaginationButton } from '../../ui/PaginationButton.jsx'
+import { InkArrow } from '../../ui/InkArrow.jsx'
 import { InkDropSticker, State } from '../../ui/Primitives.jsx'
+import { StudioInkMark } from '../../ui/StudioInkMarks.jsx'
 
 const groups = {
   draft: { label: '草稿', empty: '还没有草稿。' },
@@ -99,8 +101,8 @@ function StudioPostList({ group, titleRef, notes, base, label }) {
                 <div className="studio-entry-main">
                   <Link className="studio-entry-title" to={`${base}/${post.id}`}>
                     <span>{title}</span>
-                    {post.status === 'archived' && <small>已归档</small>}
-                    {post.in_continuation_chain && <small className="studio-entry-badge">串联</small>}
+                    {post.status === 'archived' && <small className="studio-entry-badge">已归档</small>}
+                    {post.in_continuation_chain && <small className="studio-entry-badge is-chain">串联</small>}
                   </Link>
                   {post.continues?.state === 'available' && (
                     <p className="studio-entry-source">↳ 接着《{continuationLabel(post.continues)}》写</p>
@@ -113,18 +115,41 @@ function StudioPostList({ group, titleRef, notes, base, label }) {
                   {!notes && group !== 'draft' && (
                     <button
                       type="button"
-                      className="ps-chip"
+                      className="studio-row-btn"
                       disabled={starter.startingId === post.id}
                       onClick={() => void beginContinuation(post)}
                       aria-label={`接着「${title}」写`}
                     >
-                      {starter.startingId === post.id ? '正在新建…' : '接着写'}
+                      <span className="studio-row-plate" aria-hidden="true">
+                        <StudioInkMark name="continue" size={16} />
+                      </span>
+                      <span>{starter.startingId === post.id ? '正在新建…' : '接着写'}</span>
                     </button>
                   )}
-                  {!notes && <button type="button" className="ps-chip" onClick={() => openLinkDialog(post)}
-                    aria-label={`设置「${title}」的系列接续`}>接续</button>}
-                  <button type="button" className="ps-chip" onClick={() => beginDelete(post)}
-                    aria-label={`删除「${title}」`}>删除</button>
+                  {!notes && (
+                    <button
+                      type="button"
+                      className="studio-row-btn"
+                      onClick={() => openLinkDialog(post)}
+                      aria-label={`设置「${title}」的系列接续`}
+                    >
+                      <span className="studio-row-plate" aria-hidden="true">
+                        <StudioInkMark name="link" size={16} />
+                      </span>
+                      <span>接续</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="studio-row-btn is-danger"
+                    onClick={() => beginDelete(post)}
+                    aria-label={`删除「${title}」`}
+                  >
+                    <span className="studio-row-plate" aria-hidden="true">
+                      <StudioInkMark name="trash" size={16} />
+                    </span>
+                    <span>删除</span>
+                  </button>
                 </div>
               </li>
             )
@@ -139,12 +164,21 @@ function StudioPostList({ group, titleRef, notes, base, label }) {
         onUpdated={handleContinuationUpdated}
         onClose={() => setLinkTarget(null)}
       />}
-      <Dialog open={Boolean(target)} dismissible={!deleting} onClose={() => setTarget(null)} title={`删除${label}`} className="studio-dialog">
+      <Dialog
+        open={Boolean(target)}
+        dismissible={!deleting}
+        onClose={() => setTarget(null)}
+        title={`删除${label}`}
+        icon={<span className="studio-dialog-plate"><StudioInkMark name="trash" size={20} /></span>}
+        className="studio-dialog"
+      >
         <p className="studio-dialog-copy">确定删除「{entryTitle(target)}」？{target?.status === 'published' && target.visibility === 'public' && '公开网址和配图将同时失效。'}</p>
         {deleteError && <State kind="error">{deleteError}</State>}
         <div className="studio-dialog-actions">
-          <button className="ps-chip" type="button" disabled={deleting} onClick={() => setTarget(null)}>取消</button>
-          <button className="ps-pill studio-danger-pill" type="button" disabled={deleting} onClick={confirmDelete}>{deleting ? '正在删除…' : '确认删除'}</button>
+          <button className="wood-tool-btn wood-save-btn" type="button" disabled={deleting} onClick={() => setTarget(null)}>取消</button>
+          <button className="wood-cta wood-cta--danger" type="button" disabled={deleting} onClick={confirmDelete}>
+            <span>{deleting ? '正在删除…' : '确认删除'}</span>
+          </button>
         </div>
       </Dialog>
     </section>
@@ -168,18 +202,27 @@ export default function StudioPage({ notes = false }) {
         <InkDropSticker />
       </header>
       <div className="ps-rule-head studio-list-tools">
-        <nav className="ps-tabs studio-group" aria-label={`按${label}状态筛选`}>
-          {Object.entries(groups).map(([key, { label }]) => (
-            <Link key={key} className="ps-tab" to={key === 'draft' ? base : `${base}?group=${key}`}
-              aria-current={group === key ? 'page' : undefined}>{label}</Link>
+        <nav className="wood-seg studio-group" aria-label={`按${label}状态筛选`}>
+          {Object.entries(groups).map(([key, { label: groupLabel }]) => (
+            <Link key={key} className="wood-seg-btn" to={key === 'draft' ? base : `${base}?group=${key}`}
+              aria-current={group === key ? 'page' : undefined}>{groupLabel}</Link>
           ))}
         </nav>
-        {notes ? <Link className="ps-pill" to="/studio/notes/new">写随记 <span aria-hidden="true">→</span></Link> : (
+        {notes ? (
+          <Link className="wood-cta" to="/studio/notes/new">
+            <span>写随记</span>
+            <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
+          </Link>
+        ) : (
           <div className="studio-list-actions">
-            <button type="button" className="ps-chip studio-list-import" onClick={() => notebookInput.current.click()}>
-              <span aria-hidden="true">↑</span> 导入 .ipynb
+            <button type="button" className="wood-tool-btn studio-list-import" onClick={() => notebookInput.current.click()}>
+              <StudioInkMark name="notebook" size={21} />
+              <span>导入 .ipynb</span>
             </button>
-            <Link className="ps-pill" to="/studio/new">写新文章 <span aria-hidden="true">→</span></Link>
+            <Link className="wood-cta" to="/studio/new">
+              <span>写新文章</span>
+              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
+            </Link>
             <input ref={notebookInput} type="file" hidden accept={NOTEBOOK_ACCEPT} onChange={(event) => {
               const chosen = event.currentTarget.files?.[0]
               event.currentTarget.value = ''

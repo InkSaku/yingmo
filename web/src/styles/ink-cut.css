@@ -1,0 +1,439 @@
+/* ==========================================================================
+   ink-cut.css：全站共享的粗墨木刻组件基元（遵循 .agents/skills/ink-cut-ui/SKILL.md）
+   单一令牌与组件来源，供首页、文章、随记、相册、认证页与写作后台共同使用。
+   不侵入 .ps-* 基础样板类，避免与 paper.css 发生优先级冲突。
+   ========================================================================== */
+
+:root {
+  --wood-shadow: 0 3px 0 #141414;
+  --wood-plate-shadow: 2px 2px 0 #141414;
+  --wood-blue: #0085fc;
+}
+
+:root[data-theme="dark"] {
+  --wood-shadow: 0 0 0 1.5px rgb(250 248 240 / 80%), 0 3px 0 #000;
+  --wood-plate-shadow: 0 0 0 1.1px rgb(250 248 240 / 68%), 2px 2px 0 #000;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --wood-shadow: 0 0 0 1.5px rgb(250 248 240 / 80%), 0 3px 0 #000;
+    --wood-plate-shadow: 0 0 0 1.1px rgb(250 248 240 / 68%), 2px 2px 0 #000;
+  }
+}
+
+/* 首页 .story 固定浅色昼章（D-027），保持浅色硬墨投影 */
+.story {
+  --wood-shadow: 0 3px 0 #141414;
+  --wood-plate-shadow: 2px 2px 0 #141414;
+}
+
+.studio-ink-mark,
+.ink-arrow {
+  display: block;
+  flex: none;
+}
+
+/* ---------- 1. 硬墨暖纸分段切换框（激活项纯墨反白，不加蓝影抢焦点） ---------- */
+.wood-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #faf8f0;
+  border: 2px solid #141414;
+  box-shadow: var(--wood-shadow);
+  flex: none;
+}
+
+.wood-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-block-size: 28px;
+  padding: 4px 13px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #6e6a61;
+  font-family: inherit;
+  font-size: .79rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .18s ease, color .18s ease;
+}
+
+.wood-seg-btn:is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"]),
+.wood-seg-btn:has(> input:checked) {
+  background: #141414;
+  color: #faf8f0;
+}
+
+.wood-seg-btn:has(> input:focus-visible) {
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- 2. 暖纸硬墨工具钮与物理键帽 ---------- */
+.wood-tool-btn {
+  min-block-size: 36px;
+  padding: 0 12px 0 8px;
+  border-radius: 11px;
+  background: #faf8f0;
+  color: #141414;
+  border: 2px solid #141414;
+  box-shadow: var(--wood-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .18s var(--ps-ease-spring), box-shadow .18s ease, background-color .16s ease, color .16s ease, border-color .16s ease;
+}
+
+.wood-tool-btn.wood-save-btn {
+  padding-inline: 14px;
+}
+
+.wood-tool-btn[aria-expanded="true"],
+details[open] > summary.wood-tool-btn {
+  box-shadow: 2px 3px 0 var(--wood-blue);
+}
+
+.wood-tool-btn:disabled,
+.wood-tool-btn[aria-disabled="true"] {
+  opacity: .45;
+  cursor: default;
+  transform: none;
+}
+
+.wood-keycap {
+  min-block-size: 36px;
+  min-inline-size: 42px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #faf8f0;
+  color: #141414;
+  border: 2px solid #141414;
+  box-shadow: var(--wood-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--ps-font-mono);
+  font-size: .76rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .16s var(--ps-ease-spring), box-shadow .16s ease;
+}
+
+/* ---------- 3. 唯一亮蓝偏影主按钮（Primary CTA） ---------- */
+.wood-cta {
+  min-block-size: 38px;
+  padding: 0 6px 0 16px;
+  border-radius: var(--ps-radius-pill);
+  background: #141414;
+  color: #faf8f0;
+  border: 2px solid #141414;
+  box-shadow: 3px 3px 0 var(--wood-blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-family: inherit;
+  font-size: .84rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .2s var(--ps-ease-spring), box-shadow .18s ease, background-color .18s ease;
+}
+
+.wood-cta-arrow {
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 50%;
+  background: #faf8f0;
+  color: #141414;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .82rem;
+  font-weight: 700;
+  line-height: 1;
+  flex: none;
+  transition: transform .2s var(--ps-ease-spring);
+}
+
+.wood-cta:disabled,
+.wood-cta[aria-disabled="true"] {
+  opacity: .45;
+  cursor: default;
+  transform: none;
+}
+
+:root[data-theme="dark"] .wood-cta {
+  background: #faf8f0;
+  color: #141414;
+  border-color: #faf8f0;
+  box-shadow: 3px 3px 0 var(--wood-blue);
+}
+
+:root[data-theme="dark"] .wood-cta-arrow {
+  background: #141414;
+  color: #faf8f0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .wood-cta {
+    background: #faf8f0;
+    color: #141414;
+    border-color: #faf8f0;
+    box-shadow: 3px 3px 0 var(--wood-blue);
+  }
+  :root:not([data-theme]) .wood-cta-arrow {
+    background: #141414;
+    color: #faf8f0;
+  }
+}
+
+.story .wood-cta {
+  background: #141414;
+  color: #faf8f0;
+  border-color: #141414;
+  box-shadow: 3px 3px 0 var(--wood-blue);
+}
+
+.story .wood-cta-arrow {
+  background: #faf8f0;
+  color: #141414;
+}
+
+.wood-cta.wood-cta--danger {
+  padding-inline: 18px;
+  background: var(--ps-signal-error);
+  color: #faf8f0;
+  border-color: #141414;
+  box-shadow: 3px 3px 0 #141414;
+}
+
+:root[data-theme="dark"] .wood-cta.wood-cta--danger {
+  background: var(--ps-signal-error);
+  color: #faf8f0;
+  border-color: #141414;
+  box-shadow: 0 0 0 1.5px rgb(250 248 240 / 80%), 3px 3px 0 #000;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .wood-cta.wood-cta--danger {
+    background: var(--ps-signal-error);
+    color: #faf8f0;
+    border-color: #141414;
+    box-shadow: 0 0 0 1.5px rgb(250 248 240 / 80%), 3px 3px 0 #000;
+  }
+}
+
+/* ---------- 4. 无灰壳木刻书签链接（返航 / 次级轻入口） ---------- */
+.wood-bookmark-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 36px;
+  padding: 2px 4px 2px 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ps-text);
+  font-family: inherit;
+  font-size: .84rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color .18s ease, opacity .18s ease;
+}
+
+.wood-bookmark-link:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.wood-bookmark-plate {
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 8px;
+  background: #faf8f0;
+  border: 1.6px solid #141414;
+  box-shadow: var(--wood-plate-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  transition: transform .2s var(--ps-ease-spring), box-shadow .18s ease;
+}
+
+/* ---------- 5. 袖珍活字印签与小方印钮（最新 / 串联 / 代码复制 / 密码显隐） ---------- */
+.wood-stamp-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1.4px solid #141414;
+  background: #faf8f0;
+  color: #141414;
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: .02em;
+  box-shadow: 1.5px 1.5px 0 #141414;
+  white-space: nowrap;
+}
+
+.wood-stamp-tag.is-accent {
+  box-shadow: 2px 2px 0 var(--wood-blue);
+}
+
+:root[data-theme="dark"] .wood-stamp-tag:not(.is-accent) {
+  box-shadow: 0 0 0 1px rgb(250 248 240 / 72%), 1.5px 1.5px 0 #000;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .wood-stamp-tag:not(.is-accent) {
+    box-shadow: 0 0 0 1px rgb(250 248 240 / 72%), 1.5px 1.5px 0 #000;
+  }
+}
+
+.story .wood-stamp-tag:not(.is-accent) {
+  box-shadow: 1.5px 1.5px 0 #141414;
+}
+
+.wood-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-block-size: 32px;
+  padding: 4px 11px;
+  border-radius: 8px;
+  border: 1.6px solid #141414;
+  background: #faf8f0;
+  color: #141414;
+  box-shadow: var(--wood-plate-shadow);
+  font-family: inherit;
+  font-size: .78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .16s var(--ps-ease-spring), box-shadow .16s ease, background-color .16s ease, color .16s ease;
+}
+
+.wood-mini-btn[data-state="ok"],
+.wood-mini-btn[aria-pressed="true"] {
+  background: #141414;
+  color: #faf8f0;
+  box-shadow: 2px 2px 0 var(--wood-blue);
+}
+
+.wood-mini-btn:disabled,
+.wood-mini-btn[aria-disabled="true"] {
+  opacity: .45;
+  cursor: default;
+  transform: none;
+}
+
+:is(.wood-seg-btn, .wood-tool-btn, .wood-keycap, .wood-cta, .wood-bookmark-link, .wood-mini-btn):focus-visible {
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- 6. 细指针物理交互与触屏/减少动态降级 ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .wood-seg-btn:hover:not([aria-pressed="true"], [aria-current="page"], [aria-selected="true"]):not(:has(> input:checked)) {
+    color: #141414;
+    background: rgb(20 20 20 / 7%);
+  }
+
+  .wood-tool-btn:hover:not(:disabled):not([aria-disabled="true"]),
+  .wood-keycap:hover:not(:disabled),
+  .wood-mini-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(-1px);
+    box-shadow: 2px 3px 0 var(--wood-blue);
+  }
+
+  .wood-tool-btn:active:not(:disabled):not([aria-disabled="true"]),
+  .wood-keycap:active:not(:disabled),
+  .wood-mini-btn:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(1px);
+    box-shadow: 0 1px 0 #141414;
+  }
+
+  .wood-tool-btn.wood-tool-btn--danger:hover:not(:disabled) {
+    color: var(--ps-signal-error);
+    border-color: var(--ps-signal-error);
+    box-shadow: 2px 3px 0 var(--ps-signal-error);
+  }
+
+  .wood-cta:hover:not(:disabled):not([aria-disabled="true"]) {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--wood-blue);
+  }
+
+  .wood-cta.wood-cta--danger:hover:not(:disabled) {
+    box-shadow: 4px 4px 0 #141414;
+  }
+
+  .wood-cta:hover:not(:disabled):not([aria-disabled="true"]) .wood-cta-arrow {
+    transform: translateX(1.5px);
+  }
+
+  .wood-cta:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: translate(1px, 1px);
+    box-shadow: 1.5px 1.5px 0 var(--wood-blue);
+  }
+
+  .wood-bookmark-link:hover:not(:disabled) .wood-bookmark-plate {
+    transform: translate(-1px, -1px);
+    box-shadow: 2px 2px 0 var(--wood-blue);
+  }
+}
+
+@media (hover: none) {
+  :is(.wood-seg-btn, .wood-tool-btn, .wood-cta, .wood-bookmark-link, .wood-mini-btn):active {
+    opacity: .72;
+  }
+}
+
+@media (pointer: coarse) {
+  .wood-seg-btn { min-block-size: 36px; }
+  .wood-tool-btn,
+  .wood-cta { min-block-size: 42px; }
+  .wood-bookmark-link { min-block-size: 40px; }
+  .wood-mini-btn { min-block-size: 36px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.wood-seg-btn, .wood-tool-btn, .wood-keycap, .wood-cta, .wood-cta-arrow, .wood-bookmark-link, .wood-bookmark-plate, .wood-mini-btn) {
+    transition: none;
+  }
+}

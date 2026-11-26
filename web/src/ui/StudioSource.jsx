@@ -2,43 +2,20 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { markdownShortcut, measureTextareaRange } from '../content/markdownEditing.js'
 import { inkLines } from '../content/markdownInk.js'
 import { isNotebookFile } from '../data/notebookFile.js'
-import {
-  BoldIcon,
-  BulletListIcon,
-  CodeIcon,
-  CoverImageIcon,
-  FountainNibIcon,
-  HeadingIcon,
-  ItalicIcon,
-  LinkIcon,
-  MathIcon,
-  NotebookIcon,
-  OrderedListIcon,
-  PlusIcon,
-  QuoteIcon,
-} from './StudioIcons.jsx'
+import { NibSticker } from './Primitives.jsx'
 import { StudioInkCaret } from './StudioInkCaret.jsx'
+import { StudioInkMark } from './StudioInkMarks.jsx'
 import { StudioSelectionBubble } from './StudioSelectionBubble.jsx'
 
-export const QUICK_INSERT_GROUPS = [
-  {
-    name: '媒体与文件',
-    items: [
-      { id: 'image', Icon: CoverImageIcon, label: '插入图片', hint: '粘贴或选图' },
-      { id: 'notebook', Icon: NotebookIcon, label: '导入 .ipynb', hint: 'Notebook' },
-    ],
-  },
-  {
-    name: '段落与区块',
-    items: [
-      { id: 'heading', Icon: HeadingIcon, label: '二级标题', hint: '##' },
-      { id: 'quote', Icon: QuoteIcon, label: '引用段落', hint: '>' },
-      { id: 'code', Icon: CodeIcon, label: '代码块', hint: '```' },
-      { id: 'math', Icon: MathIcon, label: '数学公式', hint: '$$' },
-      { id: 'list', Icon: BulletListIcon, label: '无序列表', hint: '- ' },
-      { id: 'ordered', Icon: OrderedListIcon, label: '有序列表', hint: '1.' },
-    ],
-  },
+export const QUICK_INSERT_ITEMS = [
+  { id: 'image', label: '插入图片', hint: '粘贴 / 选图', featured: true, media: true },
+  { id: 'notebook', label: '导入 .ipynb', hint: 'Notebook', featured: true, media: true },
+  { id: 'heading', label: '二级标题', hint: '##' },
+  { id: 'quote', label: '引用段落', hint: '>' },
+  { id: 'code', label: '代码块', hint: '```' },
+  { id: 'math', label: '数学公式', hint: '$$' },
+  { id: 'list', label: '无序列表', hint: '- ' },
+  { id: 'ordered', label: '有序列表', hint: '1.' },
 ]
 
 export function QuickInsertPopover({ open, onClose, placement = 'gutter', busy, onAction }) {
@@ -68,39 +45,39 @@ export function QuickInsertPopover({ open, onClose, placement = 'gutter', busy, 
   return (
     <div
       ref={ref}
-      className="canvas-insert-menu"
+      className="letterpress-popover"
       data-placement={placement}
       role="menu"
-      aria-label="插入内容或格式"
+      aria-label="插入内容或区块"
     >
-      {QUICK_INSERT_GROUPS.map((group) => (
-        <div key={group.name} className="canvas-insert-group">
-          <div className="canvas-insert-group-label">{group.name}</div>
-          {group.items.map((item) => {
-            const ItemIcon = item.Icon
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="menuitem"
-                className="canvas-insert-item"
-                disabled={busy && (item.id === 'image' || item.id === 'notebook')}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  onClose()
-                  onAction(item.id)
-                }}
-              >
-                <span className="canvas-insert-icon" aria-hidden="true">
-                  <ItemIcon size={15} />
-                </span>
-                <span className="canvas-insert-label">{item.label}</span>
-                <span className="canvas-insert-hint">{item.hint}</span>
-              </button>
-            )
-          })}
-        </div>
-      ))}
+      <div className="lp-head">
+        <span>插入区块</span>
+        <span>粗墨木刻 · Esc 关闭</span>
+      </div>
+      <div className="lp-grid">
+        {QUICK_INSERT_ITEMS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="menuitem"
+            className={item.featured ? 'lp-tile lp-tile--featured' : 'lp-tile'}
+            disabled={busy && item.media}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              onClose()
+              onAction(item.id)
+            }}
+          >
+            <span className="lp-stamp lp-stamp--ink" aria-hidden="true">
+              <StudioInkMark name={item.id} size={26} />
+            </span>
+            <span className="lp-meta">
+              <strong>{item.label}</strong>
+              <span>{item.hint}</span>
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -126,34 +103,35 @@ const InkLayer = memo(function InkLayer({ lines }) {
                 ? <span key={partIndex} className="ink" data-ink={part.kind}>{part.text}</span>
                 : part.text
             ))
-            : '​'}
+            : '\u200b'}
           {/* 文本框里行尾的换行符也占宽度；块末尾补一个，换行位置才一致 */}
           {index < lines.length - 1 ? '\n' : null}
         </div>
       ))}
-      <div className="ink-line">{'​'}</div>
+      <div className="ink-line">{'\u200b'}</div>
     </div>
   )
 })
 
 const MOBILE_BAR_ITEMS = [
-  { action: 'heading', label: '二级标题', Icon: HeadingIcon },
-  { action: 'bold', label: '加粗', Icon: BoldIcon },
-  { action: 'italic', label: '斜体', Icon: ItalicIcon },
-  { action: 'quote', label: '引用', Icon: QuoteIcon },
-  { action: 'link', label: '链接', Icon: LinkIcon },
-  { action: 'list', label: '无序列表', Icon: BulletListIcon },
-  { action: 'ordered', label: '有序列表', Icon: OrderedListIcon },
-  { action: 'code', label: '代码块', Icon: CodeIcon },
-  { action: 'math', label: '数学公式', Icon: MathIcon },
+  { action: 'heading', label: '二级标题' },
+  { action: 'bold', label: '加粗' },
+  { action: 'italic', label: '斜体' },
+  { action: 'quote', label: '引用' },
+  { action: 'link', label: '链接' },
+  { action: 'list', label: '无序列表' },
+  { action: 'ordered', label: '有序列表' },
+  { action: 'code', label: '代码块' },
+  { action: 'math', label: '数学公式' },
 ]
 
 export function StudioSource({
   form,
   edit,
   inputRef,
-  writingFont = 'sans',
+  writingFont = 'serif',
   busy = false,
+  placeholderHint = 'gutter',
   onFormat,
   onInsertFiles,
   onImportNotebook,
@@ -170,7 +148,7 @@ export function StudioSource({
   const typingPulseRef = useRef(0)
   const [dragging, setDragging] = useState(false)
   const [writing, setWriting] = useState(false)
-  const [caretTop, setCaretTop] = useState(1)
+  const [caretTop, setCaretTop] = useState(-6)
   const plain = form.content_format === 'plain'
   const inkedLines = useMemo(() => (plain ? [] : inkLines(form.body)), [form.body, plain])
 
@@ -187,9 +165,9 @@ export function StudioSource({
     if (!textarea) return
     const measured = measureTextareaRange(textarea, textarea.selectionStart ?? 0)
     if (!measured) return
-    const maxTop = Math.max(1, textarea.offsetHeight - 36)
-    const centered = measured.localTop + (measured.height - 30) / 2
-    const nextTop = Math.max(1, Math.min(maxTop, Math.round(centered)))
+    const maxTop = Math.max(-4, textarea.offsetHeight - 40)
+    const centered = measured.localTop + (measured.height - 44) / 2
+    const nextTop = Math.max(-6, Math.min(maxTop, Math.round(centered)))
     setCaretTop(nextTop)
   }
 
@@ -254,7 +232,7 @@ export function StudioSource({
           <span className="ps-muted">当前为旧版纯文本格式</span>
           <button
             type="button"
-            className="canvas-ghost-btn"
+            className="wood-mini-btn"
             onClick={() => edit({ content_format: 'markdown' })}
           >
             转为 Markdown
@@ -267,10 +245,10 @@ export function StudioSource({
           <div className="canvas-gutter-handle" style={{ top: `${caretTop}px` }}>
             <button
               type="button"
-              className="canvas-insert-trigger"
+              className="canvas-nib-trigger"
               data-qa="quick-insert"
               data-writing={writing || undefined}
-              aria-label="插入内容或格式"
+              aria-label="在当前行插入内容或区块"
               aria-expanded={insertOpen}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
@@ -278,12 +256,7 @@ export function StudioSource({
                 onInsertOpenChange?.(!insertOpen)
               }}
             >
-              <span className="canvas-trigger-glyph canvas-trigger-nib" aria-hidden="true">
-                <FountainNibIcon size={14} />
-              </span>
-              <span className="canvas-trigger-glyph canvas-trigger-plus" aria-hidden="true">
-                <PlusIcon size={14} />
-              </span>
+              <NibSticker className="canvas-nib-sticker" tilt="-7deg" dotRadius={4.2} />
             </button>
             <QuickInsertPopover
               open={insertOpen}
@@ -312,7 +285,15 @@ export function StudioSource({
             id="studio-source"
             className="canvas-body-input"
             value={form.body}
-            placeholder={plain ? '从这里开始写。' : '从这里落笔。输入 # 划分章节，或按 ⌘K 唤起指令…'}
+            placeholder={
+              plain
+                ? '从这里开始写。'
+                : placeholderHint === 'mobile'
+                  ? '从这里开始写。用底部快捷栏插入图片或排版…'
+                  : placeholderHint === 'split'
+                    ? '从这里开始写。用下方工具坞排版，或按 ⌘K 唤起指令…'
+                    : '从这里开始写。点击左侧版画笔尖，或直接按 ⌘K 唤起指令…'
+            }
             spellCheck={false}
             autoCapitalize="none"
             onFocus={() => {
@@ -365,37 +346,35 @@ export function StudioSource({
           <div className="canvas-mobile-bar-scroll">
             <button
               type="button"
-              className="canvas-mobile-btn canvas-mobile-pill"
+              className="canvas-mobile-btn canvas-mobile-mark-btn"
               aria-label="插入图片"
               disabled={busy}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onPickImages?.()}
             >
-              <CoverImageIcon size={15} />
-              <span>图片</span>
+              <StudioInkMark name="image" size={25} />
             </button>
             <button
               type="button"
-              className="canvas-mobile-btn canvas-mobile-pill"
+              className="canvas-mobile-btn canvas-mobile-mark-btn"
               aria-label="导入 .ipynb"
               disabled={busy}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onPickNotebook?.()}
             >
-              <NotebookIcon size={15} />
-              <span>.ipynb</span>
+              <StudioInkMark name="notebook" size={25} />
             </button>
             <span className="canvas-mobile-sep" aria-hidden="true" />
-            {MOBILE_BAR_ITEMS.map(({ action, label, Icon }) => (
+            {MOBILE_BAR_ITEMS.map(({ action, label }) => (
               <button
                 key={action}
                 type="button"
-                className="canvas-mobile-btn canvas-mobile-icon-btn"
+                className="canvas-mobile-btn canvas-mobile-mark-btn"
                 aria-label={label}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onFormat?.(action)}
               >
-                <Icon size={16} />
+                <StudioInkMark name={action} size={25} />
               </button>
             ))}
           </div>

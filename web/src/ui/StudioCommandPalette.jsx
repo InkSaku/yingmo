@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { KeyCombo, SearchIcon } from './StudioIcons.jsx'
+import { KeyCombo } from './Primitives.jsx'
+import { StudioInkMark } from './StudioInkMarks.jsx'
 
 function groupCommands(items) {
   const groups = []
@@ -87,7 +88,7 @@ function PaletteInner({ commands, onClose }) {
   return (
     <div className="studio-palette-shell">
       <div className="studio-palette-head">
-        <SearchIcon size={15} className="studio-palette-icon" />
+        <span className="studio-palette-mark" aria-hidden="true">⌘K</span>
         <input
           ref={inputRef}
           type="search"
@@ -118,7 +119,6 @@ function PaletteInner({ commands, onClose }) {
               {group.items.map((item) => {
                 const idx = indexById.get(item.id)
                 const isSelected = idx === safeIndex
-                const ItemIcon = item.icon
                 return (
                   <button
                     key={item.id}
@@ -137,11 +137,19 @@ function PaletteInner({ commands, onClose }) {
                     onClick={() => runItem(item)}
                   >
                     <span className="studio-palette-item-main">
-                      {ItemIcon && (
-                        <span className="studio-palette-item-icon" aria-hidden="true">
-                          <ItemIcon size={15} />
+                      {item.mark ? (
+                        <span className="studio-palette-plate" aria-hidden="true">
+                          <StudioInkMark name={item.mark} size={22} />
                         </span>
-                      )}
+                      ) : item.glyph ? (
+                        <span
+                          className="studio-palette-stamp"
+                          data-variant={item.glyphVariant || 'sans'}
+                          aria-hidden="true"
+                        >
+                          {item.glyph}
+                        </span>
+                      ) : null}
                       <span className="studio-palette-item-label">{item.label}</span>
                       {item.note && <span className="studio-palette-item-note">{item.note}</span>}
                     </span>
