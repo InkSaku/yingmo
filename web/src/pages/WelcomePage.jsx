@@ -1,24 +1,26 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { StoryHeader } from '../app/Shell.jsx'
 import { useAuth } from '../app/auth/use-auth.js'
-import { useStory } from '../motion/useStory.js'
-import { BeliefBurstRays, BeliefSparks } from '../ui/BeliefSparks.jsx'
-import { BlackboxInspector } from '../ui/BlackboxInspector.jsx'
-import { EditorialFilm } from '../ui/EditorialFilm.jsx'
+import { needsContainFit } from '../data/albumLayout.js'
+import { photoSourceTitle, postTime } from '../data/feedFormat.js'
+import {
+  formatHomeDate,
+  formatHomeExcerpt,
+  formatHomeMonth,
+  homePostKicker,
+  latestUpdateDate,
+  useHomeShowcase,
+} from '../data/useHomeShowcase.js'
+import { PublicImage } from '../media/PublicImage.jsx'
+import { useHomeMotion } from '../motion/useHomeMotion.js'
 import { HeroPen } from '../ui/HeroPen.jsx'
-import { InkDropSticker } from '../ui/Primitives.jsx'
-import { SiteFooter } from '../ui/SiteFooter.jsx'
-import '../styles/story.css'
+import { HomeDarkroomStage } from '../ui/HomeDarkroomStage.jsx'
+import { InkArrow } from '../ui/InkArrow.jsx'
+import '../styles/home.css'
 
 import heroStudy from '../assets/story/ink/hero-study.webp'
 import heroStudySmall from '../assets/story/ink/hero-study-1360.webp'
-import collageEraser from '../assets/story/ink/collage-1.webp'
-import collagePaperclip from '../assets/story/ink/collage-2.webp'
-import collageStopwatch from '../assets/story/ink/collage-3.webp'
-import collageMug from '../assets/story/ink/collage-4.webp'
-import collageClothespin from '../assets/story/ink/collage-5.webp'
-import collageArchive from '../assets/story/ink/collage-6.webp'
 import closedBox from '../assets/story/ink/two-views-a-surface.webp'
 import openedBox from '../assets/story/ink/two-views-b-inside.webp'
 import filmCover from '../assets/story/ink/film-cover-blackbox.webp'
@@ -26,72 +28,35 @@ import filmVideo from '../assets/story/ink/yingmo-reel.mp4'
 import trioRead from '../assets/story/ink/trio-1-read.webp'
 import trioCode from '../assets/story/ink/trio-2-code.webp'
 import trioWrite from '../assets/story/ink/trio-3-write.webp'
-import authorClay from '../assets/story/author-clay.jpg'
-import authorClayCode from '../assets/story/author-clay-code.jpg'
-import authorClayDone from '../assets/story/author-clay-done.jpg'
 
-// 故事线、分镜与素材对应 docs/HOME.md（D-041 全暖纸透明实体物件版）。
-const BELIEF = '跑通的实验和写完的代码只是结果，背后推过的式子、走过的弯路和改了又改的念头，很少被看见。'
-const TRAILING_PUNCTUATION = new Set(['，', '。', '、', '；', '：', '！', '？'])
+const TRIO_IMAGES = [trioRead, trioCode, trioWrite]
 
-const AUTHOR_STATES = [
-  {
-    src: authorClay,
-    alt: '一只哑光灰泥塑小家伙正面坐着，右手搭在肚子上，是映墨作者的化身',
-    name: '映墨的作者',
-    role: '计算机在读研究生 · 替我出镜的化身',
-    bio: '映墨最初是几个朋友共用的记录空间，后来索性留成自己的自习室。不放照片，就让这只灰泥小家伙替我待在这里。',
-  },
-  {
-    src: authorClayCode,
-    alt: '同一只哑光灰泥塑小家伙戴着头戴式耳机，双手放在笔记本键盘上敲代码',
-    name: '戴上耳机',
-    role: '读论文 · 敲代码 · 改这个站',
-    bio: '大多数时候是在看推导、查报错、把一行行代码写通。这个博客从前后端到排版也这样慢慢磨出来，卡住的地方一起记着。',
-  },
-  {
-    src: authorClayDone,
-    alt: '同一只哑光灰泥塑小家伙站着竖起大拇指，右上方浮着一颗饱满的泥塑小星星',
-    name: '跑通留档',
-    role: '验证过 · 写清楚 · 留给以后',
-    bio: '写字和做实验一样，很难一次跑对。好不容易走通一条路，就趁还没忘写明白、存进档里，给过几个月的自己和路过的人翻。',
-  },
+const GUEST_CATALOG_PREVIEW = [
+  { num: '01', topic: '论文与公式拆解', note: '从原始定义、推导变形到直觉解释，不跳过中间步骤。' },
+  { num: '02', topic: '最小代码复现', note: '把黑盒模块写成干净可运行的最小实现，记下真实踩坑。' },
+  { num: '03', topic: '随记与暗房胶片', note: '日常片段与不裁切的原比例底片，按月成卷归档。' },
 ]
 
-const storyOptions = { sound: false, sketchFileName: '映墨-画一笔.png' }
+const GUEST_PLATES = ['01', '02', '03', '04', '05']
 
-// 逐字点亮：后置中文标点并入前字 span，避免行首掉出孤立标点
-function splitIlluminatedTokens(text) {
-  const tokens = []
-  for (const char of Array.from(text)) {
-    if (TRAILING_PUNCTUATION.has(char) && tokens.length > 0) {
-      tokens[tokens.length - 1] += char
-    } else {
-      tokens.push(char)
-    }
-  }
-  return tokens
-}
-
-function Illuminated({ text, range }) {
-  return (
-    <p className="ps-quote ps-stage-center-text" data-ps-illuminate={range} aria-label={text}>
-      {splitIlluminatedTokens(text).map((token, i) => (
-        <span key={i} className="ps-word" data-punct={token.length > 1 ? 'true' : undefined} aria-hidden="true">{token}</span>
-      ))}
-    </p>
-  )
-}
+const reducedMotion = () =>
+  typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
 
 export default function WelcomePage() {
   const root = useRef(null)
   const hero = useRef(null)
+  const progressRef = useRef(null)
+  const heroArtRef = useRef(null)
   const { status } = useAuth()
   const signedIn = status === 'authenticated'
   const readingLink = signedIn ? '/posts' : '/login'
+  const albumLink = signedIn ? '/album' : '/login'
   const { hash } = useLocation()
   const navigate = useNavigate()
   const previousHash = useRef(null)
+
+  const [filmOpen, setFilmOpen] = useState(false)
+  const { posts, photos, loading, error, reload } = useHomeShowcase(signedIn)
 
   useLayoutEffect(() => {
     const previous = previousHash.current
@@ -115,11 +80,37 @@ export default function WelcomePage() {
     }
   }, [hash, navigate])
 
-  useStory(root, storyOptions)
+  useHomeMotion(root, progressRef)
+
+  const handleOpenFilmFromHero = useCallback(() => {
+    setFilmOpen(true)
+    const section = document.getElementById('why')
+    if (section) {
+      section.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' })
+    }
+  }, [])
+
+  const handleHeroPlateMove = useCallback((event) => {
+    if (reducedMotion() || event.pointerType !== 'mouse') return
+    const img = heroArtRef.current
+    if (!img) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const nx = ((event.clientX - rect.left) / rect.width - 0.5) * 2
+    const ny = ((event.clientY - rect.top) / rect.height - 0.5) * 2
+    img.style.transform = `translate3d(${(nx * -4.5).toFixed(1)}px, ${(ny * -3).toFixed(1)}px, 0)`
+  }, [])
+
+  const handleHeroPlateLeave = useCallback(() => {
+    if (heroArtRef.current) heroArtRef.current.style.transform = ''
+  }, [])
+
+  const updatedLabel = signedIn ? latestUpdateDate(posts, photos) : ''
+  const firstPhoto = signedIn ? photos[0] || null : null
 
   return (
-    <div className="story" ref={root}>
-      {/* 共享贴纸与涂鸦滤镜（只放一次） */}
+    <div className="story home-page" ref={root}>
+      {/* 共享版画滤镜（供 NibSticker / HeroPen 复用） */}
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
         <defs>
           <filter id="ps-riso" x="-12%" y="-12%" width="124%" height="124%">
@@ -135,200 +126,375 @@ export default function WelcomePage() {
         </defs>
       </svg>
 
-      <StoryHeader />
+      {/* 顶部 2px 电光蓝阅读进度细轨 */}
+      <div className="home-progress-track" aria-hidden="true">
+        <div className="home-progress-bar" ref={progressRef} />
+      </div>
 
-      <Link to={readingLink} className="ps-pill ps-float latest-float" data-ps-float>
-        <span>{signedIn ? '读最近的文章' : '登录阅读'}</span><span className="ps-arrow" aria-hidden="true">→</span>
-      </Link>
+      <StoryHeader>
+        {!signedIn && (
+          <Link to="/login" className="home-header-cta">
+            <span>登录阅读</span>
+            <InkArrow size={13} />
+          </Link>
+        )}
+      </StoryHeader>
 
       <main id="top" tabIndex={-1}>
-        {/* ① 首屏：瑞士不对称两行锁排 */}
-        <section className="ps-hero ps-day hero-pen-page" ref={hero}>
-          <div className="ps-container">
-            <div className="ps-hero-lockup">
-              <div className="ps-hero-top">
-                <h1 className="ps-display" aria-label="拆开看，再写清楚"><span data-pen-note="circle">拆开看</span></h1>
-                <HeroPen heroRef={hero} />
+        {/* ① 首屏：连续 1px 建筑发丝网格 + 宋体大标 + 双色墨度简介 + 提笔批注 + 书墙题画 */}
+        <section className="home-hero hero-pen-page" ref={hero} aria-label="映墨封面">
+          <div className="home-wrap">
+            <div className="home-hero-grid">
+              <div className="home-hero-left">
+                <div className="home-hero-kicker home-fade">
+                  <span className="home-kicker-live">
+                    <span className="home-blue-dot" aria-hidden="true" />
+                    <span lang="en">PERSONAL ARCHIVE · 2026</span>
+                  </span>
+                  <span lang="en">
+                    {signedIn
+                      ? (updatedLabel ? `UPDATED ${updatedLabel}` : 'CS NOTES · FILM')
+                      : 'CS NOTES · CODE · FILM'}
+                  </span>
+                </div>
+
+                <div className="home-hero-headline">
+                  <h1 className="home-title" aria-label="拆开看，再写清楚。">
+                    <span className="home-mask-line">
+                      <span><span className="home-pen-word" data-pen-note="circle">拆开看</span>，</span>
+                    </span>
+                    <span className="home-mask-line home-mask-line--d2">
+                      <span><span className="home-pen-word" data-pen-note="wave">再写清楚</span>。</span>
+                    </span>
+                  </h1>
+                  <p className="home-title-en home-mask-line home-mask-line--d3" lang="en">
+                    <span>Dissect the black box, write the manual.</span>
+                  </p>
+                </div>
+
+                <p className="home-dual-bio home-fade home-fade--d3">
+                  映墨是一个<strong>计算机研究生</strong>的自习室与暗房。把读过的<strong>论文推导</strong>、跑通的<strong>最小代码实现</strong>、<span className="home-hl-swipe home-pen-word" data-pen-note="under">没想明白的弯路</span>，连同路上拍下的
+                  <span className="home-dotted-wrap">
+                    <Link to={albumLink} className="home-dotted-link">胶片照片</Link>
+                    <span className="home-dotted-pop" aria-hidden="true">
+                      {firstPhoto ? (
+                        <>
+                          <span className="home-dotted-thumb">
+                            <PublicImage media={firstPhoto} thumbnailOnly alt="" />
+                          </span>
+                          <span className="home-dotted-cap">
+                            <b>01A</b>
+                            <span>{formatHomeMonth(firstPhoto.created_at) || '进入暗房'}</span>
+                          </span>
+                        </>
+                      ) : (
+                        <span className="home-dotted-note">
+                          <b>DARKROOM · 0PX</b>
+                          <span>原比例胶片印样 · {signedIn ? '点此进入相册' : '登录后解锁相册'}</span>
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  ，整理成过几个月依然能顺着读懂的说明书。
+                </p>
+
+                <div className="home-hero-actions home-fade home-fade--d4">
+                  <div className="home-hero-btns">
+                    <Link to={readingLink} className="home-btn-solid">
+                      <span>{signedIn ? '读最近的文章' : '登录阅读'}</span>
+                      <span className="home-btn-arrow" aria-hidden="true"><InkArrow size={14} /></span>
+                    </Link>
+                    <button type="button" className="home-btn-ghost" onClick={handleOpenFilmFromHero}>
+                      <span className="home-play-tri" aria-hidden="true">▸</span>
+                      <span>00:15 短片</span>
+                    </button>
+                  </div>
+                  <HeroPen heroRef={hero} variant="compact" />
+                </div>
               </div>
-              <div className="ps-hero-bottom">
-                <p className="ps-hero-sub ps-fade-up">映墨是我的博客。记录一个计算机专业研究生的<span data-pen-note="under">学习过程</span>，把<span data-pen-note="under">想明白</span>和<span data-pen-note="circle">没想明白</span>的都写下来。</p>
-                <div className="ps-line-mask" aria-hidden="true">
-                  <span className="ps-display ps-rise"><span data-pen-note="wave">再写清楚</span></span>
+
+              <div
+                className="home-hero-right home-fade home-fade--d5"
+                onPointerMove={handleHeroPlateMove}
+                onPointerLeave={handleHeroPlateLeave}
+              >
+                <div className="home-plate-head" lang="en">
+                  <span>PLATE 01 · OPENING THRESHOLD</span>
+                  <span>INK ON CREAM · 1600×720</span>
+                </div>
+                <div className="home-hero-art-mat">
+                  <img
+                    ref={heroArtRef}
+                    className="home-hero-art"
+                    src={heroStudySmall}
+                    srcSet={`${heroStudySmall} 1080w, ${heroStudy} 1600w`}
+                    sizes="(min-width: 1200px) 680px, 92vw"
+                    width="1600"
+                    height="720"
+                    alt="一排并立的厚重黑墨书脊从中央缓缓推开，露出亮蓝印刷字符纹理的通道，一个安静的独行剪影正迈步走入深处"
+                    fetchPriority="high"
+                    draggable="false"
+                  />
+                </div>
+                <div className="home-plate-foot">
+                  <span className="home-plate-en" lang="en">Fig. 01 — Stepping through the spine of black boxes</span>
+                  <span>推开书墙，看清里面的连线</span>
                 </div>
               </div>
             </div>
-            <div className="ps-media hero-object" data-illustration="true">
-              <img src={heroStudySmall} srcSet={`${heroStudySmall} 1080w, ${heroStudy} 1600w`}
-                sizes="(min-width: 1440px) 1328px, 92vw" width="1600" height="720"
-                alt="一排并立的厚重黑墨书脊从中央缓缓推开，露出亮蓝印刷字符纹理的通道，一个安静的独行剪影正迈步走入深处"
-                fetchPriority="high" />
-            </div>
           </div>
         </section>
 
-        {/* ② 剧场一「留下来」：逐字点亮与思维星爆拼贴 */}
-        <section
-          className="ps-stage ps-day"
-          data-ps-stage
-          data-ps-name="belief"
-          data-ps-beats="蓄力:0-0.25, 迸发:0.25-0.72, 悬停:0.72-1"
-          style={{ '--ps-stage-length': '270vh' }}
-        >
-          <div className="ps-stage-viewport ps-stage-viewport--center">
-            <div className="ps-collage" data-ps-burst="true" aria-hidden="true">
-              <BeliefBurstRays />
-              <figure className="ps-snap" data-illustration="true" data-ps-at="0.26" data-ps-dur="0.28" data-ps-drift="-14" data-ps-spin="-16" style={{ '--y': '14.5%', '--x': '6.5%', '--w': 'clamp(104px,11.4vw,164px)', '--rot': '-5deg', '--my': '10%', '--mx': '5%', '--mw': '88px' }}><img src={collageEraser} alt="" /></figure>
-              <figure className="ps-snap" data-illustration="true" data-ps-at="0.28" data-ps-dur="0.28" data-ps-drift="-18" data-ps-spin="16" style={{ '--y': '14%', '--r': '7%', '--w': 'clamp(96px,10.2vw,148px)', '--ratio': 1, '--rot': '4deg', '--my': '9.5%', '--mr': '6%', '--mw': '82px' }}><img src={collagePaperclip} alt="" /></figure>
-              <figure className="ps-snap" data-illustration="true" data-ps-at="0.30" data-ps-dur="0.28" data-ps-drift="-10" data-ps-spin="-18" data-ps-mobile="hide" style={{ '--y': '44%', '--x': '3.5%', '--w': 'clamp(92px,10vw,144px)', '--ratio': 1, '--rot': '2.5deg' }}><img src={collageStopwatch} alt="" /></figure>
-              <figure className="ps-snap" data-illustration="true" data-ps-at="0.32" data-ps-dur="0.28" data-ps-drift="-16" data-ps-spin="14" data-ps-mobile="hide" style={{ '--y': '43%', '--r': '3.5%', '--w': 'clamp(104px,11.8vw,170px)', '--rot': '-3deg' }}><img src={collageMug} alt="" /></figure>
-              <figure className="ps-snap" data-illustration="true" data-ps-at="0.34" data-ps-dur="0.28" data-ps-drift="-12" data-ps-spin="-15" style={{ '--b': '10%', '--x': '11.5%', '--w': 'clamp(100px,11vw,158px)', '--ratio': '5/4', '--rot': '-3deg', '--mb': '13.5%', '--mx': '7%', '--mw': '88px' }}><img src={collageClothespin} alt="" /></figure>
-              <figure className="ps-snap" data-illustration="true" data-ps-at="0.36" data-ps-dur="0.28" data-ps-drift="-16" data-ps-spin="16" style={{ '--b': '9.5%', '--r': '11%', '--w': 'clamp(98px,10.8vw,156px)', '--ratio': '5/4', '--rot': '4.5deg', '--mb': '13%', '--mr': '7%', '--mw': '86px' }}><img src={collageArchive} alt="" /></figure>
-              <BeliefSparks />
-            </div>
-            <Illuminated text={BELIEF} range="0.03,0.78" />
-          </div>
-        </section>
+        {/* ② 炭黑夜章：X 光黑盒透视 + 原地 4 幕短片检片台 + 版画暗房三联卡（读 / 算 / 写） */}
+        <HomeDarkroomStage
+          closedBox={closedBox}
+          openedBox={openedBox}
+          filmCover={filmCover}
+          filmVideo={filmVideo}
+          trioImages={TRIO_IMAGES}
+          readingLink={readingLink}
+          signedIn={signedIn}
+          filmOpen={filmOpen}
+          onOpenFilm={() => setFilmOpen(true)}
+          onCloseFilm={() => setFilmOpen(false)}
+        />
 
-        {/* ③ 剧场二「表面看到 / 拆开记住」：原地 X 光透视 + 滚动拆解 + 三处批注 */}
-        <section
-          className="ps-stage ps-day"
-          data-ps-stage
-          data-ps-name="two-views"
-          data-ps-damping="0.14"
-          data-ps-beats="入场:0-0.18, 表面看到:0.18-0.38, 拆开:0.38-0.76, 内部结构:0.76-1"
-          style={{ '--ps-stage-length': '280vh' }}
-        >
-          <div className="ps-stage-viewport">
-            <div className="ps-container" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-              <div className="ps-rule-head">
-                <span className="ps-eyebrow">同一个问题，两种样子</span>
-                <div className="ps-tabs" role="tablist" aria-label="黑盒对照视角">
-                  <button type="button" className="ps-tab" role="tab" data-ps-dual-tab="0" aria-selected="true">表面看到</button>
-                  <button type="button" className="ps-tab" role="tab" data-ps-dual-tab="1" aria-selected="false">拆开记住</button>
-                </div>
-              </div>
-              <BlackboxInspector closedBox={closedBox} openedBox={openedBox} />
-            </div>
-          </div>
-        </section>
-
-        {/* ④ 衬线换气段 */}
-        <section className="ps-bridge ps-day">
-          <div className="ps-container ps-reveal">
-            <p className="ps-serif-bridge">读懂一篇论文或一段代码，往往只在一瞬间；但从模糊到写清楚，要走过很多页草稿。写下来，是为了很久以后还能顺着当时是怎么想明白的。</p>
-          </div>
-        </section>
-
-        {/* 主体纸面章节：为什么 → 拆开映墨 → 读、算、写 → 去读（D-041 全暖纸） */}
-        <section className="ps-day story-chapter" id="why">
-          <InkDropSticker className="ps-sticker--boundary" tilt="8deg" />
-
-          <div className="ps-container">
-            <div className="ps-manifesto">
-              <div className="ps-manifesto-row ps-reveal">
-                <div className="ps-manifesto-label">为什么写下来</div>
+        {/* ③ 非对称发丝网格「最近写作」（@GotinGeorgiG + @gola99，严格遵守 D-040） */}
+        <section className="home-writing home-reveal" id="writing" aria-labelledby="home-writing-heading">
+          <div className="home-wrap">
+            <div className="home-writing-grid">
+              <div className="home-writing-left">
                 <div>
-                  <h2 className="ps-h2">写给自己看的说明书。</h2>
-                  <p className="ps-lede">从论文、公式到实现细节，把当时怎么推过去、在哪里卡住写清楚。<span className="ps-dim">不追热点，不搬运速成清单，</span>只记真正动手拆过、验证过的东西。</p>
+                  <div className="home-writing-head">
+                    <h2 id="home-writing-heading">最近写作</h2>
+                    <sup lang="en">/02</sup>
+                  </div>
+                  <p className="home-writing-note">
+                    不追热点，不搬运速成清单。只记亲手拆开、验证过的推导与实现；写错的地方会在原文直接修订并留痕。
+                  </p>
                 </div>
-              </div>
-              <div className="ps-manifesto-row ps-reveal">
-                <div className="ps-manifesto-label">网站本身</div>
-                <div>
-                  <h2 className="ps-h2">这里也是一份自留代码。</h2>
-                  <p className="ps-lede">从界面排版到后端渲染都自己写，留给以后的自己翻，也留给顺路找答案的人。</p>
-                </div>
-              </div>
-            </div>
-
-            {/* 品牌短片 + 出版物检片台：望远镜封面 → 展开播放 15.5s 动态版画成片 */}
-            <EditorialFilm videoSrc={filmVideo} spyglassImg={filmCover} readingLink={readingLink} signedIn={signedIn} />
-
-            {/* 三栏不等宽：读 / 算 / 写 */}
-            <div className="ps-trio">
-              <article className="ps-trio-card ps-reveal">
-                <div className="ps-trio-media" data-illustration="true" style={{ '--ratio': '4/3' }}><img src={trioRead} alt="木梯搭进翻开的厚书，书页沿着书脊向上叠成阶梯" /></div>
-                <h3 className="ps-h3">读</h3>
-                <p>论文、源码与老教材，一层一层往里翻。</p>
-              </article>
-              <article className="ps-trio-card ps-reveal">
-                <div className="ps-trio-media" data-illustration="true" style={{ '--ratio': 1 }}><img src={trioCode} alt="缠在一起的墨线穿过木梳，从另一侧理成四道平行线" /></div>
-                <h3 className="ps-h3">算</h3>
-                <p>把绕在一起的线头理顺，写代码、改错、再重跑一遍。</p>
-              </article>
-              <article className="ps-trio-card ps-reveal">
-                <div className="ps-trio-media" data-illustration="true" style={{ '--ratio': '3/3.8' }}><img src={trioWrite} alt="钢笔垂下的一滴墨连进书脊，铺开成亮蓝的印字书页" /></div>
-                <h3 className="ps-h3">写</h3>
-                <p>从一滴墨开始，把直觉、推导和踩过的坑落在纸上。</p>
-              </article>
-            </div>
-
-            {/* 巨字收尾：胶囊本身就是排版的一部分 */}
-            <div className="ps-monument-cta ps-reveal" data-ps-dock>
-              <div className="ps-monument">去读</div>
-              <div className="ps-capsule-row">
-                <Link className="ps-capsule closing-link" to={readingLink}>
-                  <span>{signedIn ? '最近写完的几篇' : '登录后读文章'}</span>
-                  <span className="ps-round" aria-hidden="true">→</span>
+                <Link to={readingLink} className="home-btn-solid home-writing-cta">
+                  <span>{signedIn ? '浏览全部文章' : '登录后解锁目录'}</span>
+                  <span className="home-btn-arrow" aria-hidden="true"><InkArrow size={14} /></span>
                 </Link>
               </div>
-              <div className="ps-monument ps-right">映墨</div>
-              <p className="ps-body ps-muted closing-note">不定期更新，写完一篇算一篇。写错的推导和代码会在原文里直接修正，并写明改了什么。</p>
-            </div>
-          </div>
-        </section>
 
-        <section className="ps-day author-section">
-          <div className="ps-container">
-            <div className="ps-rule-head ps-reveal author-heading">
-              <h2 className="ps-h2-pair">一个人。<span>三种状态。</span></h2>
-            </div>
-            <div className="ps-people">
-              {AUTHOR_STATES.map((item) => (
-                <article key={item.name} className="ps-person ps-reveal">
-                  <div className="ps-person-bust">
-                    <img src={item.src} alt={item.alt} width="1200" height="1200" loading="lazy" />
+              <div className="home-writing-right">
+                {!signedIn ? (
+                  <div className="home-sealed-panel">
+                    <p className="home-sealed-kicker" lang="en">SEALED ARCHIVE · 读者登录后可见</p>
+                    <h3>写给自己看的说明书，登录后直接翻开。</h3>
+                    <p className="home-sealed-desc">
+                      映墨的正文归档与实拍照片仅面向注册登录的读者开放。登录后，这里会直接亮出最新写完的笔记与随记。
+                    </p>
+                    <ul className="home-sealed-list">
+                      {GUEST_CATALOG_PREVIEW.map((row) => (
+                        <li key={row.num}>
+                          <span className="home-sealed-num" lang="en">{row.num}</span>
+                          <strong>{row.topic}</strong>
+                          <span>{row.note}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="home-sealed-actions">
+                      <Link to="/login" className="home-btn-solid">
+                        <span>登录阅读</span>
+                        <span className="home-btn-arrow" aria-hidden="true"><InkArrow size={14} /></span>
+                      </Link>
+                      <Link to="/register" className="home-inline-underline">没有账号？用邮箱注册</Link>
+                    </div>
                   </div>
-                  <h3 className="ps-person-name">{item.name}</h3>
-                  <div className="ps-person-role">{item.role}</div>
-                  <p className="ps-person-bio">{item.bio}</p>
-                </article>
-              ))}
+                ) : loading && !posts.length ? (
+                  <div className="home-essay-grid" aria-busy="true" aria-label="正在加载最近文章">
+                    {[0, 1, 2, 3].map((slot) => (
+                      <div key={slot} className="home-essay-cell home-essay-cell--skeleton">
+                        <span className="home-skel home-skel--meta" />
+                        <span className="home-skel home-skel--title" />
+                        <span className="home-skel home-skel--body" />
+                      </div>
+                    ))}
+                  </div>
+                ) : error && !posts.length ? (
+                  <div className="home-empty-panel">
+                    <p>暂时读不到最近的文章。</p>
+                    <button type="button" className="home-btn-ghost" onClick={reload}>重新加载</button>
+                  </div>
+                ) : posts.length > 0 ? (
+                  <div className="home-essay-grid">
+                    {posts.slice(0, 4).map((post, idx) => {
+                      const excerpt = formatHomeExcerpt(post.content_excerpt)
+                      const title = post.title || '没有标题的文章'
+                      const time = postTime(post)
+                      return (
+                        <Link
+                          key={post.id}
+                          to={post.url}
+                          className={idx === 0 ? 'home-essay-cell is-featured' : 'home-essay-cell'}
+                        >
+                          <div className="home-essay-top">
+                            <div className="home-essay-meta">
+                              <span className="home-essay-cat">{homePostKicker(post)}</span>
+                              <time dateTime={time || undefined}>{formatHomeDate(time)}</time>
+                            </div>
+                            <h3 className="home-essay-title">{title}</h3>
+                            {excerpt && <p className="home-essay-excerpt">{excerpt}</p>}
+                          </div>
+                          <span className="home-essay-read">
+                            <span>阅读全文</span>
+                            <span className="home-essay-arrow" aria-hidden="true">→</span>
+                          </span>
+                        </Link>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="home-empty-panel">
+                    <p>还没有公开发表的文章，第一篇写完后会出现在这里。</p>
+                    <Link to="/posts" className="home-inline-underline">前往文章归档 →</Link>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </section>
 
-        {/* 轮到你：手绘画板 */}
-        <section className="ps-day" id="playground" style={{ paddingBlock: '24px 28px' }}>
-          <div className="ps-container">
-            <div className="ps-sketch" data-ps-sketch>
-              <svg className="ps-sketch-watermark" viewBox="0 0 360 220" fill="none" aria-hidden="true">
-                <path d="M180 18C196 68 248 42 232 88C284 82 268 134 316 142C264 158 282 198 226 176C214 214 180 182 162 212C152 174 102 198 122 156C68 158 92 114 48 98C102 88 88 44 140 68C152 28 172 52 180 18Z" stroke="rgba(20,20,20,0.08)" strokeWidth="1.4" />
-                <ellipse cx="180" cy="114" rx="112" ry="52" transform="rotate(-11 180 114)" stroke="rgba(20,20,20,0.055)" strokeWidth="1.1" strokeDasharray="4 5" />
-              </svg>
-              <div className="ps-sketch-prompt">
-                <p>画下你最近在拆解的模型、架构或草稿。</p>
-                <small>按住拖动就能画，保存只存在你自己的电脑上。</small>
+        {/* ④ 5 列 0px 直角无框「暗房印样」（@berlickfold，严格遵守 D-040） */}
+        <section className="home-darkroom home-reveal" id="darkroom" aria-labelledby="home-darkroom-heading">
+          <div className="home-wrap">
+            <div className="home-darkroom-head">
+              <div className="home-darkroom-head-left">
+                <h2 id="home-darkroom-heading">暗房印样</h2>
+                <span className="home-darkroom-sub" lang="en">03 / ARCHIVAL PLATES · ZERO-CROP ROLLS</span>
               </div>
-              <canvas aria-label="画板" />
-              <div className="ps-sketch-tools">
-                <div role="radiogroup" aria-label="铅笔颜色" style={{ display: 'inline-flex', gap: 7, paddingRight: 6, borderRight: '1px solid rgba(245,243,235,.16)' }}>
-                  <button type="button" className="ps-swatch" data-ps-swatch style={{ '--c': '#141414' }} aria-label="黑色" />
-                  <button type="button" className="ps-swatch" data-ps-swatch style={{ '--c': '#DF3E2D' }} aria-label="红色" />
-                  <button type="button" className="ps-swatch" data-ps-swatch style={{ '--c': '#2968D8' }} aria-label="蓝色" />
-                  <button type="button" className="ps-swatch" data-ps-swatch style={{ '--c': '#23884C' }} aria-label="绿色" />
-                  <button type="button" className="ps-swatch" data-ps-swatch style={{ '--c': '#EAB916' }} aria-label="黄色" />
-                </div>
-                <button type="button" className="ps-tool-btn ps-tool-btn--soft" data-ps-undo>撤销</button>
-                <button type="button" className="ps-tool-btn" data-ps-download>保存</button>
-                <button type="button" className="ps-tool-btn ps-tool-btn--soft" data-ps-clear aria-label="清空画板">×</button>
-              </div>
+              <Link to={albumLink} className="home-inline-underline">
+                {signedIn ? '打开完整相册 →' : '登录后解锁相册 →'}
+              </Link>
             </div>
 
-            <SiteFooter extra={<a href="#why">为什么</a>} />
+            {!signedIn ? (
+              <div className="home-plates-grid">
+                {GUEST_PLATES.map((num) => (
+                  <Link key={num} to="/login" className="home-plate-card home-plate-card--sealed">
+                    <div className="home-plate-frame home-plate-frame--sealed">
+                      <span className="home-plate-cross" aria-hidden="true" />
+                      <span className="home-plate-lock-label" lang="en">ROLL {num}</span>
+                    </div>
+                    <div className="home-plate-caption">
+                      <b lang="en">{num}</b>
+                      <span>登录后查看</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : loading && !photos.length ? (
+              <div className="home-plates-grid" aria-busy="true" aria-label="正在加载暗房印样">
+                {GUEST_PLATES.map((num) => (
+                  <div key={num} className="home-plate-card">
+                    <div className="home-plate-frame home-plate-frame--wait" />
+                    <div className="home-plate-caption"><b lang="en">{num}</b><span>…</span></div>
+                  </div>
+                ))}
+              </div>
+            ) : photos.length > 0 ? (
+              <div className="home-plates-grid">
+                {photos.slice(0, 5).map((photo, idx) => {
+                  const num = String(idx + 1).padStart(2, '0')
+                  const contain = needsContainFit(photo)
+                  const sourceTitle = photoSourceTitle(photo.post)
+                  return (
+                    <Link key={photo.id} to="/album" className="home-plate-card">
+                      <div className={contain ? 'home-plate-frame is-contain' : 'home-plate-frame'}>
+                        <PublicImage
+                          media={photo}
+                          thumbnailOnly
+                          alt={photo.alt_text || photo.caption || sourceTitle}
+                          className="home-plate-img"
+                        />
+                        <span className="home-plate-roll">{sourceTitle}</span>
+                      </div>
+                      <div className="home-plate-caption">
+                        <b lang="en">{num}</b>
+                        <time dateTime={photo.created_at || undefined}>{formatHomeMonth(photo.created_at)}</time>
+                      </div>
+                    </Link>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="home-empty-panel home-empty-panel--inline">
+                <p>暗房里还没有底片，拍下第一卷后会自动按月成卷排在这里。</p>
+                <Link to="/album" className="home-inline-underline">查看相册 →</Link>
+              </div>
+            )}
           </div>
         </section>
       </main>
+
+      {/* ⑤ 全宽炭黑巨幅字标 Colophon 尾页（@jmdsgn + @gola99） */}
+      <footer className="home-footer ps-night home-reveal" data-home-ink="true">
+        <div className="home-wrap">
+          <div className="home-footer-cols">
+            <div>
+              <p className="home-footer-kicker" lang="en">COLOPHON · 关于映墨</p>
+              <p className="home-footer-bio">
+                这里也是一个人的自留代码库：从 Flask 接口、安全渲染到前端纸面排版全部手写。保留原始推导过程与胶片比例，留给以后的自己翻，也留给顺路找答案的人。
+              </p>
+            </div>
+
+            <div>
+              <p className="home-footer-kicker" lang="en">INDEX · 站内目录</p>
+              <ul className="home-footer-list">
+                {signedIn ? (
+                  <>
+                    <li><Link to="/posts"><span>最新文章</span><code lang="en">/posts</code></Link></li>
+                    <li><Link to="/notes"><span>短记片段</span><code lang="en">/notes</code></Link></li>
+                    <li><Link to="/album"><span>暗房相册</span><code lang="en">/album</code></Link></li>
+                    <li><Link to="/archive"><span>年月归档</span><code lang="en">/archive</code></Link></li>
+                    <li><Link to="/categories"><span>分类索引</span><code lang="en">/categories</code></Link></li>
+                    <li><Link to="/tags"><span>标签索引</span><code lang="en">/tags</code></Link></li>
+                    <li><Link to="/search"><span>全文搜索</span><code lang="en">/search</code></Link></li>
+                    <li><Link to="/about"><span>关于映墨</span><code lang="en">/about</code></Link></li>
+                  </>
+                ) : (
+                  <>
+                    <li><a href="#why"><span>黑盒与方法</span><code lang="en">#why</code></a></li>
+                    <li><Link to="/login"><span>读者登录</span><code lang="en">/login</code></Link></li>
+                    <li><Link to="/register"><span>注册读者账号</span><code lang="en">/register</code></Link></li>
+                  </>
+                )}
+              </ul>
+            </div>
+
+            <div>
+              <p className="home-footer-kicker" lang="en">SPEC · 制作说明</p>
+              <ul className="home-footer-list home-footer-list--static">
+                <li><span>字体</span><code lang="en">Songti · Instrument Serif</code></li>
+                <li><span>配色</span><code lang="en">#F5F3EB · #141414 · #0085FC</code></li>
+                <li><span>更新方式</span><code>不定期 · 勘误留痕</code></li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="home-wordmark" aria-hidden="true">
+            <span className="home-wordmark-zh">映墨</span>
+            <span className="home-wordmark-en" lang="en">Yingmo.</span>
+          </div>
+
+          <div className="home-footer-micro">
+            <span>© 映墨 2026 · 代码和字都是自己写的</span>
+            <div className="home-footer-right">
+              {updatedLabel && <span lang="en">LAST UPDATED: {updatedLabel}</span>}
+              <button
+                type="button"
+                className="home-back-top"
+                onClick={() => window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' })}
+              >
+                <span lang="en">BACK TO TOP</span> ↑
+              </button>
+            </div>
+          </div>
+        </div>
+      </footer>
     </div>
   )
 }

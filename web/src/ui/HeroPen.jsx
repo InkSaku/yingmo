@@ -42,7 +42,7 @@ function PenDrawing() {
   )
 }
 
-export function HeroPen({ heroRef }) {
+export function HeroPen({ heroRef, variant = 'sticker' }) {
   const [hero, setHero] = useState(null)
   const [held, setHeld] = useState(false)
   const [hint, setHint] = useState(false)
@@ -113,11 +113,11 @@ export function HeroPen({ heroRef }) {
       ctx.clearRect(0, 0, width, height)
       if (!strokes.length) return false
       const reduced = matches(REDUCED)
-      // 湿墨是带一点蓝的墨黑，干了退成纸上的灰字色
-      const ink = hexToRgb(cssVar('--ps-ink', '#141414'))
-      const blue = hexToRgb(cssVar('--ps-crayon-blue', '#2968D8'))
-      const wet = ink.map((v, i) => Math.round(v + (blue[i] - v) * 0.22))
-      const dry = hexToRgb(cssVar('--ps-text-muted', '#6E6A61'))
+      // 湿墨是带电光蓝光泽的墨黑（深色纸面上自动取纸色与蓝），干了退成纸面次要字色
+      const ink = hexToRgb(cssVar('--home-ink', cssVar('--ps-ink', '#141414')))
+      const blue = hexToRgb(cssVar('--wood-blue', '#0085FC'))
+      const wet = ink.map((v, i) => Math.round(v + (blue[i] - v) * 0.28))
+      const dry = hexToRgb(cssVar('--home-muted', cssVar('--ps-text-muted', '#6E6A61')))
       const life = inkLife(reduced)
       ctx.lineCap = 'round'
       for (let s = strokes.length - 1; s >= 0; s -= 1) {
@@ -338,12 +338,15 @@ export function HeroPen({ heroRef }) {
       <button
         ref={nibRef}
         type="button"
-        className="hero-pen-rest"
+        className={variant === 'compact' ? 'hero-pen-rest hero-pen-rest--compact' : 'hero-pen-rest'}
         aria-pressed={held}
         aria-label={held ? '放回钢笔' : '拿起钢笔，在首屏写几笔'}
         onClick={(event) => engineRef.current?.toggle(event)}
       >
         <NibSticker />
+        {variant === 'compact' && (
+          <span className="hero-pen-rest-label">{held ? '放回钢笔 (Esc)' : '提笔在页边批注'}</span>
+        )}
       </button>
       {hero && createPortal(
         <>
@@ -356,7 +359,7 @@ export function HeroPen({ heroRef }) {
         <>
           <div ref={penRef} className="hero-pen" aria-hidden="true"><PenDrawing /></div>
           <p className="hero-pen-hint" data-on={hint || undefined} role="status">
-            {hint ? '按住写字 · 点标题批注 · Esc 放回' : ''}
+            {hint ? '按住纸面写字 · 点标题词自动批注 · Esc 放回钢笔' : ''}
           </p>
         </>,
         hero.closest('.story') ?? document.body,

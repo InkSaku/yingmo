@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { photoSourceTitle } from '../data/feedFormat.js'
+import { frameCode, ratioLabel } from '../data/albumLayout.js'
+import { dateLabel, photoSourceTitle } from '../data/feedFormat.js'
 import { useImage } from '../data/useImage.js'
 import { canFlyPhoto, flyPhoto } from '../motion/photoFlight.js'
 import { photoEase, prefersReducedMotion } from '../motion/photoMotion.js'
+import { InkArrow } from '../ui/InkArrow.jsx'
 import { preloadImage } from './imageCache.js'
 import { attachLightboxGestures } from './lightboxGestures.js'
 import { publicImagePath } from './PublicImage.jsx'
 
 const ENTER_MS = 260
 const EXIT_MS = 210
+const RAIL_LOAD_WINDOW = 10
 
 function LightboxFrame({ photo, preview = false, frameRef }) {
   const { media, alt } = photo
@@ -52,6 +55,41 @@ function LightboxFrame({ photo, preview = false, frameRef }) {
   )
 }
 
+function LightboxRailThumb({ photo, itemIndex, activeIndex, onSelect }) {
+  const active = itemIndex === activeIndex
+  const inWindow = Math.abs(itemIndex - activeIndex) <= RAIL_LOAD_WINDOW
+  const thumbPath = photo.media.thumbnail_path || publicImagePath(photo.media)
+  const image = useImage(inWindow ? thumbPath : null)
+  const buttonRef = useRef(null)
+  const label = photo.media.caption || photo.alt || photo.media.alt_text || (photo.post ? photoSourceTitle(photo.post) : `第 ${itemIndex + 1} 张`)
+
+  useEffect(() => {
+    if (!active || !buttonRef.current) return
+    buttonRef.current.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+    })
+  }, [active])
+
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      className="lightbox-thumb"
+      aria-current={active ? 'true' : undefined}
+      aria-label={`切换到第 ${itemIndex + 1} 张：${label}`}
+      data-illustration={photo.media.is_illustration || undefined}
+      onClick={() => onSelect(itemIndex)}
+    >
+      <span className="lightbox-thumb-pointer" aria-hidden="true" />
+      <span className="lightbox-thumb-box">
+        {image?.url ? <img src={image.url} alt="" decoding="async" draggable="false" /> : <span className="lightbox-thumb-code">{frameCode(itemIndex)}</span>}
+      </span>
+    </button>
+  )
+}
+
 function stopMotion(ref) {
   ref.current?.flight?.cancel()
   ref.current?.animations.forEach((animation) => animation.cancel())
@@ -85,6 +123,20 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
   const next = photos[index + 1]
   const description = photo.alt ?? photo.media.alt_text
   const caption = photo.media.caption || photo.alt || photo.media.alt_text
+  const sourceTitle = photo.post ? photoSourceTitle(photo.post) : ''
+  const ratioText = ratioLabel(photo.media)
+  const dimensions = photo.media.width && photo.media.height ? `${photo.media.width} × ${photo.media.height}` : ''
+  const dateText = photo.media.created_at ? dateLabel(photo.media.created_at) : ''
+  const locationText = photo.post?.location || ''
+  const hasFooter = Boolean(caption || photo.post || dimensions || ratioText)
+
+  const jumpTo = useCallback((targetIndex) => {
+    if (closing.current || targetIndex === index || targetIndex < 0 || targetIndex >= photos.length) return
+    stopMotion(motion)
+    gestures.current?.stop()
+    setZoomed(false)
+    setIndex(targetIndex)
+  }, [index, photos.length])
 
   const dismiss = useCallback((animate) => {
     function closeAtPhoto() {
@@ -172,10 +224,17 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault()
       gestures.current?.step(event.key === 'ArrowLeft' ? -1 : 1)
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      if (photos.length > 1) {
+        event.preventDefault()
+        gestures.current?.step(event.key === 'ArrowUp' ? -1 : 1)
+      }
     } else if (event.key === 'Tab') {
-      const controls = event.currentTarget.querySelectorAll('button, a[href], [tabindex="0"]')
+      const controls = Array.from(event.currentTarget.querySelectorAll('button, a[href], [tabindex="0"]'))
+        .filter((el) => el.offsetParent !== null)
       const first = controls[0]
       const last = controls[controls.length - 1]
+      if (!first || !last) return
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault()
         last.focus({ preventScroll: true })
@@ -190,23 +249,43 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
     <dialog ref={dialogRef} className="photo-lightbox" aria-label="照片灯箱" onKeyDown={handleKey}
       onCancel={(event) => { event.preventDefault(); dismiss(false) }}>
       <div ref={paperRef} className="lightbox-paper" aria-hidden="true" onClick={() => dismiss(true)} />
-      <div ref={layoutRef} className="lightbox-layout">
+      <div ref={layoutRef} className="lightbox-layout" data-multi={photos.length > 1 || undefined}>
         <header className="lightbox-header">
           <p className="lightbox-count" role="status" aria-atomic="true">
             <span className="ps-sr-only">第 {index + 1} 张，共 {photos.length} 张{description && `，${description}`}</span>
-            <span aria-hidden="true">{index + 1} <span>/</span> {photos.length}</span>
+            <span aria-hidden="true">
+              <strong className="lightbox-frame-code">{frameCode(index)}</strong>
+              <span className="lightbox-count-sep">·</span>
+              {index + 1} <span>/</span> {photos.length}
+            </span>
           </p>
           <div className="lightbox-tools">
-            <button type="button" className="ps-chip lightbox-control" onClick={() => gestures.current?.toggleZoom()}>
+            <button type="button" className="wood-tool-btn wood-save-btn lightbox-control" onClick={() => gestures.current?.toggleZoom()}>
               {zoomed ? '还原' : '放大'}
             </button>
-            <button ref={closeRef} type="button" className="ps-chip lightbox-control lightbox-close"
+            <button ref={closeRef} type="button" className="wood-tool-btn wood-save-btn lightbox-control lightbox-close"
               onClick={(event) => dismiss(event.detail > 0)}>关闭 <span aria-hidden="true">×</span></button>
           </div>
         </header>
 
-        {photos.length > 1 && <button type="button" className="ps-chip lightbox-control lightbox-arrow lightbox-previous"
-          aria-label="上一张照片" aria-disabled={!previous} onClick={() => gestures.current?.step(-1)}>←</button>}
+        {photos.length > 1 && (
+          <nav className="lightbox-rail" aria-label="缩略图快速跳转">
+            {photos.map((item, itemIndex) => (
+              <LightboxRailThumb
+                key={item.media.id}
+                photo={item}
+                itemIndex={itemIndex}
+                activeIndex={index}
+                onSelect={jumpTo}
+              />
+            ))}
+          </nav>
+        )}
+
+        {photos.length > 1 && <button type="button" className="wood-tool-btn lightbox-control lightbox-arrow lightbox-previous"
+          aria-label="上一张照片" aria-disabled={!previous} onClick={() => gestures.current?.step(-1)}>
+          <InkArrow direction="left" size={22} carved />
+        </button>}
 
         <div ref={viewportRef} className="lightbox-viewport">
           <div ref={trackRef} className="lightbox-track">
@@ -222,19 +301,48 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
           </div>
         </div>
 
-        {photos.length > 1 && <button type="button" className="ps-chip lightbox-control lightbox-arrow lightbox-next"
-          aria-label="下一张照片" aria-disabled={!next} onClick={() => gestures.current?.step(1)}>→</button>}
+        {photos.length > 1 && <button type="button" className="wood-tool-btn lightbox-control lightbox-arrow lightbox-next"
+          aria-label="下一张照片" aria-disabled={!next} onClick={() => gestures.current?.step(1)}>
+          <InkArrow direction="right" size={22} carved />
+        </button>}
 
-        {(caption || photo.post) && (
+        {hasFooter && (
           <footer className="lightbox-footer">
-            {caption && <p className="lightbox-caption">{caption}</p>}
-            {photo.post && (
-              <Link className="ps-chip lightbox-control" to={photo.post.url}
-                aria-label={`阅读原文：${photoSourceTitle(photo.post)}`}
-                onClick={(event) => onOpenSource?.(event, photo.media.id)}>
-                阅读原文 <span aria-hidden="true">→</span>
-              </Link>
-            )}
+            <div className="lightbox-footer-meta">
+              {(caption || sourceTitle) && (
+                <p className="lightbox-caption">{caption || sourceTitle}</p>
+              )}
+              {(dateText || locationText || (caption && sourceTitle)) && (
+                <p className="lightbox-submeta">
+                  {caption && sourceTitle && <span>{sourceTitle}</span>}
+                  {caption && sourceTitle && (dateText || locationText) && <span aria-hidden="true">·</span>}
+                  {dateText && <time dateTime={photo.media.created_at}>{dateText}</time>}
+                  {locationText && (
+                    <>
+                      {dateText && <span aria-hidden="true">·</span>}
+                      <span>{locationText}</span>
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+
+            <div className="lightbox-footer-actions">
+              {(ratioText || dimensions) && (
+                <div className="lightbox-specs" aria-label="画面规格">
+                  {ratioText && <span className="lightbox-spec-pill">{ratioText}</span>}
+                  {dimensions && <span className="lightbox-spec-pill">{dimensions}</span>}
+                </div>
+              )}
+              {photo.post && (
+                <Link className="wood-tool-btn wood-save-btn lightbox-control" to={photo.post.url}
+                  aria-label={`阅读原文：${sourceTitle}`}
+                  onClick={(event) => onOpenSource?.(event, photo.media.id)}>
+                  <span>阅读原文</span>
+                  <InkArrow direction="right" size={14} />
+                </Link>
+              )}
+            </div>
           </footer>
         )}
       </div>

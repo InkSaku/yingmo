@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { InkArrow } from './InkArrow.jsx'
 
 const FILM_DURATION = 15.5
 const FILM_CHAPTERS = [
@@ -23,7 +24,14 @@ function getChapterIdx(t) {
   return 0
 }
 
-export function EditorialFilm({ videoSrc, spyglassImg, readingLink, signedIn }) {
+export function EditorialFilm({
+  videoSrc,
+  spyglassImg,
+  readingLink,
+  signedIn,
+  embedded = false,
+  onCloseFilm,
+}) {
   const rootRef = useRef(null)
   const stageRef = useRef(null)
   const videoRef = useRef(null)
@@ -31,14 +39,14 @@ export function EditorialFilm({ videoSrc, spyglassImg, readingLink, signedIn }) 
   const timeRef = useRef(null)
   const segFillRefs = useRef([])
 
-  const expandedRef = useRef(false)
+  const expandedRef = useRef(embedded)
   const playingRef = useRef(false)
   const mutedRef = useRef(false)
   const actIdxRef = useRef(0)
   const rafRef = useRef(0)
   const pendingSeekMetaRef = useRef(null)
 
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(embedded)
   const [playing, setPlaying] = useState(false)
   const [ended, setEnded] = useState(false)
   const [muted, setMuted] = useState(false)
@@ -120,12 +128,38 @@ export function EditorialFilm({ videoSrc, spyglassImg, readingLink, signedIn }) 
     const video = videoRef.current
     if (video && !video.paused) video.pause()
     stopRaf()
+    if (embedded && onCloseFilm) {
+      onCloseFilm()
+      return
+    }
     expandedRef.current = false
     playingRef.current = false
     setPlaying(false)
     setExpanded(false)
     requestAnimationFrame(() => playCoverBtnRef.current?.focus())
-  }, [stopRaf])
+  }, [embedded, onCloseFilm, stopRaf])
+
+  useEffect(() => {
+    if (!embedded) return undefined
+    const video = videoRef.current
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    syncFromTime(0, video?.duration)
+    if (!reduced && video) {
+      video.muted = mutedRef.current
+      const p = video.play()
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          playingRef.current = false
+          setPlaying(false)
+          stopRaf()
+        })
+      }
+    }
+    return () => {
+      if (video && !video.paused) video.pause()
+      stopRaf()
+    }
+  }, [embedded, stopRaf, syncFromTime])
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current
@@ -288,141 +322,144 @@ export function EditorialFilm({ videoSrc, spyglassImg, readingLink, signedIn }) 
     }
   }, [closeFilm, stopRaf, syncFromTime, togglePlay])
 
-  return (
-    <div className="ps-reveal">
-      <div className={expanded ? 'reel is-expanded' : 'reel'} ref={rootRef}>
-        {!expanded && (
-          <div
-            className="reel-cover"
-            onClick={(e) => {
-              if (!e.target.closest('button')) openFilm()
-            }}
+  const content = (
+    <div className={expanded ? (embedded ? 'reel reel--embedded is-expanded' : 'reel is-expanded') : 'reel'} ref={rootRef}>
+      {!expanded && (
+        <div
+          className="reel-cover"
+          onClick={(e) => {
+            if (!e.target.closest('button')) openFilm()
+          }}
+        >
+          <img
+            src={spyglassImg}
+            alt="拧开成两截的粗墨望远镜，中间抽展出一卷带电光蓝区块的折页蓝图"
+            draggable="false"
+          />
+          <button
+            ref={playCoverBtnRef}
+            type="button"
+            className="reel-play"
+            aria-label="播放《拆开映墨》短片"
+            onClick={openFilm}
           >
-            <img
-              src={spyglassImg}
-              alt="拧开成两截的粗墨望远镜，中间抽展出一卷带电光蓝区块的折页蓝图"
-              draggable="false"
-            />
-            <button
-              ref={playCoverBtnRef}
-              type="button"
-              className="reel-play"
-              aria-label="播放《拆开映墨》短片"
-              onClick={openFilm}
-            >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ transform: 'translateX(2px)' }}>
-                <path d="M7 5.2v13.6c0 .8.87 1.3 1.56.88l11.1-6.8a1.03 1.03 0 0 0 0-1.76L8.56 4.32A1.02 1.02 0 0 0 7 5.2z" />
-              </svg>
-            </button>
-            <div className="reel-badge">
-              <small>SHORT FILM · 00:15</small>
-              <strong>拆开映墨</strong>
-            </div>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ transform: 'translateX(2px)' }}>
+              <path d="M7 5.2v13.6c0 .8.87 1.3 1.56.88l11.1-6.8a1.03 1.03 0 0 0 0-1.76L8.56 4.32A1.02 1.02 0 0 0 7 5.2z" />
+            </svg>
+          </button>
+          <div className="reel-badge">
+            <small>SHORT FILM · 00:15</small>
+            <strong>拆开映墨</strong>
           </div>
-        )}
+        </div>
+      )}
 
-        <div className="reel-stage" ref={stageRef} hidden={!expanded}>
-          <div className="reel-topbar">
-            <span className="reel-chapter-label">{FILM_CHAPTERS[actIdx].label}</span>
-            <div className="reel-top-actions">
+      <div className="reel-stage" ref={stageRef} hidden={!expanded}>
+        <div className="reel-topbar">
+          <span className="reel-chapter-label">{FILM_CHAPTERS[actIdx].label}</span>
+          <div className="reel-top-actions">
+            {!embedded && (
               <Link className="reel-link" to={readingLink}>
-                {signedIn ? '去读文章 →' : '登录阅读 →'}
+                <span>{signedIn ? '去读文章' : '登录阅读'}</span>
+                <InkArrow size={13} />
               </Link>
-              <button type="button" className="reel-btn" onClick={closeFilm}>
-                关闭 ×
-              </button>
-            </div>
-          </div>
-
-          <div className="reel-video-wrap">
-            <video
-              ref={videoRef}
-              src={videoSrc}
-              poster={spyglassImg}
-              playsInline
-              preload="none"
-              muted={muted}
-              aria-label="《拆开映墨》短片"
-              onClick={togglePlay}
-              onPlay={() => {
-                playingRef.current = true
-                setPlaying(true)
-                setEnded(false)
-                startRaf()
-              }}
-              onPause={() => {
-                playingRef.current = false
-                setPlaying(false)
-                stopRaf()
-              }}
-              onEnded={(e) => {
-                const video = e.currentTarget
-                const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : FILM_DURATION
-                playingRef.current = false
-                setPlaying(false)
-                setEnded(true)
-                stopRaf()
-                syncFromTime(dur, dur)
-              }}
-              onTimeUpdate={(e) => {
-                const video = e.currentTarget
-                syncFromTime(video.currentTime, video.duration)
-              }}
-              onLoadedMetadata={(e) => {
-                const video = e.currentTarget
-                syncFromTime(video.currentTime, video.duration)
-              }}
-              onSeeked={(e) => {
-                const video = e.currentTarget
-                syncFromTime(video.currentTime, video.duration)
-              }}
-            />
-          </div>
-
-          <div className="reel-deck">
-            <button
-              type="button"
-              className="reel-btn"
-              onClick={togglePlay}
-            >
-              {playing ? '暂停' : ended ? '重播' : '播放'}
+            )}
+            <button type="button" className="reel-btn" onClick={closeFilm}>
+              {embedded ? '返回黑盒 ×' : '关闭 ×'}
             </button>
+          </div>
+        </div>
 
-            <div className="reel-segments" role="group" aria-label="短片章节进度">
-              {FILM_CHAPTERS.map((chapter, idx) => {
-                const state = ended || idx < actIdx ? 'done' : idx === actIdx ? 'active' : 'idle'
-                return (
-                  <button
-                    key={chapter.id}
-                    type="button"
-                    className="reel-seg"
-                    data-act={chapter.id}
-                    data-state={state}
-                    aria-current={!ended && idx === actIdx ? 'step' : undefined}
-                    aria-label={`跳至第 ${idx + 1} 幕：${chapter.label}`}
-                    onClick={() => seekChapter(idx)}
-                  >
-                    <span className="reel-seg-track">
-                      <span
-                        className="reel-seg-fill"
-                        ref={(el) => { segFillRefs.current[idx] = el }}
-                      />
-                    </span>
-                    <span className="reel-seg-name">{chapter.num} {chapter.short}</span>
-                  </button>
-                )
-              })}
-            </div>
+        <div className="reel-video-wrap">
+          <video
+            ref={videoRef}
+            src={videoSrc}
+            poster={spyglassImg}
+            playsInline
+            preload={embedded ? 'metadata' : 'none'}
+            muted={muted}
+            aria-label="《拆开映墨》短片"
+            onClick={togglePlay}
+            onPlay={() => {
+              playingRef.current = true
+              setPlaying(true)
+              setEnded(false)
+              startRaf()
+            }}
+            onPause={() => {
+              playingRef.current = false
+              setPlaying(false)
+              stopRaf()
+            }}
+            onEnded={(e) => {
+              const video = e.currentTarget
+              const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : FILM_DURATION
+              playingRef.current = false
+              setPlaying(false)
+              setEnded(true)
+              stopRaf()
+              syncFromTime(dur, dur)
+            }}
+            onTimeUpdate={(e) => {
+              const video = e.currentTarget
+              syncFromTime(video.currentTime, video.duration)
+            }}
+            onLoadedMetadata={(e) => {
+              const video = e.currentTarget
+              syncFromTime(video.currentTime, video.duration)
+            }}
+            onSeeked={(e) => {
+              const video = e.currentTarget
+              syncFromTime(video.currentTime, video.duration)
+            }}
+          />
+        </div>
 
-            <div className="reel-meta">
-              <span className="reel-time" ref={timeRef}>0:00 / 0:15</span>
-              <button type="button" className="reel-btn" onClick={toggleMuted}>
-                {muted ? '声音：关' : '声音：开'}
-              </button>
-            </div>
+        <div className="reel-deck">
+          <button
+            type="button"
+            className="reel-btn"
+            onClick={togglePlay}
+          >
+            {playing ? '暂停' : ended ? '重播' : '播放'}
+          </button>
+
+          <div className="reel-segments" role="group" aria-label="短片章节进度">
+            {FILM_CHAPTERS.map((chapter, idx) => {
+              const state = ended || idx < actIdx ? 'done' : idx === actIdx ? 'active' : 'idle'
+              return (
+                <button
+                  key={chapter.id}
+                  type="button"
+                  className="reel-seg"
+                  data-act={chapter.id}
+                  data-state={state}
+                  aria-current={!ended && idx === actIdx ? 'step' : undefined}
+                  aria-label={`跳至第 ${idx + 1} 幕：${chapter.label}`}
+                  onClick={() => seekChapter(idx)}
+                >
+                  <span className="reel-seg-track">
+                    <span
+                      className="reel-seg-fill"
+                      ref={(el) => { segFillRefs.current[idx] = el }}
+                    />
+                  </span>
+                  <span className="reel-seg-name">{chapter.num} {chapter.short}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="reel-meta">
+            <span className="reel-time" ref={timeRef}>0:00 / 0:15</span>
+            <button type="button" className="reel-btn" onClick={toggleMuted}>
+              {muted ? '声音：关' : '声音：开'}
+            </button>
           </div>
         </div>
       </div>
     </div>
   )
+
+  return embedded ? content : <div className="ps-reveal">{content}</div>
 }
