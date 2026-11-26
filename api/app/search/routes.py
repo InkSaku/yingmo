@@ -1,14 +1,13 @@
 from flask import Blueprint, request
-from flask_jwt_extended import jwt_required
 from sqlalchemy import func, or_
 
-from app.access import readable_post_predicate, semantic_time_expression
-from app.common.auth import current_user
+from app.access import semantic_time_expression
+from app.common.auth import reader_required
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db
-from app.models import Category, Post, Tag, post_tags
-from app.posts.browsing import serialize_browse_posts
+from app.models import Category, Post, PostType, Tag, post_tags
+from app.posts.browsing import public_post_entries, serialize_public_post_page
 
 bp = Blueprint("search", __name__)
 
@@ -18,20 +17,19 @@ def _query_text():
     return value if 1 <= len(value) <= 100 else None
 
 
-def _post_search(actor_id, query):
-    like = f"%{query}%"
-    return db.select(Post).where(
-        readable_post_predicate(actor_id, include_archived=True),
-        or_(Post.title.ilike(like), Post.summary.ilike(like), Post.body.ilike(like)),
+def _post_search(query):
+    return public_post_entries().where(
+        or_(
+            Post.title.icontains(query, autoescape=True),
+            Post.summary.icontains(query, autoescape=True),
+            Post.body.icontains(query, autoescape=True),
+        )
     )
 
 
 @bp.get("")
-@jwt_required(locations=["headers"])
+@reader_required
 def search():
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     q = _query_text()
     args = parse_pagination(default_size=20, max_size=50)
     if q is None:
@@ -39,54 +37,50 @@ def search():
     if not args:
         return error_response("VALIDATION_ERROR", "分页参数不合法。", 422)
     page, size = args
-    like = f"%{q}%"
-    post_stmt = _post_search(actor.id, q)
-    total = db.session.scalar(db.select(func.count()).select_from(post_stmt.order_by(None).subquery())) or 0
-    posts = db.session.scalars(
-        post_stmt.order_by(semantic_time_expression().desc(), Post.id.desc())
-        .offset((page - 1) * size).limit(size)
-    ).all()
-    category_rows = db.session.execute(
-        db.select(Category.id, Category.name, Category.slug, func.count(Post.id).label("count"))
-        .join(Post, Post.category_id == Category.id)
-        .where(
-            readable_post_predicate(actor.id, include_archived=True),
-            or_(Post.title.ilike(like), Post.summary.ilike(like), Post.body.ilike(like)),
-            Category.is_active.is_(True),
-        ).group_by(Category.id, Category.name, Category.slug).order_by(func.count(Post.id).desc()).limit(20)
-    ).all()
-    tag_rows = db.session.execute(
-        db.select(Tag.id, Tag.name, Tag.slug, func.count(Post.id).label("count"))
-        .join(post_tags, post_tags.c.tag_id == Tag.id)
-        .join(Post, Post.id == post_tags.c.post_id)
-        .where(
-            readable_post_predicate(actor.id, include_archived=True),
-            or_(Post.title.ilike(like), Post.summary.ilike(like), Post.body.ilike(like)),
-            Tag.is_active.is_(True),
-        ).group_by(Tag.id, Tag.name, Tag.slug).order_by(func.count(Post.id).desc()).limit(20)
-    ).all()
-    return success_response({
-        "posts": serialize_browse_posts(posts),
-        "category_facets": [dict(row._mapping) for row in category_rows],
-        "tag_facets": [dict(row._mapping) for row in tag_rows],
-    }, meta=pagination_meta(page, size, total))
+    post_stmt = _post_search(q)
+    matches = post_stmt.with_only_columns(Post.id, Post.category_id, Post.post_type).subquery()
+    total = db.session.scalar(db.select(func.count()).select_from(matches))
+    data = {"posts": [], "category_facets": [], "tag_facets": []}
+    if total:
+        data["posts"] = serialize_public_post_page(
+            post_stmt, page, size, total, timestamp=semantic_time_expression(),
+        )
+        count = func.count(matches.c.id).label("count")
+        category_rows = db.session.execute(
+            db.select(Category.id, Category.name, Category.slug, count)
+            .join(matches, matches.c.category_id == Category.id)
+            .where(Category.is_active.is_(True), matches.c.post_type == PostType.ARTICLE.value)
+            .group_by(Category.id, Category.name, Category.slug)
+            .order_by(count.desc(), Category.id)
+            .limit(20)
+        ).mappings()
+        data["category_facets"] = [dict(row) for row in category_rows]
+
+        tag_rows = db.session.execute(
+            db.select(Tag.id, Tag.name, Tag.slug, count)
+            .join(post_tags, post_tags.c.tag_id == Tag.id)
+            .join(matches, matches.c.id == post_tags.c.post_id)
+            .where(Tag.is_active.is_(True))
+            .group_by(Tag.id, Tag.name, Tag.slug)
+            .order_by(count.desc(), Tag.id)
+            .limit(20)
+        ).mappings()
+        data["tag_facets"] = [dict(row) for row in tag_rows]
+    return success_response(data, meta=pagination_meta(page, size, total))
 
 
 @bp.get("/suggestions")
-@jwt_required(locations=["headers"])
+@reader_required
 def suggestions():
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
     q = _query_text()
     if q is None:
         return error_response("VALIDATION_ERROR", "q 长度需为 1–100。", 422)
-    like = f"%{q}%"
     titles = db.session.scalars(
-        db.select(Post.title).where(
-            readable_post_predicate(actor.id, include_archived=True),
-            Post.title.is_not(None),
-            Post.title.ilike(like),
-        ).distinct().order_by(Post.title.asc()).limit(10)
+        public_post_entries()
+        .with_only_columns(Post.title)
+        .where(Post.title.icontains(q, autoescape=True))
+        .distinct()
+        .order_by(Post.title)
+        .limit(10)
     ).all()
     return success_response({"post_titles": titles})

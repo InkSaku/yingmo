@@ -4,6 +4,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import and_, or_
 
 from app.access import can_read_post, readable_post_predicate
+from app.common.auth import is_author
 from app.extensions import db
 from app.models import ArticleSlug, Media, MediaKind, Post, PostType
 from app.posts.browsing import serialize_browse_post
@@ -90,14 +91,27 @@ def public_album_images():
     return public_post_images().where(Media.is_illustration.is_(False))
 
 
+def is_current_author_avatar(media):
+    if (
+        media is None
+        or media.kind != MediaKind.IMAGE
+        or media.bound_type != "avatar"
+        or media.status != "active"
+        or media.deleted_at is not None
+    ):
+        return False
+    owner = media.owner
+    return is_author(owner) and media.bound_id == owner.id and owner.avatar_media_id == media.id
+
+
 def can_read_media(actor, media):
     if media is None or media.status != "active" or media.deleted_at is not None:
         return False
+    if media.bound_type == "avatar":
+        return is_author(actor) or is_current_author_avatar(media)
     if actor is None:
         return db.session.scalar(public_post_images().where(Media.id == media.id)) is not None
     if media.owner_id == actor.id and media.bound_type is None:
-        return True
-    if media.bound_type == "avatar":
         return True
     if media.bound_type == "post":
         return can_read_post(actor.id, db.session.get(Post, media.bound_id))

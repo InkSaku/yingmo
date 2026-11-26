@@ -1,22 +1,50 @@
-from app.common.markdown import render_safe_markdown_document
+from sqlalchemy import and_, or_
+
+from app.common.markdown import media_ids_in_html, remove_media_placeholders, render_safe_markdown_document
+from app.common.time import isoformat_utc
 from app.common.validation import parse_iso_datetime
 from app.extensions import db
-from app.models import Category, Media, PostRevision, PostVisibility, Tag
-from app.posts.service import DomainError, current_article_slug, update_article_slug
+from app.models import Category, Media, MediaKind, PostRevision, PostType, PostVisibility, Tag
+from app.posts.body import shown_media_ids
+from app.posts.continuations import guard_continuation_patch
+from app.posts.service import DomainError, current_article_slug, mark_taxonomy_used, update_article_slug
 
 
 SNAPSHOT_FIELDS = (
     "title", "summary", "body", "content_format", "cover_media_id", "category_id",
     "tag_ids", "visibility", "occurred_at", "location", "mood", "show_location",
-    "external_video_url", "slug",
+    "external_video_url", "slug", "note_media_ids",
 )
+
+
+def _bound_to_post(post_id):
+    return and_(Media.bound_type == "post", Media.bound_id == post_id)
+
+
+def _available_post_media(post_id, author_id):
+    return db.select(Media).where(
+        Media.owner_id == author_id,
+        Media.status == "active",
+        Media.deleted_at.is_(None),
+        or_(_bound_to_post(post_id), Media.bound_type.is_(None)),
+    )
 
 
 def snapshot_post(post):
     with db.session.no_autoflush:
-        slug = current_article_slug(post.id) if post.post_type == "article" else None
+        slug = current_article_slug(post.id) if post.post_type == PostType.ARTICLE.value else None
         tags = sorted(post.tags, key=lambda tag: tag.id)
-    return {
+        category = post.category
+        note_media_ids = (
+            db.session.scalars(
+                _available_post_media(post.id, post.author_id)
+                .where(_bound_to_post(post.id))
+                .with_only_columns(Media.id)
+                .order_by(Media.id)
+            ).all()
+            if post.post_type == PostType.NOTE.value else None
+        )
+    snapshot = {
         "post_type": post.post_type,
         "title": post.title,
         "summary": post.summary,
@@ -25,8 +53,8 @@ def snapshot_post(post):
         "cover_media_id": post.cover_media_id,
         "category_id": post.category_id,
         "category": (
-            {"id": post.category.id, "name": post.category.name, "slug": post.category.slug}
-            if post.category else None
+            {"id": category.id, "name": category.name, "slug": category.slug}
+            if category else None
         ),
         "tag_ids": [tag.id for tag in tags],
         "tags": [
@@ -34,13 +62,16 @@ def snapshot_post(post):
             for tag in tags
         ],
         "visibility": post.visibility,
-        "occurred_at": post.to_dict(include_body=False)["occurred_at"],
+        "occurred_at": isoformat_utc(post.occurred_at),
         "location": post.location,
         "mood": post.mood,
         "show_location": post.show_location,
         "external_video_url": post.external_video_url,
         "slug": slug,
     }
+    if note_media_ids is not None:
+        snapshot["note_media_ids"] = note_media_ids
+    return snapshot
 
 
 def changed_snapshot_fields(before, after):
@@ -62,22 +93,77 @@ def create_revision(post, snapshot, changed_fields, *, reason="manual_edit", sou
     return revision
 
 
+def _snapshot_media_ids(snapshot, *, rendered_html=None):
+    if snapshot.get("post_type") == PostType.NOTE.value and "note_media_ids" in snapshot:
+        return set(snapshot["note_media_ids"])
+    ids = (
+        media_ids_in_html(rendered_html) if rendered_html is not None
+        else shown_media_ids(snapshot.get("body"), snapshot.get("content_format") or "markdown")
+    )
+    if snapshot.get("cover_media_id") is not None:
+        ids.add(snapshot["cover_media_id"])
+    return ids
+
+
 def revision_detail(revision):
     data = revision.summary_dict()
     snapshot = dict(revision.snapshot or {})
     snapshot.pop("collection_id", None)
-    snapshot["rendered_html"] = render_safe_markdown_document(snapshot.get("body"))["html"]
-    media = db.session.scalars(
-        db.select(Media).where(
-            Media.bound_type == "post",
-            Media.bound_id == revision.post_id,
-            Media.status == "active",
-            Media.deleted_at.is_(None),
-        ).order_by(Media.created_at.asc(), Media.id.asc())
-    ).all()
+    rendered_html = (
+        None if snapshot.get("content_format") == "plain"
+        else render_safe_markdown_document(snapshot.get("body"))["html"]
+    )
+    snapshot["rendered_html"] = rendered_html
+    original_ids = _snapshot_media_ids(snapshot, rendered_html=rendered_html)
+    stmt = _available_post_media(revision.post_id, revision.author_id)
+    is_note = snapshot.get("post_type") == PostType.NOTE.value
+    has_gallery = is_note and "note_media_ids" in snapshot
+    if not has_gallery:
+        stmt = stmt.where(_bound_to_post(revision.post_id))
+    if has_gallery or not is_note:
+        stmt = stmt.where(Media.id.in_(original_ids))
+    media = db.session.scalars(stmt.order_by(Media.created_at, Media.id))
     snapshot["bound_media"] = [item.to_dict(include_manage_paths=True) for item in media]
     data["snapshot"] = snapshot
     return data
+
+
+def _restore_media(post, snapshot):
+    desired_ids = _snapshot_media_ids(snapshot)
+    replace_gallery = post.post_type == PostType.NOTE.value and "note_media_ids" in snapshot
+    if not desired_ids and not replace_gallery:
+        return set()
+
+    stmt = _available_post_media(post.id, post.author_id)
+    if not replace_gallery:
+        bound_ids = db.session.scalars(
+            stmt.where(_bound_to_post(post.id), Media.id.in_(desired_ids)).with_only_columns(Media.id)
+        )
+        return desired_ids - set(bound_ids)
+
+    stmt = stmt.where(or_(_bound_to_post(post.id), Media.id.in_(desired_ids)))
+    media = db.session.scalars(stmt.order_by(Media.id).with_for_update()).all()
+    image_pairs = {
+        item.live_photo_pair_id for item in media
+        if item.id in desired_ids and item.kind == MediaKind.LIVE_PHOTO_IMAGE and item.live_photo_pair_id
+    }
+    video_pairs = {
+        item.live_photo_pair_id for item in media
+        if item.id in desired_ids and item.kind == MediaKind.LIVE_PHOTO_VIDEO and item.live_photo_pair_id
+    }
+    complete_pairs = image_pairs & video_pairs
+    restored_ids = set()
+    for item in media:
+        bound_here = item.bound_type == "post" and item.bound_id == post.id
+        can_restore = bound_here or item.kind == MediaKind.IMAGE or item.live_photo_pair_id in complete_pairs
+        if item.id in desired_ids and can_restore:
+            item.bound_type = "post"
+            item.bound_id = post.id
+            restored_ids.add(item.id)
+        elif bound_here:
+            item.bound_type = None
+            item.bound_id = None
+    return desired_ids - restored_ids
 
 
 def restore_revision_snapshot(post, revision, actor):
@@ -85,9 +171,16 @@ def restore_revision_snapshot(post, revision, actor):
     if snapshot.get("post_type") != post.post_type:
         raise DomainError("REVISION_INVALID", "历史版本类型与当前内容不一致。", 409)
 
+    visibility = snapshot.get("visibility")
+    if snapshot.get("collection_id") or visibility not in (PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value):
+        visibility = PostVisibility.PRIVATE.value
+    visibility_patch = {"visibility": visibility}
+    guard_continuation_patch(post, visibility_patch)
+
     warnings = []
-    for field in ("title", "summary", "body", "content_format", "location", "mood", "external_video_url"):
+    for field in ("title", "summary", "body", "location", "mood", "external_video_url"):
         setattr(post, field, snapshot.get(field))
+    post.content_format = snapshot.get("content_format") or "markdown"
     post.show_location = snapshot.get("show_location") is True
     occurred_at = snapshot.get("occurred_at")
     post.occurred_at = parse_iso_datetime(occurred_at) if occurred_at else None
@@ -108,13 +201,13 @@ def restore_revision_snapshot(post, revision, actor):
     if len(post.tags) != len(tag_ids):
         warnings.append("部分原 Tag 已不可用，恢复时已跳过。")
 
-
-    visibility = snapshot.get("visibility")
-    if snapshot.get("collection_id") or visibility not in (PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value):
-        visibility = PostVisibility.PRIVATE.value
-    post.visibility = visibility
-
+    post.visibility = visibility_patch["visibility"]
+    missing_media = _restore_media(post, snapshot)
     cover_media_id = snapshot.get("cover_media_id")
+    if missing_media:
+        post.body = remove_media_placeholders(post.body, missing_media)
+        if missing_media - {cover_media_id}:
+            warnings.append("部分历史配图已不可用，恢复时已跳过。")
     cover = db.session.get(Media, cover_media_id) if cover_media_id else None
     if cover_media_id and (
         cover is None or cover.owner_id != actor.id or cover.kind != "image"
@@ -124,7 +217,9 @@ def restore_revision_snapshot(post, revision, actor):
         warnings.append("原封面已不可用，恢复时已清除。")
         cover = None
     post.cover_media = cover
+    if post.was_published:
+        mark_taxonomy_used(post)
 
-    if post.post_type == "article" and snapshot.get("slug"):
+    if post.post_type == PostType.ARTICLE.value and snapshot.get("slug"):
         update_article_slug(post, actor.id, snapshot["slug"])
     return warnings

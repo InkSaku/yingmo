@@ -1,14 +1,16 @@
 from datetime import date, datetime, timezone
 from html.parser import HTMLParser
 from io import BytesIO
+import json
 from uuid import uuid4
+from zipfile import ZipFile
 
 import pytest
 from PIL import Image, TiffImagePlugin
 
 from app.common.time import community_today
 from app.extensions import db
-from app.models import Media, Post, User
+from app.models import ArticleSlug, Media, Post, PostRevision, Tag, User
 from app.storage import get_storage
 
 
@@ -16,8 +18,13 @@ API = "/api/v1"
 AUTH = f"{API}/auth"
 POSTS = f"{API}/posts"
 UPLOADS = f"{API}/uploads"
+USERS = f"{API}/users"
+CATEGORIES = f"{API}/categories"
+TAGS = f"{API}/tags"
+SEARCH = f"{API}/search"
 LATEST = f"{POSTS}/latest"
 ALBUM = f"{UPLOADS}/album"
+ARCHIVE = f"{API}/archive"
 PASSWORD = "local-test-password"
 
 
@@ -614,6 +621,176 @@ def test_location_and_mood_are_opt_in_and_restore_with_revision(client, author, 
         assert fields.keys().isdisjoint(item)
 
 
+def test_revision_history_is_author_only_and_restore_preserves_current_version(client, author, reader):
+    unbound, _ = upload_jpeg(client, author)
+    post = create_article(
+        client, author, "history-original", title="最初版本",
+        body=f"**第一份正文**\n\n[[ym-media:{unbound['id']}]]", published=False,
+    )
+    edit = f"{POSTS}/{post['id']}"
+    history = f"{POSTS}/me/{post['id']}/revisions"
+    draft = response_data(client.patch(f"{edit}/autosave", headers=author, json={
+        "expected_version": post["edit_version"], "summary": "起草时的摘要",
+    }))
+    assert response_data(client.get(history, headers=author)) == []
+    published = response_data(client.post(f"{edit}/publish", headers=author, json={
+        "expected_version": draft["edit_version"],
+    }))
+    category = response_data(client.post(CATEGORIES, headers=author, json={
+        "name": "修订测试分类", "slug": "revision-topic",
+    }), 201)
+    categorized = response_data(client.patch(edit, headers=author, json={
+        "expected_version": published["edit_version"], "category_id": category["id"],
+    }))
+    original, = response_data(client.get(history, headers=author))
+    assert original["changed_fields"] == ["category_id"]
+    assert original["source_edit_version"] == published["edit_version"]
+
+    other_window = bearer(response_data(login(client)))
+    current = response_data(client.patch(edit, headers=other_window, json={
+        "expected_version": categorized["edit_version"],
+        "title": "恢复前的当前稿", "body": "**保留纯文本**", "content_format": "plain", "slug": "history-current",
+    }))
+    response = client.get(f"{history}?page_size=1", headers=author)
+    saved, = response_data(response)
+    assert response.json["meta"]["pagination"]["total"] == 2
+    assert response.json["meta"]["pagination"]["has_next"]
+    assert saved["source_edit_version"] == categorized["edit_version"] and "snapshot" not in saved
+    assert response_data(client.get(f"{history}?page=2&page_size=1", headers=author)) == [original]
+    assert response_data(client.get(f"{history}?page={10**20}", headers=author)) == []
+
+    detail = f"{history}/{original['id']}"
+    restore = f"{detail}/restore"
+    for path in (history, detail):
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers=reader).status_code == 403
+    version = {"expected_version": current["edit_version"]}
+    assert client.post(restore, json=version).status_code == 401
+    assert client.post(restore, headers=reader, json=version).status_code == 403
+    another = create_article(client, author, "another-history", published=False)
+    assert client.get(f"{POSTS}/me/{another['id']}/revisions/{original['id']}", headers=author).status_code == 404
+    assert client.get(f"{history}/{1 << 63}", headers=author).status_code == 404
+
+    snapshot = response_data(client.get(detail, headers=author))["snapshot"]
+    assert snapshot["slug"] == "history-original" and snapshot["category_id"] is None
+    assert "<strong>第一份正文</strong>" in snapshot["rendered_html"]
+    assert snapshot["bound_media"] == []
+    assert client.post(restore, headers=author, json={}).status_code == 422
+    conflict = client.post(restore, headers=author, json={"expected_version": categorized["edit_version"]})
+    assert conflict.status_code == 409 and conflict.json["error"]["code"] == "EDIT_CONFLICT"
+    assert conflict.json["error"]["details"]["current_version"] == current["edit_version"]
+    assert len(response_data(client.get(history, headers=author))) == 2
+
+    result = response_data(client.post(restore, headers=author, json=version))
+    restored = result["post"]
+    assert restored["title"] == "最初版本" and restored["category"] is None
+    assert result["warnings"] == ["部分历史配图已不可用，恢复时已跳过。"]
+    assert restored["edit_version"] > current["edit_version"]
+    assert response_data(article_detail(client, "history-original", reader))["title"] == "最初版本"
+    assert client.get(unbound["display_path"], headers=reader).status_code == 404
+
+    backup, _, _ = response_data(client.get(history, headers=author))
+    assert backup["reason"] == "restore" and backup["source_edit_version"] == current["edit_version"]
+    backup_detail = f"{history}/{backup['id']}"
+    previous_current = response_data(client.get(backup_detail, headers=author))["snapshot"]
+    assert previous_current["title"] == current["title"] and previous_current["category_id"] == category["id"]
+    assert previous_current["body"] == "**保留纯文本**" and previous_current["rendered_html"] is None
+
+    restored_version = {"expected_version": restored["edit_version"]}
+    no_op = client.post(restore, headers=author, json=restored_version)
+    assert no_op.status_code == 409 and no_op.json["error"]["code"] == "REVISION_NO_CHANGES"
+    assert len(response_data(client.get(history, headers=author))) == 3
+    redone = response_data(client.post(f"{backup_detail}/restore", headers=author, json=restored_version))["post"]
+    assert redone["slug"] == current["slug"] and redone["category"]["id"] == category["id"]
+
+    response_data(client.delete(edit, headers=author))
+    assert client.get(history, headers=author).status_code == 404
+    assert client.get(detail, headers=author).status_code == 404
+    assert client.post(restore, headers=author, json={"expected_version": redone["edit_version"]}).status_code == 404
+
+
+def test_note_revision_restores_gallery_without_moving_other_posts_photos(app, client, author, reader):
+    first, second, replacement = [upload_jpeg(client, author)[0] for _ in range(3)]
+    original_ids = [first["id"], second["id"]]
+    replacement_ids = [second["id"], replacement["id"]]
+    draft = response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note", "attach_image_ids": original_ids,
+    }), 201)
+    edit = f"{POSTS}/{draft['id']}"
+    published = response_data(client.post(f"{edit}/publish", headers=author, json={}))
+    history = f"{POSTS}/me/{draft['id']}/revisions"
+    updated = response_data(client.patch(edit, headers=author, json={
+        "expected_version": published["edit_version"],
+        "detach_image_ids": [first["id"]], "attach_image_ids": [replacement["id"]],
+    }))
+    revision, = response_data(client.get(history, headers=author))
+    assert revision["changed_fields"] == ["note_media_ids"]
+    detail = f"{history}/{revision['id']}"
+    snapshot = response_data(client.get(detail, headers=author))["snapshot"]
+    assert snapshot["note_media_ids"] == original_ids
+    assert [photo["id"] for photo in snapshot["bound_media"]] == original_ids
+    assert client.get(first["manage_display_path"], headers=author).status_code == 200
+    assert client.get(first["display_path"], headers=reader).status_code == 404
+
+    def restore(item, current):
+        return response_data(client.post(f"{history}/{item['id']}/restore", headers=author, json={
+            "expected_version": current["edit_version"],
+        }))
+
+    def gallery_ids():
+        note = response_data(client.get(f"{POSTS}/notes/{draft['id']}", headers=reader))
+        return [item["id"] for item in note["gallery_media"]]
+
+    assert gallery_ids() == replacement_ids
+    restored = restore(revision, updated)
+    assert restored["warnings"] == [] and gallery_ids() == original_ids
+    assert client.get(replacement["display_path"], headers=reader).status_code == 404
+    backup, _ = response_data(client.get(history, headers=author))
+    assert backup["reason"] == "restore"
+    preview = response_data(client.get(f"{history}/{backup['id']}", headers=author))["snapshot"]
+    assert preview["note_media_ids"] == replacement_ids
+    redone = restore(backup, restored["post"])["post"]
+    assert gallery_ids() == replacement_ids
+
+    own_post = create_article(client, author, "private-reattachment", visibility="private", cover_media_id=first["id"])
+    partial = restore(revision, redone)
+    assert partial["warnings"] == ["部分历史配图已不可用，恢复时已跳过。"]
+    assert gallery_ids() == [second["id"]]
+    assert response_data(client.get(f"{POSTS}/me/{own_post['id']}", headers=author))["cover_media_id"] == first["id"]
+    assert client.get(first["display_path"], headers=reader).status_code == 404
+
+    with app.app_context():
+        legacy = db.session.get(PostRevision, backup["id"])
+        old_snapshot = dict(legacy.snapshot)
+        old_snapshot.pop("note_media_ids")
+        legacy.snapshot = {**old_snapshot, "title": "早期随记标题"}
+        db.session.commit()
+    restored_legacy = restore(backup, partial["post"])["post"]
+    assert restored_legacy["title"] == "早期随记标题" and gallery_ids() == [second["id"]]
+
+
+def test_revision_restore_obeys_continuation_visibility(client, author, reader):
+    first = create_article(client, author, "history-series-one")
+    second = create_article(client, author, "history-series-two")
+    response_data(client.post(f"{POSTS}/{second['id']}/continuation-links", headers=author, json={
+        "target_post_id": first["id"],
+    }))
+    private = response_data(client.post(f"{POSTS}/{second['id']}/continuation-chain/visibility", headers=author, json={
+        "visibility": "private",
+    }))
+    history = f"{POSTS}/me/{second['id']}/revisions"
+    previous, = response_data(client.get(history, headers=author))
+    response = client.post(f"{history}/{previous['id']}/restore", headers=author, json={
+        "expected_version": private["edit_version"],
+    })
+    assert response.status_code == 409 and response.json["error"]["code"] == "CONTINUATION_CHAIN_VISIBILITY"
+    assert response_data(client.get(history, headers=author)) == [previous]
+    for post in (first, second):
+        saved = response_data(client.get(f"{POSTS}/me/{post['id']}", headers=author))
+        assert saved["visibility"] == "private"
+        assert article_detail(client, post["slug"], reader).status_code == 404
+
+
 def test_post_and_upload_writes_require_the_author(client, author, reader):
     draft = create_article(client, author, "only-author", published=False)
     assert draft["visibility"] == "public"
@@ -764,6 +941,62 @@ def test_original_photo_stays_on_author_interface(client, author, reader):
     assert "original_filename" not in detail["cover_media"]
 
 
+def test_author_profile_does_not_return_reader_accounts(client, reader):
+    assert client.get(f"{USERS}/author", headers=reader).status_code == 404
+
+
+def test_about_profile_and_derived_avatar_follow_author_settings(client, author, reader):
+    profile_path = f"{USERS}/author"
+    edit_path = f"{USERS}/me"
+    assert client.get(profile_path).status_code == 401
+    assert response_data(client.get(profile_path, headers=reader)) == {
+        "nickname": "作者", "bio": None, "avatar_media": None,
+    }
+
+    exif = Image.Exif()
+    exif[271] = "Author camera"
+    photo, original = upload_jpeg(client, author, exif=exif)
+    settings = {
+        "nickname": "映墨的作者", "bio": "读书，写程序。", "region": "作者资料里的地区",
+        "avatar_media_id": photo["id"],
+    }
+    assert client.patch(edit_path, headers=reader, json=settings).status_code == 403
+    assert client.get(photo["display_path"], headers=reader).status_code == 404
+    response_data(client.patch(edit_path, headers=author, json=settings))
+
+    data = response_data(client.get(profile_path, headers=reader))
+    assert set(data) == {"nickname", "bio", "avatar_media"}
+    assert data["nickname"] == settings["nickname"] and data["bio"] == settings["bio"]
+    avatar = data["avatar_media"]
+    assert avatar["public_id"] == photo["public_id"]
+    assert "original_download_path" not in avatar and "original_filename" not in avatar
+
+    for key in ("display_path", "thumbnail_path"):
+        assert avatar[key] == photo[key]
+        assert client.get(avatar[key]).status_code == 401
+        response = client.get(avatar[key], headers=reader)
+        assert response.status_code == 200 and response.mimetype == "image/webp"
+        with Image.open(BytesIO(response.data)) as derivative:
+            assert not derivative.getexif()
+
+    assert client.get(photo["original_download_path"], headers=reader).status_code == 403
+    assert client.get(photo["original_download_path"], headers=author).data == original
+    assert response_data(client.get(ALBUM, headers=reader)) == []
+
+    replacement, _ = upload_jpeg(client, author)
+    response_data(client.patch(edit_path, headers=author, json={"avatar_media_id": replacement["id"]}))
+    updated = response_data(client.get(profile_path, headers=reader))
+    assert updated["avatar_media"]["public_id"] == replacement["public_id"]
+    for key in ("display_path", "thumbnail_path"):
+        assert client.get(photo[key], headers=reader).status_code == 404
+        assert client.get(replacement[key], headers=reader).status_code == 200
+
+    response_data(client.patch(edit_path, headers=author, json={"avatar_media_id": None}))
+    assert response_data(client.get(profile_path, headers=reader))["avatar_media"] is None
+    for key in ("display_path", "thumbnail_path"):
+        assert client.get(replacement[key], headers=reader).status_code == 404
+
+
 def test_author_login_refresh_and_logout(app, author):
     browser = app.test_client()
     session = response_data(login(browser))
@@ -812,6 +1045,78 @@ def test_cli_allows_one_author_and_reset_revokes_sessions(app, client, author):
     assert login(client, new_password).status_code == 200
 
 
+def test_backup_restore_rolls_back_database_and_media_after_a_write_fails(app, client, author, tmp_path, monkeypatch):
+    photo, _ = upload_jpeg(client, author)
+    runner = app.test_cli_runner()
+    backup = str(tmp_path / "snapshot.zip")
+    with app.app_context():
+        db.session.execute(db.text("PRAGMA foreign_keys=ON"))
+        user = db.session.scalar(db.select(User))
+        media = db.session.get(Media, photo["id"])
+        user.avatar_media_id = media.id
+        db.session.commit()
+        storage = get_storage()
+        keys = sorted((media.storage_key, media.display_key, media.thumbnail_key))
+        original = {key: storage.read(key) for key in keys}
+
+    result = runner.invoke(args=["backup-create", "--output", backup])
+    assert result.exit_code == 0, result.output
+    with app.app_context():
+        db.session.scalar(db.select(User)).nickname = "恢复前的昵称"
+        db.session.commit()
+        storage.put(keys[0], b"previous file")
+        for key in keys[1:]:
+            storage.delete(key)
+
+    restore = ["backup-restore", "--input", backup, "--confirm", "RESTORE"]
+    put = storage.put
+
+    def fail_last_file(key, content):
+        put(key, content)
+        if key == keys[2]:
+            raise OSError("simulated media write failure")
+
+    with monkeypatch.context() as failure:
+        failure.setattr(storage, "put", fail_last_file)
+        result = runner.invoke(args=restore)
+    assert result.exit_code == 1
+    assert "simulated media write failure" in result.output
+    with app.app_context():
+        assert db.session.scalar(db.select(User.nickname)) == "恢复前的昵称"
+        assert db.session.execute(db.text("PRAGMA foreign_keys")).scalar() == 1
+        assert storage.read(keys[0]) == b"previous file"
+        assert all(not storage.exists(key) for key in keys[1:])
+
+    result = runner.invoke(args=restore)
+    assert result.exit_code == 0, result.output
+    with app.app_context():
+        user = db.session.scalar(db.select(User))
+        assert user.nickname == "作者"
+        assert user.avatar_media_id == photo["id"]
+        assert {key: storage.read(key) for key in keys} == original
+
+
+def test_backup_verify_rejects_missing_media_even_with_matching_checksums(app, client, author, tmp_path):
+    photo, _ = upload_jpeg(client, author)
+    runner = app.test_cli_runner()
+    complete = tmp_path / "complete.zip"
+    incomplete = tmp_path / "incomplete.zip"
+    result = runner.invoke(args=["backup-create", "--output", str(complete)])
+    assert result.exit_code == 0, result.output
+    with app.app_context():
+        missing = f"storage/{db.session.get(Media, photo['id']).thumbnail_key}"
+    with ZipFile(complete) as source, ZipFile(incomplete, "w") as target:
+        checksums = json.loads(source.read("checksums.json"))
+        del checksums[missing]
+        for name in checksums:
+            target.writestr(name, source.read(name))
+        target.writestr("checksums.json", json.dumps(checksums))
+
+    result = runner.invoke(args=["backup-verify", "--input", str(incomplete)])
+    assert result.exit_code == 1
+    assert f"backup is missing referenced media: {missing}" in result.output
+
+
 def test_document_shells_and_sitemap_expose_only_the_homepage(app, client, author, tmp_path):
     dist = tmp_path / "dist"
     dist.mkdir()
@@ -826,6 +1131,7 @@ def test_document_shells_and_sitemap_expose_only_the_homepage(app, client, autho
     create_article(client, author, "public-in-sitemap")
     create_article(client, author, "draft-not-in-sitemap", published=False)
     create_article(client, author, "private-not-in-sitemap", visibility="private")
+    response_data(client.patch(f"{USERS}/me", headers=author, json={"bio": "author-bio-in-profile-only"}))
 
     for path in ("/studio", "/studio/new", "/studio/42"):
         response = client.get(path)
@@ -837,7 +1143,7 @@ def test_document_shells_and_sitemap_expose_only_the_homepage(app, client, autho
         assert response.status_code == 200, path
         assert DocumentHead(response).values("robots") == ["noindex,nofollow"]
 
-    for path in ("/about", "/articles", "/random-missing", "/studio/foo/bar"):
+    for path in ("/articles", "/random-missing", "/studio/foo/bar"):
         response = client.get(path)
         assert response.status_code == 404, path
         head = DocumentHead(response)
@@ -856,15 +1162,36 @@ def test_document_shells_and_sitemap_expose_only_the_homepage(app, client, autho
     assert "Disallow: /studio" in robots_text
     assert "Disallow: /posts" in robots_text
     assert "Disallow: /album" in robots_text
+    assert "Disallow: /archive" in robots_text
+    assert "Disallow: /categories" in robots_text
+    assert "Disallow: /tags" in robots_text
+    assert "Disallow: /search" in robots_text
     assert "Disallow: /api/" in robots_text
     assert "/articles" not in robots_text
 
-    posts_page = client.get("/posts")
-    assert posts_page.status_code == 200
-    posts_head = DocumentHead(posts_page)
-    assert posts_head.title == "文章 · 映墨"
-    assert posts_head.values("robots") == ["noindex,nofollow"]
-    assert posts_head.values("og:type") == []
+    for path, title in (
+        ("/posts", "文章 · 映墨"),
+        ("/archive", "归档 · 映墨"),
+        ("/archive/?year=2026&month=1", "归档 · 映墨"),
+        ("/about", "关于 · 映墨"),
+        ("/categories", "分类 · 映墨"),
+        ("/categories/example/", "分类 · 映墨"),
+        ("/tags", "标签 · 映墨"),
+        ("/tags/example?page=2", "标签 · 映墨"),
+        ("/search/?q=lookup", "搜索 · 映墨"),
+    ):
+        response = client.get(path)
+        assert response.status_code == 200, path
+        head = DocumentHead(response)
+        assert head.title == title
+        assert head.values("robots") == ["noindex,nofollow"]
+        assert head.values("og:type") == []
+        assert head.scripts[1]["src"] == "/assets/index.js"
+        assert response.headers["Cache-Control"] == "private, no-store"
+        body = response.get_data(as_text=True)
+        assert "public-in-sitemap" not in body
+        assert "private-not-in-sitemap" not in body
+        assert "author-bio-in-profile-only" not in body
 
     sitemap = client.get("/sitemap.xml")
     assert sitemap.status_code == 200
@@ -880,6 +1207,374 @@ def test_document_shells_and_sitemap_expose_only_the_homepage(app, client, autho
 def test_calendar_follows_beijing_time():
     instant = datetime(2026, 11, 19, 16, 30, tzinfo=timezone.utc)
     assert community_today(instant) == date(2026, 11, 20)
+
+
+def test_archive_uses_beijing_months_for_filtering_counts_and_pagination(app, client, author, reader):
+    december = create_article(client, author, "year-end")["id"]
+    january = create_article(client, author, "new-year")["id"]
+    response_data(client.patch(f"{POSTS}/{january}", headers=author, json={"slug": "beijing-new-year"}))
+
+    def publish_note(**fields):
+        draft = response_data(client.post(POSTS, headers=author, json={
+            "post_type": "note", "body": "**随记正文**", **fields,
+        }), 201)
+        return response_data(client.post(f"{POSTS}/{draft['id']}/publish", headers=author, json={}))["id"]
+
+    dated = publish_note(occurred_at="2026-01-01T00:00:00+08:00")
+    undated = publish_note()
+    with app.app_context():
+        for post_id, timestamp in {
+            december: "2025-12-31T15:59:59.999999Z",
+            january: "2025-12-31T16:00:00Z",
+            dated: "2026-02-02T00:00:00Z",
+            undated: "2026-01-31T16:00:00Z",
+        }.items():
+            db.session.get(Post, post_id).published_at = datetime.fromisoformat(timestamp)
+        db.session.commit()
+
+    archive = response_data(client.get(ARCHIVE, headers=reader))
+    facets = [
+        {"year": 2026, "month": 2, "count": 1},
+        {"year": 2026, "month": 1, "count": 2},
+        {"year": 2025, "month": 12, "count": 1},
+    ]
+    assert archive["month_facets"] == facets
+    assert [(item["id"], item["year"], item["month"]) for item in archive["items"]] == [
+        (undated, 2026, 2), (dated, 2026, 1), (january, 2026, 1), (december, 2025, 12),
+    ]
+    fallback, note, article, _ = archive["items"]
+    assert fallback["semantic_time"] == fallback["published_at"] == "2026-01-31T16:00:00Z"
+    assert note["post_type"] == "note" and note["url"] == f"/notes/{dated}"
+    assert note["semantic_time"] == "2025-12-31T16:00:00Z"
+    assert note["title"] is None and note["content_excerpt"] == "随记正文"
+    assert article["post_type"] == "article" and article["url"] == "/posts/beijing-new-year"
+    assert article["content_excerpt"] == "午后散步。"
+
+    year = response_data(client.get(f"{ARCHIVE}/2026", headers=reader))
+    assert [item["id"] for item in year["items"]] == [undated, dated, january]
+    for page, post_id in ((1, dated), (2, january)):
+        response = client.get(f"{ARCHIVE}/2026/01", headers=reader, query_string={"page": page, "page_size": 1})
+        data = response_data(response)
+        assert [item["id"] for item in data["items"]] == [post_id]
+        assert data["month_facets"] == facets
+        assert response.json["meta"]["pagination"]["total"] == 2
+        assert response.json["meta"]["pagination"]["has_next"] == (page == 1)
+
+    for suffix in ("/0", "/10000", "/2026/13", "?page=0", "?page_size=101"):
+        assert client.get(f"{ARCHIVE}{suffix}", headers=reader).status_code == 422
+    empty = response_data(client.get(f"{ARCHIVE}/2026/03", headers=reader))
+    assert empty == {"items": [], "month_facets": facets}
+
+
+def test_archive_requires_a_session_and_counts_only_reader_visible_posts(app, client, author, reader):
+    visible = create_article(client, author, "visible-archive", location="作者知道的地点", mood="平静")
+    excluded = [
+        (create_article(client, author, f"excluded-{index}")["id"], changed)
+        for index, changed in enumerate((
+            {"visibility": "private"}, {"status": "draft"}, {"status": "archived"},
+            {"moderation_status": "hidden"}, {"deleted_at": datetime(2025, 1, 1, tzinfo=timezone.utc)},
+        ))
+    ]
+    with app.app_context():
+        db.session.get(Post, visible["id"]).published_at = datetime(2026, 3, 1, tzinfo=timezone.utc)
+        for post_id, changed in excluded:
+            post = db.session.get(Post, post_id)
+            post.published_at = datetime(2025, 1, 1, tzinfo=timezone.utc)
+            for field, value in changed.items():
+                setattr(post, field, value)
+        db.session.commit()
+
+    for path in (ARCHIVE, f"{ARCHIVE}/2026", f"{ARCHIVE}/2026/3"):
+        assert client.get(path).status_code == 401
+        for headers in (reader, author):
+            response = client.get(path, headers=headers)
+            data = response_data(response)
+            item, = data["items"]
+            assert item["id"] == visible["id"]
+            assert "location" not in item and "mood" not in item
+            assert "body" not in item and "cover_media" not in item
+            assert data["month_facets"] == [{"year": 2026, "month": 3, "count": 1}]
+            assert response.json["meta"]["pagination"]["total"] == 1
+
+    edit = f"{POSTS}/{visible['id']}"
+    response_data(client.patch(edit, headers=author, json={"show_location": True}))
+    item, = response_data(client.get(ARCHIVE, headers=reader))["items"]
+    assert item["location"] == "作者知道的地点" and item["mood"] == "平静"
+    response_data(client.patch(edit, headers=author, json={"visibility": "private"}))
+    assert response_data(client.get(ARCHIVE, headers=reader)) == {"items": [], "month_facets": []}
+
+
+def test_reader_taxonomy_agrees_across_index_detail_and_pages(app, client, author, reader):
+    category = response_data(client.post(CATEGORIES, headers=author, json={"name": "技术笔记", "slug": "options"}), 201)
+    private_category = response_data(client.post(CATEGORIES, headers=author, json={
+        "name": "作者的分类", "slug": "private-topic",
+    }), 201)
+    common = {"category_id": category["id"], "tag_names": ["Research Notes"]}
+    first = create_article(client, author, "tagged-first", **common)
+    second = create_article(client, author, "tagged-second", location="隐藏地点", **common)
+    response_data(client.patch(f"{POSTS}/{second['id']}", headers=author, json={"slug": "tagged-current"}))
+    draft_note = response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note", "body": "**随记正文**", "tag_names": ["Research Notes"],
+    }), 201)
+    note = response_data(client.post(f"{POSTS}/{draft_note['id']}/publish", headers=author, json={}))
+    create_article(client, author, "tagged-draft", published=False, **common)
+    create_article(client, author, "tagged-private", visibility="private",
+                   category_id=private_category["id"], tag_names=["Research Notes", "Only Private"])
+    archived = create_article(client, author, "tagged-archived", **common)
+    response_data(client.post(f"{POSTS}/{archived['id']}/archive", headers=author))
+    deleted = create_article(client, author, "tagged-deleted", **common)
+    response_data(client.delete(f"{POSTS}/{deleted['id']}", headers=author))
+    hidden = create_article(client, author, "tagged-hidden", **common)
+    missing_slug = create_article(client, author, "tagged-missing-slug", **common)
+
+    with app.app_context():
+        timestamp = datetime(2026, 11, 24, 16, tzinfo=timezone.utc)
+        for item in (first, second, note):
+            db.session.get(Post, item["id"]).published_at = timestamp
+        db.session.get(Post, hidden["id"]).moderation_status = "hidden"
+        slug = db.session.scalar(db.select(ArticleSlug).where(ArticleSlug.current_post_id == missing_slug["id"]))
+        slug.current_post_id = None
+        db.session.commit()
+
+    category_path = f"{CATEGORIES}/slug/options"
+    tag_path = f"{TAGS}/research-notes"
+    for path in (CATEGORIES, TAGS, category_path, tag_path):
+        assert client.get(path).status_code == 401
+    assert client.get(f"{CATEGORIES}/options", headers=reader).status_code == 403
+    assert client.get(f"{CATEGORIES}/private-topic", headers=reader).status_code == 404
+    assert client.get(f"{TAGS}/only-private", headers=reader).status_code == 404
+
+    categories = response_data(client.get(CATEGORIES, headers=reader))
+    assert [(item["slug"], item["visible_post_count"]) for item in categories] == [("options", 2)]
+    tags = response_data(client.get(TAGS, headers=reader))
+    assert [(item["slug"], item["visible_post_count"]) for item in tags] == [("research-notes", 3)]
+    assert response_data(client.get(CATEGORIES, headers=author)) == categories
+    assert response_data(client.get(TAGS, headers=author)) == tags
+
+    pages = (
+        (category_path, [second["id"], first["id"]]),
+        (tag_path, [note["id"], second["id"], first["id"]]),
+    )
+    for path, ordered_ids in pages:
+        for page, post_id in enumerate(ordered_ids, 1):
+            response = client.get(path, headers=reader, query_string={"page": page, "page_size": 1})
+            listing = response_data(response)
+            item, = listing["posts"]
+            assert item["id"] == post_id and "body" not in item and "location" not in item
+            assert listing["visible_post_count"] == len(ordered_ids)
+            pagination = response.json["meta"]["pagination"]
+            assert pagination["total"] == len(ordered_ids) and pagination["has_next"] == (page < len(ordered_ids))
+        assert response_data(client.get(f"{path}?page=100000000000000000000", headers=reader))["posts"] == []
+
+    item, _ = response_data(client.get(category_path, headers=reader))["posts"]
+    assert item["url"] == "/posts/tagged-current" and item["content_excerpt"] == "午后散步。"
+    for post_type, expected in (("note", [note["id"]]), ("article", [second["id"], first["id"]])):
+        response = client.get(tag_path, headers=reader, query_string={"post_type": post_type})
+        listing = response_data(response)
+        assert listing["visible_post_count"] == 3
+        assert [item["id"] for item in listing["posts"]] == expected
+        assert response.json["meta"]["pagination"]["total"] == len(expected)
+    note_only, = response_data(client.get(f"{tag_path}?post_type=note", headers=reader))["posts"]
+    assert note_only["url"] == f"/notes/{note['id']}" and note_only["content_excerpt"] == "随记正文"
+    assert client.get(f"{tag_path}?post_type=wrong", headers=reader).status_code == 422
+    assert client.get(f"{category_path}?page_size=101", headers=reader).status_code == 422
+
+    response_data(client.patch(f"{POSTS}/{second['id']}", headers=author, json={"visibility": "private"}))
+    assert response_data(client.get(category_path, headers=reader))["visible_post_count"] == 1
+    assert response_data(client.get(tag_path, headers=reader))["visible_post_count"] == 2
+    subjects = ((CATEGORIES, category["id"], category_path), (TAGS, tags[0]["id"], tag_path))
+    for prefix, item_id, path in subjects:
+        response_data(client.patch(f"{prefix}/{item_id}", headers=author, json={
+            "is_active": False, "reason": "撤下主题",
+        }))
+        assert response_data(client.get(prefix, headers=reader)) == []
+        assert client.get(path, headers=reader).status_code == 404
+
+
+def test_author_saves_publishes_and_edits_taxonomy(app, client, author, reader):
+    settings = {"name": "系统", "slug": "systems"}
+    assert client.post(CATEGORIES, headers=reader, json=settings).status_code == 403
+    assert client.post(CATEGORIES, headers=author, json=["invalid"]).status_code == 422
+    category = response_data(client.post(CATEGORIES, headers=author, json=settings), 201)
+    assert response_data(client.get(f"{CATEGORIES}/options", headers=author)) == [category]
+    options = f"{TAGS}/options/search?q=reading"
+    assert client.get(options, headers=reader).status_code == 403
+
+    draft = create_article(client, author, "taxonomy-workflow", published=False)
+    edit = f"{POSTS}/{draft['id']}"
+    version = {"expected_version": draft["edit_version"]}
+    for invalid_id in (True, [], 1 << 80):
+        response = client.patch(f"{edit}/autosave", headers=author, json={**version, "category_id": invalid_id})
+        assert response.status_code == 422
+    failed = client.patch(f"{edit}/autosave", headers=author, json={**version, "tag_names": ["Rolled Back", " "]})
+    assert failed.status_code == 422
+    with app.app_context():
+        assert db.session.scalar(db.select(Tag.id).where(Tag.slug == "rolled-back")) is None
+
+    saved = response_data(client.patch(f"{edit}/autosave", headers=author, json={
+        **version, "category_id": category["id"], "tag_names": ["  Reading   Notes ", "reading notes"],
+    }))
+    assert saved["category"]["id"] == category["id"]
+    assert [tag["name"] for tag in saved["tags"]] == ["Reading Notes"]
+    suggestion, = response_data(client.get(options, headers=author))
+    assert suggestion["slug"] == "reading-notes" and suggestion["visible_post_count"] == 0
+    assert response_data(client.get(CATEGORIES, headers=reader)) == []
+    assert response_data(client.get(TAGS, headers=reader)) == []
+
+    published = response_data(client.post(f"{edit}/publish", headers=author, json={
+        "expected_version": saved["edit_version"], "category_id": category["id"],
+        "tag_names": ["Reading Notes", "Published"],
+    }))
+    assert {tag["name"] for tag in published["tags"]} == {"Reading Notes", "Published"}
+    assert response_data(client.get(f"{CATEGORIES}/systems", headers=reader))["visible_post_count"] == 1
+    assert response_data(client.get(options, headers=author))[0]["visible_post_count"] == 1
+
+    replacement = response_data(client.post(CATEGORIES, headers=author, json={"name": "工具", "slug": "tools"}), 201)
+    edited = response_data(client.patch(edit, headers=author, json={
+        "expected_version": published["edit_version"], "category_id": replacement["id"], "tag_names": ["Edited"],
+    }))
+    tag, = edited["tags"]
+    assert edited["category"]["first_used_at"] and tag["first_used_at"]
+    assert client.get(f"{CATEGORIES}/systems", headers=reader).status_code == 404
+    assert client.get(f"{TAGS}/reading-notes", headers=reader).status_code == 404
+    assert response_data(client.get(f"{TAGS}/edited", headers=reader))["visible_post_count"] == 1
+    for prefix, item in ((CATEGORIES, replacement), (TAGS, tag)):
+        assert client.patch(f"{prefix}/{item['id']}", headers=author, json={"slug": "new-slug"}).status_code == 422
+
+    # 公开阅读接口返回已启用的分类与标签，并自动过滤停用项。
+    public_article = response_data(client.get(f"{POSTS}/slug/taxonomy-workflow", headers=reader))
+    assert public_article["category"] == {"id": replacement["id"], "name": "工具", "slug": "tools"}
+    assert public_article["tags"] == [{"id": tag["id"], "name": "Edited", "slug": "edited"}]
+    latest_items = response_data(client.get(f"{POSTS}/latest", headers=reader))
+    assert latest_items[0]["category"] == {"id": replacement["id"], "name": "工具", "slug": "tools"}
+
+    note_draft = response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note", "body": "带标签的公开随记", "tag_names": ["Edited", "Hidden Tag"],
+    }), 201)
+    published_note = response_data(client.post(f"{POSTS}/{note_draft['id']}/publish", headers=author, json={}))
+    hidden_tag = next(item for item in published_note["tags"] if item["slug"] == "hidden-tag")
+    response_data(client.patch(f"{TAGS}/{hidden_tag['id']}", headers=author, json={
+        "is_active": False, "reason": "停用测试标签",
+    }))
+    public_note = response_data(client.get(f"{POSTS}/notes/{published_note['id']}", headers=reader))
+    assert public_note["tags"] == [{"id": tag["id"], "name": "Edited", "slug": "edited"}]
+
+    response_data(client.patch(f"{CATEGORIES}/{replacement['id']}", headers=author, json={
+        "is_active": False, "reason": "停用测试分类",
+    }))
+    after_disable = response_data(client.get(f"{POSTS}/slug/taxonomy-workflow", headers=reader))
+    assert after_disable["category"] is None
+    assert after_disable["tags"] == [{"id": tag["id"], "name": "Edited", "slug": "edited"}]
+
+
+def test_search_scope_facets_and_suggestions_follow_publication(app, client, author, reader):
+    category = response_data(client.post(CATEGORIES, headers=author, json={
+        "name": "图模型笔记", "slug": "graphs",
+    }), 201)
+    private_category = response_data(client.post(CATEGORIES, headers=author, json={
+        "name": "私稿分类", "slug": "private-graphs",
+    }), 201)
+    topic = {"category_id": category["id"], "tag_names": ["Graph Notes"]}
+    first = create_article(client, author, "graph-start", title="图模型入门", location="作者的测试地点",
+                           category_id=category["id"], tag_names=["Graph Notes", "Inactive Topic"])
+    response_data(client.patch(f"{POSTS}/{first['id']}", headers=author, json={"slug": "graph-start-current"}))
+    inactive_tag = next(tag for tag in first["tags"] if tag["slug"] == "inactive-topic")
+    response_data(client.patch(f"{TAGS}/{inactive_tag['id']}", headers=author, json={
+        "is_active": False, "reason": "撤下标签",
+    }))
+    summary_match = create_article(client, author, "training", title="训练备忘", summary="图模型训练摘要", **topic)
+    create_article(client, author, "unrelated", title="周末笔记", **topic)
+    draft = create_article(client, author, "graph-draft", title="图模型草稿", published=False, **topic)
+    create_article(client, author, "graph-private", title="图模型私稿", visibility="private",
+                   category_id=private_category["id"], tag_names=["Graph Notes", "Private Topic"])
+    archived = create_article(client, author, "graph-archived", title="图模型已归档", **topic)
+    response_data(client.post(f"{POSTS}/{archived['id']}/archive", headers=author))
+    missing_slug = create_article(client, author, "graph-missing-slug", title="图模型失去网址", **topic)
+    note_draft = response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note", "body": "**图模型图例**", "occurred_at": "2026-10-05T18:00:00+08:00",
+        "tag_names": ["Graph Notes"],
+    }), 201)
+    note = response_data(client.post(f"{POSTS}/{note_draft['id']}/publish", headers=author, json={}))
+
+    with app.app_context():
+        time = datetime(2026, 10, 6, 1, tzinfo=timezone.utc)
+        for post in (first, summary_match):
+            db.session.get(Post, post["id"]).published_at = time
+        db.session.get(Post, note["id"]).published_at = time.replace(day=7)
+        slug = db.session.scalar(db.select(ArticleSlug).where(ArticleSlug.current_post_id == missing_slug["id"]))
+        slug.current_post_id = None
+        db.session.commit()
+
+    query = {"q": "图模型"}
+    suggestions_path = f"{SEARCH}/suggestions"
+    for path in (SEARCH, suggestions_path):
+        assert client.get(path, query_string=query).status_code == 401
+
+    expected = [summary_match["id"], first["id"], note["id"]]
+    for page, post_id in enumerate(expected, 1):
+        response = client.get(SEARCH, headers=reader, query_string={**query, "page_size": 1, "page": page})
+        data = response_data(response)
+        assert [post["id"] for post in data["posts"]] == [post_id]
+        assert [(item["slug"], item["count"]) for item in data["category_facets"]] == [("graphs", 2)]
+        assert [(item["slug"], item["count"]) for item in data["tag_facets"]] == [("graph-notes", 3)]
+        pagination = response.json["meta"]["pagination"]
+        assert pagination["total"] == 3 and pagination["has_next"] == (page < 3)
+
+    full = response_data(client.get(SEARCH, headers=reader, query_string=query))
+    assert response_data(client.get(SEARCH, headers=author, query_string=query)) == full
+    summary_result, first_result, note_result = full["posts"]
+    assert summary_result["content_excerpt"] == "图模型训练摘要"
+    assert first_result["url"] == "/posts/graph-start-current"
+    assert "location" not in first_result and "body" not in first_result and "author" not in first_result
+    assert note_result["url"] == f"/notes/{note['id']}" and note_result["content_excerpt"] == "图模型图例"
+    assert response_data(client.get(suggestions_path, headers=reader, query_string=query))["post_titles"] == ["图模型入门"]
+    assert response_data(client.get(suggestions_path, headers=author, query_string=query))["post_titles"] == ["图模型入门"]
+    hidden_place = client.get(SEARCH, headers=reader, query_string={"q": "作者的测试地点"})
+    assert response_data(hidden_place) == {"posts": [], "category_facets": [], "tag_facets": []}
+
+    response_data(client.post(f"{POSTS}/{draft['id']}/publish", headers=author, json={}))
+    response = client.get(SEARCH, headers=reader, query_string=query)
+    published = response_data(response)
+    assert response.json["meta"]["pagination"]["total"] == 4
+    assert draft["id"] in {post["id"] for post in published["posts"]}
+    assert published["category_facets"][0]["count"] == 3 and published["tag_facets"][0]["count"] == 4
+    titles = response_data(client.get(suggestions_path, headers=reader, query_string=query))["post_titles"]
+    assert set(titles) == {"图模型入门", "图模型草稿"}
+
+    response_data(client.patch(f"{POSTS}/{first['id']}", headers=author, json={"visibility": "private"}))
+    response_data(client.delete(f"{POSTS}/{draft['id']}", headers=author))
+    response = client.get(SEARCH, headers=reader, query_string=query)
+    remaining = response_data(response)
+    assert response.json["meta"]["pagination"]["total"] == 2
+    assert [post["id"] for post in remaining["posts"]] == [summary_match["id"], note["id"]]
+    assert remaining["category_facets"][0]["count"] == 1 and remaining["tag_facets"][0]["count"] == 2
+    assert response_data(client.get(suggestions_path, headers=reader, query_string=query))["post_titles"] == []
+
+
+def test_search_matches_literal_terms_and_bounds_pagination(client, author, reader):
+    literal_posts = {
+        create_article(client, author, slug, title="Cache_100%")["id"]
+        for slug in ("literal-one", "literal-two")
+    }
+    create_article(client, author, "similar-title", title="cacheX100 percent")
+    for q in (" cache_100% ", "_", "%"):
+        response = client.get(SEARCH, headers=reader, query_string={"q": q})
+        data = response_data(response)
+        assert {post["id"] for post in data["posts"]} == literal_posts
+        assert response.json["meta"]["pagination"]["total"] == 2
+        suggestions = response_data(client.get(f"{SEARCH}/suggestions", headers=reader, query_string={"q": q}))
+        assert suggestions == {"post_titles": ["Cache_100%"]}
+
+    response = client.get(SEARCH, headers=reader, query_string={"q": "cache", "page": 10**20})
+    assert response_data(response)["posts"] == []
+    assert response.json["meta"]["pagination"]["total"] == 3
+    missing = client.get(SEARCH, headers=reader, query_string={"q": "irrelevant word"})
+    assert response_data(missing) == {"posts": [], "category_facets": [], "tag_facets": []}
+    assert missing.json["meta"]["pagination"]["total"] == 0
+    for path in (SEARCH, f"{SEARCH}/suggestions"):
+        for q in ("", "   ", "x" * 101):
+            assert client.get(path, headers=reader, query_string={"q": q}).status_code == 422
+    assert client.get(SEARCH, headers=reader, query_string={"q": "cache", "page_size": 51}).status_code == 422
 
 
 def test_post_continuations_lifecycle_and_reader_privacy(client, author, reader):

@@ -1,13 +1,14 @@
 import math
 import re
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import joinedload, load_only, selectinload
 
+from app.access import readable_post_predicate
 from app.common.markdown import MEDIA_PLACEHOLDER_RE, render_safe_markdown_document
 from app.common.time import isoformat_utc
 from app.extensions import db
-from app.models import Media, MediaKind, Post, PostType, User
+from app.models import ArticleSlug, Media, MediaKind, Post, PostType, User
 from app.posts.body import plain_excerpt
 from app.posts.service import current_article_slug, current_article_slugs
 
@@ -28,6 +29,17 @@ def estimate_reading_minutes(body):
     return max(1, math.ceil(cjk_count / 300 + latin_words / 200))
 
 
+def public_post_entries():
+    return (
+        db.select(Post, ArticleSlug.slug)
+        .outerjoin(ArticleSlug, ArticleSlug.current_post_id == Post.id)
+        .where(
+            readable_post_predicate(None),
+            or_(Post.post_type == PostType.NOTE.value, ArticleSlug.current_post_id.is_not(None)),
+        )
+    )
+
+
 def public_article_reference(post, slug):
     data = {
         "id": post.id,
@@ -42,6 +54,21 @@ def public_article_reference(post, slug):
     return data
 
 
+def _public_category(post):
+    category = post.category
+    if category is None or not category.is_active:
+        return None
+    return {"id": category.id, "name": category.name, "slug": category.slug}
+
+
+def _public_tags(post):
+    return [
+        {"id": tag.id, "name": tag.name, "slug": tag.slug}
+        for tag in sorted(post.tags, key=lambda item: (item.name.lower(), item.id))
+        if tag.is_active
+    ]
+
+
 def serialize_public_article(post, slug, cover=None, *, photos=None):
     data = public_article_reference(post, slug)
     rendered = None
@@ -54,6 +81,7 @@ def serialize_public_article(post, slug, cover=None, *, photos=None):
         ),
         cover_media=cover.public_image_dict() if cover and cover.bound_id == post.id else None,
         reading_minutes=estimate_reading_minutes(post.body),
+        category=_public_category(post),
     )
     if photos is not None:
         if rendered is not None:
@@ -62,6 +90,7 @@ def serialize_public_article(post, slug, cover=None, *, photos=None):
             data["body"] = post.body
         data["content_format"] = post.content_format
         data["bound_media"] = [photo.public_image_dict() for photo in photos]
+        data["tags"] = _public_tags(post)
     return data
 
 
@@ -78,6 +107,29 @@ def public_note_reference(post):
     if post.show_location:
         data.update(location=post.location, mood=post.mood)
     return data
+
+
+def serialize_public_post_entry(post, slug):
+    if post.post_type == PostType.ARTICLE.value:
+        reference = public_article_reference(post, slug)
+    else:
+        reference = public_note_reference(post)
+    return {
+        **reference,
+        "post_type": post.post_type,
+        "semantic_time": reference.get("semantic_time", reference["published_at"]),
+        "content_excerpt": plain_excerpt(post, BROWSE_EXCERPT_SOURCE_LIMIT),
+    }
+
+
+def serialize_public_post_page(statement, page, size, total, *, timestamp=Post.published_at):
+    offset = (page - 1) * size
+    if offset >= total:
+        return []
+    rows = db.session.execute(
+        statement.order_by(timestamp.desc(), Post.id.desc()).offset(offset).limit(size)
+    )
+    return [serialize_public_post_entry(post, slug) for post, slug in rows]
 
 
 def serialize_public_note(post, photos, *, detail=False):
@@ -100,6 +152,7 @@ def serialize_public_note(post, photos, *, detail=False):
         "bound_media": [photo.public_image_dict() for photo in inline],
         "gallery_media": [photo.public_image_dict() for photo in photos if photo.id not in inline_ids],
         "external_video_url": post.external_video_url,
+        "tags": _public_tags(post),
     }
 
 

@@ -1,12 +1,28 @@
 from flask import Blueprint, request
 from flask_jwt_extended import jwt_required
 
-from app.common.auth import current_user
+from app.common.auth import current_user, is_author, reader_required
 from app.common.responses import error_response, success_response
 from app.extensions import db
-from app.models import Media
+from app.media_memory import is_current_author_avatar
+from app.models import Media, User, UserRole
 
 bp = Blueprint("users", __name__)
+
+
+@bp.get("/author")
+@reader_required
+def author_profile():
+    author = db.session.scalar(db.select(User).where(User.role == UserRole.SYSTEM_ADMIN.value).limit(1))
+    if not is_author(author):
+        return error_response("RESOURCE_NOT_FOUND", "作者资料不存在。", 404)
+
+    avatar = author.avatar_media
+    return success_response({
+        "nickname": author.nickname,
+        "bio": author.bio,
+        "avatar_media": avatar.public_image_dict() if is_current_author_avatar(avatar) else None,
+    })
 
 
 @bp.patch("/me")

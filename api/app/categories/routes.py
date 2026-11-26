@@ -1,32 +1,43 @@
 from flask import Blueprint, request
 from flask_jwt_extended import jwt_required
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 
-from app.access import readable_post_predicate
-from app.common.auth import current_user
+from app.common.auth import current_user, reader_required
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.common.validation import SLUG_RE, normalize_name
 from app.extensions import db
-from app.models import Category, Post
-from app.posts.browsing import serialize_browse_posts
+from app.models import Category, Post, PostType
+from app.posts.browsing import public_post_entries, serialize_public_post_page
 
-bp=Blueprint("categories",__name__)
+bp = Blueprint("categories", __name__)
+
+
+def _public_category_posts():
+    return public_post_entries().where(Post.post_type == PostType.ARTICLE.value)
 
 
 @bp.get("")
-@jwt_required(locations=["headers"])
+@reader_required
 def list_categories():
-    actor=current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
-    categories=db.session.scalars(db.select(Category).where(Category.is_active.is_(True)).order_by(Category.sort_order,Category.name)).all()
-    result=[]
-    for c in categories:
-        count=db.session.scalar(db.select(func.count(Post.id)).where(Post.category_id==c.id,readable_post_predicate(actor.id,include_archived=True))) or 0
-        if count:
-            item=c.to_dict(); item["visible_post_count"]=count; result.append(item)
-    return success_response(result)
+    counts = (
+        _public_category_posts()
+        .with_only_columns(Post.category_id, func.count(Post.id).label("visible_post_count"))
+        .where(Post.category_id.is_not(None))
+        .group_by(Post.category_id)
+        .subquery()
+    )
+    rows = db.session.execute(
+        db.select(Category, counts.c.visible_post_count)
+        .join(counts, counts.c.category_id == Category.id)
+        .where(Category.is_active.is_(True))
+        .order_by(Category.sort_order, Category.name, Category.id)
+    )
+    return success_response([
+        {**category.public_dict(), "visible_post_count": count}
+        for category, count in rows
+    ])
 
 
 @bp.get("/options")
@@ -46,9 +57,12 @@ def category_options():
 @bp.post("")
 @jwt_required(locations=["headers"])
 def create_category():
-    actor=current_user(); data=request.get_json(silent=True) or {}
+    actor=current_user()
     if actor is None:
         return error_response("PERMISSION_DENIED","仅作者可操作。",403)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response("VALIDATION_ERROR", "请求体必须是 JSON 对象。", 422)
     allowed={"name","slug","description","sort_order","reason"}
     if set(data)-allowed:
         return error_response("VALIDATION_ERROR","包含不支持的字段。",422)
@@ -69,7 +83,11 @@ def create_category():
         sort_order=sort_order,
     )
     db.session.add(c)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return error_response("DUPLICATE_RESOURCE", "Category 已存在。", 409)
     return success_response(c.to_dict(),201)
 
 
@@ -96,7 +114,8 @@ def update_category(category_id):
             return error_response("DUPLICATE_RESOURCE","Category 名称已存在。",409)
         category.name=value.strip(); category.name_normalized=normalized
     if "slug" in data:
-        if category.first_used_at is not None:
+        published = db.select(Post.id).where(Post.category_id == category.id, Post.published_at.is_not(None))
+        if category.first_used_at is not None or db.session.scalar(published.limit(1)) is not None:
             return error_response("VALIDATION_ERROR","已被发布内容使用的 Category 不能修改 Slug。",422)
         value=data["slug"]
         if not isinstance(value,str) or not SLUG_RE.fullmatch(value.strip().lower()):
@@ -124,27 +143,22 @@ def update_category(category_id):
 
 
 @bp.get("/<slug>")
-@jwt_required(locations=["headers"])
+@bp.get("/slug/<slug>")
+@reader_required
 def category_detail(slug):
-    actor=current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
-    category=db.session.scalar(db.select(Category).where(Category.slug==slug,Category.is_active.is_(True)))
-    if category is None:
-        return error_response("RESOURCE_NOT_FOUND","Category 不存在。",404)
-    args=parse_pagination()
+    args = parse_pagination()
     if not args:
-        return error_response("VALIDATION_ERROR","分页参数不合法。",422)
-    page,size=args
-    stmt=db.select(Post).where(
-            Post.category_id==category.id,
-            readable_post_predicate(actor.id,include_archived=True),
-        )
-    total=db.session.scalar(db.select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
-    posts=db.session.scalars(stmt.order_by(Post.published_at.desc(),Post.id.desc()).offset((page-1)*size).limit(size)).all()
-    items=serialize_browse_posts(posts)
+        return error_response("VALIDATION_ERROR", "分页参数不合法。", 422)
+    page, size = args
+    category = db.session.scalar(db.select(Category).where(Category.slug == slug, Category.is_active.is_(True)))
+    if category is None:
+        return error_response("RESOURCE_NOT_FOUND", "Category 不存在。", 404)
+    stmt = _public_category_posts().where(Post.category_id == category.id)
+    total = db.session.scalar(stmt.with_only_columns(func.count(Post.id)))
+    if total == 0:
+        return error_response("RESOURCE_NOT_FOUND", "Category 不存在。", 404)
     return success_response({
-        "category":category.to_dict(),
-        "posts":items,
-        "visible_post_count":total,
-    },meta=pagination_meta(page,size,total))
+        "category": category.public_dict(),
+        "posts": serialize_public_post_page(stmt, page, size, total),
+        "visible_post_count": total,
+    }, meta=pagination_meta(page, size, total))

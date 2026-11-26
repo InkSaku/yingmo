@@ -1,98 +1,61 @@
-from flask import Blueprint, request
-from flask_jwt_extended import jwt_required
+from flask import Blueprint
 from sqlalchemy import extract, func
 
-from app.access import readable_post_predicate, semantic_time_expression
-from app.common.auth import current_user
+from app.access import semantic_time_expression
+from app.common.auth import reader_required
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
+from app.common.time import community_time
 from app.extensions import db
-from app.models import Category, Post, PostStatus, Tag, User, post_tags
-from app.posts.browsing import serialize_browse_posts
+from app.models import Post
+from app.posts.browsing import public_post_entries, serialize_public_post_entry
 
 bp = Blueprint("archive", __name__)
 
 
-def _scoped_statement(actor_id):
-    stmt = db.select(Post).where(
-        readable_post_predicate(actor_id, include_archived=True),
-        Post.status.in_((PostStatus.PUBLISHED.value, PostStatus.ARCHIVED.value)),
-    )
-    author = request.args.get("author")
-    if author:
-        stmt = stmt.join(User, User.id == Post.author_id)
-        stmt = stmt.where(User.id == int(author)) if author.isdigit() else stmt.where(
-            User.username_normalized == author.lower()
-        )
-    category = request.args.get("category")
-    if category:
-        stmt = stmt.join(Category, Category.id == Post.category_id)
-        stmt = stmt.where(Category.id == int(category)) if category.isdigit() else stmt.where(Category.slug == category)
-    tag = request.args.get("tag")
-    if tag:
-        stmt = stmt.join(post_tags, post_tags.c.post_id == Post.id).join(Tag, Tag.id == post_tags.c.tag_id)
-        stmt = stmt.where(Tag.id == int(tag)) if tag.isdigit() else stmt.where(Tag.slug == tag)
-    return stmt
-
-
-def _archive_response(actor_id, year=None, month=None):
+@bp.get("")
+@bp.get("/<int:year>")
+@bp.get("/<int:year>/<int:month>")
+@reader_required
+def archive(year=None, month=None):
     args = parse_pagination(default_size=30)
     if not args:
         return error_response("VALIDATION_ERROR", "分页参数不合法。", 422)
+    if year is not None and not 1 <= year <= 9999:
+        return error_response("VALIDATION_ERROR", "year 不合法。", 422)
     if month is not None and not 1 <= month <= 12:
         return error_response("VALIDATION_ERROR", "month 不合法。", 422)
     page, size = args
     time_expr = semantic_time_expression()
-    stmt = _scoped_statement(actor_id)
+    calendar_time = community_time(time_expr)
+    year_expr = extract("year", calendar_time)
+    month_expr = extract("month", calendar_time)
+    base = public_post_entries().add_columns(year_expr, month_expr)
+    stmt = base
     if year is not None:
-        stmt = stmt.where(extract("year", time_expr) == year)
+        stmt = stmt.where(year_expr == year)
     if month is not None:
-        stmt = stmt.where(extract("month", time_expr) == month)
-    total = db.session.scalar(db.select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
-    rows = db.session.scalars(
-        stmt.order_by(time_expr.desc(), Post.id.desc()).offset((page - 1) * size).limit(size)
-    ).all()
+        stmt = stmt.where(month_expr == month)
+    total = db.session.scalar(stmt.with_only_columns(func.count(Post.id)))
+    offset = (page - 1) * size
+    rows = []
+    if offset < total:
+        rows = db.session.execute(
+            stmt.order_by(time_expr.desc(), Post.id.desc()).offset(offset).limit(size)
+        ).all()
 
-    facet_base = _scoped_statement(actor_id).with_only_columns(
-        extract("year", time_expr).label("year"),
-        extract("month", time_expr).label("month"),
-        func.count(Post.id).label("count"),
-    ).group_by(extract("year", time_expr), extract("month", time_expr)).order_by(
-        extract("year", time_expr).desc(), extract("month", time_expr).desc()
+    facet_stmt = (
+        base.with_only_columns(year_expr, month_expr, func.count(Post.id))
+        .group_by(year_expr, month_expr)
+        .order_by(year_expr.desc(), month_expr.desc())
     )
     facets = [
-        {"year": int(row.year), "month": int(row.month), "count": row.count}
-        for row in db.session.execute(facet_base)
-        if row.year is not None and row.month is not None
+        {"year": bucket_year, "month": bucket_month, "count": count}
+        for bucket_year, bucket_month, count in db.session.execute(facet_stmt)
+        if bucket_year is not None and bucket_month is not None
     ]
-    return success_response(
-        {"items": serialize_browse_posts(rows), "month_facets": facets},
-        meta=pagination_meta(page, size, total),
-    )
-
-
-@bp.get("")
-@jwt_required(locations=["headers"])
-def archive():
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    return _archive_response(actor.id)
-
-
-@bp.get("/<int:year>")
-@jwt_required(locations=["headers"])
-def archive_year(year):
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    return _archive_response(actor.id, year=year)
-
-
-@bp.get("/<int:year>/<int:month>")
-@jwt_required(locations=["headers"])
-def archive_month(year, month):
-    actor = current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    return _archive_response(actor.id, year=year, month=month)
+    items = [
+        {**serialize_public_post_entry(post, slug), "year": bucket_year, "month": bucket_month}
+        for post, slug, bucket_year, bucket_month in rows
+    ]
+    return success_response({"items": items, "month_facets": facets}, meta=pagination_meta(page, size, total))

@@ -80,7 +80,11 @@ def _register_document_routes(app):
 
     @app.get("/robots.txt")
     def robots():
-        body = "User-agent: *\nDisallow: /studio\nDisallow: /posts\nDisallow: /notes\nDisallow: /album\nDisallow: /api/\n"
+        body = (
+            "User-agent: *\nDisallow: /studio\nDisallow: /posts\nDisallow: /notes\n"
+            "Disallow: /album\nDisallow: /archive\nDisallow: /categories\nDisallow: /tags\n"
+            "Disallow: /search\nDisallow: /api/\n"
+        )
         response = make_response(body)
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
         return response

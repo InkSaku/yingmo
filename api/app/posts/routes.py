@@ -6,6 +6,7 @@ from flask import Blueprint, request, url_for
 from flask_jwt_extended import jwt_required
 from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.access import can_read_post, readable_post_predicate, semantic_time_expression
@@ -22,8 +23,9 @@ from app.models import (
 )
 from app.posts.body import plain_excerpt
 from app.posts.service import (
-    DomainError, apply_category, apply_tags,
-    current_article_slug, lock_post, lock_posts, normalize_article_slug, publish_post, resolve_public_article,
+    DomainError, apply_category, apply_tags, begin_post_write,
+    current_article_slug, lock_post, lock_posts, mark_taxonomy_used, normalize_article_slug, publish_post,
+    resolve_public_article,
     update_article_slug, validate_publish,
 )
 from app.posts.browsing import (
@@ -102,7 +104,7 @@ def _extract_expected_version(data, *, required=False):
     payload = dict(data)
     expected_version = payload.pop("expected_version", None)
     if expected_version is None and required:
-        raise DomainError("VALIDATION_ERROR", "自动保存必须提供 expected_version。", 422)
+        raise DomainError("VALIDATION_ERROR", "必须提供 expected_version。", 422)
     if expected_version is not None and (
         isinstance(expected_version, bool)
         or not isinstance(expected_version, int)
@@ -116,12 +118,16 @@ def _apply_versioned_patch(post, actor, data, *, require_version=False):
     payload, expected_version = _extract_expected_version(data, required=require_version)
     if expected_version is not None and expected_version != post.edit_version:
         return _edit_conflict(post, expected_version)
+    begin_post_write()
     post_id = post.id  # flush 失败后 post 已过期，rollback 之前不能再读它的属性。
     source_edit_version = post.edit_version
     before = snapshot_post(post) if post.was_published else None
     try:
         _apply_patch(post, actor, payload)
+        # A relationship-only edit (for example Tags) must still advance the version.
+        post.updated_at = utcnow()
         if before is not None:
+            db.session.flush()
             if post.post_type == PostType.NOTE.value:
                 validate_publish(post)
             changed_fields = changed_snapshot_fields(before, snapshot_post(post))
@@ -129,13 +135,11 @@ def _apply_versioned_patch(post, actor, data, *, require_version=False):
                 post, before, changed_fields, reason="manual_edit",
                 source_edit_version=source_edit_version,
             )
-        # A relationship-only edit (for example Tags) must still advance the version.
-        post.updated_at = utcnow()
         db.session.commit()
     except StaleDataError:
         db.session.rollback()
         current = db.session.get(Post, post_id)
-        if current is None:
+        if current is None or current.deleted_at is not None:
             return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
         return _edit_conflict(current, expected_version)
     return success_response(_serialize(post, management=True))
@@ -242,6 +246,9 @@ def _apply_patch(post, actor, data):
 
     if "tag_names" in data:
         apply_tags(post, data["tag_names"])
+
+    if post.was_published and ("category_id" in data or "tag_names" in data):
+        mark_taxonomy_used(post)
 
     attach_ids = _image_ids(data, "attach_image_ids")
     detach_ids = _image_ids(data, "detach_image_ids")
@@ -444,6 +451,7 @@ def get_post(post_id):
 def latest_articles():
     statement = (
         db.select(Post, ArticleSlug.slug)
+        .options(joinedload(Post.category))
         .join(ArticleSlug, ArticleSlug.current_post_id == Post.id)
         .where(Post.post_type == PostType.ARTICLE.value, readable_post_predicate(None))
     )
@@ -659,6 +667,7 @@ def publish(post_id):
     actor = current_user()
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    begin_post_write()
     planned_ids = chain_post_ids(post_id)
     posts_by_id = lock_posts(planned_ids)
     post = posts_by_id.get(post_id)
@@ -948,25 +957,44 @@ def my_post_detail(post_id):
     return success_response(_serialize(post, management=True))
 
 
+def _revision_post(post_id, actor_id, *, for_update=False):
+    if not 0 < post_id < 1 << 63:
+        return None
+    post = lock_post(post_id) if for_update else db.session.get(Post, post_id)
+    if post is None or post.author_id != actor_id or post.deleted_at is not None:
+        return None
+    return post
+
+
+def _post_revision(post_id, revision_id):
+    if not 0 < revision_id < 1 << 63:
+        return None
+    return db.session.scalar(db.select(PostRevision).where(
+        PostRevision.id == revision_id, PostRevision.post_id == post_id,
+    ))
+
+
 @bp.get("/me/<int:post_id>/revisions")
 @jwt_required(locations=["headers"])
 def my_post_revisions(post_id):
     actor = current_user()
-    post = db.session.get(Post, post_id)
-    args = parse_pagination(default_size=20, max_size=50)
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    if post is None or post.author_id != actor.id or post.deleted_at is not None:
+    post = _revision_post(post_id, actor.id)
+    if post is None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
+    args = parse_pagination(default_size=20, max_size=50)
     if not args:
         return error_response("VALIDATION_ERROR", "分页参数不合法。", 422)
     page, size = args
     stmt = db.select(PostRevision).where(PostRevision.post_id == post.id)
-    total = db.session.scalar(db.select(func.count()).select_from(stmt.subquery())) or 0
-    rows = db.session.scalars(
-        stmt.order_by(PostRevision.created_at.desc(), PostRevision.id.desc())
-        .offset((page - 1) * size).limit(size)
-    ).all()
+    total = db.session.scalar(stmt.with_only_columns(func.count(PostRevision.id)))
+    offset = (page - 1) * size
+    rows = []
+    if offset < total:
+        rows = db.session.scalars(
+            stmt.order_by(PostRevision.created_at.desc(), PostRevision.id.desc()).offset(offset).limit(size)
+        ).all()
     return success_response(
         [revision.summary_dict() for revision in rows],
         meta=pagination_meta(page, size, total),
@@ -977,13 +1005,13 @@ def my_post_revisions(post_id):
 @jwt_required(locations=["headers"])
 def my_post_revision_detail(post_id, revision_id):
     actor = current_user()
-    post = db.session.get(Post, post_id)
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    if post is None or post.author_id != actor.id or post.deleted_at is not None:
+    post = _revision_post(post_id, actor.id)
+    if post is None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    revision = db.session.get(PostRevision, revision_id)
-    if revision is None or revision.post_id != post.id:
+    revision = _post_revision(post.id, revision_id)
+    if revision is None:
         return error_response("RESOURCE_NOT_FOUND", "历史版本不存在。", 404)
     return success_response(revision_detail(revision))
 
@@ -992,15 +1020,16 @@ def my_post_revision_detail(post_id, revision_id):
 @jwt_required(locations=["headers"])
 def restore_post_revision(post_id, revision_id):
     actor = current_user()
-    post = db.session.get(Post, post_id)
-    data = request.get_json(silent=True)
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
-    if post is None or post.author_id != actor.id or post.deleted_at is not None:
+    begin_post_write()
+    post = _revision_post(post_id, actor.id, for_update=True)
+    if post is None:
         return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    revision = db.session.get(PostRevision, revision_id)
-    if revision is None or revision.post_id != post.id:
+    revision = _post_revision(post.id, revision_id)
+    if revision is None:
         return error_response("RESOURCE_NOT_FOUND", "历史版本不存在。", 404)
+    data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return error_response("VALIDATION_ERROR", "请求体必须是 JSON 对象。", 422)
     try:
@@ -1012,6 +1041,10 @@ def restore_post_revision(post_id, revision_id):
         source_edit_version = post.edit_version
         before = snapshot_post(post)
         warnings = restore_revision_snapshot(post, revision, actor)
+        post.updated_at = utcnow()
+        db.session.flush()
+        if post.post_type == PostType.NOTE.value and post.was_published:
+            validate_publish(post)
         changed_fields = changed_snapshot_fields(before, snapshot_post(post))
         if not changed_fields:
             db.session.rollback()
@@ -1020,15 +1053,14 @@ def restore_post_revision(post_id, revision_id):
             post, before, changed_fields, reason="restore",
             source_edit_version=source_edit_version,
         )
-        post.updated_at = utcnow()
         db.session.commit()
     except (DomainError, IntegrityError, StaleDataError) as error:
         db.session.rollback()
-        if isinstance(error, StaleDataError):
-            current = db.session.get(Post, post_id)
-            return _edit_conflict(current, data.get("expected_version"))
-        if isinstance(error, IntegrityError):
-            return error_response("EDIT_CONFLICT", "内容版本已经变化，请重新载入后再恢复。", 409)
+        if isinstance(error, (IntegrityError, StaleDataError)):
+            current = _revision_post(post_id, actor.id)
+            if current is None:
+                return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
+            return _edit_conflict(current, expected_version)
         return _handle_domain(error)
     return success_response({
         "post": _serialize(post, management=True),

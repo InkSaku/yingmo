@@ -22,10 +22,15 @@ class Category(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
 
-    def to_dict(self):
+    def public_dict(self):
         return {
             "id": self.id, "name": self.name, "slug": self.slug,
             "description": self.description, "sort_order": self.sort_order,
+        }
+
+    def to_dict(self):
+        return {
+            **self.public_dict(),
             "is_active": self.is_active,
             "first_used_at": isoformat_utc(self.first_used_at),
             "created_at": isoformat_utc(self.created_at),
@@ -45,9 +50,13 @@ class Tag(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
 
+    def public_dict(self):
+        return {"id": self.id, "name": self.name, "slug": self.slug}
+
     def to_dict(self):
         return {
-            "id": self.id, "name": self.name, "slug": self.slug, "is_active": self.is_active,
+            **self.public_dict(),
+            "is_active": self.is_active,
             "first_used_at": isoformat_utc(self.first_used_at),
             "created_at": isoformat_utc(self.created_at),
             "updated_at": isoformat_utc(self.updated_at),

@@ -2,26 +2,32 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, request
 from flask_jwt_extended import jwt_required
-from sqlalchemy import func, or_, case
+from sqlalchemy import case, func, or_
 
-from app.access import readable_post_predicate
-from app.common.auth import current_user
+from app.access import author_managed_post_predicate
+from app.common.auth import current_user, reader_required
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db
 from app.common.validation import SLUG_RE, normalize_name
-from app.models import Post, Tag, post_tags
-from app.posts.browsing import serialize_browse_posts
+from app.models import Post, PostType, Tag, post_tags
+from app.posts.browsing import public_post_entries, serialize_public_post_page
 
-bp=Blueprint("tags",__name__)
+bp = Blueprint("tags", __name__)
 
 
-def _visible_tag_counts(actor_id):
+def _public_tag_posts():
+    return public_post_entries().join(post_tags, post_tags.c.post_id == Post.id)
+
+
+def _public_tag_counts():
     return (
-        db.select(post_tags.c.tag_id, func.count(Post.id).label("visible_post_count"))
-        .select_from(Post).join(post_tags, post_tags.c.post_id == Post.id)
-        .where(readable_post_predicate(actor_id, include_archived=True))
-        .group_by(post_tags.c.tag_id).subquery()
+        _public_tag_posts()
+        .join(Tag, Tag.id == post_tags.c.tag_id)
+        .where(Tag.is_active.is_(True))
+        .with_only_columns(post_tags.c.tag_id, func.count(Post.id).label("visible_post_count"))
+        .group_by(post_tags.c.tag_id)
+        .subquery()
     )
 
 
@@ -40,9 +46,9 @@ def tag_options():
         return error_response("VALIDATION_ERROR", "标签数量不合法。", 422)
     if not 1 <= limit <= 20:
         return error_response("VALIDATION_ERROR", "标签数量应在 1 到 20 之间。", 422)
-    counts = _visible_tag_counts(actor.id)
+    counts = _public_tag_counts()
     own_tags = db.select(post_tags.c.tag_id).join(Post, Post.id == post_tags.c.post_id).where(
-        Post.author_id == actor.id, Post.deleted_at.is_(None),
+        author_managed_post_predicate(actor.id),
     )
     count = func.coalesce(counts.c.visible_post_count, 0)
     normalized = normalize_name(query)
@@ -61,52 +67,44 @@ def tag_options():
 
 
 @bp.get("")
-@jwt_required(locations=["headers"])
+@reader_required
 def list_tags():
-    actor=current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
-    counts = _visible_tag_counts(actor.id)
-    rows = db.session.execute(db.select(Tag, counts.c.visible_post_count).join(
-        counts, counts.c.tag_id == Tag.id,
-    ).where(Tag.is_active.is_(True)).order_by(counts.c.visible_post_count.desc(), Tag.name_normalized.asc()))
-    result = [{**tag.to_dict(), "visible_post_count": count} for tag, count in rows]
-    return success_response(result)
+    counts = _public_tag_counts()
+    rows = db.session.execute(
+        db.select(Tag, counts.c.visible_post_count)
+        .join(counts, counts.c.tag_id == Tag.id)
+        .order_by(counts.c.visible_post_count.desc(), Tag.name_normalized, Tag.id)
+    )
+    return success_response([{**tag.public_dict(), "visible_post_count": count} for tag, count in rows])
 
 
 @bp.get("/<slug>")
-@jwt_required(locations=["headers"])
+@reader_required
 def tag_detail(slug):
-    actor=current_user()
-    if actor is None:
-        return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
-    tag=db.session.scalar(db.select(Tag).where(Tag.slug==slug,Tag.is_active.is_(True)))
-    if tag is None:
-        return error_response("RESOURCE_NOT_FOUND","Tag 不存在。",404)
-    args=parse_pagination()
+    args = parse_pagination()
     if not args:
-        return error_response("VALIDATION_ERROR","分页参数不合法。",422)
-    page,size=args
-    stmt=db.select(Post).join(post_tags,post_tags.c.post_id==Post.id).where(
-            post_tags.c.tag_id==tag.id,
-            readable_post_predicate(actor.id,include_archived=True),
-        )
-    total=db.session.scalar(db.select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
-    if total==0:
-        return error_response("RESOURCE_NOT_FOUND","Tag 不存在。",404)
+        return error_response("VALIDATION_ERROR", "分页参数不合法。", 422)
+    page, size = args
     post_type = request.args.get("post_type", "")
-    if post_type and post_type not in {"article", "note"}:
+    if post_type and post_type not in {PostType.ARTICLE.value, PostType.NOTE.value}:
         return error_response("VALIDATION_ERROR", "内容类型不合法。", 422)
+    tag = db.session.scalar(db.select(Tag).where(Tag.slug == slug, Tag.is_active.is_(True)))
+    if tag is None:
+        return error_response("RESOURCE_NOT_FOUND", "Tag 不存在。", 404)
+
+    stmt = _public_tag_posts().where(post_tags.c.tag_id == tag.id)
+    total = db.session.scalar(stmt.with_only_columns(func.count(Post.id)))
+    if total == 0:
+        return error_response("RESOURCE_NOT_FOUND", "Tag 不存在。", 404)
+    filtered_total = total
     if post_type:
         stmt = stmt.where(Post.post_type == post_type)
-    filtered_total = db.session.scalar(db.select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
-    posts=db.session.scalars(stmt.order_by(Post.published_at.desc(),Post.id.desc()).offset((page-1)*size).limit(size)).all()
-    items=serialize_browse_posts(posts)
+        filtered_total = db.session.scalar(stmt.with_only_columns(func.count(Post.id)))
     return success_response({
-        "tag":tag.to_dict(),
-        "posts":items,
-        "visible_post_count":total,
-    },meta=pagination_meta(page,size,filtered_total))
+        "tag": tag.public_dict(),
+        "posts": serialize_public_post_page(stmt, page, size, filtered_total),
+        "visible_post_count": total,
+    }, meta=pagination_meta(page, size, filtered_total))
 
 
 @bp.patch("/<int:tag_id>")
@@ -132,7 +130,11 @@ def update_tag(tag_id):
             return error_response("DUPLICATE_RESOURCE","Tag 名称已存在。",409)
         tag.name=value.strip(); tag.name_normalized=normalized
     if "slug" in data:
-        if tag.first_used_at is not None:
+        published = (
+            db.select(Post.id).join(post_tags, post_tags.c.post_id == Post.id)
+            .where(post_tags.c.tag_id == tag.id, Post.published_at.is_not(None))
+        )
+        if tag.first_used_at is not None or db.session.scalar(published.limit(1)) is not None:
             return error_response("VALIDATION_ERROR","已被发布内容使用的 Tag 不能修改 Slug。",422)
         value=data["slug"]
         if not isinstance(value,str) or not SLUG_RE.fullmatch(value.strip().lower()):

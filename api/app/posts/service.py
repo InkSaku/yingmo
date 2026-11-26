@@ -24,6 +24,12 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
+def begin_post_write():
+    connection = db.session.connection()
+    if connection.dialect.name == "sqlite" and not connection.connection.driver_connection.in_transaction:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+
+
 def current_article_slug(post_id):
     row = db.session.scalar(
         db.select(ArticleSlug).where(
@@ -71,6 +77,8 @@ def apply_tags(post, tag_names):
         seen.add(normalized)
         tag = db.session.scalar(db.select(Tag).where(Tag.name_normalized == normalized))
         if tag is None:
+            # Keep the savepoint in the post's transaction on SQLite.
+            begin_post_write()
             base_slug = slugify(name) or f"tag-{hashlib.sha256(normalized.encode('utf-8')).hexdigest()[:10]}"
             counter = 1
             while tag is None:
@@ -99,10 +107,19 @@ def apply_category(post, category_id):
         return
     if post.post_type != PostType.ARTICLE.value:
         raise DomainError("VALIDATION_ERROR", "Note 不支持 Category。", 422)
+    if type(category_id) is not int or not 1 <= category_id <= (1 << 63) - 1:
+        raise DomainError("VALIDATION_ERROR", "category_id 必须是有效的分类编号。", 422)
     category = db.session.get(Category, category_id)
     if category is None or not category.is_active:
         raise DomainError("VALIDATION_ERROR", "Category 不存在或已停用。", 422)
     post.category = category
+
+
+def mark_taxonomy_used(post):
+    used_at = utcnow()
+    for item in [post.category, *post.tags]:
+        if item is not None and item.first_used_at is None:
+            item.first_used_at = used_at
 
 
 def lock_post(post_id):
@@ -183,12 +200,7 @@ def publish_post(post, actor_id, slug=None):
     if post.published_at is None:
         post.published_at = utcnow()
     post.status = PostStatus.PUBLISHED.value
-
-    if post.category and post.category.first_used_at is None:
-        post.category.first_used_at = utcnow()
-    for tag in post.tags:
-        if tag.first_used_at is None:
-            tag.first_used_at = utcnow()
+    mark_taxonomy_used(post)
     return actual_slug
 
 

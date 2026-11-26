@@ -99,6 +99,33 @@ def notes_page(note_id=None):
     return _document("随记 · 映墨")
 
 
+@bp.get("/archive", strict_slashes=False)
+def archive_page():
+    return _document("归档 · 映墨")
+
+
+@bp.get("/about", strict_slashes=False)
+def about_page():
+    return _document("关于 · 映墨")
+
+
+@bp.get("/categories", strict_slashes=False)
+@bp.get("/categories/<slug>", strict_slashes=False)
+def categories_page(slug=None):
+    return _document("分类 · 映墨")
+
+
+@bp.get("/tags", strict_slashes=False)
+@bp.get("/tags/<slug>", strict_slashes=False)
+def tags_page(slug=None):
+    return _document("标签 · 映墨")
+
+
+@bp.get("/search", strict_slashes=False)
+def search_page():
+    return _document("搜索 · 映墨")
+
+
 @bp.get("/studio", strict_slashes=False)
 @bp.get("/studio/<entry>", strict_slashes=False)
 @bp.get("/studio/notes/<entry>", strict_slashes=False)
