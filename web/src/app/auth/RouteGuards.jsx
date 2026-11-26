@@ -3,6 +3,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useSettle } from '../../motion/usePaperMotion.js'
 import { useAuth } from './use-auth.js'
 import { accountPage, readingDestination } from './reading-return.js'
+import { InkArrow } from '../../ui/InkArrow.jsx'
 import { Header } from '../Shell.jsx'
 
 function PaperStatus({ eyebrow, title, body, actions, navigation = false, immediate = false }) {
@@ -35,8 +36,9 @@ function SessionStatus({ failed }) {
       body={error?.message || '服务器暂时没有回应，请稍后再试一次。'}
       actions={(
         <>
-          <button type="button" className="ps-pill" onClick={retry}>
-            重试 <span className="ps-arrow" aria-hidden="true">→</span>
+          <button type="button" className="wood-cta" onClick={retry}>
+            <span>重试</span>
+            <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
           </button>
           <Link className="status-link" to="/">返回首页</Link>
         </>
@@ -58,8 +60,9 @@ export function StudioAccess({ guest, children }) {
       body="你现在登录的是读者账号，可以阅读公开文章、随记与相册。"
       actions={(
         <>
-          <Link className="ps-pill" to="/posts">
-            返回文章 <span className="ps-arrow" aria-hidden="true">→</span>
+          <Link className="wood-cta" to="/posts">
+            <span>返回文章</span>
+            <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
           </Link>
           <Link className="status-link" to="/album">逛逛相册</Link>
         </>

@@ -7,7 +7,10 @@ import { useNote } from '../data/useNote.js'
 import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
 import { useReveal, useSettle } from '../motion/usePaperMotion.js'
 import { State } from '../ui/Primitives.jsx'
+import { InkArrow } from '../ui/InkArrow.jsx'
 import { SiteFooter } from '../ui/SiteFooter.jsx'
+import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
+import { TaxonomyStrip } from '../ui/TaxonomyStrip.jsx'
 import { NotFoundPage } from './NotFoundPage.jsx'
 import '../styles/notes.css'
 
@@ -31,8 +34,10 @@ function NoteContent({ note }) {
       <main className="ps-container note-page" id="main" tabIndex={-1}>
         <PhotoGallery as="article" className="note-content" photos={photos}>
           <header className="note-front settle">
-            <Link className="note-back" to="/notes">
-              <span className="note-back-arrow" aria-hidden="true">←</span>
+            <Link className="wood-bookmark-link note-back" to="/notes">
+              <span className="wood-bookmark-plate" aria-hidden="true">
+                <StudioInkMark name="back" size={18} />
+              </span>
               <span>返回随记</span>
             </Link>
             {hasTitle ? (
@@ -70,11 +75,19 @@ function NoteContent({ note }) {
                 </ul>
               )}
               {note.external_video_url && (
-                <a className="ps-chip note-video-link" href={note.external_video_url}
-                  target="_blank" rel="noopener noreferrer">查看附带的视频 <span aria-hidden="true">↗</span></a>
+                <a className="wood-tool-btn wood-save-btn note-video-link" href={note.external_video_url}
+                  target="_blank" rel="noopener noreferrer">
+                  <span>查看附带的视频</span>
+                  <InkArrow direction="up-right" size={14} />
+                </a>
               )}
             </div>
           )}
+          <TaxonomyStrip
+            tags={note.tags}
+            className="note-taxonomy ps-reveal"
+            label="本条随记的标签"
+          />
         </PhotoGallery>
         <SiteFooter />
       </main>
@@ -106,9 +119,11 @@ export default function NotePage() {
             <h1 className="ps-h2">随记暂时打不开</h1>
             <State kind="error">{error?.message}</State>
             <div className="not-found-actions">
-              <button className="ps-chip" type="button" onClick={retry}>重试</button>
-              <Link className="note-back" to="/notes">
-                <span className="note-back-arrow" aria-hidden="true">←</span>
+              <button className="wood-tool-btn wood-save-btn" type="button" onClick={retry}>重试</button>
+              <Link className="wood-bookmark-link note-back" to="/notes">
+                <span className="wood-bookmark-plate" aria-hidden="true">
+                  <StudioInkMark name="back" size={18} />
+                </span>
                 <span>返回随记</span>
               </Link>
             </div>

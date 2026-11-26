@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
 import { restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
 import { groupByMonth } from '../data/feedFormat.js'
@@ -82,8 +83,15 @@ export default function PostsPage() {
               <span className="posts-title-bottom ps-rise">最近写完的</span>
             </span>
           </h1>
-          <div className="posts-intro-bar ps-fade-up">
+          <div className="posts-intro-bar">
             <p>拆过的原理、踩过的坑，和静下心写清楚的过程。</p>
+            <nav className="posts-intro-links" aria-label="按主题查找">
+              <Link to="/categories">按分类</Link>
+              <span aria-hidden="true">·</span>
+              <Link to="/tags">按标签</Link>
+              <span aria-hidden="true">·</span>
+              <Link to="/archive">按年月 →</Link>
+            </nav>
           </div>
         </header>
 

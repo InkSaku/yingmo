@@ -73,3 +73,21 @@ export function unlinkContinuation(id) {
 export function setContinuationChainVisibility(id, visibility) {
   return api.post(`/posts/${id}/continuation-chain/visibility`, { visibility })
 }
+
+export function getPostRevisions(id, { page = 1, pageSize = 20 } = {}, signal) {
+  const query = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  })
+  return api.get(`/posts/me/${id}/revisions?${query}`, { signal })
+}
+
+export function getPostRevisionDetail(id, revisionId, signal) {
+  return api.get(`/posts/me/${id}/revisions/${revisionId}`, { signal })
+}
+
+export function restorePostRevision(id, revisionId, expectedVersion) {
+  return api.post(`/posts/me/${id}/revisions/${revisionId}/restore`, {
+    expected_version: expectedVersion,
+  })
+}

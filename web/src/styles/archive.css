@@ -1,0 +1,1000 @@
+/* ==========================================================================
+   archive.css：归档页（/archive）—— 独立专刊 · 粘性编年目录（D-029、D-050）
+   遵守 ink-cut-ui 克制边界：页头视图切换与分页用硬墨木刻基元，
+   左栏编年目录与右侧篇目表保持安静的发丝线杂志排版，亮蓝 #0085FC 仅点亮当前锚点与悬停刻度。
+   ========================================================================== */
+
+.archive-page {
+  display: flex;
+  flex-direction: column;
+  max-inline-size: min(var(--ps-max), 78rem);
+  min-block-size: 100svh;
+  padding-block-start: clamp(82px, 7.6vw, 106px);
+}
+
+/* ---------- 1. 精炼专刊页头 ---------- */
+.archive-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  padding-block-end: clamp(18px, 2.3vw, 26px);
+  border-block-end: 1px solid var(--ps-hairline);
+}
+
+.archive-head-main {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.archive-kicker {
+  font-family: var(--ps-font-serif);
+  font-style: italic;
+  font-size: clamp(.98rem, 1.2vw, 1.14rem);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: .015em;
+  color: var(--ps-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.archive-title-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.6vw, 20px);
+}
+
+.archive-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .16em;
+  font-family: var(--ps-font-reading-serif);
+  font-size: clamp(2.25rem, 4.1vw, 3.4rem);
+  font-weight: 600;
+  line-height: 1.06;
+  letter-spacing: -.022em;
+  color: var(--ps-text);
+}
+
+.archive-title:focus {
+  outline: none;
+}
+
+.archive-title-count {
+  font-family: var(--ps-font-serif);
+  font-style: italic;
+  font-size: .48em;
+  font-weight: 400;
+  letter-spacing: .01em;
+  color: var(--ps-text-muted);
+  vertical-align: super;
+  top: -.28em;
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+
+.archive-sticker {
+  width: clamp(32px, 3.2vw, 44px);
+  filter: var(--ps-sticker-drop);
+  transition: transform .45s var(--ps-ease-spring);
+}
+
+.archive-subline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  margin-block-start: 4px;
+  font-size: clamp(.88rem, 1vw, .95rem);
+  line-height: 1.55;
+  color: var(--ps-text-muted);
+}
+
+.archive-scope-inline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--ps-text-body);
+}
+
+.archive-scope-inline strong {
+  font-weight: 600;
+  color: var(--ps-text);
+}
+
+.archive-clear-link {
+  color: var(--ps-text-muted);
+  font-size: .84rem;
+  text-decoration: underline;
+  text-decoration-color: var(--ps-hairline);
+  text-underline-offset: .22em;
+  transition: color .18s ease, text-decoration-color .18s ease;
+}
+
+.archive-clear-link:focus-visible {
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.archive-head-controls {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding-block-end: 2px;
+}
+
+/* ---------- 2. 桌面双栏骨架 ---------- */
+.archive-layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(216px, 244px) minmax(0, 1fr);
+  column-gap: clamp(32px, 4.8vw, 72px);
+  align-items: start;
+  padding-block: clamp(24px, 3vw, 36px) clamp(64px, 9vw, 116px);
+}
+
+.archive-layout--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- 3. 桌面粘性左侧编年目录 ---------- */
+.archive-rail {
+  position: sticky;
+  top: 86px;
+  max-block-size: calc(100svh - 110px);
+  overflow-y: auto;
+  padding-inline-end: 4px;
+  scrollbar-width: thin;
+}
+
+.archive-rail-nav {
+  display: grid;
+  gap: 20px;
+}
+
+.archive-rail-section {
+  display: grid;
+  gap: 8px;
+}
+
+.archive-rail-section + .archive-rail-section {
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--ps-hairline);
+}
+
+.archive-rail-caption {
+  font-size: .74rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--ps-text-muted);
+}
+
+.archive-rail-all {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px 7px 12px;
+  border-radius: 6px;
+  font-size: .9rem;
+  font-weight: 500;
+  color: var(--ps-text-body);
+  text-decoration: none;
+  transition: background-color .16s ease, color .16s ease;
+}
+
+.archive-rail-all::before,
+.archive-rail-year-link::before,
+.archive-rail-month-link::before {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  border-radius: 2px;
+  background: var(--wood-blue);
+  opacity: 0;
+  transform: scaleY(.4);
+  transition: opacity .18s ease, transform .22s var(--ps-ease-out);
+}
+
+.archive-rail-all.is-active {
+  background: color-mix(in srgb, var(--ps-text) 5%, transparent);
+  color: var(--ps-text);
+  font-weight: 600;
+}
+
+.archive-rail-all.is-active::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+.archive-rail-num {
+  font-family: var(--ps-font-mono);
+  font-size: .76rem;
+  color: var(--ps-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.archive-rail-years,
+.archive-rail-months {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.archive-rail-years {
+  display: grid;
+  gap: 4px;
+}
+
+.archive-rail-year-item {
+  display: grid;
+  gap: 4px;
+}
+
+.archive-rail-year-link {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  padding: 7px 10px 7px 12px;
+  border-radius: 6px;
+  color: var(--ps-text-body);
+  text-decoration: none;
+  transition: background-color .16s ease, color .16s ease;
+}
+
+.archive-rail-year-link.is-active {
+  background: color-mix(in srgb, var(--ps-text) 5%, transparent);
+  color: var(--ps-text);
+}
+
+.archive-rail-year-link.is-active::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+.archive-rail-year-link.is-parent {
+  color: var(--ps-text);
+}
+
+.archive-rail-year-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.archive-rail-year-label {
+  font-family: var(--ps-font-serif);
+  font-size: 1.18rem;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.archive-rail-year-link.is-active .archive-rail-year-label,
+.archive-rail-year-link.is-parent .archive-rail-year-label {
+  color: var(--ps-text);
+}
+
+.archive-rail-meter {
+  display: block;
+  inline-size: 100%;
+  block-size: 2px;
+  border-radius: 2px;
+  background: var(--ps-hairline);
+  overflow: hidden;
+}
+
+.archive-rail-meter-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--ps-text) 36%, transparent);
+  transition: background-color .2s ease;
+}
+
+.archive-rail-year-link.is-active .archive-rail-meter-fill {
+  background: var(--wood-blue);
+}
+
+.archive-rail-year-link.is-parent .archive-rail-meter-fill {
+  background: color-mix(in srgb, var(--ps-text) 68%, transparent);
+}
+
+.archive-rail-months {
+  display: grid;
+  gap: 1px;
+  margin-block: 2px 6px;
+  padding-inline-start: 12px;
+}
+
+.archive-rail-months.is-two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 6px;
+  row-gap: 2px;
+  padding-inline-start: 8px;
+}
+
+.archive-rail-month-link {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-block-size: 28px;
+  padding: 3px 8px 3px 10px;
+  border-radius: 5px;
+  font-size: .81rem;
+  color: var(--ps-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color .16s ease, background-color .16s ease;
+}
+
+.archive-rail-month-link.is-active {
+  color: var(--ps-text);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ps-text) 5%, transparent);
+}
+
+.archive-rail-month-link.is-active::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+.archive-rail-month-link.is-active .archive-rail-num {
+  color: var(--wood-blue);
+  font-weight: 600;
+}
+
+/* ---------- 12 月微印记矩阵（6×2 活字印格） ---------- */
+.archive-rail-strip-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.archive-rail-strip-stat {
+  font-family: var(--ps-font-mono);
+  font-size: .72rem;
+  color: var(--ps-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.archive-rail-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.archive-rail-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  block-size: 30px;
+  border-radius: 6px;
+  font-family: var(--ps-font-mono);
+  font-size: .7rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  user-select: none;
+  transition: transform .16s var(--ps-ease-spring), box-shadow .16s ease, border-color .16s ease, background-color .16s ease, color .16s ease;
+}
+
+.archive-rail-cell.is-empty {
+  border: 1px solid transparent;
+  color: color-mix(in srgb, var(--ps-text-muted) 42%, transparent);
+}
+
+.archive-rail-cell.is-populated {
+  border: 1px solid color-mix(in srgb, var(--ps-text) 16%, transparent);
+  background: color-mix(in srgb, var(--ps-text) 5%, transparent);
+  color: var(--ps-text);
+  font-weight: 600;
+}
+
+.archive-rail-cell-bar {
+  display: block;
+  inline-size: 62%;
+  block-size: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: .55;
+  transform-origin: center;
+}
+
+.archive-rail-cell.is-active {
+  background: var(--ps-text);
+  color: var(--ps-paper);
+  border-color: var(--ps-text);
+  box-shadow: 2px 2px 0 var(--wood-blue);
+}
+
+.archive-rail-cell.is-active .archive-rail-cell-bar {
+  background: var(--wood-blue);
+  opacity: 1;
+}
+
+:is(.archive-rail-all, .archive-rail-year-link, .archive-rail-month-link, .archive-rail-cell):focus-visible {
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- 4. 移动端轻量时间标尺（<= 920px 显示） ---------- */
+.archive-mobile-nav {
+  display: none;
+}
+
+/* ---------- 5. 右侧编年篇目流 ---------- */
+.archive-stream {
+  min-inline-size: 0;
+  transition: opacity .2s ease;
+}
+
+.archive-stream.is-updating {
+  opacity: .56;
+}
+
+.archive-status {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  margin-block: 12px 24px;
+}
+
+.archive-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.archive-groups {
+  display: grid;
+  gap: clamp(34px, 4.5vw, 56px);
+}
+
+/* 月份章节头：仅一条底部基准发丝线承托当月篇目，章与章之间靠留白呼吸 */
+.archive-chapter-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding-block-end: 10px;
+  border-block-end: 1px solid var(--ps-hairline);
+}
+
+.archive-chapter-heading {
+  margin: 0;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.archive-chapter-heading a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--ps-text);
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+.archive-chapter-heading a:focus-visible {
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 3px;
+}
+
+.archive-chapter-num {
+  font-family: var(--ps-font-serif);
+  font-size: clamp(1.75rem, 2.5vw, 2.25rem);
+  font-weight: 400;
+  line-height: .95;
+  letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.archive-chapter-meta {
+  font-family: var(--ps-font-sans);
+  font-size: .82rem;
+  font-weight: 500;
+  letter-spacing: .01em;
+  color: var(--ps-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.archive-chapter-heading a[aria-current="page"] .archive-chapter-num {
+  color: var(--wood-blue);
+}
+
+.archive-chapter-tally {
+  font-family: var(--ps-font-mono);
+  font-size: .76rem;
+  color: var(--ps-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 聚光灯瑞士索引表：仅同月多条之间用极淡细线分隔，去掉头尾重复横线 */
+.archive-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.archive-row-item + .archive-row-item {
+  border-block-start: 1px solid color-mix(in srgb, var(--ps-hairline) 65%, transparent);
+}
+
+.archive-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr) auto 1.25rem;
+  align-items: baseline;
+  column-gap: clamp(14px, 2.2vw, 26px);
+  padding-block: 13px;
+  padding-inline-start: 10px;
+  margin-inline-start: -10px;
+  min-block-size: 48px;
+  color: var(--ps-text);
+  text-decoration: none;
+  scroll-margin-block: 5.5rem 1.5rem;
+  transition: opacity .22s ease;
+}
+
+.archive-row[data-density="detail"] {
+  padding-block: clamp(16px, 2.1vw, 21px);
+}
+
+.archive-row::before {
+  content: '';
+  position: absolute;
+  inset-block: 9px;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  border-radius: 2px;
+  background: var(--wood-blue);
+  opacity: 0;
+  transform: scaleY(.35);
+  transition: opacity .18s ease, transform .22s var(--ps-ease-out);
+}
+
+.archive-row-day {
+  font-family: var(--ps-font-mono);
+  font-size: .8rem;
+  line-height: 1.4;
+  color: var(--ps-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color .18s ease;
+}
+
+.archive-row-main {
+  min-inline-size: 0;
+  transition: transform .22s var(--ps-ease-out);
+}
+
+.archive-row-mobile-meta {
+  display: none;
+}
+
+.archive-row-title {
+  margin: 0;
+  font-family: var(--ps-font-reading-serif);
+  font-size: clamp(1.04rem, 1.32vw, 1.18rem);
+  font-weight: 600;
+  line-height: 1.42;
+  letter-spacing: -.012em;
+  color: var(--ps-text);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.archive-row[data-density="detail"] .archive-row-title {
+  font-size: clamp(1.1rem, 1.42vw, 1.26rem);
+}
+
+.archive-row-title[data-kind="note"] {
+  font-family: var(--ps-font-sans);
+  font-weight: 500;
+  letter-spacing: -.016em;
+  color: var(--ps-text-body);
+}
+
+.archive-row-title[data-kind="note"][data-fallback="true"] {
+  font-family: var(--ps-font-reading-serif);
+  font-weight: 500;
+  color: var(--ps-text-body);
+}
+
+.archive-row-title[data-long="true"] {
+  font-size: clamp(.98rem, 1.22vw, 1.12rem);
+  line-height: 1.48;
+}
+
+.archive-row-excerpt {
+  margin-block-start: 6px;
+  font-size: .9rem;
+  line-height: 1.66;
+  color: var(--ps-text-body);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.archive-row-place {
+  margin-block-start: 5px;
+  font-size: .78rem;
+  line-height: 1.45;
+  color: var(--ps-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.archive-row-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.archive-row-inline-place {
+  max-inline-size: 9.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: .76rem;
+  color: var(--ps-text-muted);
+}
+
+.archive-row-kind {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  font-size: .72rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ps-text-muted);
+}
+
+.archive-row-kind.is-note {
+  border-color: var(--ps-hairline);
+  border-style: dashed;
+}
+
+.archive-row-arrow {
+  justify-self: end;
+  align-self: baseline;
+  font-size: .92rem;
+  color: var(--ps-text-muted);
+  opacity: .42;
+  transition: transform .24s var(--ps-ease-out), color .18s ease, opacity .18s ease;
+}
+
+.archive-row:focus-visible {
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.archive-row:focus-visible::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+/* ---------- 6. 细指针桌面聚光灯与微动效 ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .archive-sticker:hover {
+    transform: rotate(2deg) scale(1.06);
+  }
+
+  .archive-clear-link:hover {
+    color: var(--ps-text);
+    text-decoration-color: currentColor;
+  }
+
+  .archive-rail-all:not(.is-active):hover,
+  .archive-rail-year-link:not(.is-active):hover,
+  .archive-rail-month-link:not(.is-active):hover {
+    color: var(--ps-text);
+    background: color-mix(in srgb, var(--ps-text) 4%, transparent);
+  }
+
+  .archive-rail-year-link:not(.is-active):hover .archive-rail-meter-fill {
+    background: color-mix(in srgb, var(--ps-text) 62%, transparent);
+  }
+
+  .archive-rail-cell.is-populated:not(.is-active):hover {
+    transform: translateY(-1px);
+    border-color: var(--ps-text);
+    box-shadow: 2px 2px 0 var(--wood-blue);
+  }
+
+  .archive-chapter-heading a:hover .archive-chapter-num {
+    color: var(--wood-blue);
+  }
+
+  .archive-chapter-heading a:hover .archive-chapter-meta {
+    color: var(--ps-text);
+  }
+
+  /* 聚光灯列表：悬停单行时其余条目退后，当前行亮起亮蓝左侧刻度 */
+  .archive-groups:has(.archive-row:hover) .archive-row:not(:hover) {
+    opacity: .4;
+  }
+
+  .archive-row:hover::before {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+
+  .archive-row:hover .archive-row-day {
+    color: var(--ps-text);
+  }
+
+  .archive-row:hover .archive-row-main {
+    transform: translateX(4px);
+  }
+
+  .archive-row:hover .archive-row-title[data-kind="note"] {
+    color: var(--ps-text);
+  }
+
+  .archive-row:hover .archive-row-arrow {
+    color: var(--wood-blue);
+    opacity: 1;
+    transform: translateX(4px);
+  }
+}
+
+/* ---------- 7. 深色模式微调（双选择器对称） ---------- */
+:root[data-theme="dark"] .archive-rail-cell.is-populated:not(.is-active) {
+  background: color-mix(in srgb, var(--ps-text) 8%, transparent);
+  border-color: color-mix(in srgb, var(--ps-text) 22%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .archive-rail-cell.is-populated:not(.is-active) {
+    background: color-mix(in srgb, var(--ps-text) 8%, transparent);
+    border-color: color-mix(in srgb, var(--ps-text) 22%, transparent);
+  }
+}
+
+/* ---------- 8. 平板与手机收束（<= 920px） ---------- */
+@media (max-width: 920px) {
+  .archive-rail {
+    display: none;
+  }
+
+  .archive-layout {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block-start: 18px;
+  }
+
+  .archive-mobile-nav {
+    display: grid;
+    gap: 10px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding-block: 4px 12px;
+    border-block-end: 1px solid var(--ps-hairline);
+  }
+
+  .archive-mobile-years {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .archive-mobile-years::-webkit-scrollbar,
+  .archive-mobile-months::-webkit-scrollbar {
+    display: none;
+  }
+
+  .archive-mobile-year {
+    position: relative;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    min-block-size: 40px;
+    padding-block: 8px;
+    font-size: .92rem;
+    font-weight: 500;
+    color: var(--ps-text-muted);
+    white-space: nowrap;
+    text-decoration: none;
+    flex: none;
+    touch-action: manipulation;
+  }
+
+  .archive-mobile-year.is-active {
+    color: var(--ps-text);
+    font-weight: 600;
+  }
+
+  .archive-mobile-year.is-active::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: 2px;
+    border-radius: 2px;
+    background: var(--wood-blue);
+  }
+
+  .archive-mobile-count {
+    font-family: var(--ps-font-mono);
+    font-size: .74rem;
+    opacity: .72;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .archive-mobile-months {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    padding-block: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .archive-mobile-month {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-block-size: 34px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--ps-hairline);
+    background: transparent;
+    color: var(--ps-text-body);
+    font-size: .78rem;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-decoration: none;
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    touch-action: manipulation;
+  }
+
+  .archive-mobile-month.is-active {
+    background: var(--ps-text);
+    color: var(--ps-paper);
+    border-color: var(--ps-text);
+  }
+
+  .archive-mobile-mcount {
+    font-family: var(--ps-font-mono);
+    font-size: .7rem;
+    opacity: .72;
+  }
+
+  :is(.archive-mobile-year, .archive-mobile-month):focus-visible {
+    outline: 2px solid var(--ps-focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+@media (max-width: 680px) {
+  .archive-page {
+    padding-block-start: 98px;
+  }
+
+  .archive-head {
+    gap: 14px 16px;
+  }
+
+  .archive-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    padding-block: 14px;
+    padding-inline-start: 0;
+    margin-inline-start: 0;
+    min-block-size: 54px;
+  }
+
+  .archive-row::before {
+    display: none;
+  }
+
+  .archive-row-day,
+  .archive-row-meta {
+    display: none;
+  }
+
+  .archive-row-mobile-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-block-end: 5px;
+    font-family: var(--ps-font-mono);
+    font-size: .74rem;
+    color: var(--ps-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .archive-row-mobile-meta .archive-row-kind {
+    font-family: var(--ps-font-sans);
+    padding: 0 5px;
+    font-size: .7rem;
+  }
+
+  .archive-row-dot {
+    opacity: .5;
+  }
+
+  .archive-row-mobile-place {
+    font-family: var(--ps-font-sans);
+    max-inline-size: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .archive-row-arrow {
+    align-self: center;
+    opacity: .6;
+  }
+}
+
+@media (pointer: coarse) {
+  .archive-mobile-month {
+    min-block-size: 38px;
+  }
+}
+
+/* ---------- 9. 减少动态偏好 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .archive-sticker,
+  .archive-clear-link,
+  .archive-stream,
+  .archive-rail-all,
+  .archive-rail-all::before,
+  .archive-rail-year-link,
+  .archive-rail-year-link::before,
+  .archive-rail-meter-fill,
+  .archive-rail-month-link,
+  .archive-rail-month-link::before,
+  .archive-rail-cell,
+  .archive-row,
+  .archive-row::before,
+  .archive-row-day,
+  .archive-row-main,
+  .archive-row-arrow {
+    transition: none;
+  }
+
+  .archive-row:hover .archive-row-main,
+  .archive-row:hover .archive-row-arrow,
+  .archive-rail-cell.is-populated:not(.is-active):hover {
+    transform: none;
+  }
+}

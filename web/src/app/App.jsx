@@ -14,12 +14,19 @@ const PostPage = lazy(() => import('../pages/PostPage.jsx'))
 const AlbumPage = lazy(() => import('../pages/AlbumPage.jsx'))
 const NotesPage = lazy(() => import('../pages/NotesPage.jsx'))
 const NotePage = lazy(() => import('../pages/NotePage.jsx'))
+const ArchivePage = lazy(() => import('../pages/ArchivePage.jsx'))
+const AboutPage = lazy(() => import('../pages/AboutPage.jsx'))
+const TaxonomyIndexPage = lazy(() => import('../pages/TaxonomyIndexPage.jsx'))
+const TaxonomyDetailPage = lazy(() => import('../pages/TaxonomyDetailPage.jsx'))
+const SearchPage = lazy(() => import('../pages/SearchPage.jsx'))
 const EmailRequestPage = lazy(() => import('../pages/EmailRequestPage.jsx'))
 const AccountLinkPage = lazy(() => import('../pages/AccountLinkPage.jsx'))
 const StudioLayout = lazy(() => import('../pages/studio/StudioLayout.jsx'))
 const StudioPage = lazy(() => import('../pages/studio/StudioPage.jsx'))
 const StudioEditorPage = lazy(() => import('../pages/studio/StudioEditorPage.jsx'))
 const StudioNotePage = lazy(() => import('../pages/studio/StudioNotePage.jsx'))
+const StudioProfilePage = lazy(() => import('../pages/studio/StudioProfilePage.jsx'))
+const StudioTaxonomyPage = lazy(() => import('../pages/studio/StudioTaxonomyPage.jsx'))
 const accountTitles = {
   '/login': '登录', '/register': '注册', '/verify-email': '完成注册',
   '/forgot-password': '找回密码', '/reset-password': '设置新密码',
@@ -29,12 +36,17 @@ export function App() {
   const { pathname } = useLocation()
   useEffect(() => {
     const path = pathname.replace(/\/+$/, '') || '/'
-    if (/^\/(?:posts|notes)\/[^/]+$/.test(path)) return
+    if (/^\/(?:posts|notes|categories|tags)\/[^/]+$/.test(path)) return
     let label = accountTitles[path] || '页面不存在'
     if (path === '/') label = ''
     if (path === '/posts') label = '文章'
     if (path === '/notes') label = '随记'
     if (path === '/album') label = '相册'
+    if (path === '/archive') label = '归档'
+    if (path === '/about') label = '关于'
+    if (path === '/categories') label = '分类'
+    if (path === '/tags') label = '标签'
+    if (path === '/search') label = '搜索'
     if (/^\/studio(?:\/[^/]+|\/notes\/[^/]+)?$/.test(path)) label = '写作后台'
     if (DevKit && path === '/dev/kit') label = '组件预览'
     document.title = label ? `${label} · 映墨` : '映墨'
@@ -56,11 +68,20 @@ export function App() {
             <Route path="/notes" caseSensitive element={<NotesPage />} />
             <Route path="/notes/:id" caseSensitive element={<NotePage />} />
             <Route path="/album" caseSensitive element={<AlbumPage />} />
+            <Route path="/archive" caseSensitive element={<ArchivePage />} />
+            <Route path="/about" caseSensitive element={<AboutPage />} />
+            <Route path="/categories" caseSensitive element={<TaxonomyIndexPage kind="categories" />} />
+            <Route path="/categories/:slug" caseSensitive element={<TaxonomyDetailPage kind="categories" />} />
+            <Route path="/tags" caseSensitive element={<TaxonomyIndexPage kind="tags" />} />
+            <Route path="/tags/:slug" caseSensitive element={<TaxonomyDetailPage kind="tags" />} />
+            <Route path="/search" caseSensitive element={<SearchPage />} />
           </Route>
           <Route path="/studio" caseSensitive element={<StudioAccess guest={<LoginPage studio />}><StudioLayout /></StudioAccess>}>
             <Route index element={<StudioPage />} />
             <Route path="notes" caseSensitive element={<StudioPage notes />} />
             <Route path="notes/:entry" caseSensitive element={<StudioNotePage />} />
+            <Route path="taxonomy" caseSensitive element={<StudioTaxonomyPage />} />
+            <Route path="profile" caseSensitive element={<StudioProfilePage />} />
             <Route path=":entry" caseSensitive element={<StudioEditorPage />} />
           </Route>
           {DevKit && <Route path="/dev/kit" caseSensitive element={<><Header navigation /><DevKit /></>} />}

@@ -48,6 +48,11 @@
 .posts-intro-bar {
   border-block-start: 1px solid var(--ps-hairline);
   padding-block-start: 16px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
 }
 
 .posts-intro-bar p {
@@ -57,28 +62,66 @@
   color: var(--ps-text-body);
 }
 
+.posts-intro-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: .86rem;
+  color: var(--ps-text-muted);
+}
+
+.posts-intro-links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 34px;
+  color: var(--ps-text-body);
+  text-decoration: none;
+  transition: color .18s ease;
+}
+
+.posts-intro-links a:focus-visible {
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .posts-intro-links a:hover {
+    color: var(--ps-text);
+    text-decoration: underline;
+    text-decoration-color: var(--wood-blue);
+    text-underline-offset: .24em;
+  }
+}
+
 .posts-content {
   flex: 1;
   padding-block-end: clamp(64px, 9vw, 116px);
 }
 
-/* ---------- 7:5 头条展陈卡 ---------- */
+/* ---------- 7:5 头条展陈卡（印刷藏书票质感，不波及下方安静的归档网格） ---------- */
 .posts-featured {
-  padding: clamp(16px, 2vw, 24px);
+  padding: clamp(18px, 2.2vw, 28px);
   color: inherit;
   text-decoration: none;
+  background: var(--ps-paper-sticker);
+  border: 1.8px solid #141414;
+  box-shadow: 4px 4px 0 #141414;
+  transition: opacity var(--ps-dur-reveal) var(--ps-ease-out), transform .22s var(--ps-ease-spring), box-shadow .22s ease, border-color .22s ease;
 }
 
-.posts-featured-tag {
-  display: inline-flex;
-  align-items: center;
-  font-size: .74rem;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: var(--ps-radius-pill);
-  background: color-mix(in srgb, var(--ps-ink) 8%, transparent);
-  color: var(--ps-text);
-  letter-spacing: .02em;
+:root[data-theme="dark"] .posts-featured {
+  background: var(--ps-ink-raised);
+  border-color: rgb(250 248 240 / 42%);
+  box-shadow: 4px 4px 0 #000;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .posts-featured {
+    background: var(--ps-ink-raised);
+    border-color: rgb(250 248 240 / 42%);
+    box-shadow: 4px 4px 0 #000;
+  }
 }
 
 .posts-featured[data-no-cover] {
@@ -223,17 +266,8 @@
 }
 
 .posts-read-cue {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: .88rem;
-  font-weight: 600;
-  color: var(--ps-text);
-}
-
-.posts-cue-arrow {
-  display: inline-block;
-  transition: transform .3s var(--ps-ease-out);
+  align-self: flex-start;
+  min-block-size: 40px;
 }
 
 /* ---------- 往期文章：按月分辑与瑞士 12 栏不对称画廊 ---------- */
@@ -590,15 +624,22 @@
 
 @media (hover: hover) and (pointer: fine) {
   .posts-featured:hover {
-    transform: translateY(-3px);
-    border-color: color-mix(in srgb, var(--ps-ink) 26%, transparent);
-    box-shadow: var(--ps-shadow-card);
+    transform: translate(-1.5px, -1.5px);
+    box-shadow: 5.5px 5.5px 0 #141414;
+  }
+  :root[data-theme="dark"] .posts-featured:hover {
+    border-color: rgb(250 248 240 / 72%);
+    box-shadow: 5.5px 5.5px 0 #000;
   }
   .posts-featured:hover .posts-featured-art img {
     transform: scale(1.03);
   }
-  .posts-featured:hover .posts-cue-arrow {
-    transform: translateX(4px);
+  .posts-featured:hover .posts-read-cue {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--wood-blue);
+  }
+  .posts-featured:hover .posts-read-cue .wood-cta-arrow {
+    transform: translateX(2px);
   }
   .posts-card:hover .posts-card-title {
     text-decoration: underline;
@@ -620,10 +661,16 @@
   }
 }
 
+@media (hover: hover) and (pointer: fine) and (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .posts-featured:hover {
+    border-color: rgb(250 248 240 / 72%);
+    box-shadow: 5.5px 5.5px 0 #000;
+  }
+}
+
 @media (hover: none) {
   .posts-featured:hover {
     transform: none;
-    box-shadow: none;
   }
 }
 

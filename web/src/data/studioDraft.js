@@ -1,4 +1,5 @@
 import { validArticleSlug } from './studioSlug.js'
+import { sameTagNames, selectedTagNames } from './taxonomy.js'
 
 export const AUTOSAVE_DELAY = 1200
 
@@ -16,11 +17,17 @@ export function studioPostForm(post, postType) {
     visibility: post?.visibility ?? 'public',
     show_location: post?.show_location ?? false,
     location: post?.location ?? '',
+    tag_names: selectedTagNames((post?.tags ?? []).map((tag) => tag.name)),
   }
   if (postType === 'note') {
     return { ...common, occurred_at: beijingDateTime(post?.occurred_at), removedImageIds: [] }
   }
-  return { ...common, slug: post?.slug ?? '', cover_media_id: post?.cover_media_id ?? null }
+  return {
+    ...common,
+    slug: post?.slug ?? '',
+    cover_media_id: post?.cover_media_id ?? null,
+    category_id: post?.category?.id ?? null,
+  }
 }
 
 export function hasInvalidDraftSlug(form) {
@@ -33,9 +40,11 @@ function postPayload(form) {
     title: form.title.trim() || null,
     body: form.body || null,
     location: form.location.trim() || null,
+    tag_names: selectedTagNames(form.tag_names),
   }
   delete payload.removedImageIds
   if (form.slug !== undefined) payload.slug = form.slug.trim().toLowerCase() || null
+  if (form.category_id !== undefined) payload.category_id = form.category_id ?? null
   if (form.occurred_at !== undefined) {
     payload.occurred_at = form.occurred_at ? `${form.occurred_at}:00+08:00` : null
   }
@@ -52,6 +61,7 @@ export function studioPostChanges(post, form, uploads, { skipInvalidSlug = false
   const baseline = postPayload(studioPostForm(post, type))
   const fields = Object.entries(postPayload(form)).filter(([field, value]) => {
     if (skipInvalidSlug && field === 'slug' && value && !validArticleSlug(value)) return false
+    if (field === 'tag_names') return !sameTagNames(value, baseline[field])
     return value !== baseline[field]
   })
   const changes = Object.fromEntries(fields)

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useHeaderChrome } from '../motion/usePaperMotion.js'
 import { State } from '../ui/Primitives.jsx'
+import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
 import { useAuth } from './auth/use-auth.js'
 
 const themeKey = 'yingmo-theme'
@@ -133,9 +134,16 @@ function HeaderContent({ story = false, navigation = false, headerRef, children 
               <NavLink className="ps-nav-link" to="/posts" caseSensitive>文章</NavLink>
               <NavLink className="ps-nav-link" to="/notes" caseSensitive>随记</NavLink>
               <NavLink className="ps-nav-link" to="/album" end caseSensitive>相册</NavLink>
+              <NavLink className="ps-nav-link" to="/archive" end caseSensitive>归档</NavLink>
+              <NavLink className="ps-nav-link" to="/about" end caseSensitive>关于</NavLink>
             </nav>
           )}
           <div className="site-header-utils" data-divided={readerNav || undefined}>
+            {readerNav && (
+              <NavLink className="site-search-link" to="/search" end caseSensitive aria-label="搜索" title="搜索">
+                <StudioInkMark name="search" size={18} />
+              </NavLink>
+            )}
             <ThemeToggle />
             {readerNav && <SignOutButton />}
             {children}
@@ -152,7 +160,7 @@ export function Header({ children, navigation }) {
   return <HeaderContent headerRef={header} navigation={navigation}>{children}</HeaderContent>
 }
 
-// 首页交给叙事引擎收起页头，并在夜章切换颜色。
-export function StoryHeader() {
-  return <HeaderContent story navigation />
+// 首页交给首页动效控制器收起页头，并在炭黑夜章切换颜色。
+export function StoryHeader({ children }) {
+  return <HeaderContent story navigation>{children}</HeaderContent>
 }

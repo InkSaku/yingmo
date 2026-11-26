@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { dateLabel, dayNumber, dayOfMonthLabel } from '../data/feedFormat.js'
 import { PublicImage } from '../media/PublicImage.jsx'
 import { ContinuationCardLine } from './ContinuationViews.jsx'
+import { InkArrow } from './InkArrow.jsx'
 
 function readingMinutesLabel(minutes) {
   if (!Number.isFinite(minutes) || minutes < 0) return ''
@@ -24,22 +25,24 @@ function formatPostExcerpt(raw) {
     .replace(/。…$/, '…')
 }
 
-function FeaturedKicker({ publishedAt, reading }) {
+function FeaturedKicker({ publishedAt, reading, categoryName }) {
   return (
     <p className="posts-card-kicker">
-      <span className="posts-featured-tag">最新</span>
+      <span className="wood-stamp-tag is-accent">最新</span>
       <time dateTime={publishedAt}>{dateLabel(publishedAt)}</time>
       {reading && <span aria-hidden="true">·</span>}
       {reading && <span>{reading}</span>}
+      {categoryName && <span aria-hidden="true">·</span>}
+      {categoryName && <span>{categoryName}</span>}
     </p>
   )
 }
 
 function FeaturedCue() {
   return (
-    <span className="posts-read-cue">
+    <span className="wood-cta posts-read-cue">
       <span>读这一篇</span>
-      <span className="posts-cue-arrow" aria-hidden="true">→</span>
+      <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
     </span>
   )
 }
@@ -73,7 +76,7 @@ export function FeaturedPostCard({ post, onOpen }) {
             <PublicImage media={cover} eager alt={cover.alt_text || title || '文章封面'} />
           </div>
           <div className="posts-featured-meta">
-            <FeaturedKicker publishedAt={publishedAt} reading={reading} />
+            <FeaturedKicker publishedAt={publishedAt} reading={reading} categoryName={post.category?.name} />
             <h2 id={titleId} data-long={(title?.length ?? 0) > 40 || undefined}>{displayTitle}</h2>
             <ContinuationCardLine post={post} />
             {cleanExcerpt && <p className="posts-featured-excerpt">{cleanExcerpt}</p>}
@@ -83,7 +86,7 @@ export function FeaturedPostCard({ post, onOpen }) {
       ) : (
         <>
           <div className="posts-featured-lead">
-            <FeaturedKicker publishedAt={publishedAt} reading={reading} />
+            <FeaturedKicker publishedAt={publishedAt} reading={reading} categoryName={post.category?.name} />
             <h2 id={titleId} data-long={(title?.length ?? 0) > 36 || undefined}>{displayTitle}</h2>
             <ContinuationCardLine post={post} />
           </div>
@@ -122,6 +125,8 @@ export function PostEntry({ post, onOpen, span = 6, position = 'solo', groupedBy
         <time dateTime={publishedAt}>{displayDate}</time>
         {reading && <span aria-hidden="true">·</span>}
         {reading && <span>{reading}</span>}
+        {post.category?.name && <span aria-hidden="true">·</span>}
+        {post.category?.name && <span>{post.category.name}</span>}
       </span>
       <span className="posts-card-arrow" aria-hidden="true">→</span>
     </div>

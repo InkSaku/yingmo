@@ -1,0 +1,340 @@
+import { useEffect, useMemo, useState } from 'react'
+import { getPostRevisionDetail, getPostRevisions, restorePostRevision } from '../api/studio.js'
+import { renderMarkdown } from '../content/MarkdownContent.jsx'
+import { clockTime, dateLabel } from '../data/feedFormat.js'
+import { revisionChangedLabels, revisionReasonLabel } from '../data/revisions.js'
+import { StudioImage } from '../media/StudioImage.jsx'
+import { Dialog } from './ExtraControls.jsx'
+import { InkArrow } from './InkArrow.jsx'
+import { State } from './Primitives.jsx'
+
+function RevisionSnapshotBody({ snapshot }) {
+  const plain = snapshot.content_format === 'plain'
+  const isNote = snapshot.post_type === 'note'
+  const { content } = useMemo(
+    () => (plain
+      ? { content: null }
+      : renderMarkdown({
+          html: snapshot.rendered_html || '',
+          media: snapshot.bound_media || [],
+          title: snapshot.title || '',
+          imageComponent: StudioImage,
+        })),
+    [plain, snapshot.rendered_html, snapshot.bound_media, snapshot.title],
+  )
+  const notePhotos = useMemo(() => {
+    if (!isNote || !snapshot.bound_media?.length) return []
+    const body = snapshot.body || ''
+    return snapshot.bound_media.filter(
+      (item) => (item.kind === 'image' || item.kind === 'live_photo_image')
+        && !body.includes(`[[ym-media:${item.id}]]`),
+    )
+  }, [isNote, snapshot.bound_media, snapshot.body])
+
+  if (!snapshot.body?.trim() && !notePhotos.length) {
+    return <p className="ps-muted">这一版没有正文或配图内容。</p>
+  }
+  return (
+    <>
+      {snapshot.body?.trim() && (
+        plain
+          ? <p className="studio-revision-plain">{snapshot.body}</p>
+          : <div className="markdown-content studio-revision-prose">{content}</div>
+      )}
+      {notePhotos.length > 0 && (
+        <ul className="studio-revision-photos" aria-label="该版本的随记配图">
+          {notePhotos.map((photo) => (
+            <li key={photo.id}>
+              <StudioImage media={photo} thumbnail />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
+export function StudioRevisionsDialog({ open, post, dirty = false, online = true, onRestored, onClose }) {
+  const [page, setPage] = useState(1)
+  const [listState, setListState] = useState({ items: [], pagination: null, loading: false, error: '' })
+  const [selectedId, setSelectedId] = useState(null)
+  const [detailState, setDetailState] = useState({ data: null, loading: false, error: '' })
+  const [confirming, setConfirming] = useState(false)
+  const [restoring, setRestoring] = useState(false)
+  const [restoreError, setRestoreError] = useState('')
+  const [warnings, setWarnings] = useState([])
+  const [reloadKey, setReloadKey] = useState(0)
+
+  const postId = post?.id ?? null
+
+  useEffect(() => {
+    if (!open || !postId) return undefined
+    const controller = new AbortController()
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
+      setListState((prev) => ({ ...prev, loading: true, error: '' }))
+      setRestoreError('')
+    })
+    getPostRevisions(postId, { page, pageSize: 20 }, controller.signal)
+      .then(({ data, meta }) => {
+        if (!active || controller.signal.aborted) return
+        const items = data ?? []
+        setListState({ items, pagination: meta?.pagination ?? null, loading: false, error: '' })
+        setSelectedId((prev) => (items.some((item) => item.id === prev) ? prev : (items[0]?.id ?? null)))
+      })
+      .catch((error) => {
+        if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
+        setListState({ items: [], pagination: null, loading: false, error: error.message || '无法读取修订历史。' })
+      })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [open, postId, page, reloadKey])
+
+  useEffect(() => {
+    if (!open || !postId || !selectedId) return undefined
+    const controller = new AbortController()
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
+      setDetailState((prev) => ({ ...prev, loading: true, error: '' }))
+      setConfirming(false)
+      setRestoreError('')
+    })
+    getPostRevisionDetail(postId, selectedId, controller.signal)
+      .then(({ data }) => {
+        if (!active || controller.signal.aborted) return
+        setDetailState({ data, loading: false, error: '' })
+      })
+      .catch((error) => {
+        if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
+        setDetailState({ data: null, loading: false, error: error.message || '无法读取该版本详情。' })
+      })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [open, postId, selectedId])
+
+  function handleClose() {
+    if (restoring) return
+    setConfirming(false)
+    setRestoreError('')
+    setWarnings([])
+    setPage(1)
+    onClose()
+  }
+
+  async function handleRestore() {
+    if (!post || !selectedId || restoring || !online) return
+    setRestoring(true)
+    setRestoreError('')
+    setWarnings([])
+    try {
+      const { data } = await restorePostRevision(post.id, selectedId, post.edit_version)
+      onRestored?.(data.post, data.warnings ?? [])
+      setConfirming(false)
+      if (data.warnings?.length) {
+        setWarnings(data.warnings)
+        setReloadKey((v) => v + 1)
+      } else {
+        handleClose()
+      }
+    } catch (error) {
+      setRestoreError(error.message || '恢复失败，请刷新后重试。')
+    } finally {
+      setRestoring(false)
+    }
+  }
+
+  const snapshot = detailState.data?.snapshot
+  const pagination = listState.pagination
+
+  return (
+    <Dialog
+      open={open}
+      dismissible={!restoring}
+      onClose={handleClose}
+      title="修订历史"
+      className="studio-dialog studio-revisions-dialog"
+    >
+      {post && (
+        <div className="studio-revisions-current">
+          <span className="studio-revisions-current-title">
+            当前稿：{post.title?.trim() || (post.post_type === 'note' ? '无标题随记' : '无标题文章')}
+          </span>
+          <span className="wood-stamp-tag">编辑版本 #{post.edit_version}</span>
+        </div>
+      )}
+
+      {warnings.length > 0 && (
+        <div className="studio-revisions-warnings">
+          <State kind="ok">
+            已恢复到选中的历史版本。注意：{warnings.join(' ')}
+          </State>
+        </div>
+      )}
+
+      {listState.loading && !listState.items.length && (
+        <p className="ps-muted" role="status">正在读取修订记录…</p>
+      )}
+
+      {listState.error && (
+        <div className="studio-manage-status">
+          <State kind="error">{listState.error}</State>
+          <button type="button" className="wood-tool-btn wood-save-btn" onClick={() => setReloadKey((v) => v + 1)}>
+            重试
+          </button>
+        </div>
+      )}
+
+      {!listState.loading && !listState.error && listState.items.length === 0 && (
+        <State>还没有历史修订。已发布内容在每次保存修改前会自动留存一份快照。</State>
+      )}
+
+      {listState.items.length > 0 && (
+        <div className="studio-revisions-layout">
+          <div className="studio-revisions-sidebar">
+            <ul className="studio-revisions-list" aria-label="历史版本列表">
+              {listState.items.map((item) => {
+                const active = item.id === selectedId
+                const labels = revisionChangedLabels(item.changed_fields)
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={`studio-revision-item${active ? ' is-active' : ''}`}
+                      aria-current={active ? 'true' : undefined}
+                      onClick={() => setSelectedId(item.id)}
+                    >
+                      <div className="studio-revision-item-head">
+                        <strong>版本 #{item.source_edit_version}</strong>
+                        <time dateTime={item.created_at}>
+                          {dateLabel(item.created_at)} {clockTime(item.created_at)}
+                        </time>
+                      </div>
+                      <span className="studio-revision-reason">{revisionReasonLabel(item.reason)}</span>
+                      {labels.length > 0 && (
+                        <span className="studio-revision-fields">改了：{labels.join('、')}</span>
+                      )}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+
+            {pagination && pagination.total_pages > 1 && (
+              <div className="studio-revisions-pager">
+                <button
+                  type="button"
+                  className="wood-mini-btn"
+                  disabled={!pagination.has_previous || listState.loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  上一页
+                </button>
+                <span className="ps-muted">{pagination.page} / {pagination.total_pages}</span>
+                <button
+                  type="button"
+                  className="wood-mini-btn"
+                  disabled={!pagination.has_next || listState.loading}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  下一页
+                </button>
+              </div>
+            )}
+          </div>
+
+          <section className="studio-revisions-preview" aria-label="历史快照预览">
+            {detailState.loading && <p className="ps-muted" role="status">正在加载快照…</p>}
+            {detailState.error && <State kind="error">{detailState.error}</State>}
+            {!detailState.loading && !detailState.error && snapshot && (
+              <>
+                <header className="studio-revision-meta">
+                  <h3>{snapshot.title || (snapshot.post_type === 'note' ? '无标题随记' : '无标题文章')}</h3>
+                  <dl className="studio-revision-meta-grid">
+                    <div>
+                      <dt>可见范围</dt>
+                      <dd>{snapshot.visibility === 'public' ? '公开' : '仅自己'}</dd>
+                    </div>
+                    {snapshot.slug && (
+                      <div>
+                        <dt>网址</dt>
+                        <dd lang="en">/posts/{snapshot.slug}</dd>
+                      </div>
+                    )}
+                    {snapshot.category && (
+                      <div>
+                        <dt>分类</dt>
+                        <dd>{snapshot.category.name}</dd>
+                      </div>
+                    )}
+                    {snapshot.tags?.length > 0 && (
+                      <div>
+                        <dt>标签</dt>
+                        <dd>{snapshot.tags.map((tag) => `#${tag.name}`).join(' ')}</dd>
+                      </div>
+                    )}
+                    {snapshot.location && (
+                      <div>
+                        <dt>地点</dt>
+                        <dd>{snapshot.location}{snapshot.show_location ? '（公开显示）' : '（不公开）'}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </header>
+
+                <div className="studio-revision-body">
+                  <RevisionSnapshotBody snapshot={snapshot} />
+                </div>
+
+                {restoreError && <State kind="error">{restoreError}</State>}
+
+                <footer className="studio-revision-actions">
+                  {!confirming ? (
+                    <button
+                      type="button"
+                      className="wood-cta"
+                      disabled={restoring || !online}
+                      onClick={() => setConfirming(true)}
+                    >
+                      <span>恢复到版本 #{detailState.data.source_edit_version}</span>
+                      <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={15} /></span>
+                    </button>
+                  ) : (
+                    <div className="studio-revision-confirm">
+                      <p className="ps-muted">
+                        恢复前系统会先备份当前内容。{dirty ? '注意：你编辑器里有未保存的本机改动，恢复后会覆盖。' : ''}
+                      </p>
+                      <div className="studio-revision-confirm-btns">
+                        <button
+                          type="button"
+                          className="wood-tool-btn wood-save-btn"
+                          disabled={restoring}
+                          onClick={() => setConfirming(false)}
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          className="wood-cta"
+                          disabled={restoring || !online}
+                          onClick={() => void handleRestore()}
+                        >
+                          <span>{restoring ? '正在恢复…' : '确认恢复'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </footer>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+    </Dialog>
+  )
+}

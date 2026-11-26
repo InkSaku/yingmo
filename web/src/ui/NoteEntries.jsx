@@ -54,7 +54,7 @@ export function RecentNotes({ page }) {
         </Link>
       </div>
       {error ? (
-        <State kind="error">随记加载失败。 <button className="ps-chip" type="button" onClick={() => void reload()}>重试</button></State>
+        <State kind="error">随记加载失败。 <button className="wood-mini-btn" type="button" onClick={() => void reload()}>重试</button></State>
       ) : (
         <ul className="recent-notes-list">
           {items.map((note) => <li key={note.id}><NoteEntry note={note} compact /></li>)}

@@ -211,6 +211,16 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
 
   const applyContinuation = useCallback((serverPost) => syncPostFromServer(serverPost), [syncPostFromServer])
 
+  const replacePostFromServer = useCallback((serverPost) => {
+    if (!serverPost || !mounted.current) return null
+    const mergedPost = mergeFreshMedia(serverPost, mediaSeq.current)
+    const next = readyPost(mergedPost, null, session.postType)
+    remember(next, { settled: true })
+    show(next)
+    setSaveError(null)
+    return mergedPost
+  }, [mergeFreshMedia, remember, session.postType, show])
+
   const updateChainVisibility = useCallback(async (visibility) => {
     const previous = current.current
     if (!previous.post) return null
@@ -345,6 +355,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     save,
     updateMedia,
     applyContinuation,
+    replacePostFromServer,
     updateChainVisibility,
     resolveConflict,
   }

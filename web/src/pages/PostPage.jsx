@@ -9,7 +9,10 @@ import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
 import { useReveal } from '../motion/usePaperMotion.js'
 import { ArticleOutline, ReadingProgress, ReadingSettings } from '../ui/ArticleTools.jsx'
 import { ContinuationKicker, ContinuationLater, ContinuationSource } from '../ui/ContinuationViews.jsx'
+import { InkArrow } from '../ui/InkArrow.jsx'
 import { SiteFooter } from '../ui/SiteFooter.jsx'
+import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
+import { TaxonomyStrip } from '../ui/TaxonomyStrip.jsx'
 import { NotFoundPage } from './NotFoundPage.jsx'
 import '../styles/article.css'
 
@@ -29,9 +32,9 @@ function ArticleNeighbor({ post, next }) {
   return (
     <Link className={`article-neighbor${next ? ' article-neighbor-next' : ''}`} to={post.url}>
       <span className="article-neighbor-label">
-        {!next && <span className="article-neighbor-arrow" aria-hidden="true">←</span>}
+        {!next && <span className="article-neighbor-arrow" aria-hidden="true"><InkArrow direction="left" size={14} /></span>}
         <span>{next ? '下一篇' : '上一篇'}</span>
-        {next && <span className="article-neighbor-arrow" aria-hidden="true">→</span>}
+        {next && <span className="article-neighbor-arrow" aria-hidden="true"><InkArrow direction="right" size={14} /></span>}
       </span>
       <span className="article-neighbor-title">{post.title || '没有标题的文章'}</span>
     </Link>
@@ -56,8 +59,10 @@ function Article({ post, title, contentRef }) {
       <main className="ps-container article-shell" id="main" tabIndex={-1}>
         <PhotoGallery as="article" className="article-page" photos={photos}>
           <header className="ps-narrow article-front settle">
-            <Link className="article-back" to="/posts">
-              <span className="article-back-arrow" aria-hidden="true">←</span>
+            <Link className="wood-bookmark-link article-back" to="/posts">
+              <span className="wood-bookmark-plate" aria-hidden="true">
+                <StudioInkMark name="back" size={18} />
+              </span>
               <span>返回文章</span>
             </Link>
             <ContinuationKicker post={post} />
@@ -65,6 +70,17 @@ function Article({ post, title, contentRef }) {
               <time dateTime={publishedAt}>{dateLabel(publishedAt)}</time>
               <span aria-hidden="true">·</span>
               <span>{minutes > 0 ? `约 ${minutes} 分钟阅读` : '少于 1 分钟'}</span>
+              {post.category?.slug && post.category?.name && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <Link
+                    className="article-meta-category"
+                    to={`/categories/${encodeURIComponent(post.category.slug)}`}
+                  >
+                    {post.category.name}
+                  </Link>
+                </>
+              )}
               {place && <span aria-hidden="true">·</span>}
               {place && <span>{place}</span>}
             </p>
@@ -80,6 +96,12 @@ function Article({ post, title, contentRef }) {
                 ? <div className="markdown-content">{content}</div>
                 : <p className="article-plain-text">{post.body}</p>}
             </div>
+            <TaxonomyStrip
+              category={post.category}
+              tags={post.tags}
+              className="article-taxonomy ps-reveal"
+              label="本文分类与标签"
+            />
             {(post.continuation?.source || post.continuation?.later?.length > 0) && (
               <div className="article-continuations ps-reveal">
                 <ContinuationSource post={post} />
@@ -150,9 +172,11 @@ export default function PostPage() {
           : <>
               <h1 className="ps-h2">文章暂时打不开</h1>
               <div className="not-found-actions">
-                <button className="ps-chip article-tool-toggle" type="button" onClick={retry}>重试</button>
-                <Link className="article-back" to="/posts">
-                  <span className="article-back-arrow" aria-hidden="true">←</span>
+                <button className="wood-tool-btn wood-save-btn" type="button" onClick={retry}>重试</button>
+                <Link className="wood-bookmark-link article-back" to="/posts">
+                  <span className="wood-bookmark-plate" aria-hidden="true">
+                    <StudioInkMark name="back" size={18} />
+                  </span>
                   <span>返回文章</span>
                 </Link>
               </div>
