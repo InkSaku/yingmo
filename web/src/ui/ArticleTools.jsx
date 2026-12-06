@@ -1,11 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { visitReadingAnchor } from '../app/readingPosition.js'
 import { continuationLabel } from '../data/continuations.js'
 import { READING_FONTS, READING_SIZES } from '../data/useReadingSettings.js'
 
 const wideQuery = '(min-width: 981px)'
-const isWide = () => window.matchMedia(wideQuery).matches
+
+export function isWideReadingLayout() {
+  return window.matchMedia(wideQuery).matches
+}
 
 const LATEX_SYMBOLS = {
   alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε',
@@ -67,23 +69,12 @@ function normalizeOutline(outline) {
   return items
 }
 
-function plainClick(event) {
-  return !event.defaultPrevented && event.button === 0
-    && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
-}
-
 function closeOnEscape(event) {
   const details = event.currentTarget
   if (event.key !== 'Escape' || event.defaultPrevented || !details.open) return
   event.preventDefault()
   details.open = false
   details.querySelector('summary')?.focus({ preventScroll: true })
-}
-
-function collapseDetails(event) {
-  if (!plainClick(event)) return
-  const details = event.currentTarget.closest('details')
-  if (details) details.open = false
 }
 
 function useDismissOnOutsidePress(ref) {
@@ -98,7 +89,7 @@ function useDismissOnOutsidePress(ref) {
 }
 
 export function useWideReadingLayout() {
-  return useSyncExternalStore(watchWidth, isWide)
+  return useSyncExternalStore(watchWidth, isWideReadingLayout)
 }
 
 function ArticleSeries({ post, collapsible }) {
@@ -193,12 +184,17 @@ function useArticlePosition(items, articleRef, textRef, barRef) {
 }
 
 export function ArticleContents({ post, wide, frontId, endId, photoStops, articleRef, textRef, backLink }) {
-  const { pathname, search, state } = useLocation()
+  const { pathname, search, state, key } = useLocation()
   const outlineId = useId()
   const mobile = useRef(null)
   const progress = useRef(null)
   const [pinned, setPinned] = useState(false)
   useDismissOnOutsidePress(mobile)
+
+  useLayoutEffect(() => {
+    const details = mobile.current
+    if (details?.open) details.open = false
+  }, [key])
 
   const items = useMemo(() => {
     const headings = normalizeOutline(post.outline)
@@ -231,14 +227,6 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
             <Link
               to={{ pathname, search, hash: `#${encodeURIComponent(id)}` }}
               state={state}
-              onClick={(event) => {
-                if (!plainClick(event)) return
-                collapseDetails(event)
-                if (event.currentTarget.hash === window.location.hash) {
-                  event.preventDefault()
-                  visitReadingAnchor(articleRef.current, event.currentTarget.hash)
-                }
-              }}
               aria-current={current === index ? 'location' : undefined}
             >
               <span className="article-outline-tick" aria-hidden="true" />

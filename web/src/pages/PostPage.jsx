@@ -9,7 +9,7 @@ import { chineseMonthDayLabel } from '../data/feedFormat.js'
 import { usePost } from '../data/usePost.js'
 import { useReadingSettings } from '../data/useReadingSettings.js'
 import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
-import { ArticleContents, ArticleReadingSettings, useWideReadingLayout } from '../ui/ArticleTools.jsx'
+import { ArticleContents, ArticleReadingSettings, isWideReadingLayout, useWideReadingLayout } from '../ui/ArticleTools.jsx'
 import { ContinuationLater, ContinuationSource } from '../ui/ContinuationViews.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
 import { TaxonomyStrip } from '../ui/TaxonomyStrip.jsx'
@@ -227,9 +227,17 @@ export default function PostPage() {
   useLayoutEffect(() => {
     const previous = previousLocation.current
     previousLocation.current = { slug, hash, post }
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const sameArticle = previous?.slug === slug && previous?.post === post
-    if (visitReadingAnchor(articleRef.current, hash, sameArticle && !reduce ? 'smooth' : 'instant')) return
+
+    if (sameArticle && hash && !isWideReadingLayout()) {
+      // 移动端目录收起后再定位，长距离跳转直接显示目标章节。
+      const frame = requestAnimationFrame(() => visitReadingAnchor(articleRef.current, hash))
+      return () => cancelAnimationFrame(frame)
+    }
+
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const smooth = sameArticle && previous.hash !== hash && !reduce
+    if (visitReadingAnchor(articleRef.current, hash, smooth ? 'smooth' : 'instant')) return
     if (previous?.slug !== slug || (previous?.hash && !hash)) {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
