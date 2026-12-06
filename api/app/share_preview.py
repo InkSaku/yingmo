@@ -4,7 +4,7 @@ from pathlib import Path
 from secrets import token_urlsafe
 
 from flask import (
-    Blueprint, abort, current_app, g, make_response, render_template,
+    Blueprint, abort, current_app, g, make_response, redirect, render_template,
     request, send_file, send_from_directory, url_for,
 )
 from PIL import Image, ImageOps
@@ -80,6 +80,11 @@ def home_page():
         "title": "映墨", "description": HOME_DESCRIPTION, "url": _site_url("/"),
         "type": "website", "images": _home_share_images(),
     })
+
+
+@bp.get("/home", strict_slashes=False)
+def legacy_pwa_home():
+    return redirect(url_for("share_preview.home_page", source=request.args.get("source")), code=308)
 
 
 @bp.get("/posts", strict_slashes=False)
@@ -215,6 +220,15 @@ def vite_asset(filename):
             "base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
         )
     return response
+
+
+@bp.get("/app.webmanifest")
+@limiter.exempt
+def app_manifest():
+    return send_from_directory(
+        current_app.config["WEB_DIST_DIR"], "app.webmanifest",
+        mimetype="application/manifest+json", max_age=0,
+    )
 
 
 @bp.get("/mark.svg")

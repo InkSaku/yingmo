@@ -2,6 +2,8 @@ from datetime import date, datetime, timezone
 from html.parser import HTMLParser
 from io import BytesIO
 import json
+from pathlib import Path
+from shutil import copytree
 from uuid import uuid4
 from zipfile import ZipFile
 
@@ -422,6 +424,44 @@ def test_home_share_and_reader_shell_keep_the_vite_build(app, client, author, tm
     assert asset.data == b"export {}"
     assert asset.cache_control.public and asset.cache_control.immutable
     assert client.get("/mark.svg").status_code == 200
+
+
+def test_pwa_install_metadata_and_legacy_launch(app, client, tmp_path):
+    web = Path(__file__).resolve().parents[2] / "web"
+    dist = tmp_path / "dist"
+    copytree(web / "public" / "assets" / "pwa", dist / "assets" / "pwa")
+    (dist / "index.html").write_bytes((web / "index.html").read_bytes())
+    (dist / "app.webmanifest").write_bytes((web / "public" / "app.webmanifest").read_bytes())
+    app.config["WEB_DIST_DIR"] = dist
+
+    home = client.get("/home?source=pwa", follow_redirects=True)
+    assert home.history[0].status_code == 308
+    assert home.history[0].location == "/?source=pwa"
+    assert home.status_code == 200
+    links = DocumentHead(home).links
+    assert links["manifest"] == "/app.webmanifest"
+    assert links["icon"] == "/mark.svg"
+
+    manifest = client.get(links["manifest"])
+    assert manifest.status_code == 200
+    assert manifest.mimetype == "application/manifest+json"
+    assert manifest.cache_control.max_age == 0
+    metadata = manifest.get_json()
+    assert metadata["id"] == metadata["start_url"] == metadata["scope"] == "/"
+    assert metadata["name"] == "映墨"
+    assert metadata["display"] == "standalone"
+    assert {(icon["sizes"], icon["purpose"]) for icon in metadata["icons"]} == {
+        ("192x192", "any"), ("512x512", "any"), ("1024x1024", "maskable"),
+    }
+
+    icons = {icon["src"]: icon["sizes"] for icon in metadata["icons"]}
+    icons[links["apple-touch-icon"]] = "180x180"
+    for url, size in icons.items():
+        response = client.get(url)
+        assert response.status_code == 200
+        assert response.mimetype == "image/png"
+        with Image.open(BytesIO(response.data)) as icon:
+            assert f"{icon.width}x{icon.height}" == size
 
 
 def test_mermaid_renderer_styles_are_isolated_from_the_reading_document(app, client, tmp_path):

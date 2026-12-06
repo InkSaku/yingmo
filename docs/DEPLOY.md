@@ -8,6 +8,12 @@
 - 私有备份在 `/var/backups/yingmo/20261203-r1/`。`legacy-final.mysql.sql.gz` 为切换时的旧库完整备份，已在独立库恢复核对。`legacy-media/` 含 207 个媒体对象和逐文件 SHA-256 清单。原库与旧站运行文件也保留在服务器上。
 - 切换后的账号和发送记录写入新版库。回退到旧版前需要对齐这部分数据，尤其是已执行的投递记录。
 
+## PWA 安装清单上线（D-106）
+
+- `web/dist` 包含 `/app.webmanifest` 和 `/assets/pwa/` 安装图标。生产 Nginx 目前在 `/app.webmanifest` 返回旧静态清单。上线时删除该路径的旧静态映射，让请求转发到新版 Flask。
+- 在 HTTPS 首页核对 `rel="manifest"` 和 `apple-touch-icon`。直接请求 `/app.webmanifest` 核对媒体类型 `application/manifest+json`、应用标识 `/`、新安装名「映墨」及可读的新图标地址。后续换图标时使用新文件名，便于浏览器识别安装图标变更。
+- Chrome 已安装的 App 检测到更名或换图标后，可在 App 的三点菜单查看更新。iPhone 上用 Safari 将首页重新添加到主屏幕，以获取新版图标。[Chrome 的更新说明](https://developer.chrome.com/blog/improvements-to-web-app-updates) · [iPhone 的安装说明](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/27/ios/27)
+
 ## 新站部署样例
 
 Caddy 接收站点的 HTTPS 请求，转发给本机 Gunicorn。Flask 返回页面、Vite 构建资源、接口和分享图。首页 HTML 使用 `SITE_URL` 生成绝对地址。文章和相册使用通用 HTML，内容及读者图片由登录后的接口提供。Gunicorn 监听 `127.0.0.1:8000`，Flask 信任这一层代理的转发头。[Caddy 反向代理文档](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
