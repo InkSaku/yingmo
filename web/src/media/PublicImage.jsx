@@ -23,10 +23,18 @@ function thumbnailIsEnough(widthPx, heightPx, media) {
   return scale * (window.devicePixelRatio || 1) <= MAX_THUMBNAIL_UPSCALE
 }
 
-function ImageContent({ src, alt, cached }) {
+function ImageFailure({ label }) {
+  const message = '图片暂无法显示'
+  return (
+    <span className="public-image__error" role="img" aria-label={label ? `${message}：${label}` : message}>
+      <span className="public-image__error-mark" aria-hidden="true">◇</span>
+      <span className="public-image__error-text" aria-hidden="true">{message}</span>
+    </span>
+  )
+}
+
+function ImageContent({ src, alt, cached, onFail }) {
   const [loadedSrc, setLoadedSrc] = useState(null)
-  const [failed, setFailed] = useState(false)
-  if (failed) return alt ? <span className="ps-sr-only" role="img" aria-label={alt} /> : null
 
   return (
     <img
@@ -36,21 +44,22 @@ function ImageContent({ src, alt, cached }) {
       decoding="async"
       data-ready={cached || loadedSrc === src ? 'true' : undefined}
       onLoad={() => setLoadedSrc(src)}
-      onError={() => setFailed(true)}
+      onError={onFail}
     />
   )
 }
 
-export function PublicImage({ media, alt, className = '', eager = false, thumbnailOnly = false }) {
+export function PublicImage({ media, alt, className = '', eager = false, thumbnailOnly = false, style }) {
   const displayPath = thumbnailOnly ? null : media?.display_path || media?.read_path || null
   const thumbnailPath = media?.thumbnail_path || null
   const adapt = !eager && Boolean(thumbnailPath && displayPath && thumbnailPath !== displayPath)
   const [choice, setChoice] = useState(null)
+  const [failedUrl, setFailedUrl] = useState(null)
 
   const cachedDisplay = adapt ? peekImageUrl(displayPath) : null
   const pickedPath = adapt
     ? (cachedDisplay ? displayPath : (choice?.forDisplay === displayPath ? choice.picked : null))
-    : (thumbnailOnly ? (thumbnailPath || media?.read_path) : (displayPath || thumbnailPath))
+    : (thumbnailOnly ? (thumbnailPath || publicImagePath(media)) : (displayPath || thumbnailPath))
 
   const [frame, near] = useNearViewport(eager || Boolean(peekImageUrl(pickedPath)))
 
@@ -83,12 +92,21 @@ export function PublicImage({ media, alt, className = '', eager = false, thumbna
 
   const image = useImage(near ? pickedPath : null)
   const label = alt ?? media?.alt_text ?? ''
+  const missingPath = !adapt && !pickedPath
+  const failed = missingPath || Boolean(image?.failed) || (Boolean(image?.url) && failedUrl === image.url)
 
   return (
-    <span ref={frame} className={`public-image ${className}`} style={{ aspectRatio: publicImageAspectRatio(media) }}>
-      {image?.url
-        ? <ImageContent key={image.url} src={image.url} alt={label} cached={image.cached} />
-        : label && <span className="ps-sr-only" role="img" aria-label={label} />}
+    <span
+      ref={frame}
+      className={`public-image ${className}`.trim()}
+      data-failed={failed || undefined}
+      style={{ aspectRatio: publicImageAspectRatio(media), ...style }}
+    >
+      {failed
+        ? <ImageFailure label={label} />
+        : image?.url
+          ? <ImageContent key={image.url} src={image.url} alt={label} cached={image.cached} onFail={() => setFailedUrl(image.url)} />
+          : label && <span className="ps-sr-only" role="img" aria-label={label} />}
     </span>
   )
 }

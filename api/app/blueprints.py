@@ -8,6 +8,7 @@ def register_blueprints(app):
     from app.tags.routes import bp as tags_bp
     from app.uploads.routes import bp as uploads_bp
     from app.data.routes import bp as data_bp
+    from app.spark.routes import bp as spark_bp
     from app.share_preview import bp as share_preview_bp
 
     for blueprint, prefix in (
@@ -20,6 +21,7 @@ def register_blueprints(app):
         (tags_bp, "/api/v1/tags"),
         (uploads_bp, "/api/v1/uploads"),
         (data_bp, "/api/v1/data"),
+        (spark_bp, "/api/v1/spark"),
     ):
         app.register_blueprint(blueprint, url_prefix=prefix)
     app.register_blueprint(share_preview_bp)

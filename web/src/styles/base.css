@@ -1,9 +1,16 @@
 *, *::before, *::after { box-sizing: border-box; }
 
+::selection {
+  background: var(--ink);
+  color: var(--paper);
+}
+
 html {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
   -webkit-text-size-adjust: 100%;
 }
 

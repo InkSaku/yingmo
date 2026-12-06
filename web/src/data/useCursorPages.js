@@ -3,20 +3,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 const MAX_PAGE_SIZE = 100
 
 export function useCursorPages(getPage, pageSize, initialSize = pageSize) {
-  const [{ items, nextCursor }, setPage] = useState({ items: [], nextCursor: null })
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [page, setPage] = useState({ items: [], nextCursor: null, meta: null, error: null, owner: getPage })
+  const [inFlight, setInFlight] = useState(true)
   const pending = useRef(null)
 
   const loadPage = useCallback(async (cursor, size) => {
     if (pending.current) return
     const controller = new AbortController()
     pending.current = controller
-    setLoading(true)
+    setInFlight(true)
 
     try {
       const incoming = []
       let next = cursor
+      let latestMeta = null
       do {
         const { data, meta } = await getPage({
           cursor: next,
@@ -26,20 +26,29 @@ export function useCursorPages(getPage, pageSize, initialSize = pageSize) {
         if (controller.signal.aborted) return
         incoming.push(...data)
         next = meta.next_cursor
+        latestMeta = meta
         if (!data.length) break
       } while (next && incoming.length < size)
 
       setPage((current) => ({
-        items: cursor ? [...current.items, ...incoming] : incoming,
+        items: cursor && current.owner === getPage ? [...current.items, ...incoming] : incoming,
         nextCursor: next,
+        meta: latestMeta,
+        error: null,
+        owner: getPage,
       }))
-      setError(null)
     } catch (error) {
-      if (!controller.signal.aborted) setError(error)
+      if (!controller.signal.aborted) {
+        setPage((current) => ({
+          ...(current.owner === getPage ? current : { items: [], nextCursor: null, meta: null }),
+          error,
+          owner: getPage,
+        }))
+      }
     } finally {
       if (pending.current === controller) {
         pending.current = null
-        setLoading(false)
+        setInFlight(false)
       }
     }
   }, [getPage])
@@ -52,8 +61,14 @@ export function useCursorPages(getPage, pageSize, initialSize = pageSize) {
     }
   }, [loadPage, initialSize])
 
+  const sameOwner = page.owner === getPage
+  const items = sameOwner ? page.items : []
+  const nextCursor = sameOwner ? page.nextCursor : null
+  const meta = sameOwner ? page.meta : null
+  const error = sameOwner ? page.error : null
+
   return {
-    items, hasMore: Boolean(nextCursor), loading, error,
+    items, meta, hasMore: Boolean(nextCursor), loading: inFlight || (!sameOwner && !error), error,
     loadNextPage: () => loadPage(nextCursor, nextCursor ? pageSize : initialSize),
     removeItems: (predicate) => setPage((current) => ({
       ...current,

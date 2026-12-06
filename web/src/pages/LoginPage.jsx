@@ -4,6 +4,7 @@ import { AuthError, AuthLayout, AuthReceipt, AuthSubmit } from '../app/auth/Auth
 import { accountPage, readingDestination } from '../app/auth/reading-return.js'
 import { useAuth } from '../app/auth/use-auth.js'
 import { fieldError, useAccountAction } from '../data/useAccountAction.js'
+import { loginArt } from '../ui/authArt/login.js'
 import { CapsuleField } from '../ui/CapsuleField.jsx'
 import { PasswordField } from '../ui/PasswordField.jsx'
 
@@ -44,8 +45,11 @@ export function LoginPage({ studio = false }) {
   }
 
   return (
-    <AuthLayout title="登录映墨" first="进入" last="映墨">
-      {studio && <p className="auth-help">作者登录，进入写作后台。</p>}
+    <AuthLayout
+      title={studio ? '写作后台' : '登录'}
+      subtitle={studio ? '只有作者能进。' : '登录后可以看文章和照片。'}
+      art={loginArt}
+    >
       {state?.notice && <AuthReceipt>{state.notice}</AuthReceipt>}
       <form className="auth-form" onSubmit={submit} onChange={() => { if (error) clear() }} noValidate aria-busy={busy}>
         <CapsuleField
@@ -71,11 +75,15 @@ export function LoginPage({ studio = false }) {
         />
         <AuthError error={error} />
         <div className="auth-actions">
-          <Link to={accountPage('/forgot-password', next)}>忘记密码</Link>
+          <Link className="auth-text-link" to={accountPage('/forgot-password', next)}>忘记密码</Link>
           <AuthSubmit busy={busy} label="登录" pending="正在登录…" />
         </div>
       </form>
-      {!studio && <p className="auth-links">第一次来？<Link to={accountPage('/register', next)}>注册账号</Link></p>}
+      {!studio && (
+        <p className="auth-links">
+          第一次来？<Link className="auth-text-link" to={accountPage('/register', next)}>注册账号</Link>
+        </p>
+      )}
     </AuthLayout>
   )
 }

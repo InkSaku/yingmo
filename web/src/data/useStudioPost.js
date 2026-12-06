@@ -4,7 +4,6 @@ import {
   getStudioPost,
   publishStudioPost,
   saveStudioPost,
-  setContinuationChainVisibility,
   updateStudioMedia,
 } from '../api/studio.js'
 import {
@@ -31,12 +30,15 @@ function readyPost(post, offline, postType) {
   const baseline = studioPostForm(post, postType)
   const localForm = local ? { ...baseline, ...local.form } : null
   const recovered = Boolean(localForm && hasStudioPostChanges(post, localForm, local.uploads))
+  const conflict = Boolean(recovered && post && (local.baseVersion !== post.edit_version || local.createdAt !== post.created_at))
   return {
     post,
     form: recovered ? localForm : baseline,
     uploads: recovered ? pendingImages(post, local.uploads) : [],
     recovered,
-    conflict: Boolean(recovered && post && (local.baseVersion !== post.edit_version || local.createdAt !== post.created_at)),
+    conflict,
+    conflictServer: conflict ? post : null,
+    localSavedAt: recovered ? (local?.savedAt ?? null) : null,
   }
 }
 
@@ -48,6 +50,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
   const record = useRef(session.offline)
   const mounted = useRef(false)
   const flight = useRef(null)
+  const readingConflict = useRef(false)
   const mediaSeq = useRef(0)
   const freshMedia = useRef(new Map())
   const [loadError, setLoadError] = useState(null)
@@ -79,7 +82,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
       removeOfflineDraft(record.current)
       record.current = null
       if (mounted.current) setLocalAvailable(true)
-      return
+      return null
     }
     // Preserve the original base of a conflict until the author chooses a version.
     const base = next.conflict ? record.current?.data : null
@@ -96,6 +99,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
       record.current = stored
     }
     if (mounted.current) setLocalAvailable(Boolean(stored))
+    return stored?.data?.savedAt ?? null
   }, [session])
 
   useEffect(() => {
@@ -149,8 +153,8 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     const previous = current.current
     const partial = typeof fields === 'function' ? fields(previous.form) : fields
     const next = { ...previous, form: { ...previous.form, ...partial }, uploads: [...previous.uploads, ...images] }
-    remember(next)
-    show(next)
+    const savedAt = remember(next)
+    show({ ...next, localSavedAt: savedAt ?? previous.localSavedAt })
     if (!previous.conflict) setSaveError(null)
   }, [remember, show])
 
@@ -162,8 +166,8 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
       removedImageIds: [...previous.form.removedImageIds, id],
     }
     const next = { ...previous, form, uploads: previous.uploads.filter((image) => image.id !== id) }
-    remember(next)
-    show(next)
+    const savedAt = remember(next)
+    show({ ...next, localSavedAt: savedAt ?? previous.localSavedAt })
     if (!previous.conflict) setSaveError(null)
   }
 
@@ -174,9 +178,17 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     for (const field of Object.keys(form)) {
       if (preservedFields.has(field) || previous.form[field] !== submitted.form[field]) form[field] = previous.form[field]
     }
-    const next = { post: mergedPost, form, uploads: pendingImages(mergedPost, previous.uploads), recovered: false, conflict: false }
-    remember(next, { settled: true })
-    show(next)
+    const next = {
+      post: mergedPost,
+      form,
+      uploads: pendingImages(mergedPost, previous.uploads),
+      recovered: false,
+      conflict: false,
+      conflictServer: null,
+      localSavedAt: null,
+    }
+    const savedAt = remember(next, { settled: true })
+    show({ ...next, localSavedAt: savedAt })
     if (!previous.post && mounted.current) onPostAssigned(mergedPost.id)
   }, [mergeFreshMedia, onPostAssigned, remember, session.postType, show])
 
@@ -221,13 +233,6 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     return mergedPost
   }, [mergeFreshMedia, remember, session.postType, show])
 
-  const updateChainVisibility = useCallback(async (visibility) => {
-    const previous = current.current
-    if (!previous.post) return null
-    const { data } = await setContinuationChainVisibility(previous.post.id, visibility)
-    return syncPostFromServer(data)
-  }, [syncPostFromServer])
-
   const save = useCallback(async (mode = 'auto', slug, options = {}) => {
     if (flight.current) {
       if (mode === 'auto') return false
@@ -254,7 +259,8 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
           const { data, meta } = await createStudioDraft(session.draftKey, changes, session.postType)
           post = data
           if (meta?.replayed && hasStudioPostChanges(post, submitted.form, submitted.uploads, { skipInvalidSlug })) {
-            const next = { ...current.current, post: mergeFreshMedia(post, requestSeq), conflict: true }
+            const latestPost = mergeFreshMedia(post, requestSeq)
+            const next = { ...current.current, post: latestPost, conflict: true, conflictServer: latestPost }
             remember(next)
             show(next)
             if (mounted.current) onPostAssigned(post.id)
@@ -268,6 +274,11 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
           ...studioPostChanges(post, submitted.form, submitted.uploads, { skipInvalidSlug }),
           expected_version: post.edit_version,
         }
+        if (mode === 'manual' && post.published_at && post.post_type === 'article'
+          && post.continuation?.chain_posts?.length && 'visibility' in fields) {
+          fields.sync_chain_visibility = true
+          if (options.confirmWidenChain) fields.confirm_widen_chain = true
+        }
         const { data } = mode === 'publish'
           ? await publishStudioPost(post.id, {
               ...fields,
@@ -280,16 +291,18 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
       } catch (error) {
         if (post && (error.code === 'EDIT_CONFLICT' || error.code === 'AUTOSAVE_NOT_ALLOWED')) {
           // If a request committed before its response was lost, the server may already have this exact draft.
+          let latestServer = null
           try {
             const checkSeq = mediaSeq.current
             const { data } = await getStudioPost(post.id)
+            latestServer = mergeFreshMedia(data, checkSeq)
             const desired = mode === 'publish' && slug !== undefined ? { ...submitted.form, slug } : submitted.form
             if (!hasStudioPostChanges(data, desired, submitted.uploads, { skipInvalidSlug }) && (mode !== 'publish' || data.status === 'published')) {
               acknowledge(data, submitted, preserved, checkSeq)
               return true
             }
           } catch { /* Keep the local copy and let the author retry loading the server version. */ }
-          show({ ...current.current, conflict: true })
+          show({ ...current.current, conflict: true, conflictServer: latestServer })
         } else if (mounted.current) setSaveError(error)
         return false
       }
@@ -312,24 +325,37 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
 
   async function resolveConflict(keepLocal) {
     const previous = current.current
-    if (!previous.post || flight.current || saving) return false
+    const reviewed = previous.conflictServer
+    const choosing = keepLocal !== undefined
+    if (!previous.conflict || !previous.post || flight.current || readingConflict.current || !navigator.onLine) return false
+    if (choosing && !reviewed) return false
     const requestSeq = mediaSeq.current
+    readingConflict.current = true
     setSaving(true)
     setSaveError(null)
     try {
       const { data } = await getStudioPost(previous.post.id)
       if (!mounted.current) return false
       const latestPost = mergeFreshMedia(data, requestSeq)
+      if (!choosing || reviewed.edit_version !== latestPost.edit_version || reviewed.created_at !== latestPost.created_at) {
+        show({ ...current.current, conflictServer: latestPost })
+        if (choosing) setSaveError({ message: '服务器版本再次更新，请核对两个版本后再选择。' })
+        return false
+      }
       const next = keepLocal
-        ? { ...current.current, post: latestPost, conflict: false }
+        ? { ...current.current, post: latestPost, conflict: false, conflictServer: null }
         : readyPost(latestPost, null, session.postType)
       remember(next)
       show(next)
       return true
     } catch (error) {
-      if (mounted.current) setSaveError(error)
+      if (mounted.current) {
+        show({ ...current.current, conflictServer: null })
+        setSaveError(error)
+      }
       return false
     } finally {
+      readingConflict.current = false
       if (mounted.current) setSaving(false)
     }
   }
@@ -356,7 +382,6 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     updateMedia,
     applyContinuation,
     replacePostFromServer,
-    updateChainVisibility,
     resolveConflict,
   }
 }

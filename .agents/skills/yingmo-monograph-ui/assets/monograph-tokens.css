@@ -1,0 +1,181 @@
+/* ==========================================================================
+   monograph-tokens.css —— 映墨第三代 Monograph UI 标准令牌与零框原子基元母本
+   供单文件原型直接引入，亦作为正式升级 web/src/styles/ 各公开页样式的基准字典。
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+  --mono-paper: #fbfaf6;
+  --mono-elevated: #f5f3ec;
+  --mono-darkroom: #0c0b09;
+  --mono-ink: #121210;
+  --mono-body: #33312c;
+  --mono-muted: #5d5950;
+  --mono-faint: #736e64;
+  --mono-slash: rgb(18 18 16 / 34%);
+  --mono-hairline: rgb(18 18 16 / 9%);
+  --mono-hairline-strong: rgb(18 18 16 / 18%);
+  --mono-on-photo: #f5f1e8;
+  --mono-danger: #992b22;
+  --mono-spine-shadow: linear-gradient(to right, rgb(18 18 16 / 3.8%) 0%, rgb(18 18 16 / 1.2%) 38%, transparent 100%);
+  --mono-spine-line: rgb(18 18 16 / 8%);
+  --mono-sheet-shadow: 0 20px 48px rgb(18 18 16 / 14%), 0 2px 8px rgb(18 18 16 / 6%);
+
+  --mono-serif: 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', Georgia, serif;
+  --mono-num: 'Instrument Serif', Georgia, serif;
+  --mono-code: 'IBM Plex Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+  --mono-sans: 'Plus Jakarta Sans', 'PingFang SC', 'HarmonyOS Sans SC', system-ui, sans-serif;
+
+  --mono-gutter: clamp(20px, 4.2vw, 56px);
+  --mono-max: 1320px;
+  --mono-header-h: 56px;
+  --mono-ease-paper: cubic-bezier(.22, 1, .36, 1);
+  --mono-ease-lens: cubic-bezier(.16, 1, .3, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --mono-paper: #141413;
+  --mono-elevated: #1c1c1a;
+  --mono-ink: #f2efe6;
+  --mono-body: #d0cbc0;
+  --mono-muted: #a59f92;
+  --mono-faint: #8b8579;
+  --mono-slash: rgb(242 239 230 / 32%);
+  --mono-hairline: rgb(242 239 230 / 10%);
+  --mono-hairline-strong: rgb(242 239 230 / 22%);
+  --mono-danger: #ec8879;
+  --mono-spine-shadow: linear-gradient(to right, rgb(0 0 0 / 28%) 0%, transparent 100%);
+  --mono-spine-line: rgb(242 239 230 / 9%);
+  --mono-sheet-shadow: 0 24px 56px rgb(0 0 0 / 62%), 0 0 0 1px rgb(242 239 230 / 12%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --mono-paper: #141413;
+    --mono-elevated: #1c1c1a;
+    --mono-ink: #f2efe6;
+    --mono-body: #d0cbc0;
+    --mono-muted: #a59f92;
+    --mono-faint: #8b8579;
+    --mono-slash: rgb(242 239 230 / 32%);
+    --mono-hairline: rgb(242 239 230 / 10%);
+    --mono-hairline-strong: rgb(242 239 230 / 22%);
+    --mono-danger: #ec8879;
+    --mono-spine-shadow: linear-gradient(to right, rgb(0 0 0 / 28%) 0%, transparent 100%);
+    --mono-spine-line: rgb(242 239 230 / 9%);
+    --mono-sheet-shadow: 0 24px 56px rgb(0 0 0 / 62%), 0 0 0 1px rgb(242 239 230 / 12%);
+  }
+}
+
+/* 三阶动作按钮 */
+.mono-btn-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 40px;
+  padding: 0 22px;
+  border: 1px solid var(--mono-ink);
+  border-radius: 0;
+  background: var(--mono-ink);
+  color: var(--mono-paper);
+  font-family: var(--mono-serif);
+  font-size: .85rem;
+  font-weight: 400;
+  letter-spacing: .06em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity .18s ease;
+}
+
+.mono-btn-solid--on-photo {
+  border-color: #f5f1e8;
+  background: #f5f1e8;
+  color: #121210;
+}
+
+.mono-btn-line {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--mono-hairline-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--mono-ink);
+  font-family: var(--mono-serif);
+  font-size: .85rem;
+  font-weight: 300;
+  letter-spacing: .05em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .18s ease;
+}
+
+.mono-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 38px;
+  font-family: var(--mono-serif);
+  font-size: .85rem;
+  font-weight: 300;
+  color: var(--mono-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--mono-hairline-strong);
+  text-underline-offset: .28em;
+  white-space: nowrap;
+  transition: color .18s ease, text-decoration-color .18s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mono-btn-solid:hover { opacity: .84; }
+  .mono-btn-line:hover { border-color: var(--mono-ink); }
+  .mono-link:hover { color: var(--mono-ink); text-decoration-color: var(--mono-ink); }
+}
+
+/* 多段非线性实拍暗角 */
+.mono-photo-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom,
+      rgb(10 9 7 / 56%) 0%,
+      rgb(10 9 7 / 20%) 14%,
+      transparent 28%),
+    linear-gradient(to top,
+      rgb(10 9 7 / 88%) 0%,
+      rgb(10 9 7 / 62%) 18%,
+      rgb(10 9 7 / 24%) 38%,
+      transparent 62%);
+}
+
+/* 书末安静版记 */
+.mono-colophon {
+  padding-block-start: 20px;
+  border-block-start: 1px solid var(--mono-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  font-family: var(--mono-serif);
+  font-size: .78rem;
+  font-weight: 300;
+  color: var(--mono-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mono-btn-solid,
+  .mono-btn-line,
+  .mono-link {
+    transition: none;
+  }
+}

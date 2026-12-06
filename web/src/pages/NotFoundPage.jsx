@@ -1,38 +1,39 @@
-import { useRef } from 'react'
-import { Link } from 'react-router-dom'
+import '@fontsource/noto-serif-sc/300.css'
+import { Link, useLocation } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
 import { useAuth } from '../app/auth/use-auth.js'
-import notFoundArt from '../assets/illustration/not-found.jpg'
-import { useReveal, useSettle } from '../motion/usePaperMotion.js'
-import { InkArrow } from '../ui/InkArrow.jsx'
-import '../styles/not-found.css'
+import { StatusArt } from '../ui/StatusArt.jsx'
+import { notFoundArt } from '../ui/statusArt/notFound.js'
+import '../styles/status-pages.css'
 
 export function NotFoundPage() {
-  const root = useRef(null)
   const { status } = useAuth()
-  useSettle(root)
-  useReveal(root)
+  const { pathname } = useLocation()
 
   return (
-    <div className="paper" ref={root}>
+    <div className="paper status-shell">
       <Header navigation />
-      <main id="main" tabIndex={-1} className="ps-container status-page not-found-page">
-        <div className="not-found-copy settle">
-          <h1 className="ps-page-title">404</h1>
-          <p className="ps-body">这一页出去走走了。</p>
-          <p className="ps-body ps-muted not-found-hint">地址可能写错了，或者这篇内容还没有公开。</p>
-          <div className="not-found-actions">
-            <Link className="wood-cta" to="/">
-              <span>返回首页</span>
-              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
-            </Link>
-            {status === 'authenticated' && <Link className="status-link" to="/posts">去读文章</Link>}
+      <main id="main" tabIndex={-1} className="status-spread-main">
+        <section className="status-spread" aria-labelledby="not-found-heading">
+          <div className="status-art-col">
+            <StatusArt art={notFoundArt} />
           </div>
-        </div>
-        <figure className="not-found-art ps-reveal">
-          <img src={notFoundArt} alt="一本摊开的书，撕下的一页变成背着小包走路的纸人"
-            width="1600" height="900" decoding="async" />
-        </figure>
+          <div className="status-copy-col">
+            <p className="status-kicker">{pathname}</p>
+            <p className="status-code">404</p>
+            <h1 id="not-found-heading" className="status-heading status-heading--sub">没有这一页。</h1>
+            <p className="status-desc">地址可能写错了，或者这篇还没公开。</p>
+            <div className="status-actions">
+              <Link className="status-btn-solid" to="/">
+                <span>返回首页</span>
+                <span className="status-btn-arrow" aria-hidden="true">→</span>
+              </Link>
+              {status === 'authenticated' && (
+                <Link className="status-link" to="/posts">去读文章</Link>
+              )}
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   )

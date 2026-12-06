@@ -102,7 +102,10 @@ async function send(path, { body, headers: customHeaders, redirect = "error", re
     if (!response.headers.get("Content-Type")?.startsWith("image/")) {
       throw new ApiError("服务器返回了无法识别的图片。", { code: "UNEXPECTED_RESPONSE", requestId: headerRequestId });
     }
-    return { data: await response.blob(), meta: null, requestId: headerRequestId };
+    return { data: await response.blob(), headers: response.headers, meta: null, requestId: headerRequestId };
+  }
+  if (response.ok && responseType === "blob") {
+    return { data: await response.blob(), headers: response.headers, meta: null, requestId: headerRequestId };
   }
   const payload = await response.json().catch(() => null);
   const requestId = payload?.request_id ?? headerRequestId;

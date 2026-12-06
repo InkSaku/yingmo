@@ -1,55 +1,107 @@
-import { useMemo } from 'react'
-import proofEmptyArt from '../assets/illustration/studio-proof-empty.webp'
-import { renderMarkdown } from '../content/MarkdownContent.jsx'
+import { useMemo, useRef, useState } from 'react'
+import { ArticlePhotoCaption, renderMarkdown } from '../content/MarkdownContent.jsx'
+import { applyLayout, diagramBlocks } from '../content/studioDiagramBlocks.js'
+import { StudioDiagram } from './StudioDiagram.jsx'
+import { dateLabel } from '../data/feedFormat.js'
 import { useStudioPreview } from '../data/useStudioPreview.js'
 import { StudioImage } from '../media/StudioImage.jsx'
+import { ContinuationSource } from './ContinuationViews.jsx'
+import { FolioMark } from './FolioMark.jsx'
+import { StudioPreviewLocate } from './StudioPreviewLocate.jsx'
 
-export function StudioPreview({ form, post, media, cover, online, stats }) {
-  const { html, message } = useStudioPreview(form, post, online)
+const PROOF_SIZES = [
+  { id: 'sm', label: '小' },
+  { id: 'md', label: '中' },
+  { id: 'lg', label: '大' },
+]
+
+export function StudioPreview({ edit, form, post, media, cover, online, stats, isNarrow = false, onLocate }) {
+  const { html, isCurrent, message, pending, retry } = useStudioPreview(form, post, online)
+  const [proofSize, setProofSize] = useState('md')
+  const headingRef = useRef(null)
+  const proofRef = useRef(null)
   const title = form.title.trim()
-  const { content } = useMemo(() => renderMarkdown({ html, title, media, cover, imageComponent: StudioImage }),
-    [html, title, media, cover])
+  const summary = post?.summary?.trim()
+  const editableBody = isCurrent ? form.body : null
+  const { content, lead, coverPlate, plateCount } = useMemo(() => renderMarkdown({
+    html, title, media, cover, imageComponent: StudioImage, articleLayout: true, promoteLead: !summary,
+    diagramRenderer(count) {
+      if (!count || !edit) return
+      if (editableBody === null) return (code, index, key) => <StudioDiagram key={key + code} source={code} />
+      const blocks = diagramBlocks(editableBody)
+      if (blocks.length !== count) return
+      return (code, index, key) => {
+        const block = blocks[index]
+        const apply = settings => edit(current => current.body === editableBody
+          ? { body: applyLayout(current.body, block, settings) } : {})
+        return <StudioDiagram key={key + code} source={code} onApply={block?.source === code ? apply : null} />
+      }
+    },
+  }), [html, title, media, cover, summary, edit, editableBody])
   const plain = form.content_format === 'plain'
+  const source = form.body.replace(/\r\n?/g, '\n')
+  const category = post?.category?.id === form.category_id ? post?.category?.name : undefined
   const hasText = Boolean(form.body.trim())
   const isEmpty = !title && !hasText && !cover
   const place = form.show_location ? [form.location.trim(), post?.mood].filter(Boolean).join(' · ') : ''
-  const meta = [
-    post?.status === 'published' ? '已发布' : '草稿校样',
-    stats?.readingMinutes ? `约 ${stats.readingMinutes} 分钟阅读` : '',
-    place,
-  ].filter(Boolean).join(' · ')
+  const dayText = post?.published_at ? dateLabel(post.published_at) : (post?.updated_at ? dateLabel(post.updated_at) : '')
+  const kicker = [dayText, category, place].filter(Boolean).join(' · ')
 
   return (
-    <section className="canvas-proof" aria-labelledby="studio-preview-label">
+    <div className="canvas-proof" ref={proofRef}>
       <div className="canvas-proof-head">
-        <h2 id="studio-preview-label" className="canvas-proof-eyebrow">校样</h2>
-        {message
-          ? <p role="status" className="canvas-proof-status">{message}</p>
-          : !isEmpty && <span className="canvas-proof-hint">{plain ? '纯文本' : '宋体 · 阅读版式'}</span>}
+        <h2 ref={headingRef} tabIndex={-1} id="studio-preview-label" className="canvas-proof-eyebrow">
+          预览
+        </h2>
+        <div className="canvas-proof-controls">
+          <div className="proof-size-seg" role="group" aria-label="校样字号">
+            {PROOF_SIZES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={proofSize === item.id}
+                onClick={() => setProofSize(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          {stats?.readingMinutes > 0 && <span className="canvas-proof-hint">约 {stats.readingMinutes} 分钟</span>}
+        </div>
       </div>
+
+      {message && (pending && html ? (
+        <p role="status" className="ps-sr-only">{message}</p>
+      ) : (
+        <div className="canvas-proof-feedback">
+          <p role="status" className="canvas-proof-status">{message}</p>
+          {retry && (
+            <button type="button" className="lp-btn is-sm" onClick={() => {
+              headingRef.current?.focus({ preventScroll: true })
+              retry()
+            }}>
+              重试
+            </button>
+          )}
+        </div>
+      ))}
 
       {isEmpty ? (
         <div className="canvas-proof-empty">
-          <figure className="studio-preview-empty-art">
-            <img
-              src={proofEmptyArt}
-              alt="一把手工油墨滚筒停在纸面中央，蓝底字符滚轴正将墨迹顺势展成摊开的书页"
-              width="960"
-              height="720"
-              decoding="async"
-            />
-          </figure>
-          <p className="studio-preview-empty-title">校样在这里落字</p>
-          <p className="studio-preview-empty-copy ps-muted">在左侧写下标题或正文，这里会按阅读页版式实时呈现。</p>
+          <p className="studio-preview-empty-title">校样尚未落字</p>
+          <p className="studio-preview-empty-copy ps-muted">
+            {isNarrow
+              ? '切回「写作」写下标题或正文。'
+              : '左边写，右边显示读者看到的样子。'}
+          </p>
+          <FolioMark className="lp-folio-mark" />
         </div>
       ) : (
-        <div className="studio-preview-inner">
-          {(title || place || stats?.readingMinutes > 0) && (
-            <header className="studio-preview-front">
-              {meta && <p className="studio-preview-meta ps-muted">{meta}</p>}
-              {title && <h3 className="studio-preview-title" data-long={title.length > 48 || undefined}>{title}</h3>}
-            </header>
-          )}
+        <div className="studio-preview-inner" data-size={proofSize}>
+          {kicker && <p className="studio-preview-kicker">{kicker}</p>}
+          {title && <h3 className="studio-preview-title" data-long={title.length > 26 || undefined}>{title}</h3>}
+          {summary ? <p className="studio-preview-lead">{summary}</p>
+            : lead && <div className="studio-preview-lead" data-studio-preview-source>{lead}</div>}
           {cover && (
             <figure
               className="studio-preview-cover"
@@ -57,14 +109,22 @@ export function StudioPreview({ form, post, media, cover, online, stats }) {
               data-portrait={(!cover.is_illustration && cover.height > cover.width) || undefined}
             >
               <StudioImage media={cover} />
-              {cover.caption && <figcaption>{cover.caption}</figcaption>}
+              <ArticlePhotoCaption media={cover} plate={coverPlate} total={plateCount} />
             </figure>
           )}
           {hasText && (plain
-            ? <p className="studio-preview-plain">{form.body}</p>
-            : <div className="markdown-content studio-preview-prose">{content}</div>)}
+            ? <p className="studio-preview-plain" data-studio-preview-source>{source}</p>
+            : <div className="markdown-content article-prose studio-preview-prose" data-studio-preview-source>{content}</div>)}
+          <ContinuationSource post={post} preview />
+          <footer className="studio-preview-colophon" aria-hidden="true">
+            <span>映墨 · 预览</span>
+            <FolioMark className="lp-folio-mark" />
+          </footer>
         </div>
       )}
-    </section>
+      {onLocate && hasText && (plain || (isCurrent && html)) && (
+        <StudioPreviewLocate rootRef={proofRef} source={source} plain={plain} html={html} onLocate={onLocate} />
+      )}
+    </div>
   )
 }

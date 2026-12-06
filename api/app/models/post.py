@@ -147,6 +147,17 @@ class Post(db.Model):
         return data
 
 
+class ArticlePin(db.Model):
+    __tablename__ = "article_pins"
+    __table_args__ = (
+        db.CheckConstraint("position BETWEEN 1 AND 3", name="ck_article_pins_position"),
+        db.UniqueConstraint("post_id", name="uq_article_pins_post"),
+    )
+
+    position = db.Column(db.Integer, primary_key=True, autoincrement=False)
+    post_id = db.Column(db.Integer, db.ForeignKey("posts.id", ondelete="CASCADE"), nullable=False)
+
+
 class ArticleSlug(db.Model):
     __tablename__ = "article_slugs"
     __table_args__ = (

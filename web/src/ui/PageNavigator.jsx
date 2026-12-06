@@ -34,22 +34,22 @@ export function PageNavigator({
   hasNext = false,
   hasPrevious = page > 1,
   pageHref,
+  linkState,
   onPageChange,
   disabled = false,
   label = '分页导航',
   className = '',
 }) {
-  const safeTotalPages = Math.max(totalPages || 0, hasNext ? page + 1 : page)
-  if (safeTotalPages <= 1 && !hasPrevious && !hasNext) return null
+  if (totalPages <= 1 || page < 1 || page > totalPages) return null
 
-  const slots = buildPageSlots(page, safeTotalPages)
-  const canPrev = !disabled && (hasPrevious || page > 1)
-  const canNext = !disabled && (hasNext || page < safeTotalPages)
+  const slots = buildPageSlots(page, totalPages)
+  const canPrev = !disabled && hasPrevious && page > 1
+  const canNext = !disabled && hasNext && page < totalPages
 
   function renderNavControl(targetPage, content, isEnabled, extraClass = '', ariaLabel = undefined) {
     if (!isEnabled) {
       return (
-        <span className={`wood-tool-btn wood-save-btn page-nav-btn ${extraClass}`.trim()} aria-disabled="true" aria-label={ariaLabel}>
+        <span className={`wood-tool-btn page-nav-btn ${extraClass}`.trim()} aria-disabled="true" aria-label={ariaLabel}>
           {content}
         </span>
       )
@@ -57,10 +57,11 @@ export function PageNavigator({
     if (pageHref) {
       return (
         <Link
-          className={`wood-tool-btn wood-save-btn page-nav-btn ${extraClass}`.trim()}
+          className={`wood-tool-btn page-nav-btn ${extraClass}`.trim()}
           to={pageHref(targetPage)}
+          state={linkState}
           aria-label={ariaLabel}
-          onClick={() => onPageChange?.(targetPage)}
+          onClick={(event) => onPageChange?.(targetPage, event)}
         >
           {content}
         </Link>
@@ -69,9 +70,9 @@ export function PageNavigator({
     return (
       <button
         type="button"
-        className={`wood-tool-btn wood-save-btn page-nav-btn ${extraClass}`.trim()}
+        className={`wood-tool-btn page-nav-btn ${extraClass}`.trim()}
         aria-label={ariaLabel}
-        onClick={() => onPageChange?.(targetPage)}
+        onClick={(event) => onPageChange?.(targetPage, event)}
       >
         {content}
       </button>
@@ -90,49 +91,57 @@ export function PageNavigator({
         'page-nav-prev',
       )}
 
-      <div className="page-nav-numbers" aria-label={`共 ${safeTotalPages} 页，当前第 ${page} 页`}>
-        {slots.map((slot) => {
-          if (typeof slot === 'string') {
-            return <span key={slot} className="page-nav-gap" aria-hidden="true">…</span>
-          }
-          const isCurrent = slot === page
-          if (isCurrent) {
+      <div className="page-nav-center">
+        <div className="page-nav-numbers" role="group" aria-label={`共 ${totalPages} 页，当前第 ${page} 页`}>
+          {slots.map((slot) => {
+            if (typeof slot === 'string') {
+              return <span key={slot} className="page-nav-gap" aria-hidden="true">…</span>
+            }
+            const isCurrent = slot === page
+            if (isCurrent) {
+              return (
+                <span key={slot} className="page-nav-num is-current" aria-current="page">
+                  {slot}
+                </span>
+              )
+            }
+            if (pageHref && !disabled) {
+              return (
+                <Link
+                  key={slot}
+                  className="page-nav-num"
+                  to={pageHref(slot)}
+                  state={linkState}
+                  aria-label={`第 ${slot} 页`}
+                  onClick={(event) => onPageChange?.(slot, event)}
+                >
+                  {slot}
+                </Link>
+              )
+            }
             return (
-              <span key={slot} className="page-nav-num is-current" aria-current="page">
-                {slot}
-              </span>
-            )
-          }
-          if (pageHref) {
-            return (
-              <Link
+              <button
                 key={slot}
+                type="button"
                 className="page-nav-num"
-                to={pageHref(slot)}
+                disabled={disabled}
                 aria-label={`第 ${slot} 页`}
-                onClick={() => onPageChange?.(slot)}
+                onClick={(event) => onPageChange?.(slot, event)}
               >
                 {slot}
-              </Link>
+              </button>
             )
-          }
-          return (
-            <button
-              key={slot}
-              type="button"
-              className="page-nav-num"
-              disabled={disabled}
-              aria-label={`第 ${slot} 页`}
-              onClick={() => onPageChange?.(slot)}
-            >
-              {slot}
-            </button>
-          )
-        })}
+          })}
+        </div>
+
+        {total > 0 && (
+          <span className="page-nav-total" aria-live="polite">共 {total} 条</span>
+        )}
       </div>
 
       <span className="page-nav-compact" aria-live="polite">
-        第 {page} / {safeTotalPages} 页{total > 0 ? ` · ${total} 条` : ''}
+        <span>{page} / {totalPages} 页</span>
+        {total > 0 && <span className="page-nav-compact-total"> · {total} 条</span>}
       </span>
 
       {renderNavControl(

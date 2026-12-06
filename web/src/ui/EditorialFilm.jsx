@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { InkArrow } from './InkArrow.jsx'
+import { StudioInkMark } from './StudioInkMarks.jsx'
 
 const FILM_DURATION = 15.5
 const FILM_CHAPTERS = [
@@ -30,12 +31,14 @@ export function EditorialFilm({
   readingLink,
   signedIn,
   embedded = false,
+  scrollOnOpen = false,
   onCloseFilm,
 }) {
   const rootRef = useRef(null)
   const stageRef = useRef(null)
   const videoRef = useRef(null)
   const playCoverBtnRef = useRef(null)
+  const playbackButtonRef = useRef(null)
   const timeRef = useRef(null)
   const segFillRefs = useRef([])
 
@@ -138,6 +141,18 @@ export function EditorialFilm({
     setExpanded(false)
     requestAnimationFrame(() => playCoverBtnRef.current?.focus())
   }, [embedded, onCloseFilm, stopRaf])
+
+  useLayoutEffect(() => {
+    if (!embedded) return
+    const playback = playbackButtonRef.current
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    playback?.focus({ preventScroll: true })
+    if (scrollOnOpen) {
+      rootRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'instant' : 'smooth' })
+    } else {
+      playback?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    }
+  }, [embedded, scrollOnOpen])
 
   useEffect(() => {
     if (!embedded) return undefined
@@ -364,8 +379,9 @@ export function EditorialFilm({
                 <InkArrow size={13} />
               </Link>
             )}
-            <button type="button" className="reel-btn" onClick={closeFilm}>
-              {embedded ? '返回黑盒 ×' : '关闭 ×'}
+            <button type="button" className="wood-mini-btn reel-btn reel-btn--close" onClick={closeFilm}>
+              <span>{embedded ? '返回黑盒' : '关闭'}</span>
+              <StudioInkMark name="close" size={18} />
             </button>
           </div>
         </div>
@@ -417,8 +433,9 @@ export function EditorialFilm({
 
         <div className="reel-deck">
           <button
+            ref={playbackButtonRef}
             type="button"
-            className="reel-btn"
+            className="wood-mini-btn reel-btn"
             onClick={togglePlay}
           >
             {playing ? '暂停' : ended ? '重播' : '播放'}
@@ -452,7 +469,7 @@ export function EditorialFilm({
 
           <div className="reel-meta">
             <span className="reel-time" ref={timeRef}>0:00 / 0:15</span>
-            <button type="button" className="reel-btn" onClick={toggleMuted}>
+            <button type="button" className="wood-mini-btn reel-btn" onClick={toggleMuted}>
               {muted ? '声音：关' : '声音：开'}
             </button>
           </div>

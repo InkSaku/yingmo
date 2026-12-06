@@ -3,9 +3,8 @@ import { continuationGapLabel, continuationLabel } from '../data/continuations.j
 import { dateLabel } from '../data/feedFormat.js'
 import { linkContinuation, unlinkContinuation, useContinuationCandidates } from '../data/useContinuations.js'
 import { Dialog } from './ExtraControls.jsx'
-import { InkArrow } from './InkArrow.jsx'
 import { State } from './Primitives.jsx'
-import { StudioInkMark } from './StudioInkMarks.jsx'
+import { StudioEditorMark } from './StudioEditorMark.jsx'
 
 function ContinuationLinkSession({ post, onUpdated, onClose }) {
   const searchId = useId()
@@ -16,7 +15,7 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [attempt, setAttempt] = useState(0)
-  const [selected, setSelected] = useState(null)
+  const [selectedId, setSelectedId] = useState(null)
   const [widen, setWiden] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -31,24 +30,40 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
     page,
     attempt,
   })
+  const selected = results.rows.find((item) => item.id === selectedId && !item.continues)
+
+  function clearSelection() {
+    setSelectedId(null)
+    setWiden(null)
+    setError('')
+  }
 
   function switchDirection(next) {
     if (next === direction || busy) return
     setDirection(next)
     setQuery('')
     setPage(1)
-    setSelected(null)
-    setWiden(null)
-    setError('')
+    clearSelection()
     setNotice('')
+  }
+
+  function handleDirectionKeyDown(event) {
+    if (!busy && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault()
+      event.currentTarget.querySelector('[role="tab"][aria-selected="false"]')?.focus()
+      switchDirection(direction === 'earlier' ? 'later' : 'earlier')
+    }
   }
 
   function updateQuery(next) {
     setQuery(next)
     setPage(1)
-    setSelected(null)
-    setWiden(null)
-    setError('')
+    clearSelection()
+  }
+
+  function changePage(next) {
+    setPage(next)
+    clearSelection()
   }
 
   function gapTo(item) {
@@ -113,7 +128,8 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
       dismissible={!busy}
       onClose={onClose}
       title="系列接续"
-      icon={<span className="studio-dialog-plate"><StudioInkMark name="link" size={20} /></span>}
+      icon={<span className="studio-dialog-plate"><StudioEditorMark name="link" size={15} /></span>}
+      closeIcon={<StudioEditorMark name="close" size={15} />}
       className="studio-dialog continuation-link-dialog"
     >
       <div className="continuation-dialog-body">
@@ -124,21 +140,23 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
         </p>
 
         {!isDraft && (
-          <div className="wood-seg continuation-mode-tabs" role="tablist" aria-label="选择接续方向">
+          <div className="lp-seg continuation-mode-tabs" role="tablist" aria-label="选择接续方向" onKeyDown={handleDirectionKeyDown}>
             <button
               type="button"
-              className="wood-seg-btn"
+              className="lp-seg-btn"
               role="tab"
               aria-selected={direction === 'earlier'}
+              tabIndex={direction === 'earlier' ? 0 : -1}
               onClick={() => switchDirection('earlier')}
             >
               之前写的
             </button>
             <button
               type="button"
-              className="wood-seg-btn"
+              className="lp-seg-btn"
               role="tab"
               aria-selected={direction === 'later'}
+              tabIndex={direction === 'later' ? 0 : -1}
               onClick={() => switchDirection('later')}
             >
               之后写的
@@ -152,7 +170,7 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
           <div className="continuation-binding-card">
             <div className="continuation-binding-diagram">
               <div className="continuation-node">
-                <span className="continuation-node-tag is-source">前篇</span>
+                <span className="lp-stamp continuation-node-tag is-source">前篇</span>
                 <strong className={source.state === 'available' ? 'continuation-node-title' : 'continuation-node-title is-unavailable'}>
                   {source.state === 'available' ? continuationLabel(source) : '原文章已不在'}
                 </strong>
@@ -161,11 +179,11 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
               <div className="continuation-spine" aria-hidden="true">
                 <span className="continuation-spine-line" />
                 <span className="continuation-spine-rivet" />
-                <span className="continuation-spine-arrow"><InkArrow direction="down" size={14} /></span>
+                <span className="continuation-spine-arrow"><StudioEditorMark name="chevron" size={13} /></span>
               </div>
 
               <div className="continuation-node">
-                <span className="continuation-node-tag is-current">本篇</span>
+                <span className="lp-stamp is-solid continuation-node-tag is-current">本篇</span>
                 <strong className="continuation-node-title">{currentTitle}</strong>
               </div>
             </div>
@@ -176,38 +194,38 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
               </small>
               <button
                 type="button"
-                className="wood-tool-btn wood-tool-btn--danger"
+                className="lp-btn is-sm is-danger"
                 disabled={busy}
                 onClick={removeLink}
               >
-                <StudioInkMark name="unlink" size={18} />
+                <StudioEditorMark name="unlink" size={14} />
                 <span>{busy ? '正在取消…' : '取消接续'}</span>
               </button>
             </div>
           </div>
         ) : (
           <>
-            <div className="continuation-search-box">
+            <div className="lp-search-wrap continuation-search-wrap">
               <label htmlFor={searchId} className="ps-sr-only">查找文章</label>
-              <span className="continuation-search-icon" aria-hidden="true">
-                <StudioInkMark name="search" size={18} />
-              </span>
+              <StudioEditorMark name="search" size={14} />
               <input
                 id={searchId}
                 type="search"
                 maxLength={100}
                 value={query}
+                disabled={busy}
                 placeholder="按标题或正文搜索文章…"
                 onChange={(event) => updateQuery(event.target.value)}
               />
               {query && (
                 <button
                   type="button"
-                  className="continuation-search-clear"
+                  className="lp-search-clear"
                   aria-label="清空搜索"
+                  disabled={busy}
                   onClick={() => updateQuery('')}
                 >
-                  ×
+                  <StudioEditorMark name="close" size={13} />
                 </button>
               )}
             </div>
@@ -217,7 +235,7 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
             {results.error && (
               <div className="continuation-load-error">
                 <State kind="error">{results.error}</State>
-                <button type="button" className="wood-tool-btn wood-save-btn" onClick={() => setAttempt((value) => value + 1)}>
+                <button type="button" className="lp-btn is-sm" onClick={() => setAttempt((value) => value + 1)}>
                   重试
                 </button>
               </div>
@@ -240,20 +258,22 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
                       disabled={Boolean(taken) || busy}
                       aria-pressed={isSelected}
                       onClick={() => {
-                        setSelected(item)
+                        setSelectedId(item.id)
                         setWiden(null)
                         setError('')
                         setNotice('')
                       }}
                     >
-                      <span className="continuation-check" aria-hidden="true">
-                        {isSelected ? '✓' : (taken ? '—' : '')}
-                      </span>
+                      <span
+                        className="continuation-check"
+                        data-state={isSelected ? 'selected' : (taken ? 'taken' : 'idle')}
+                        aria-hidden="true"
+                      />
                       <span className="continuation-result-body">
                         <span className="continuation-result-head">
                           <strong>{continuationLabel(item)}</strong>
                           {item.visibility === 'private' && (
-                            <small className="continuation-private-tag">仅自己</small>
+                            <span className="lp-stamp">仅自己</span>
                           )}
                         </span>
                         <span className="continuation-result-facts">{facts}</span>
@@ -275,30 +295,30 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
               <nav className="continuation-pagination" aria-label="候选文章分页">
                 <button
                   type="button"
-                  className="wood-tool-btn wood-save-btn"
+                  className="lp-btn is-sm"
                   disabled={!results.pagination.has_previous || busy}
-                  onClick={() => setPage((value) => value - 1)}
+                  onClick={() => changePage(page - 1)}
                 >
-                  <InkArrow direction="left" size={13} />
+                  <StudioEditorMark name="left" size={13} />
                   <span>上一页</span>
                 </button>
                 <span className="continuation-page-count">{page} / {results.pagination.total_pages}</span>
                 <button
                   type="button"
-                  className="wood-tool-btn wood-save-btn"
+                  className="lp-btn is-sm"
                   disabled={!results.pagination.has_next || busy}
-                  onClick={() => setPage((value) => value + 1)}
+                  onClick={() => changePage(page + 1)}
                 >
                   <span>下一页</span>
-                  <InkArrow direction="right" size={13} />
+                  <StudioEditorMark name="right" size={13} />
                 </button>
               </nav>
             )}
 
             {selected && (
               <div className="continuation-selection-summary">
-                <span className="studio-row-plate" aria-hidden="true">
-                  <StudioInkMark name="continue" size={16} />
+                <span className="lp-row-plate" aria-hidden="true">
+                  <StudioEditorMark name="continue" size={14} />
                 </span>
                 <p>
                   {direction === 'earlier'
@@ -308,7 +328,7 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
               </div>
             )}
 
-            {widen && (
+            {selected && widen && (
               <div className="studio-chain-warning" role="alert">
                 <p>接上后，下面这些仅自己可见的文章也会一并公开：</p>
                 <ul>
@@ -322,13 +342,13 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
         {error && <State kind="error">{error}</State>}
 
         <div className="studio-dialog-actions">
-          <button type="button" className="wood-tool-btn wood-save-btn" disabled={busy} onClick={onClose}>
+          <button type="button" className="lp-btn" disabled={busy} onClick={onClose}>
             {blocked ? '关闭' : '取消'}
           </button>
           {!blocked && (
-            <button type="button" className="wood-cta" disabled={!selected || busy} onClick={submitLink}>
+            <button type="button" className="lp-cta" disabled={!selected || busy} onClick={submitLink}>
               <span>{busy ? '正在接上…' : widen ? '确认公开并接上' : '接上'}</span>
-              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
+              <StudioEditorMark name="right" size={14} />
             </button>
           )}
         </div>

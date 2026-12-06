@@ -1,0 +1,267 @@
+/* 接着写 · 正文下方原帖预览卡与篇末后续目录（Monograph UI 零圆角单色纸签语法） */
+
+.continuation-source {
+  margin-block-start: clamp(32px, 4.4vw, 48px);
+  font-family: var(--mono-serif);
+}
+
+.continuation-quote {
+  display: block;
+  padding: clamp(16px, 2.3vw, 22px) clamp(18px, 2.7vw, 26px);
+  border: 1px solid var(--mono-hairline-strong);
+  border-radius: 0;
+  background: var(--mono-elevated);
+  color: var(--mono-ink);
+  text-decoration: none;
+  transition:
+    border-color .22s var(--mono-ease-paper),
+    background-color .22s var(--mono-ease-paper);
+}
+
+.continuation-quote:focus-visible {
+  outline: 1.5px solid var(--mono-ink);
+  outline-offset: 3px;
+  border-radius: 0;
+}
+
+.continuation-quote.is-unavailable {
+  border-color: var(--mono-hairline);
+  color: var(--mono-muted);
+  font-size: .84rem;
+  line-height: 1.6;
+}
+
+.continuation-quote.is-unavailable p {
+  margin: 0;
+}
+
+.continuation-quote-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block-end: 10px;
+  margin-block-end: 14px;
+  border-block-end: 1px solid var(--mono-hairline);
+  color: var(--mono-muted);
+  font-size: .78rem;
+  line-height: 1.5;
+  letter-spacing: .02em;
+}
+
+.continuation-quote-relation {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 7px;
+  min-inline-size: 0;
+}
+
+.continuation-quote-gap {
+  color: var(--mono-faint);
+}
+
+.continuation-quote-sep {
+  color: var(--mono-slash);
+}
+
+.continuation-quote-action {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  flex: none;
+  color: var(--mono-muted);
+  white-space: nowrap;
+  transition: color .2s var(--mono-ease-paper);
+}
+
+.continuation-quote-arrow {
+  display: inline-block;
+  font-family: var(--ps-font-mono);
+  font-size: .78rem;
+  line-height: 1;
+  transition: transform .22s var(--mono-ease-paper);
+}
+
+.continuation-quote-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px 22px;
+  align-items: start;
+}
+
+.continuation-quote-body[data-has-photo="true"] {
+  grid-template-columns: minmax(0, 1fr) clamp(118px, 24%, 172px);
+}
+
+.continuation-quote-copy {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.continuation-quote-title {
+  margin: 0;
+  color: var(--mono-ink);
+  font: 300 clamp(1.14rem, 1.75vw, 1.38rem)/1.38 var(--mono-serif);
+  letter-spacing: .015em;
+  text-wrap: pretty;
+}
+
+.continuation-quote-title[data-long] {
+  font-size: clamp(1rem, 1.3vw, 1.12rem);
+  line-height: 1.56;
+}
+
+.continuation-quote-excerpt {
+  margin: 0;
+  color: var(--mono-body);
+  font: 400 .9rem/1.76 var(--mono-serif);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.continuation-quote-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 4px 0 0;
+  color: var(--mono-muted);
+  font-size: .77rem;
+  line-height: 1.55;
+  letter-spacing: .02em;
+}
+
+.continuation-quote-minutes {
+  white-space: nowrap;
+}
+
+.continuation-quote-minutes span {
+  font-family: var(--ps-font-mono);
+  font-size: .73rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.continuation-quote-photo {
+  display: block;
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--mono-darkroom);
+  aspect-ratio: 4 / 3;
+  align-self: center;
+}
+
+.continuation-quote-photo .public-image {
+  inline-size: 100%;
+  block-size: 100%;
+  aspect-ratio: auto !important;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.continuation-quote-photo .public-image > img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  transition: transform .58s var(--mono-ease-lens);
+}
+
+/* 篇末「后来接着写的」有序列表 */
+.continuation-later-head.ps-rule-head {
+  padding: 0;
+  border: 0;
+  margin-block-end: 10px;
+}
+
+.continuation-later-head h2 {
+  color: var(--mono-muted);
+  font: 400 .82rem/1.5 var(--mono-serif);
+}
+
+.continuation-later-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.continuation-later-list a {
+  display: grid;
+  grid-template-columns: minmax(4.8rem, max-content) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: .8em;
+  min-block-size: 40px;
+  padding-block: 9px;
+  color: var(--mono-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.continuation-later-list small {
+  color: var(--mono-muted);
+  font-size: .75rem;
+}
+
+.continuation-later-arrow {
+  color: var(--mono-muted);
+  font-family: var(--ps-font-mono);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.continuation-quote:hover {
+    border-color: color-mix(in srgb, var(--mono-ink) 44%, transparent);
+    background: color-mix(in srgb, var(--mono-elevated) 97.5%, var(--mono-ink) 2.5%);
+  }
+
+  a.continuation-quote:hover .continuation-quote-action {
+    color: var(--mono-ink);
+  }
+
+  a.continuation-quote:hover .continuation-quote-arrow {
+    transform: translate(2px, -2px);
+  }
+
+  a.continuation-quote:hover .continuation-quote-photo .public-image > img {
+    transform: scale(1.035);
+  }
+}
+
+@media (max-width: 560px) {
+  .continuation-quote {
+    padding: 15px 16px 16px;
+  }
+
+  .continuation-quote-head {
+    padding-block-end: 9px;
+    margin-block-end: 12px;
+  }
+
+  .continuation-quote-body[data-has-photo="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .continuation-quote-photo {
+    aspect-ratio: 16 / 9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .continuation-quote,
+  .continuation-quote-action,
+  .continuation-quote-arrow,
+  .continuation-quote-photo .public-image > img {
+    transition: none;
+  }
+
+  a.continuation-quote:hover .continuation-quote-arrow,
+  a.continuation-quote:hover .continuation-quote-photo .public-image > img {
+    transform: none;
+  }
+}

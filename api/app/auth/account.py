@@ -3,6 +3,7 @@ import hmac
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode, urlsplit
 
 from flask import current_app, request
 from sqlalchemy.exc import IntegrityError
@@ -21,11 +22,30 @@ from app.models.session import revoke_account_sessions
 REGISTER = "register"
 PASSWORD_RESET = "password_reset"
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")
+READING_PATH = re.compile(
+    r"/(?:posts(?:/[^/]+)?|notes(?:/[0-9]+)?|album|archive|about|categories(?:/[^/]+)?|tags(?:/[^/]+)?|search|tools/spark)/?"
+)
 
 
 def _submitted_email():
     data = request.get_json(silent=True)
     return normalize_email(data.get("email")) if isinstance(data, dict) else ""
+
+
+def _reading_query():
+    data = request.get_json(silent=True)
+    destination = data.get("next") if isinstance(data, dict) else None
+    if not isinstance(destination, str) or not destination.startswith("/") or destination.startswith("//"):
+        return ""
+    if re.search(r"[\x00-\x20\x7f\\]", destination):
+        return ""
+    try:
+        url = urlsplit(destination)
+        if not url.scheme and not url.netloc and READING_PATH.fullmatch(url.path):
+            return "?" + urlencode({"next": destination})
+    except ValueError:
+        pass
+    return ""
 
 
 def _email_limit_key():
@@ -37,7 +57,14 @@ def _account_by_email(email):
 
 
 def _can_register(user):
-    return user is None or (user.role == UserRole.USER.value and user.is_active and user.email_verified_at is None)
+    return user is None or (
+        user.role == UserRole.USER.value and user.is_active
+        and user.email_verified_at is None and not user.legacy_sign_in
+    )
+
+
+def _can_reset(user):
+    return can_sign_in(user) and (user.role == UserRole.SYSTEM_ADMIN.value or user.email_verified_at is not None)
 
 
 def _username_exists(username, user=None):
@@ -51,7 +78,7 @@ def _digest(raw):
     return hashlib.sha256(raw.encode("ascii")).hexdigest()
 
 
-def _issue_link(email, purpose, *, user=None):
+def _issue_link(email, purpose, *, reading_query="", user=None):
     if purpose == REGISTER:
         page, subject, lifetime = "verify-email", "完成映墨注册", timedelta(hours=24)
         text = "请在 24 小时内打开链接，设置用户名和密码。"
@@ -66,7 +93,7 @@ def _issue_link(email, purpose, *, user=None):
         user_id=user.id if user is not None else None, expires_at=now + lifetime,
     ))
     db.session.commit()
-    url = f"{current_app.config['SITE_URL'].rstrip('/')}/{page}#token={raw}"
+    url = f"{current_app.config['SITE_URL'].rstrip('/')}/{page}{reading_query}#token={raw}"
     send_account_mail(email, subject, f"{text}\n\n{url}\n\n如果这封邮件不是你申请的，忽略即可。")
 
 
@@ -109,7 +136,7 @@ def register_account_routes(bp):
         if not valid_account_email(email):
             return error_response("VALIDATION_ERROR", "请输入有效的邮箱地址。", 422)
         if _can_register(_account_by_email(email)):
-            _issue_link(email, REGISTER)
+            _issue_link(email, REGISTER, reading_query=_reading_query())
         return success_response(status=202)
 
     @bp.post("/email-verification/confirm")
@@ -167,8 +194,8 @@ def register_account_routes(bp):
         if not valid_account_email(email):
             return error_response("VALIDATION_ERROR", "请输入有效的邮箱地址。", 422)
         user = _account_by_email(email)
-        if can_sign_in(user):
-            _issue_link(email, PASSWORD_RESET, user=user)
+        if _can_reset(user):
+            _issue_link(email, PASSWORD_RESET, reading_query=_reading_query(), user=user)
         return success_response(status=202)
 
     @bp.post("/password-reset/confirm")
@@ -187,7 +214,7 @@ def register_account_routes(bp):
             db.session.rollback()
             return _invalid_link()
         user = db.session.get(User, token.user_id, with_for_update=True)
-        if not can_sign_in(user) or user.email_normalized != token.email:
+        if not _can_reset(user) or user.email_normalized != token.email:
             db.session.rollback()
             return _invalid_link()
         now = datetime.now(timezone.utc)

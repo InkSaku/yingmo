@@ -1,21 +1,80 @@
 from flask import Blueprint, request
 from flask_jwt_extended import jwt_required
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.exc import IntegrityError
 
 from app.common.auth import current_user, reader_required
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
+from app.common.time import isoformat_utc
 from app.common.validation import SLUG_RE, normalize_name
 from app.extensions import db
-from app.models import Category, Post, PostType
+from app.media_memory import public_album_images
+from app.models import ArticleSlug, Category, Media, Post, PostType
 from app.posts.browsing import public_post_entries, serialize_public_post_page
 
 bp = Blueprint("categories", __name__)
 
+# D-070：分类目录页在每类下列出最近几篇，读者不用先点进分类。
+RECENT_POSTS_PER_CATEGORY = 3
+
 
 def _public_category_posts():
     return public_post_entries().where(Post.post_type == PostType.ARTICLE.value)
+
+
+def _recent_category_photo(post_ids):
+    if not post_ids:
+        return None, None
+    stmt = (
+        public_album_images()
+        .where(Post.id.in_(post_ids))
+        .order_by(
+            Post.published_at.desc(),
+            Post.id.desc(),
+            case((Media.id == Post.cover_media_id, 0), else_=1),
+            Media.id.asc(),
+        )
+        .limit(1)
+    )
+    row = db.session.execute(stmt).first()
+    if row is None:
+        return None, None
+    media, post, _ = row
+    return post.id, media.public_image_dict()
+
+
+def _recent_category_posts(category_ids):
+    if not category_ids:
+        return {}
+    rank = func.row_number().over(
+        partition_by=Post.category_id,
+        order_by=(Post.published_at.desc(), Post.id.desc()),
+    ).label("rank")
+    ranked = (
+        _public_category_posts()
+        .with_only_columns(Post.id, Post.category_id, Post.title, Post.published_at, ArticleSlug.slug, rank)
+        .where(Post.category_id.in_(category_ids))
+        .subquery()
+    )
+    rows = db.session.execute(
+        db.select(ranked)
+        .where(ranked.c.rank <= RECENT_POSTS_PER_CATEGORY)
+        .order_by(ranked.c.category_id, ranked.c.rank)
+    ).all()
+    photo_post_id, photo = _recent_category_photo([row.id for row in rows])
+    recent = {}
+    for row in rows:
+        item = {
+            "id": row.id,
+            "title": row.title,
+            "url": f"/posts/{row.slug}",
+            "published_at": isoformat_utc(row.published_at),
+        }
+        if row.id == photo_post_id:
+            item["photo"] = photo
+        recent.setdefault(row.category_id, []).append(item)
+    return recent
 
 
 @bp.get("")
@@ -33,9 +92,10 @@ def list_categories():
         .join(counts, counts.c.category_id == Category.id)
         .where(Category.is_active.is_(True))
         .order_by(Category.sort_order, Category.name, Category.id)
-    )
+    ).all()
+    recent = _recent_category_posts([category.id for category, _ in rows])
     return success_response([
-        {**category.public_dict(), "visible_post_count": count}
+        {**category.public_dict(), "visible_post_count": count, "recent_posts": recent.get(category.id, [])}
         for category, count in rows
     ])
 
@@ -142,6 +202,36 @@ def update_category(category_id):
     return success_response(category.to_dict())
 
 
+def _category_detail_plate(category_id):
+    stmt = (
+        public_album_images()
+        .where(
+            Post.post_type == PostType.ARTICLE.value,
+            Post.category_id == category_id,
+        )
+        .order_by(
+            Post.published_at.desc(),
+            Post.id.desc(),
+            case((Media.id == Post.cover_media_id, 0), else_=1),
+            Media.id.asc(),
+        )
+        .limit(1)
+    )
+    row = db.session.execute(stmt).first()
+    if row is None:
+        return None
+    media, post, slug = row
+    return {
+        "post_id": post.id,
+        "post_type": post.post_type,
+        "title": post.title,
+        "url": f"/posts/{slug}",
+        "published_at": isoformat_utc(post.published_at),
+        "semantic_time": isoformat_utc(post.published_at),
+        "photo": media.public_image_dict(),
+    }
+
+
 @bp.get("/<slug>")
 @bp.get("/slug/<slug>")
 @reader_required
@@ -161,4 +251,5 @@ def category_detail(slug):
         "category": category.public_dict(),
         "posts": serialize_public_post_page(stmt, page, size, total),
         "visible_post_count": total,
+        "plate": _category_detail_plate(category.id),
     }, meta=pagination_meta(page, size, total))

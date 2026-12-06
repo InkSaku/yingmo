@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
 
-const COPY_LABEL = { copying: '复制中…', copied: '已复制 ✓', failed: '复制失败' }
+const COPY_LABEL = { copying: '复制中…', copied: '已复制', failed: '复制失败' }
 
 async function copyText(text) {
   if (navigator.clipboard?.writeText) {
@@ -33,13 +34,13 @@ async function copyText(text) {
   }
 }
 
-export function CodeBlock({ code, language }) {
+export function CodeBlock({ code, language, article = false }) {
   const isOutput = language === 'output'
   const [highlighted, setHighlighted] = useState(null)
   const [feedback, setFeedback] = useState('')
 
   useEffect(() => {
-    if (!language || isOutput || code.length > 50_000) return
+    if (!language || isOutput || language === 'mermaid' || code.length > 50_000) return
     let active = true
     import('highlight.js/lib/common').then(({ default: hljs }) => {
       if (!active || !hljs.getLanguage(language)) return
@@ -67,19 +68,21 @@ export function CodeBlock({ code, language }) {
   }
 
   const html = !isOutput && highlighted?.code === code && highlighted.language === language ? highlighted.html : ''
-  const label = isOutput ? '运行结果' : (language || '纯文本')
+  const label = isOutput ? (article ? '运行结果' : 'Output') : (language || 'text')
+  const copyClass = article ? 'article-code-copy content-code-copy' : 'wood-mini-btn content-code-copy'
   return (
     <div className="content-code" data-output={isOutput || undefined}>
       <div className="content-code-toolbar">
-        <span>{label}</span>
+        <span className="content-code-lang">{label}</span>
         <button
           type="button"
-          className="wood-mini-btn content-code-copy"
-          data-state={feedback === 'copied' ? 'ok' : undefined}
+          className={copyClass}
+          data-state={feedback === 'copied' ? 'ok' : feedback === 'failed' ? 'failed' : undefined}
           aria-disabled={feedback === 'copying'}
           onClick={copy}
         >
-          {COPY_LABEL[feedback] || '复制'}
+          {!article && <StudioInkMark name={feedback === 'copied' ? 'check' : 'copy'} size={16} />}
+          <span>{COPY_LABEL[feedback] || '复制'}</span>
         </button>
       </div>
       <span className="ps-sr-only" role="status">{COPY_LABEL[feedback]}</span>

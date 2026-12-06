@@ -1,6 +1,14 @@
 # 上线准备
 
-## 反向代理
+## 当前线上（2026-12-03）
+
+- `映墨.online` 沿用 Nginx 和现有 HTTPS 证书。`yingmo-vnext.service` 在 `127.0.0.1:8101` 运行网站，`yingmo-vnext-spark.service` 独立处理续火花。代码位于 `/var/www/yingmo-releases/20261203-r1`，生产库为 `ym_next_20261203_r1`。旧域名下已安装的应用仍可通过原入口载入新版。
+- `/etc/nginx/yingmo-public-access.paused` 存在时，公网的网站和 API 返回 `503`。续火花 worker 继续执行已保存的排期。
+- 切换保留 12 个账号、5 个有效的续火花绑定、4 个已校验的发送计划、历史任务与 239 条私有回执。上线前演练通过旧会话刷新、旧账号密码登录、凭证解密及回执权限检查。上线后验证了新版 worker 心跳与计划时间。
+- 私有备份在 `/var/backups/yingmo/20261203-r1/`。`legacy-final.mysql.sql.gz` 为切换时的旧库完整备份，已在独立库恢复核对。`legacy-media/` 含 207 个媒体对象和逐文件 SHA-256 清单。原库与旧站运行文件也保留在服务器上。
+- 切换后的账号和发送记录写入新版库。回退到旧版前需要对齐这部分数据，尤其是已执行的投递记录。
+
+## 新站部署样例
 
 Caddy 接收站点的 HTTPS 请求，转发给本机 Gunicorn。Flask 返回页面、Vite 构建资源、接口和分享图。首页 HTML 使用 `SITE_URL` 生成绝对地址。文章和相册使用通用 HTML，内容及读者图片由登录后的接口提供。Gunicorn 监听 `127.0.0.1:8000`，Flask 信任这一层代理的转发头。[Caddy 反向代理文档](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
 
@@ -12,7 +20,7 @@ export YINGMO_SITE_ADDRESS=blog.example.com
 caddy validate --config deploy/Caddyfile --adapter caddyfile
 ```
 
-部署时保留 `web/dist`、`web/public/mark.svg` 和 `web/src/assets/story/ink/hero-study.jpg`。Caddy 进程需要读取 `deploy/Caddyfile` 及 `YINGMO_SITE_ADDRESS`。上游端口变化时，同步设置 `YINGMO_UPSTREAM` 与 Gunicorn 的 `BIND`。
+部署时保留 `web/dist`、`web/public/mark.svg` 和 `web/src/assets/home/window-sea.webp`。Caddy 进程需要读取 `deploy/Caddyfile` 及 `YINGMO_SITE_ADDRESS`。上游端口变化时，同步设置 `YINGMO_UPSTREAM` 与 Gunicorn 的 `BIND`。
 
 在 Gunicorn 和迁移命令的进程环境中设置以下配置。
 
@@ -34,11 +42,13 @@ gunicorn -c gunicorn.conf.py run:app
 caddy run --config deploy/Caddyfile --adapter caddyfile
 ```
 
-正式站点启动后，从外部网络检查 `/api/v1/health`、首页分享图及微信卡片。用读者和作者会话复验登录、令牌刷新、已发布文章和媒体的访问权限。主机地区、域名和正式服务待维护者确定。
+正式站点启动后，从外部网络检查 `/api/v1/health`、首页分享图及微信卡片。用读者和作者会话复验登录、令牌刷新、已发布文章和媒体的访问权限。
 
 ## 备份与恢复
 
-备份归档包含账户、稿件、原图和派生媒体，按私有数据保管。在应用停止写入期间备份与恢复，以保持数据库和媒体存储一致。恢复会覆盖目标库中的应用表及归档中的同名媒体。先迁移目标库至与备份对应的应用版本，再校验和恢复。
+备份归档包含账户、稿件、原图和派生媒体，按私有数据保管。在应用停止写入期间备份与恢复，以保持数据库和媒体存储一致。恢复会覆盖目标库中的应用表及归档中的同名媒体。先将目标库迁移到当前版本，再校验和恢复。续火花接入前的版本 1 归档可恢复到当前库，新表从空数据开始。
+
+版本 2 归档保留续火花的加密登录态和历史。请在归档外保管 `SPARK_CREDENTIAL_KEY`。恢复时先停止续火花 worker，临时扫码会话清空，待执行任务结束，发送计划暂停。已开始投递且结果未确认的记录进入待核对状态。
 
 在 `api/` 下激活虚拟环境后执行下列命令。演练创建两个临时 SQLite 文件及各自的媒体目录。
 

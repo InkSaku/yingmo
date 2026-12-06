@@ -2,33 +2,38 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { markdownShortcut, measureTextareaRange } from '../content/markdownEditing.js'
 import { inkLines } from '../content/markdownInk.js'
 import { isNotebookFile } from '../data/notebookFile.js'
-import { NibSticker } from './Primitives.jsx'
-import { StudioInkCaret } from './StudioInkCaret.jsx'
-import { StudioInkMark } from './StudioInkMarks.jsx'
+import { StudioEditorMark } from './StudioEditorMark.jsx'
 import { StudioSelectionBubble } from './StudioSelectionBubble.jsx'
 
 export const QUICK_INSERT_ITEMS = [
-  { id: 'image', label: '插入图片', hint: '粘贴 / 选图', featured: true, media: true },
-  { id: 'notebook', label: '导入 .ipynb', hint: 'Notebook', featured: true, media: true },
+  { id: 'image', label: '插入图片', media: true },
+  { id: 'notebook', label: '导入 .ipynb', media: true },
   { id: 'heading', label: '二级标题', hint: '##' },
+  { id: 'bold', label: '加粗', hint: '⌘B' },
+  { id: 'italic', label: '斜体', hint: '⌘I' },
   { id: 'quote', label: '引用段落', hint: '>' },
   { id: 'code', label: '代码块', hint: '```' },
   { id: 'math', label: '数学公式', hint: '$$' },
   { id: 'list', label: '无序列表', hint: '- ' },
   { id: 'ordered', label: '有序列表', hint: '1.' },
+  { id: 'link', label: '插入链接' },
 ]
 
-export function QuickInsertPopover({ open, onClose, placement = 'gutter', busy, onAction }) {
+export function QuickInsertPopover({
+  open, onClose, triggerRef, placement = 'gutter', busy, onAction,
+  label = '插入内容或区块', items = QUICK_INSERT_ITEMS, activeId,
+}) {
   const ref = useRef(null)
 
   useEffect(() => {
     if (!open) return undefined
     function handlePointerDown(event) {
-      if (!ref.current?.contains(event.target)) onClose()
+      if (!ref.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) onClose()
     }
     function handleKeyDown(event) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
         event.preventDefault()
+        if (ref.current?.contains(document.activeElement)) triggerRef.current?.focus({ preventScroll: true })
         onClose()
       }
     }
@@ -38,46 +43,39 @@ export function QuickInsertPopover({ open, onClose, placement = 'gutter', busy, 
       document.removeEventListener('pointerdown', handlePointerDown)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [open, onClose])
+  }, [open, onClose, triggerRef])
 
   if (!open) return null
 
   return (
     <div
       ref={ref}
-      className="letterpress-popover"
+      className="editor-picker"
       data-placement={placement}
-      role="menu"
-      aria-label="插入内容或区块"
+      role="group"
+      aria-label={label}
     >
-      <div className="lp-head">
-        <span>插入区块</span>
-        <span>粗墨木刻 · Esc 关闭</span>
-      </div>
-      <div className="lp-grid">
-        {QUICK_INSERT_ITEMS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="menuitem"
-            className={item.featured ? 'lp-tile lp-tile--featured' : 'lp-tile'}
-            disabled={busy && item.media}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              onClose()
-              onAction(item.id)
-            }}
-          >
-            <span className="lp-stamp lp-stamp--ink" aria-hidden="true">
-              <StudioInkMark name={item.id} size={26} />
-            </span>
-            <span className="lp-meta">
-              <strong>{item.label}</strong>
-              <span>{item.hint}</span>
-            </span>
-          </button>
-        ))}
-      </div>
+      {items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className="editor-picker-item"
+          aria-pressed={activeId ? activeId === item.id : undefined}
+          disabled={busy && item.media}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            if (ref.current?.contains(document.activeElement)) triggerRef.current?.focus({ preventScroll: true })
+            onClose()
+            onAction(item.id)
+          }}
+        >
+          {item.glyph
+            ? <span className="editor-mark" aria-hidden="true">{item.glyph}</span>
+            : <StudioEditorMark name={item.id} />}
+          <span>{item.label}</span>
+          {item.hint && <kbd>{item.hint}</kbd>}
+        </button>
+      ))}
     </div>
   )
 }
@@ -85,7 +83,7 @@ export function QuickInsertPopover({ open, onClose, placement = 'gutter', busy, 
 // 着墨层：每个源码行一个块，块内只改颜色与底色，字位与文本框逐字对齐。
 // 末尾多垫一行，和文本框自增长时留出的空行一致。
 // 空行要放零宽空格撑出行高；行尾的换行符留在块里，块末尾的换行不会多出空行。
-const InkLayer = memo(function InkLayer({ lines }) {
+const InkLayer = memo(function InkLayer({ lines, mediaLabels }) {
   return (
     <div className="canvas-body-mirror canvas-ink-layer" aria-hidden="true">
       {lines.map((item, index) => (
@@ -98,11 +96,15 @@ const InkLayer = memo(function InkLayer({ lines }) {
           data-level={item.level}
         >
           {item.parts.length
-            ? item.parts.map((part, partIndex) => (
-              part.kind
-                ? <span key={partIndex} className="ink" data-ink={part.kind}>{part.text}</span>
-                : part.text
-            ))
+            ? item.parts.map((part, partIndex) => {
+              if (!part.kind) return part.text
+              const id = item.kind === 'media' && /^\[\[ym-media:(\d+)\]\]$/.exec(part.text)?.[1]
+              return (
+                <span key={partIndex} className="ink" data-ink={part.kind} data-caption={id ? mediaLabels.get(Number(id)) : undefined}>
+                  {part.text}
+                </span>
+              )
+            })
             : '\u200b'}
           {/* 文本框里行尾的换行符也占宽度；块末尾补一个，换行位置才一致 */}
           {index < lines.length - 1 ? '\n' : null}
@@ -113,57 +115,38 @@ const InkLayer = memo(function InkLayer({ lines }) {
   )
 })
 
-const MOBILE_BAR_ITEMS = [
-  { action: 'heading', label: '二级标题' },
-  { action: 'bold', label: '加粗' },
-  { action: 'italic', label: '斜体' },
-  { action: 'quote', label: '引用' },
-  { action: 'link', label: '链接' },
-  { action: 'list', label: '无序列表' },
-  { action: 'ordered', label: '有序列表' },
-  { action: 'code', label: '代码块' },
-  { action: 'math', label: '数学公式' },
-]
-
 export function StudioSource({
   form,
   edit,
+  media,
   inputRef,
   writingFont = 'serif',
   busy = false,
-  placeholderHint = 'gutter',
   onFormat,
   onInsertFiles,
   onImportNotebook,
   onPickImages,
   onPickNotebook,
-  onTypingActivity,
-  onFocusChange,
+  onOpenOutline,
+  onCursorChange,
   insertOpen = false,
   onInsertOpenChange,
 }) {
   const localInput = useRef(null)
+  const insertTrigger = useRef(null)
   const input = inputRef || localInput
-  const dragDepth = useRef(0)
-  const typingPulseRef = useRef(0)
   const [dragging, setDragging] = useState(false)
-  const [writing, setWriting] = useState(false)
   const [caretTop, setCaretTop] = useState(-6)
   const plain = form.content_format === 'plain'
   const inkedLines = useMemo(() => (plain ? [] : inkLines(form.body)), [form.body, plain])
-
-  useEffect(() => () => window.clearTimeout(typingPulseRef.current), [])
-
-  function bumpWriting() {
-    setWriting(true)
-    window.clearTimeout(typingPulseRef.current)
-    typingPulseRef.current = window.setTimeout(() => setWriting(false), 420)
-  }
+  const mediaLabels = useMemo(() => new Map(media.map((item) => [Number(item.id), item.caption || item.alt_text || undefined])), [media])
 
   function syncCaretTop() {
     const textarea = input.current
     if (!textarea) return
-    const measured = measureTextareaRange(textarea, textarea.selectionStart ?? 0)
+    const pos = textarea.selectionStart ?? 0
+    onCursorChange?.(pos)
+    const measured = measureTextareaRange(textarea, pos)
     if (!measured) return
     const maxTop = Math.max(-4, textarea.offsetHeight - 40)
     const centered = measured.localTop + (measured.height - 44) / 2
@@ -180,7 +163,6 @@ export function StudioSource({
   function dragEnter(event) {
     if (plain || !event.dataTransfer?.types?.includes('Files')) return
     event.preventDefault()
-    dragDepth.current += 1
     setDragging(true)
   }
 
@@ -194,14 +176,12 @@ export function StudioSource({
   function dragLeave(event) {
     if (plain) return
     if (event.currentTarget.contains(event.relatedTarget)) return
-    dragDepth.current = 0
     setDragging(false)
   }
 
   function drop(event) {
     if (!event.dataTransfer?.files?.length) return
     event.preventDefault()
-    dragDepth.current = 0
     setDragging(false)
     if (plain) return
     const dropped = Array.from(event.dataTransfer.files)
@@ -223,16 +203,21 @@ export function StudioSource({
       onDragLeave={dragLeave}
       onDrop={drop}
     >
-      <label htmlFor="studio-source" id="studio-source-label" className="ps-sr-only">
-        {plain ? '纯文本正文' : 'Markdown 正文'}
-      </label>
+      <div className="editor-source-head">
+        <label htmlFor="studio-source" id="studio-source-label">
+          {plain ? '纯文本正文' : '正文'}
+        </label>
+        <button type="button" className="editor-text-btn" onClick={onOpenOutline}>
+          大纲 <StudioEditorMark name="upRight" />
+        </button>
+      </div>
 
       {plain && (
         <div className="canvas-plain-bar">
           <span className="ps-muted">当前为旧版纯文本格式</span>
           <button
             type="button"
-            className="wood-mini-btn"
+            className="editor-text-btn"
             onClick={() => edit({ content_format: 'markdown' })}
           >
             转为 Markdown
@@ -244,10 +229,10 @@ export function StudioSource({
         {!plain && (
           <div className="canvas-gutter-handle" style={{ top: `${caretTop}px` }}>
             <button
+              ref={insertTrigger}
               type="button"
-              className="canvas-nib-trigger"
+              className="editor-icon-btn editor-gutter-trigger"
               data-qa="quick-insert"
-              data-writing={writing || undefined}
               aria-label="在当前行插入内容或区块"
               aria-expanded={insertOpen}
               onMouseDown={(event) => event.preventDefault()}
@@ -256,11 +241,12 @@ export function StudioSource({
                 onInsertOpenChange?.(!insertOpen)
               }}
             >
-              <NibSticker className="canvas-nib-sticker" tilt="-7deg" dotRadius={4.2} />
+              <StudioEditorMark name="plus" />
             </button>
             <QuickInsertPopover
               open={insertOpen}
               onClose={() => onInsertOpenChange?.(false)}
+              triggerRef={insertTrigger}
               placement="gutter"
               busy={busy}
               onAction={runQuickAction}
@@ -278,35 +264,19 @@ export function StudioSource({
               {`${form.body || ''}\n\u200b`}
             </div>
           ) : (
-            <InkLayer lines={inkedLines} />
+            <InkLayer lines={inkedLines} mediaLabels={mediaLabels} />
           )}
           <textarea
             ref={input}
             id="studio-source"
             className="canvas-body-input"
             value={form.body}
-            placeholder={
-              plain
-                ? '从这里开始写。'
-                : placeholderHint === 'mobile'
-                  ? '从这里开始写。用底部快捷栏插入图片或排版…'
-                  : placeholderHint === 'split'
-                    ? '从这里开始写。用下方工具坞排版，或按 ⌘K 唤起指令…'
-                    : '从这里开始写。点击左侧版画笔尖，或直接按 ⌘K 唤起指令…'
-            }
+            placeholder="从第一句话写起"
             spellCheck={false}
             autoCapitalize="none"
-            onFocus={() => {
-              onFocusChange?.(true)
-              syncCaretTop()
-            }}
-            onBlur={() => {
-              onFocusChange?.(false)
-            }}
+            onFocus={syncCaretTop}
             onClick={syncCaretTop}
             onChange={(event) => {
-              onTypingActivity?.()
-              bumpWriting()
               edit({ body: event.target.value })
               requestAnimationFrame(syncCaretTop)
             }}
@@ -324,7 +294,6 @@ export function StudioSource({
               void onInsertFiles?.(images)
             }}
           />
-          <StudioInkCaret textareaRef={input} value={form.body} />
         </div>
       </div>
 
@@ -341,45 +310,6 @@ export function StudioSource({
         onFormat={onFormat}
       />
 
-      {!plain && (
-        <div className="canvas-mobile-bar" role="toolbar" aria-label="快捷排版">
-          <div className="canvas-mobile-bar-scroll">
-            <button
-              type="button"
-              className="canvas-mobile-btn canvas-mobile-mark-btn"
-              aria-label="插入图片"
-              disabled={busy}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onPickImages?.()}
-            >
-              <StudioInkMark name="image" size={25} />
-            </button>
-            <button
-              type="button"
-              className="canvas-mobile-btn canvas-mobile-mark-btn"
-              aria-label="导入 .ipynb"
-              disabled={busy}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onPickNotebook?.()}
-            >
-              <StudioInkMark name="notebook" size={25} />
-            </button>
-            <span className="canvas-mobile-sep" aria-hidden="true" />
-            {MOBILE_BAR_ITEMS.map(({ action, label }) => (
-              <button
-                key={action}
-                type="button"
-                className="canvas-mobile-btn canvas-mobile-mark-btn"
-                aria-label={label}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onFormat?.(action)}
-              >
-                <StudioInkMark name={action} size={25} />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </section>
   )
 }

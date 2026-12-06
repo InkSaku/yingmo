@@ -37,6 +37,7 @@ class User(db.Model):
     email = db.Column(db.String(254), nullable=False)
     email_normalized = db.Column(db.String(254), nullable=False, index=True)
     email_verified_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    legacy_sign_in = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     password_hash = db.Column(db.String(255), nullable=False)
     nickname = db.Column(db.String(50), nullable=False)
     avatar_media_id = db.Column(

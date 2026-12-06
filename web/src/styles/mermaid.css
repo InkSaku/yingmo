@@ -1,0 +1,303 @@
+/* 图表 SVG 有独立的样式上下文，墨纸令牌由正文传入（D-089、D-098）。
+   图片随正文的浅深主题换色，所以这里只用令牌，不写死颜色。
+   Mermaid 自带样式带有图表编号，优先级更高，这里统一用 !important 覆盖。 */
+@layer yingmo-diagram {
+  :root {
+    color-scheme: light dark;
+    --diagram-paper: var(--mono-paper);
+    --diagram-sheet: var(--mono-elevated);
+    --diagram-ink: var(--mono-ink);
+    --diagram-body: var(--mono-body);
+    --diagram-muted: var(--mono-muted);
+    --diagram-rule: color-mix(in srgb, var(--mono-muted) 72%, var(--mono-paper));
+    --diagram-hair: color-mix(in srgb, var(--mono-ink) 16%, var(--mono-paper));
+    --diagram-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    /* 数据系列只用一条墨阶：从实墨到纸签，按出现顺序取用。 */
+    --diagram-tone-0: var(--mono-ink);
+    --diagram-tone-1: color-mix(in srgb, var(--mono-ink) 78%, var(--mono-paper));
+    --diagram-tone-2: color-mix(in srgb, var(--mono-ink) 60%, var(--mono-paper));
+    --diagram-tone-3: color-mix(in srgb, var(--mono-ink) 38%, var(--mono-paper));
+    --diagram-tone-4: color-mix(in srgb, var(--mono-ink) 22%, var(--mono-paper));
+    --diagram-tone-5: color-mix(in srgb, var(--mono-ink) 10%, var(--mono-paper));
+    /* 便签与分区：比纸签再深半阶，浅纸上也看得出。 */
+    --diagram-note: color-mix(in srgb, var(--mono-ink) 6%, var(--mono-paper));
+  }
+
+  /* ---------- 通用：正文墨、细线、直角、不加粗 ---------- */
+
+  text, tspan { fill: var(--diagram-body) !important; font-weight: 400 !important; }
+  foreignObject div { color: var(--diagram-body) !important; font-weight: 400 !important; }
+  rect { rx: 0 !important; ry: 0 !important; }
+  /* 不要投影和提亮滤镜：纸面只靠墨阶分层。 */
+  :root[data-kind] * { filter: none !important; }
+
+  :is(.flowchartTitleText, .pieTitleText, .titleText, .chart-title text, .title text) {
+    fill: var(--diagram-ink) !important;
+    letter-spacing: .04em;
+  }
+
+  .edgeLabel :is(text, tspan) { fill: var(--diagram-muted) !important; }
+  .edgeLabel rect, .labelBkg { fill: var(--diagram-paper) !important; opacity: 1 !important; }
+  .edgeLabel p { background: var(--diagram-paper) !important; }
+
+  .marker, .marker :is(path, polygon, circle) {
+    fill: var(--diagram-rule) !important;
+    stroke: var(--diagram-rule) !important;
+  }
+
+  /* 节点：纸签底、细线框、正文墨。作者用 classDef / style 标出的节点改为实墨线框。 */
+  :is(.node, .cluster) > :is(rect, path, polygon, circle, ellipse),
+  .node .label-container,
+  .node .label-container > :is(path, rect, polygon, circle, ellipse),
+  .node .outer-path > path[fill]:not([fill="none"]) {
+    fill: var(--diagram-sheet) !important;
+    stroke: var(--diagram-rule) !important;
+    stroke-width: 1px !important;
+    filter: none !important;
+  }
+  .node .outer-path > path[stroke]:not([stroke="none"]) {
+    stroke: var(--diagram-rule) !important;
+    stroke-width: 1px !important;
+  }
+  .node .outer-path > path[fill]:not([fill="none"]) { stroke: none !important; }
+  .node[data-diagram-mark] :is(.label-container, .label-container > *, .outer-path > path[stroke]:not([stroke="none"])) {
+    stroke: var(--diagram-ink) !important;
+  }
+  .node .label :is(text, tspan, span) { fill: var(--diagram-body) !important; color: var(--diagram-body) !important; }
+
+  /* 作者用几组 classDef 给节点分类时，颜色换成四种墨法。节点多的组用轻的：浅墨底、实线框、虚线框、反白。 */
+  .node[data-diagram-group] { --group-fill: var(--diagram-paper); --group-stroke: var(--diagram-ink); --group-dash: none; --group-text: var(--diagram-body); }
+  .node[data-diagram-group="0"] { --group-fill: var(--diagram-tone-5); --group-stroke: var(--diagram-tone-5); }
+  .node[data-diagram-group="2"] { --group-stroke: var(--diagram-rule); --group-dash: 4 3; }
+  .node[data-diagram-group="3"] { --group-fill: var(--diagram-ink); --group-text: var(--diagram-paper); }
+  .node[data-diagram-group] :is(.label-container, .label-container > *, .outer-path > path[fill]:not([fill="none"])) { fill: var(--group-fill) !important; }
+  .node[data-diagram-group] :is(.label-container, .label-container > *, .outer-path > path[stroke]:not([stroke="none"])) {
+    stroke: var(--group-stroke) !important;
+    stroke-dasharray: var(--group-dash) !important;
+  }
+  .node[data-diagram-group] .label :is(text, tspan, span) { fill: var(--group-text) !important; color: var(--group-text) !important; }
+
+  :is(.flowchart-link, .relation, .transition, .relationshipLine) {
+    stroke: var(--diagram-rule) !important;
+    stroke-width: 1px !important;
+  }
+  .edge-thickness-thick { stroke-width: 2px !important; }
+  .edge-pattern-dotted { stroke-dasharray: 1.5 3.5 !important; }
+  .edge-pattern-dashed { stroke-dasharray: 4 3 !important; }
+  path[data-diagram-mark] { stroke: var(--diagram-ink) !important; stroke-width: 1.5px !important; }
+  marker[data-diagram-mark] :is(path, polygon, circle) { fill: var(--diagram-ink) !important; stroke: var(--diagram-ink) !important; }
+
+  /* 分组：不加底色，只留一道发丝框，组名用次墨。 */
+  .cluster > rect {
+    fill: none !important;
+    stroke: var(--diagram-hair) !important;
+  }
+  .cluster-label :is(text, tspan, span) { fill: var(--diagram-muted) !important; color: var(--diagram-muted) !important; }
+
+  /* ---------- 流程图：输入以细线接入，唯一输出反白 ---------- */
+
+  .node[data-diagram-role="input"] > rect {
+    fill: none !important;
+    stroke: none !important;
+  }
+  .diagram-input-rule { stroke: var(--diagram-rule); stroke-width: 1; }
+
+  .node[data-diagram-role="output"] > rect {
+    fill: var(--diagram-ink) !important;
+    stroke: var(--diagram-ink) !important;
+  }
+  .node[data-diagram-role="output"] .label,
+  .node[data-diagram-role="output"] .label :is(text, tspan, span) {
+    fill: var(--diagram-paper) !important;
+    color: var(--diagram-paper) !important;
+  }
+
+  /* ---------- 时序图 ---------- */
+
+  :root[data-kind="sequence"] rect.actor { fill: var(--diagram-paper) !important; stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="sequence"] text.actor, :root[data-kind="sequence"] text.actor tspan { fill: var(--diagram-ink) !important; }
+  :root[data-kind="sequence"] .actor-line { stroke: var(--diagram-rule) !important; stroke-width: 1px !important; stroke-dasharray: 1.5 4 !important; }
+  :root[data-kind="sequence"] .actor-man :is(line, path) { stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="sequence"] .actor-man circle { fill: var(--diagram-paper) !important; stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+
+  :root[data-kind="sequence"] :is(.messageLine0, .messageLine1) { stroke: var(--diagram-body) !important; stroke-width: 1px !important; }
+  :root[data-kind="sequence"] .messageLine1 { stroke-dasharray: 3 3 !important; }
+  :root[data-kind="sequence"] .messageText { fill: var(--diagram-body) !important; }
+  :root[data-kind="sequence"] marker :is(path, circle) { fill: var(--diagram-body) !important; stroke: var(--diagram-body) !important; }
+  :root[data-kind="sequence"] marker[id$="-crosshead"] path { fill: none !important; }
+  :root[data-kind="sequence"] marker[id$="-sequencenumber"] circle { fill: var(--diagram-ink) !important; stroke: none !important; r: 8px; }
+  :root[data-kind="sequence"] .sequenceNumber { fill: var(--diagram-paper) !important; font-family: var(--diagram-mono) !important; font-size: 11.5px !important; }
+
+  :root[data-kind="sequence"] rect.note { fill: var(--diagram-note) !important; stroke: none !important; }
+  :root[data-kind="sequence"] .noteText, :root[data-kind="sequence"] .noteText tspan { fill: var(--diagram-body) !important; }
+  :root[data-kind="sequence"] rect[class^="activation"] { fill: var(--diagram-sheet) !important; stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+
+  :root[data-kind="sequence"] .loopLine { stroke: var(--diagram-rule) !important; stroke-width: 1px !important; stroke-dasharray: 2 3 !important; }
+  :root[data-kind="sequence"] .labelBox { fill: var(--diagram-ink) !important; stroke: none !important; }
+  :root[data-kind="sequence"] .labelText, :root[data-kind="sequence"] .labelText tspan { fill: var(--diagram-paper) !important; font-family: var(--diagram-mono) !important; font-size: 12px !important; letter-spacing: .06em; }
+  :root[data-kind="sequence"] :is(.loopText, .loopText tspan, .sectionTitle) { fill: var(--diagram-muted) !important; }
+  :root[data-kind="sequence"] rect.rect { fill: var(--diagram-note) !important; stroke: none !important; }
+  :root[data-kind="sequence"] rect.rect[stroke] { fill: none !important; stroke: var(--diagram-hair) !important; stroke-width: 1px !important; }
+
+  /* ---------- 类图与 ER 图 ---------- */
+
+  :root[data-kind="class"] .divider path, :root[data-kind="class"] .divider line { stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="class"] .label-group :is(text, tspan) { fill: var(--diagram-ink) !important; }
+  :root[data-kind="class"] .annotation-group :is(text, tspan),
+  :root[data-kind="class"] .edgeTerminals :is(text, tspan) { fill: var(--diagram-muted) !important; }
+  :root[data-kind="class"] .edgeTerminals :is(text, tspan) { font-family: var(--diagram-mono) !important; }
+  :root[data-kind="class"] marker:is(.aggregation, .extension, .lollipop) :is(path, polygon, circle) { fill: var(--diagram-paper) !important; }
+
+  :root[data-kind="er"] .row-rect-odd path { fill: var(--diagram-paper) !important; }
+  :root[data-kind="er"] .row-rect-even path { fill: var(--diagram-sheet) !important; }
+  :root[data-kind="er"] .divider path { fill: var(--diagram-rule) !important; stroke: none !important; }
+  :root[data-kind="er"] .label.name :is(text, tspan) { fill: var(--diagram-ink) !important; letter-spacing: .04em; }
+  :root[data-kind="er"] .label:is(.attribute-type, .attribute-keys, .attribute-comment) :is(text, tspan) { fill: var(--diagram-muted) !important; }
+    :root[data-kind="er"] marker :is(path, circle) { fill: none !important; stroke: var(--diagram-rule) !important; }
+  :root[data-kind="er"] marker circle { fill: var(--diagram-paper) !important; }
+
+  /* ---------- 状态图：起点实墨圆，终点墨圈 ---------- */
+
+  :root[data-kind="state"] .state-start { fill: var(--diagram-ink) !important; stroke: none !important; }
+  :root[data-kind="state"] .node :is(.state-end, circle.state-end) { fill: var(--diagram-ink) !important; stroke: var(--diagram-ink) !important; }
+  :root[data-kind="state"] .node .end-state-inner,
+  :root[data-kind="state"] .node > .outer-path path[fill]:not([fill="none"]) { fill: var(--diagram-paper) !important; }
+  :root[data-kind="state"] :is(.fork-join, .node > rect.fork-join) { fill: var(--diagram-ink) !important; stroke: none !important; }
+  :root[data-kind="state"] .statediagram-cluster rect.outer { fill: none !important; stroke: var(--diagram-hair) !important; stroke-width: 1px !important; }
+  :root[data-kind="state"] .statediagram-cluster rect.inner { fill: none !important; stroke: none !important; }
+  :root[data-kind="state"] .statediagram-cluster .cluster-label :is(text, tspan) { fill: var(--diagram-ink) !important; }
+  :root[data-kind="state"] .statediagram-note .outer-path path[fill]:not([fill="none"]) { fill: var(--diagram-note) !important; }
+  :root[data-kind="state"] .statediagram-note .outer-path path[stroke]:not([stroke="none"]) { stroke: none !important; }
+  :root[data-kind="state"] .note-edge { stroke-dasharray: 2 3 !important; }
+  :root[data-kind="state"] .note-cluster rect { fill: none !important; stroke: none !important; }
+  :root[data-kind="state"] marker path { fill: var(--diagram-rule) !important; stroke: var(--diagram-rule) !important; }
+
+  /* ---------- 甘特图：完成退淡，进行中墨框，关键实墨 ---------- */
+
+  :root[data-kind="gantt"] .grid .tick line { stroke: var(--diagram-hair) !important; }
+  :root[data-kind="gantt"] .grid .domain { stroke: none !important; }
+  :root[data-kind="gantt"] .grid .tick text { fill: var(--diagram-muted) !important; font-family: var(--diagram-mono) !important; font-size: 12px !important; }
+  :root[data-kind="gantt"] rect.section { opacity: 1 !important; stroke: none !important; }
+  :root[data-kind="gantt"] rect:is(.section0, .section2) { fill: var(--diagram-ink) !important; fill-opacity: .045 !important; }
+  :root[data-kind="gantt"] rect:is(.section1, .section3) { fill: none !important; }
+  :root[data-kind="gantt"] .sectionTitle { fill: var(--diagram-ink) !important; }
+
+  :root[data-kind="gantt"] rect.task { fill: var(--diagram-paper) !important; stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="gantt"] rect.task[class*="done"] { fill: var(--diagram-tone-4) !important; stroke: none !important; }
+  :root[data-kind="gantt"] rect.task[class*="active"] { fill: var(--diagram-paper) !important; stroke: var(--diagram-ink) !important; }
+  :root[data-kind="gantt"] rect.task:is([class*="crit"], [class*="Crit"]) { fill: var(--diagram-ink) !important; stroke: var(--diagram-ink) !important; }
+  :root[data-kind="gantt"] rect.task[class*="doneCrit"] { fill: var(--diagram-tone-2) !important; stroke: none !important; }
+  :root[data-kind="gantt"] rect.task.milestone { fill: var(--diagram-ink) !important; stroke: none !important; }
+  :root[data-kind="gantt"] :is(.taskText, .taskTextOutsideRight, .taskTextOutsideLeft) { fill: var(--diagram-body) !important; font-size: 13px !important; }
+  :root[data-kind="gantt"] .taskText:is([class*="activeText"]) { fill: var(--diagram-ink) !important; }
+  :root[data-kind="gantt"] .taskText:is([class*="critText"], [class*="CritText"]) { fill: var(--diagram-paper) !important; }
+  :root[data-kind="gantt"] .taskText[class*="doneCritText"] { fill: var(--diagram-ink) !important; }
+  :root[data-kind="gantt"] .milestoneText { fill: var(--diagram-ink) !important; font-style: normal !important; }
+  :root[data-kind="gantt"] .today { stroke: var(--diagram-ink) !important; stroke-width: 1px !important; stroke-dasharray: 2 3 !important; }
+  :root[data-kind="gantt"] .vert { stroke: var(--diagram-rule) !important; }
+  :root[data-kind="gantt"] .vertText { fill: var(--diagram-muted) !important; }
+  :root[data-kind="gantt"] .exclude-range { fill: var(--diagram-sheet) !important; }
+
+  /* ---------- 饼图：墨阶切片，纸色缝，数字带纸边 ---------- */
+
+  :root[data-kind="pie"] .pieOuterCircle { fill: none !important; stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="pie"] .pieCircle { stroke: var(--diagram-paper) !important; stroke-width: 1.5px !important; opacity: 1 !important; }
+  :root[data-kind="pie"] .slice {
+    fill: var(--diagram-ink) !important;
+    font-family: var(--diagram-mono) !important;
+    font-size: 13px !important;
+  }
+  :root[data-kind="pie"] .slice:is([data-on-tone="0"], [data-on-tone="1"], [data-on-tone="2"]) { fill: var(--diagram-paper) !important; }
+  :root[data-kind="pie"] .legend rect { stroke: var(--diagram-hair) !important; stroke-width: 1px !important; }
+  :root[data-kind="pie"] .legend text { fill: var(--diagram-body) !important; }
+  :root[data-kind="pie"] .pieTitleText { font-size: 20px !important; }
+
+  [data-tone="0"] { fill: var(--diagram-tone-0) !important; }
+  [data-tone="1"] { fill: var(--diagram-tone-1) !important; }
+  [data-tone="2"] { fill: var(--diagram-tone-2) !important; }
+  [data-tone="3"] { fill: var(--diagram-tone-3) !important; }
+  [data-tone="4"] { fill: var(--diagram-tone-4) !important; }
+  [data-tone="5"] { fill: var(--diagram-tone-5) !important; }
+
+  /* ---------- 用户旅程 ---------- */
+
+  :root[data-kind="journey"] rect.journey-section { fill: var(--diagram-note) !important; stroke: none !important; }
+  :root[data-kind="journey"] :is(text.journey-section, div.journey-section, div.journey-section .label) { fill: var(--diagram-ink) !important; color: var(--diagram-ink) !important; }
+  :root[data-kind="journey"] rect.task { fill: var(--diagram-paper) !important; stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="journey"] .task-line { stroke: var(--diagram-hair) !important; stroke-dasharray: 1.5 4 !important; }
+  :root[data-kind="journey"] .face { fill: var(--diagram-paper) !important; stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="journey"] circle:not(.face, [class^="actor-"]) { fill: var(--diagram-rule) !important; stroke: none !important; }
+  :root[data-kind="journey"] .mouth { stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="journey"] [class^="actor-"] { stroke: var(--diagram-paper) !important; stroke-width: 1px !important; }
+  :root[data-kind="journey"] :is(.actor-0, .actor-6) { fill: var(--diagram-tone-0) !important; }
+  :root[data-kind="journey"] :is(.actor-1, .actor-7) { fill: var(--diagram-tone-2) !important; }
+  :root[data-kind="journey"] :is(.actor-2, .actor-8) { fill: var(--diagram-tone-4) !important; }
+  :root[data-kind="journey"] :is(.actor-3, .actor-9) { fill: var(--diagram-tone-1) !important; }
+  :root[data-kind="journey"] :is(.actor-4, .actor-10) { fill: var(--diagram-tone-3) !important; }
+  :root[data-kind="journey"] :is(.actor-5, .actor-11) { fill: var(--diagram-tone-5) !important; }
+  :root[data-kind="journey"] .legend { fill: var(--diagram-muted) !important; }
+  :root[data-kind="journey"] line[marker-end] { stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="journey"] marker path { fill: var(--diagram-rule) !important; stroke: none !important; }
+  :root[data-kind="journey"] > g > text:not(.legend, .task, .journey-section) { fill: var(--diagram-ink) !important; font-size: 20px !important; letter-spacing: .04em; }
+
+  /* ---------- 时间线：年代反白成签，事件落在纸签上 ---------- */
+
+  :root[data-kind="timeline"] .taskWrapper .node-bkg { fill: var(--diagram-ink) !important; stroke: none !important; }
+  :root[data-kind="timeline"] .taskWrapper text, :root[data-kind="timeline"] .taskWrapper tspan { fill: var(--diagram-paper) !important; }
+  :root[data-kind="timeline"] :is(.eventWrapper, .taskWrapper) { filter: none !important; }
+  :root[data-kind="timeline"] .eventWrapper .node-bkg { fill: var(--diagram-sheet) !important; stroke: none !important; }
+  :root[data-kind="timeline"] .eventWrapper :is(text, tspan) { fill: var(--diagram-body) !important; }
+  :root[data-kind="timeline"] [class^="node-line"] { stroke: none !important; }
+  :root[data-kind="timeline"] line { stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="timeline"] .lineWrapper line { stroke-dasharray: 1.5 4 !important; }
+  :root[data-kind="timeline"] marker path { fill: var(--diagram-rule) !important; }
+  :root[data-kind="timeline"] > g > text { fill: var(--diagram-ink) !important; font-size: 22px !important; letter-spacing: .04em; }
+
+  /* ---------- Git 图：分支走墨阶，合并点留白 ---------- */
+
+  :root[data-kind="gitGraph"] .branch { stroke: var(--diagram-hair) !important; stroke-width: 1px !important; stroke-dasharray: 1.5 4 !important; }
+  :root[data-kind="gitGraph"] .arrow { stroke-width: 2px !important; fill: none !important; }
+  :root[data-kind="gitGraph"] .branchLabelBkg { fill: none !important; stroke: none !important; }
+  :root[data-kind="gitGraph"] .branchLabel :is(text, tspan) { fill: var(--diagram-ink) !important; }
+  :root[data-kind="gitGraph"] .commit-label-bkg { fill: var(--diagram-paper) !important; opacity: 1 !important; stroke: none !important; }
+  :root[data-kind="gitGraph"] .commit-label { fill: var(--diagram-muted) !important; font-family: var(--diagram-mono) !important; font-size: 12px !important; }
+  :root[data-kind="gitGraph"] .tag-label-bkg { fill: var(--diagram-sheet) !important; stroke: var(--diagram-rule) !important; }
+  :root[data-kind="gitGraph"] .tag-label { fill: var(--diagram-body) !important; }
+  :root[data-kind="gitGraph"] .tag-hole { fill: var(--diagram-paper) !important; }
+  :root[data-kind="gitGraph"] .commit-reverse, :root[data-kind="gitGraph"] .commit-highlight-inner { fill: var(--diagram-paper) !important; }
+
+  :root[data-kind="gitGraph"] :is(.commit0, .commit6) { --git-tone: var(--diagram-tone-0); }
+  :root[data-kind="gitGraph"] :is(.commit1, .commit7) { --git-tone: var(--diagram-tone-2); }
+  :root[data-kind="gitGraph"] :is(.commit2) { --git-tone: var(--diagram-tone-3); }
+  :root[data-kind="gitGraph"] :is(.commit3) { --git-tone: var(--diagram-tone-1); }
+  :root[data-kind="gitGraph"] :is(.commit4) { --git-tone: var(--diagram-tone-4); }
+  :root[data-kind="gitGraph"] :is(.commit5) { --git-tone: var(--diagram-tone-2); }
+  :root[data-kind="gitGraph"] :is(.arrow0, .arrow6) { stroke: var(--diagram-tone-0) !important; }
+  :root[data-kind="gitGraph"] :is(.arrow1, .arrow7, .arrow5) { stroke: var(--diagram-tone-2) !important; }
+  :root[data-kind="gitGraph"] .arrow2 { stroke: var(--diagram-tone-3) !important; }
+  :root[data-kind="gitGraph"] .arrow3 { stroke: var(--diagram-tone-1) !important; }
+  :root[data-kind="gitGraph"] .arrow4 { stroke: var(--diagram-tone-4) !important; }
+  :root[data-kind="gitGraph"] .commit { fill: var(--git-tone, var(--diagram-ink)) !important; stroke: var(--git-tone, var(--diagram-ink)) !important; }
+  :root[data-kind="gitGraph"] .commit-merge { fill: var(--diagram-paper) !important; stroke-width: 2px !important; }
+  :root[data-kind="gitGraph"] [class*="commit-highlight"] { fill: var(--diagram-paper) !important; stroke: var(--git-tone, var(--diagram-ink)) !important; }
+
+  /* ---------- 象限图 ---------- */
+
+  :root[data-kind="quadrant"] .quadrant rect { fill: none !important; }
+  :root[data-kind="quadrant"] .quadrant text { fill: var(--diagram-muted) !important; letter-spacing: .04em; }
+  :root[data-kind="quadrant"] .border line { stroke: var(--diagram-hair) !important; stroke-width: 1px !important; }
+  :root[data-kind="quadrant"] .data-point circle { fill: var(--diagram-ink) !important; stroke: none !important; r: 4px; }
+  :root[data-kind="quadrant"] .data-point text { fill: var(--diagram-body) !important; font-size: 13px !important; }
+  :root[data-kind="quadrant"] .labels text { fill: var(--diagram-muted) !important; font-size: 14px !important; }
+
+  /* ---------- XY 图：柱为浅墨，折线为实墨 ---------- */
+
+  :root[data-kind="xychart"] .background { fill: none !important; }
+  :root[data-kind="xychart"] [class^="bar-plot"] rect { fill: var(--diagram-tone-4) !important; stroke: none !important; }
+  :root[data-kind="xychart"] [class^="line-plot"] path { stroke: var(--diagram-ink) !important; stroke-width: 1.5px !important; }
+  :root[data-kind="xychart"] :is(.axis-line, .axisl-line) path { stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="xychart"] .ticks path { stroke: var(--diagram-rule) !important; stroke-width: 1px !important; }
+  :root[data-kind="xychart"] :is(.bottom-axis, .left-axis, .top-axis, .right-axis) .label text { fill: var(--diagram-muted) !important; font-size: 13px !important; }
+  :root[data-kind="xychart"] :is(.bottom-axis, .left-axis, .top-axis, .right-axis) .title text { fill: var(--diagram-muted) !important; font-size: 14px !important; letter-spacing: 0; }
+  :root[data-kind="xychart"] .left-axis .label text { font-family: var(--diagram-mono) !important; font-size: 12px !important; }
+}

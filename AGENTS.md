@@ -53,11 +53,12 @@ mv reference/legacy/.claude reference/legacy/.claude.legacy
 
 ### 3. 界面
 
-- 所有界面工作先加载 **`paper-story-ui`** skill（骨架、滚动剧场与纸/夜皮肤；Claude Code 用户目录 `~/.claude/skills/paper-story-ui/`，或直接读其 `SKILL.md` 与 `references/`）；涉及**交互组件、按钮、工具栏、弹层、图标或微交互**时，同时加载项目内置的 **`ink-cut-ui`** skill（`.agents/skills/ink-cut-ui/SKILL.md`），先看 `assets/` 视觉基准图再动手，杜绝 1.45px 细线通用图标与灰药丸泛滥。
-- 滚动剧场只用在首页 `/`，最多 2 个；其余页面只用皮肤、首屏落定与 22px reveal（D-020 变更）。
-- 首页的全暖纸透明粗墨物件（`.webp`，保留 `hero-study.jpg` 作分享图）、贴纸与黏土像按 `docs/HOME.md`（D-038、D-041）；文章题图、分享卡片与 404 的插画用作者的 `ink-wit-poster` 墨线画风，按 `docs/ILLUSTRATION.md`（D-039）。实拍照片留在 `/album` 与正文配图中，不与插画混用。
-- 样式只有一套来源：`web/src/styles/` 的 tokens（浅色 + 深色）。`paper.css` 只放样板的通用组件（`ps-` 前缀），映墨自己的页面样式放在各自的样式文件里，类名不用 `ps-` 前缀。不用 Tailwind，不用图标库（用 Unicode 箭头与自绘 SVG），不为单页另造颜色、按钮或页头。
-- 真实内容是乱的：版面必须同时照顾长标题、无图、竖图、多图、很短的文章、空状态与报错。
+- **公开阅读站（`/`、`/posts`、`/posts/:slug`、`/notes`、`/notes/:id`、`/album`、`/archive`、`/categories`、`/tags`、`/search`、`/about`、账号页、404）**：统一遵循第三代视觉语言 **`docs/DESIGN-LANGUAGE.md`**（D-074、D-075、D-095），开工前必须加载项目内置的 **「映墨暗房画册」(`yingmo-monograph-ui`)** skill（`.agents/skills/yingmo-monograph-ui/SKILL.md`）。核心视觉 DNA：暖白书纸 `#FBFAF6` / 炭黑夜纸 `#141413`、零彩色 UI 强调色（仅暗朱红用于报错与危险确认）、清瘦宋体（`Noto Serif SC 200/300/400`，禁用 `700/900`）+ `Instrument Serif` 西文数字 + 等宽字、零卡片零冗余分隔线、真实实拍摄影与无图纯排印兜底、光学与暗房微动效。彻底告别公开页中的粗黑描边控件（`ink-cut-ui`）、电光蓝 `#0085FC`、贴纸与旧粗墨线稿插画（`ink-wit-poster`）。
+- **暖墨极简线稿的绝对边界（D-095，严禁越界）**：整站主体是大片留白的摄影画册，**实拍在场，线稿绝不登场**。核心内容与摄影页（`/`、`/posts*`、`/notes*`、`/album`、`/archive`、`/categories`、`/tags`、`/about`、`/studio`）绝对禁入任何手绘线稿、彩底色卡或陶土点缀；仅允许在天然无实拍的**边缘功能门厅与空/错态**（账号认证页 D-093、搜索空境与异常态 D-094、404/断网报错）使用经驯化的极简开放单线稿——且必须**零背景色块、零圆角底框、瘦笔触配细宋体、线条随 `currentColor`、至多单点赤陶 `#CF7557`/`#D98364`（严禁灰蓝/橄榄绿/烟粉彩底卡进入站内，亦严禁泄露为按钮或文字强调色）**。站内书眉与浏览器标签页站标始终死守绝对单色 `currentColor`；中明度彩底品牌牌仅限站外头像与外部衍生场景。
+- **锁视觉语言，不锁单页布局**：本规范只锁住全站一脉相承的审美风格与材质语法，不提前写死各页面具体布局；每次改造新页面前，先围绕内容本质做真实摄影驱动的原型方案并由维护者拍板，再落地代码。
+- **私有工具区豁免**：写作后台 `/studio/*` 与续火花 `/tools/spark` 暂不纳入本次前台改版，维持现有高效率工具界面（如需局部维护后台控件，仍可参考 `ink-cut-ui`）。
+- 样式只有一套来源：`web/src/styles/` 的 tokens（浅色 + 深色）。`paper.css` 只放样板的通用基元（`ps-` 前缀），映墨自己的页面样式放在各自的样式文件里，类名不用 `ps-` 前缀。不用 Tailwind，不用图标库（用 Unicode 箭头与极简自绘 SVG），不为单页另造页头或彩色强调色。
+- 真实内容是乱的：版面必须同时照顾长标题、无图、竖图、多图、很短的文章、空状态与报错；原型与演示严禁使用假矢量图，统一选用真实实拍摄影。
 
 ### 4. 前端分层
 
@@ -87,7 +88,7 @@ web/src/
 ### 6. 安全与隐私
 
 - 用 `flask create-admin` 创建唯一的作者账号。读者通过邮件验证自行注册和找回密码（D-040）。作者也可以用 `flask reset-password` 重置密码。
-- 写作后台在 `/studio`，不出现在任何公开导航和页面里。Access Token 只放前端内存；Refresh Token 由 HttpOnly Cookie 管理，刷新与退出携带 `X-CSRF-TOKEN`。
+- 写作后台在 `/studio`。只有作者登录后，站内「索引」的账号区才显示后台入口。Access Token 只放前端内存。Refresh Token 由 HttpOnly Cookie 管理，刷新与退出携带 `X-CSRF-TOKEN`。
 - 登录读者可以查看重新编码的展示图与缩略图，派生图会移除 EXIF 和 GPS。原图只有作者在后台能取（D-032、D-040）。
 - 地点默认不公开，每篇手动打开才显示。照片与文字里出现朋友时，发布前由作者自己确认对方愿意。
 

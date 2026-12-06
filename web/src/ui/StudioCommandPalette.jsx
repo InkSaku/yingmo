@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { KeyCombo } from './Primitives.jsx'
-import { StudioInkMark } from './StudioInkMarks.jsx'
+import { StudioEditorMark } from './StudioEditorMark.jsx'
 
 function groupCommands(items) {
   const groups = []
@@ -62,7 +62,7 @@ function PaletteInner({ commands, onClose }) {
   }
 
   function handleKeyDown(event) {
-    if (event.isComposing) return
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       moveIndex(1)
@@ -104,6 +104,20 @@ function PaletteInner({ commands, onClose }) {
           }}
           onKeyDown={handleKeyDown}
         />
+        {query && (
+          <button
+            type="button"
+            className="studio-palette-clear"
+            aria-label="清空搜索"
+            onClick={() => {
+              setQuery('')
+              setActiveIndex(0)
+              inputRef.current?.focus({ preventScroll: true })
+            }}
+          >
+            <StudioEditorMark name="close" />
+          </button>
+        )}
         <button type="button" className="studio-palette-esc" onClick={onClose} aria-label="关闭指令面板">
           Esc
         </button>
@@ -139,7 +153,7 @@ function PaletteInner({ commands, onClose }) {
                     <span className="studio-palette-item-main">
                       {item.mark ? (
                         <span className="studio-palette-plate" aria-hidden="true">
-                          <StudioInkMark name={item.mark} size={22} />
+                          <StudioEditorMark name={item.mark} />
                         </span>
                       ) : item.glyph ? (
                         <span

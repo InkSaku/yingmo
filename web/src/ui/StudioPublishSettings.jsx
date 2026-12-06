@@ -1,15 +1,14 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { createCategory } from '../api/taxonomy.js'
-import { ThemeToggle } from '../app/Shell.jsx'
 import { continuationLabel } from '../data/continuations.js'
 import { articleSlugFromTitle, validArticleSlug } from '../data/studioSlug.js'
-import { useCategoryOptions } from '../data/useTaxonomy.js'
 import { IMAGE_ACCEPT } from '../data/useStudioUpload.js'
+import { useCategoryOptions } from '../data/useTaxonomy.js'
 import { StudioImage } from '../media/StudioImage.jsx'
-import { InkArrow } from './InkArrow.jsx'
 import { KeyCombo, State } from './Primitives.jsx'
-import { StudioInkMark } from './StudioInkMarks.jsx'
+import { StudioArticlePicker, StudioArticleSwitch } from './StudioArticleFields.jsx'
+import { StudioEditorMark } from './StudioEditorMark.jsx'
 import { StudioTagPicker } from './StudioTagPicker.jsx'
 import '../styles/studio-manage.css'
 
@@ -20,6 +19,67 @@ export function validateArticle(form, slug) {
   return ''
 }
 
+const THEME_KEY = 'yingmo-theme'
+const THEME_OPTIONS = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' },
+]
+
+function readThemeMode() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY)
+    return saved === 'light' || saved === 'dark' ? saved : 'system'
+  } catch {
+    return 'system'
+  }
+}
+
+function applyThemeMode(next) {
+  if (next === 'system') delete document.documentElement.dataset.theme
+  else document.documentElement.dataset.theme = next
+}
+
+function DrawerThemeSegment() {
+  const [theme, setTheme] = useState(readThemeMode)
+
+  useEffect(() => {
+    function sync(event) {
+      if (event.key !== THEME_KEY && event.key !== null) return
+      const current = readThemeMode()
+      applyThemeMode(current)
+      setTheme(current)
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
+
+  function selectTheme(next) {
+    setTheme(next)
+    applyThemeMode(next)
+    try {
+      if (next === 'system') localStorage.removeItem(THEME_KEY)
+      else localStorage.setItem(THEME_KEY, next)
+    } catch { /* 只对当前标签页生效 */ }
+  }
+
+  return (
+    <div className="lp-seg studio-theme-seg" role="group" aria-label="显示主题">
+      {THEME_OPTIONS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          className="lp-seg-btn"
+          aria-pressed={theme === option.value}
+          onClick={() => selectTheme(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 const FONT_OPTIONS = [
   { value: 'serif', label: '宋体', sample: '宋' },
   { value: 'sans', label: '无衬线', sample: '黑' },
@@ -28,7 +88,7 @@ const FONT_OPTIONS = [
 
 const SHORTCUT_LEGEND = [
   { desc: '指令面板', keys: ['⌘', 'K'] },
-  { desc: '开关校样', keys: ['⌘', '\\'] },
+  { desc: '开关预览', keys: ['⌘', '\\'] },
   { desc: '设置与大纲', keys: ['⌘', '.'] },
   { desc: '保存改动', keys: ['⌘', 'S'] },
   { desc: '加粗', keys: ['⌘', 'B'] },
@@ -49,15 +109,17 @@ export function StudioPublishSettings({
   onJumpHeading,
   writingFont = 'serif',
   onWritingFontChange,
+  onSaveDraft,
+  canSaveDraft,
+  saveValidation,
   onOpenContinuation,
   onStartContinuation,
   startingContinuation = false,
   onOpenRevisions,
 }) {
-  const { form, post, edit, save, updateMedia, updateChainVisibility, saving, saveError, online, conflict } = studio
+  const { form, post, edit, save, updateMedia, saving, saveError, online, conflict } = studio
   const [suggestion, setSuggestion] = useState(null)
   const [validation, setValidation] = useState('')
-  const [chainError, setChainError] = useState('')
   const [mediaError, setMediaError] = useState('')
   const [markingIllustration, setMarkingIllustration] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -69,71 +131,74 @@ export function StudioPublishSettings({
   const coverInput = useRef(null)
   const layerRef = useRef(null)
   const panelRef = useRef(null)
-  const previousFocusRef = useRef(null)
-  const wasOpenRef = useRef(false)
+  const widenWarningRef = useRef(null)
   const formId = useId()
   const settingsTabId = useId()
   const outlineTabId = useId()
   const settingsPanelId = useId()
   const outlinePanelId = useId()
+  const coverLabelId = useId()
+  const categoryLabelId = useId()
 
   const draft = !post || post.status === 'draft'
   const busy = submitting || markingIllustration || Boolean(uploader.progress)
   const autoSlug = draft && !form.slug.trim()
   const { title } = form
+  const showSettings = open && tab === 'settings'
+  const coverOptions = [
+    { value: null, label: '不设题图' },
+    ...media.filter((item) => item.kind === 'image').map((item, index) => ({
+      value: item.id,
+      label: item.original_filename || item.alt_text || `图片 ${index + 1}`,
+    })),
+  ]
+  if (form.cover_media_id && !cover) {
+    coverOptions.push({ value: form.cover_media_id, label: '题图暂不可用' })
+  }
+  const categories = categoryOptions.items
+  const categoryItems = [{ value: null, label: '不设分类' }]
+  if (post?.category && !categories.some((item) => item.id === post.category.id)) {
+    const { id, name, is_active } = post.category
+    categoryItems.push({ value: id, label: is_active === false ? `${name}（已停用）` : name })
+  }
+  categoryItems.push(...categories.map((item) => ({ value: item.id, label: item.name })))
+  if (form.category_id && !categoryItems.some((item) => item.value === form.category_id)) {
+    categoryItems.push({ value: form.category_id, label: '当前分类' })
+  }
+  const visibilityPending = post && post.visibility !== form.visibility
   const continuation = post?.continuation
   const chainPosts = continuation?.chain_posts ?? []
   const chainCount = chainPosts.length
   const laterCount = continuation?.later?.length ?? 0
   const widenPosts = saveError?.code === 'CONTINUATION_WIDEN_CONFIRM' ? (saveError.details?.posts ?? []) : null
+  const submitLabel = draft ? '发布文章' : '保存修改'
+  const confirmLabel = draft ? '确认公开整串并发布' : '确认公开整串并保存'
   const shownSlug = form.slug.trim() || (suggestion?.title === title ? suggestion.slug : '')
   const destination = form.visibility === 'public'
     ? {
-        title: draft ? '发布后公开' : '已公开',
+        title: draft ? '发布后公开' : (visibilityPending ? '保存后公开' : '已公开'),
         slug: shownSlug,
         note: '登录的读者可以在文章列表里读到这一篇。',
       }
     : {
-        title: draft ? '发布后仅自己可见' : '仅自己可见',
+        title: draft ? '发布后仅自己可见' : (visibilityPending ? '保存后仅自己可见' : '仅自己可见'),
         slug: shownSlug,
         note: '只留在写作后台，读者看不到，也不进相册。',
       }
 
   useLayoutEffect(() => {
     const layer = layerRef.current
-    if (layer) layer.inert = !open
+    if (!open || !layer) return undefined
+    layer.showModal()
+    panelRef.current?.focus({ preventScroll: true })
+    return () => {
+      if (layer.open) layer.close()
+    }
   }, [open])
 
-  useEffect(() => {
-    if (open && !wasOpenRef.current) {
-      previousFocusRef.current = document.activeElement
-      const frame = requestAnimationFrame(() => {
-        panelRef.current?.focus({ preventScroll: true })
-      })
-      wasOpenRef.current = true
-      return () => cancelAnimationFrame(frame)
-    }
-    if (!open && wasOpenRef.current) {
-      wasOpenRef.current = false
-      const prev = previousFocusRef.current
-      previousFocusRef.current = null
-      if (prev && prev.isConnected && !layerRef.current?.contains(prev)) {
-        prev.focus?.({ preventScroll: true })
-      }
-    }
-    return undefined
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return undefined
-    function handleKeyDown(event) {
-      if (event.key !== 'Escape' || event.isComposing || busy) return
-      event.preventDefault()
-      onClose()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, busy, onClose])
+  useLayoutEffect(() => {
+    if (open && tab === 'settings' && saveError?.code === 'CONTINUATION_WIDEN_CONFIRM') widenWarningRef.current?.focus()
+  }, [open, tab, saveError])
 
   useEffect(() => {
     if (!autoSlug || !title.trim()) return undefined
@@ -146,7 +211,6 @@ export function StudioPublishSettings({
 
   function change(field, value) {
     setValidation('')
-    setChainError('')
     if (field === 'cover_media_id') setMediaError('')
     edit({ [field]: value })
   }
@@ -167,7 +231,7 @@ export function StudioPublishSettings({
     try {
       await updateMedia(cover.id, { is_illustration: checked })
     } catch (failure) {
-      setMediaError(failure.message || '暂时无法更新封面插画标记，请重试。')
+      setMediaError(failure.message || '暂时无法更新题图插画标记，请重试。')
     } finally {
       setMarkingIllustration(false)
     }
@@ -201,21 +265,12 @@ export function StudioPublishSettings({
     if (saving || busy || conflict || !online) return
     setSubmitting(true)
     setValidation('')
-    setChainError('')
     try {
       const slug = autoSlug ? await articleSlugFromTitle(title) : form.slug.trim().toLowerCase()
       const reason = validateArticle(form, slug)
       if (reason) {
         setValidation(reason)
         return
-      }
-      if (!draft && chainCount > 0 && post && form.visibility !== post.visibility) {
-        try {
-          await updateChainVisibility(form.visibility)
-        } catch (failure) {
-          setChainError(failure.message || '暂时无法同步系列可见范围，请重试。')
-          return
-        }
       }
       if (await save(draft ? 'publish' : 'manual', slug, { confirmWidenChain: Boolean(widenPosts) })) onClose()
     } catch {
@@ -228,37 +283,55 @@ export function StudioPublishSettings({
   function handleTabKeyDown(event) {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault()
+      event.currentTarget.querySelector('[role="tab"][aria-selected="false"]')?.focus()
       onTabChange?.(tab === 'settings' ? 'outline' : 'settings')
     }
   }
 
+  function keepFocusInDrawer(event) {
+    if (event.key !== 'Tab' || event.defaultPrevented) return
+    const focusable = [...event.currentTarget.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
+      .filter((item) => item.tabIndex >= 0 && !item.matches(':disabled') && item.getClientRects().length)
+    if (!focusable.length) return
+    const active = document.activeElement
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (event.shiftKey ? (active === first || active === panelRef.current) : active === last) {
+      event.preventDefault()
+      const target = event.shiftKey ? last : first
+      target.focus()
+    }
+  }
+
   return (
-    <div
+    <dialog
       ref={layerRef}
       className="studio-drawer-layer"
       data-open={open || undefined}
-      aria-hidden={!open || undefined}
+      aria-label="文章设置与大纲"
+      onKeyDown={keepFocusInDrawer}
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!busy) onClose()
+      }}
     >
       <div
         className="studio-drawer-backdrop"
         aria-hidden="true"
         onClick={() => { if (!busy) onClose() }}
       />
-      <aside
+      <div
         ref={panelRef}
         className="studio-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label="文章设置与大纲"
         tabIndex={-1}
       >
         <header className="studio-drawer-head">
-          <div className="wood-seg studio-drawer-tabs" role="tablist" aria-label="文章侧栏" onKeyDown={handleTabKeyDown}>
+          <div className="lp-seg studio-drawer-tabs" role="tablist" aria-label="文章侧栏" onKeyDown={handleTabKeyDown}>
             <button
               id={settingsTabId}
               type="button"
               role="tab"
-              className="wood-seg-btn"
+              className="lp-seg-btn"
               data-qa="drawer-tab-settings"
               aria-selected={tab === 'settings'}
               aria-controls={settingsPanelId}
@@ -271,7 +344,7 @@ export function StudioPublishSettings({
               id={outlineTabId}
               type="button"
               role="tab"
-              className="wood-seg-btn"
+              className="lp-seg-btn"
               data-qa="drawer-tab-outline"
               aria-selected={tab === 'outline'}
               aria-controls={outlinePanelId}
@@ -279,17 +352,17 @@ export function StudioPublishSettings({
               onClick={() => onTabChange?.('outline')}
             >
               <span>大纲</span>
-              {outline.length > 0 && <span className="studio-drawer-count">{outline.length}</span>}
+              {outline.length > 0 && <span className="lp-seg-count">{outline.length}</span>}
             </button>
           </div>
           <button
             type="button"
-            className="studio-drawer-close"
+            className="lp-btn is-square"
             aria-label="关闭侧栏"
             disabled={busy}
             onClick={() => { if (!busy) onClose() }}
           >
-            <span aria-hidden="true">×</span>
+            <StudioEditorMark name="close" />
           </button>
         </header>
 
@@ -307,12 +380,12 @@ export function StudioPublishSettings({
                     <p className="studio-publish-summary-title">{destination.title}</p>
                     <fieldset className="studio-visibility">
                       <legend className="ps-sr-only">可见范围</legend>
-                      <div className="wood-seg studio-visibility-tabs">
+                      <div className="lp-seg studio-visibility-tabs">
                         {[
                           ['public', '公开'],
                           ['private', '仅自己'],
                         ].map(([value, label]) => (
-                          <label className="wood-seg-btn studio-visibility-option" key={value}>
+                          <label className="lp-seg-btn studio-visibility-option" key={value}>
                             <input
                               name="visibility"
                               type="radio"
@@ -327,10 +400,9 @@ export function StudioPublishSettings({
                       </div>
                     </fieldset>
                   </div>
-                  {form.visibility === 'public' && (
+                  {form.visibility === 'public' && destination.slug && (
                     <p className="studio-publish-summary-url">
-                      <span aria-hidden="true">/posts/</span>
-                      {destination.slug || <span className="studio-publish-summary-pending">写好标题后自动生成</span>}
+                      <span aria-hidden="true">/posts/</span>{destination.slug}
                     </p>
                   )}
                   <p className="studio-publish-summary-note">{destination.note}</p>
@@ -346,13 +418,20 @@ export function StudioPublishSettings({
                 <div className="studio-setting-group">
                   <label className="studio-setting-field">
                     <span>标题</span>
-                    <input maxLength={240} value={form.title} onChange={(event) => change('title', event.target.value)} />
+                    <input
+                      type="text"
+                      maxLength={240}
+                      value={form.title}
+                      placeholder="写下标题"
+                      onChange={(event) => change('title', event.target.value)}
+                    />
                   </label>
                   <label className="studio-setting-field">
                     <span>文章网址</span>
                     <span className="studio-slug-field">
                       <span aria-hidden="true">/posts/</span>
                       <input
+                        type="text"
                         maxLength={180}
                         value={form.slug}
                         autoCapitalize="none"
@@ -367,129 +446,114 @@ export function StudioPublishSettings({
 
                 <div className="studio-setting-group">
                   <div className="studio-setting-field">
-                    <label htmlFor="studio-cover">封面</label>
-                    <div className="studio-cover-control">
-                      <span className="studio-select-wrap">
-                        <select
-                          id="studio-cover"
-                          value={cover?.id ?? ''}
-                          onChange={(event) => change('cover_media_id', Number(event.target.value) || null)}
+                    <span id={coverLabelId}>文章题图</span>
+                    <div className="editor-setting-content">
+                      <div className="editor-setting-choices">
+                        {showSettings && (
+                          <StudioArticlePicker
+                            labelId={coverLabelId}
+                            options={coverOptions}
+                            value={form.cover_media_id}
+                            prompt="从稿件选图"
+                            status="未设置"
+                            disabled={busy}
+                            onChange={(value) => change('cover_media_id', value)}
+                          />
+                        )}
+                        <button
+                          className="lp-btn is-sm"
+                          type="button"
+                          disabled={Boolean(uploader.progress)}
+                          onClick={() => coverInput.current?.click()}
                         >
-                          <option value="">不设封面</option>
-                          {media.filter((item) => item.kind === 'image').map((item, index) => (
-                            <option key={item.id} value={item.id}>
-                              {item.original_filename || item.alt_text || `图片 ${index + 1}`}
-                            </option>
-                          ))}
-                        </select>
-                        <span className="studio-select-chevron" aria-hidden="true"><InkArrow direction="chevron-down" size={13} /></span>
-                      </span>
-                      <button
-                        className="wood-tool-btn studio-upload-chip"
-                        type="button"
-                        disabled={Boolean(uploader.progress)}
-                        onClick={() => coverInput.current?.click()}
-                      >
-                        <StudioInkMark name="image" size={19} />
-                        <span>上传封面</span>
-                      </button>
-                      <input ref={coverInput} hidden type="file" accept={IMAGE_ACCEPT} onChange={uploadCover} />
-                    </div>
-                    {cover && (
-                      <div className="studio-cover-preview">
-                        <div className="studio-cover-thumb-wrap" data-illustration={cover.is_illustration || undefined}>
-                          <StudioImage media={cover} thumbnail className="studio-cover-thumbnail" />
-                        </div>
-                        <label className="studio-switch-row">
-                          <span className="studio-switch-copy">
-                            <span>设为墨线题图</span>
-                            <small>按插画叠印显示，不进入相册。</small>
-                          </span>
-                          <input
-                            type="checkbox"
-                            className="studio-switch-input"
+                          <StudioEditorMark name="image" size={14} />
+                          <span>上传题图</span>
+                        </button>
+                        <input ref={coverInput} hidden type="file" accept={IMAGE_ACCEPT} onChange={uploadCover} />
+                      </div>
+                      {cover && (
+                        <div className="editor-setting-cover">
+                          <div className="lp-print-frame editor-setting-cover-image" data-illustration={cover.is_illustration || undefined}>
+                            <StudioImage media={cover} thumbnail={Boolean(cover.manage_thumbnail_path)} />
+                          </div>
+                          <StudioArticleSwitch
+                            label="设为题图"
+                            description="按插画叠印显示，不进入相册。"
                             checked={Boolean(cover.is_illustration)}
                             disabled={markingIllustration || !online}
-                            onChange={(event) => void toggleIllustration(event.target.checked)}
+                            onChange={(checked) => void toggleIllustration(checked)}
                           />
-                        </label>
-                      </div>
-                    )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 <div className="studio-setting-group">
                   <div className="studio-setting-field">
-                    <div className="studio-setting-label-row">
-                      <label htmlFor="studio-category">分类</label>
-                      <button
-                        type="button"
-                        className="wood-mini-btn"
-                        disabled={!online || submitting}
-                        onClick={() => {
-                          setQuickCatOpen((value) => !value)
-                          setQuickCatError('')
-                        }}
-                      >
-                        {quickCatOpen ? '收起' : '+ 新建分类'}
-                      </button>
-                    </div>
-                    <span className="studio-select-wrap">
-                      <select
-                        id="studio-category"
-                        value={form.category_id ?? ''}
-                        disabled={categoryOptions.loading && !categoryOptions.items.length}
-                        onChange={(event) => change('category_id', Number(event.target.value) || null)}
-                      >
-                        <option value="">不设分类</option>
-                        {post?.category && !categoryOptions.items.some((item) => item.id === post.category.id) && (
-                          <option value={post.category.id}>
-                            {post.category.name}{post.category.is_active === false ? '（已停用）' : ''}
-                          </option>
+                    <span id={categoryLabelId}>分类</span>
+                    <div className="editor-setting-content">
+                      <div className="editor-setting-choices">
+                        {showSettings && (
+                          <StudioArticlePicker
+                            labelId={categoryLabelId}
+                            options={categoryItems}
+                            value={form.category_id}
+                            status={online && categoryOptions.loading ? '正在读取分类…' : '未设置'}
+                            onChange={(value) => change('category_id', value)}
+                          />
                         )}
-                        {categoryOptions.items.map((item) => (
-                          <option key={item.id} value={item.id}>{item.name}</option>
-                        ))}
-                      </select>
-                      <span className="studio-select-chevron" aria-hidden="true"><InkArrow direction="chevron-down" size={13} /></span>
-                    </span>
-                    {categoryOptions.error && (
-                      <p className="studio-inline-error">
-                        分类选项加载失败。
-                        <button type="button" className="wood-mini-btn" onClick={categoryOptions.refresh}>重试</button>
-                      </p>
-                    )}
-                    {quickCatOpen && (
-                      <div className="studio-quick-cat">
-                        <input
-                          type="text"
-                          aria-label="新分类名称"
-                          maxLength={100}
-                          placeholder="输入新分类名，按回车创建"
-                          disabled={quickCatBusy}
-                          value={quickCatName}
-                          onChange={(event) => {
-                            setQuickCatName(event.target.value)
-                            setQuickCatError('')
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' && !event.isComposing) {
-                              event.preventDefault()
-                              void handleQuickCreateCategory()
-                            }
-                          }}
-                        />
                         <button
                           type="button"
-                          className="wood-mini-btn"
-                          disabled={quickCatBusy || !quickCatName.trim()}
-                          onClick={() => void handleQuickCreateCategory()}
+                          className="lp-btn is-sm"
+                          disabled={!online || submitting}
+                          aria-expanded={quickCatOpen}
+                          onClick={() => {
+                            setQuickCatOpen((value) => !value)
+                            setQuickCatError('')
+                          }}
                         >
-                          {quickCatBusy ? '创建中…' : '创建'}
+                          {quickCatOpen ? '收起' : '+ 新建分类'}
                         </button>
                       </div>
-                    )}
-                    {quickCatError && <p className="studio-inline-error">{quickCatError}</p>}
+                      {categoryOptions.error && (
+                        <p className="studio-inline-error">
+                          分类选项加载失败。
+                          <button type="button" className="lp-btn is-sm" onClick={categoryOptions.refresh}>重试</button>
+                        </p>
+                      )}
+                      {quickCatOpen && (
+                        <div className="studio-quick-cat">
+                          <input
+                            type="text"
+                            aria-label="新分类名称"
+                            maxLength={100}
+                            placeholder="输入新分类名"
+                            disabled={quickCatBusy}
+                            value={quickCatName}
+                            onChange={(event) => {
+                              setQuickCatName(event.target.value)
+                              setQuickCatError('')
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                                event.preventDefault()
+                                void handleQuickCreateCategory()
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="lp-btn is-sm"
+                            disabled={quickCatBusy || !quickCatName.trim()}
+                            onClick={() => void handleQuickCreateCategory()}
+                          >
+                            {quickCatBusy ? '创建中…' : '创建'}
+                          </button>
+                        </div>
+                      )}
+                      {quickCatError && <p className="studio-inline-error">{quickCatError}</p>}
+                    </div>
                   </div>
 
                   <div className="studio-setting-field">
@@ -499,7 +563,7 @@ export function StudioPublishSettings({
                       onChange={(nextTags) => change('tag_names', nextTags)}
                       disabled={submitting || !online}
                       initialTags={post?.tags ?? []}
-                      active={open && tab === 'settings' && online}
+                      active={showSettings && online}
                     />
                   </div>
                 </div>
@@ -521,21 +585,21 @@ export function StudioPublishSettings({
                         <div className="studio-continuation-btns">
                           <button
                             type="button"
-                            className="wood-tool-btn"
+                            className="lp-btn is-sm"
                             disabled={busy || !online}
                             onClick={onOpenContinuation}
                           >
-                            <StudioInkMark name="link" size={18} />
+                            <StudioEditorMark name="link" size={14} />
                             <span>管理接续</span>
                           </button>
                           {continuation?.can_continue && (
                             <button
                               type="button"
-                              className="wood-tool-btn"
+                              className="lp-btn is-sm"
                               disabled={busy || startingContinuation || !online}
                               onClick={onStartContinuation}
                             >
-                              <StudioInkMark name="continue" size={18} />
+                              <StudioEditorMark name="continue" size={14} />
                               <span>{startingContinuation ? '正在新建…' : '接着写'}</span>
                             </button>
                           )}
@@ -549,44 +613,47 @@ export function StudioPublishSettings({
                       <span className="studio-setting-sublabel">修订历史</span>
                       <div className="studio-continuation-row">
                         <p className="ps-muted">已发布文章每次保存修改前都会自动留存一份快照。</p>
-                        <button
-                          type="button"
-                          className="wood-tool-btn wood-save-btn"
-                          disabled={busy || !online}
-                          onClick={onOpenRevisions}
-                        >
-                          查看历史版本
-                        </button>
+                        <div className="studio-continuation-btns">
+                          <button
+                            type="button"
+                            className="lp-btn is-sm"
+                            disabled={busy || !online}
+                            onClick={onOpenRevisions}
+                          >
+                            <StudioEditorMark name="clock" size={14} />
+                            <span>查看历史版本</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
 
                   <label className="studio-setting-field">
                     <span>地点</span>
-                    <input value={form.location} maxLength={255} onChange={(event) => change('location', event.target.value)} />
-                  </label>
-                  <label className="studio-switch-row">
-                    <span className="studio-switch-copy">
-                      <span>显示地点</span>
-                      <small>打开后，登录的读者能在公开文章中看到地点。</small>
-                    </span>
                     <input
-                      type="checkbox"
-                      className="studio-switch-input"
-                      checked={form.show_location}
-                      onChange={(event) => change('show_location', event.target.checked)}
+                      type="text"
+                      value={form.location}
+                      maxLength={255}
+                      placeholder="例如：图书馆、海边"
+                      onChange={(event) => change('location', event.target.value)}
                     />
                   </label>
+                  <StudioArticleSwitch
+                    label="显示地点"
+                    description="登录的读者可在公开文章中看到地点。"
+                    checked={form.show_location}
+                    onChange={(checked) => change('show_location', checked)}
+                  />
                 </div>
               </fieldset>
 
-              {uploader.progress?.target === 'cover' && <p className="ps-muted" role="status">正在上传封面…</p>}
+              {uploader.progress?.target === 'cover' && <p className="ps-muted" role="status">正在上传题图…</p>}
               {uploader.error && <State kind="error">{uploader.error}</State>}
               {mediaError && <State kind="error">{mediaError}</State>}
               {conflict && <State kind="error">请先处理版本冲突。</State>}
               {!online && <p className="ps-muted" role="status">联网后可以提交发布设置。</p>}
               {widenPosts && (
-                <div className="studio-chain-warning" role="alert">
+                <div ref={widenWarningRef} tabIndex={-1} className="studio-chain-warning" role="alert">
                   <p>{saveError.message || '公开这篇后，同系列下面这些仅自己可见的文章也会一并公开：'}</p>
                   {widenPosts.length > 0 && (
                     <ul>
@@ -595,8 +662,8 @@ export function StudioPublishSettings({
                   )}
                 </div>
               )}
-              {!widenPosts && (validation || chainError || saveError) && (
-                <State kind="error">{validation || chainError || saveError.message}</State>
+              {!widenPosts && (validation || saveValidation || saveError) && (
+                <State kind="error">{validation || saveValidation || saveError.message}</State>
               )}
             </form>
           </div>
@@ -651,13 +718,15 @@ export function StudioPublishSettings({
               </div>
               <div className="studio-drawer-pref-row">
                 <span className="studio-pref-label">显示主题</span>
-                <div className="studio-drawer-theme-actions">
-                  <ThemeToggle />
-                  <Link className="ps-nav-link studio-drawer-blog-link" to="/" target="_blank" rel="noopener">
-                    <span>回到博客</span>
-                    <span aria-hidden="true">↗</span>
-                  </Link>
-                </div>
+                <DrawerThemeSegment />
+              </div>
+              <div className="studio-drawer-pref-row">
+                <span className="studio-pref-label">公开站点</span>
+                <Link className="lp-btn is-sm" to="/" target="_blank" rel="noopener">
+                  <StudioEditorMark name="article" size={14} />
+                  <span>回到博客</span>
+                  <StudioEditorMark name="upRight" size={13} />
+                </Link>
               </div>
             </section>
 
@@ -667,7 +736,10 @@ export function StudioPublishSettings({
                 {SHORTCUT_LEGEND.map((item) => (
                   <div key={item.desc} className="studio-shortcut-row">
                     <dt>{item.desc}</dt>
-                    <dd><KeyCombo keys={item.keys} /></dd>
+                    <dd>
+                      <span className="ps-sr-only">{item.keys.join(' + ')}</span>
+                      <KeyCombo keys={item.keys} />
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -677,21 +749,31 @@ export function StudioPublishSettings({
 
         {tab === 'settings' && (
           <footer className="studio-drawer-footer">
-            <button type="button" className="wood-tool-btn wood-save-btn" onClick={onClose} disabled={busy}>
+            {onSaveDraft && (
+              <button
+                type="button"
+                className="lp-btn editor-drawer-save"
+                onClick={() => void onSaveDraft()}
+                disabled={!canSaveDraft || busy}
+              >
+                保存草稿
+              </button>
+            )}
+            <button type="button" className="lp-btn" onClick={onClose} disabled={busy}>
               返回写作
             </button>
             <button
               type="submit"
               form={formId}
-              className="wood-cta"
+              className="lp-cta"
               disabled={busy || saving || conflict || !online}
             >
-              <span>{submitting ? '正在提交…' : widenPosts ? '确认公开整串并发布' : (draft ? '发布文章' : '保存修改')}</span>
-              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
+              <span>{submitting ? '正在提交…' : (widenPosts ? confirmLabel : submitLabel)}</span>
+              <StudioEditorMark name="right" size={14} />
             </button>
           </footer>
         )}
-      </aside>
-    </div>
+      </div>
+    </dialog>
   )
 }

@@ -1,481 +1,824 @@
 /* ==========================================================================
-   taxonomy.css：分类与标签索引页（/categories、/tags）及详情页（/categories/:slug、/tags/:slug）
-   与 /archive、/search、/about 统一为精炼宋体专刊语言：
-   少框减线、发丝线编目、克制的活字标本与局部电光蓝 #0085FC 刻度。
+   taxonomy.css：分类详情（/categories/:slug）与标签详情（/tags/:slug）
+   第三代「映墨暗房画册」方案 A · 页边定题（Marginal Folio）：
+   暖白书纸 / 炭黑夜纸 · 左粘性主题栏与可选单张实拍 · 无框底线类型页签 ·
+   零横线 01/ 悬挂聚光灯条目流 · 等宽无框翻页器 · 纯排印 404/空/错版权页。
    ========================================================================== */
 
-.taxonomy-page {
+.taxonomy-shell {
+  --ps-paper: var(--mono-paper);
+  --ps-ink: var(--mono-ink);
+  --ps-text: var(--mono-ink);
+  --ps-text-body: var(--mono-body);
+  --ps-text-muted: var(--mono-muted);
+  --ps-whisper: var(--mono-hairline);
+  --ps-hairline: var(--mono-hairline-strong);
+  --ps-focus: var(--mono-ink);
+
+  min-block-size: 100svh;
   display: flex;
   flex-direction: column;
-  max-inline-size: min(var(--ps-max), 78rem);
-  min-block-size: 100svh;
-  padding-block-start: clamp(82px, 7.6vw, 106px);
+  background: var(--mono-paper);
+  color: var(--mono-ink);
+  font-family: var(--mono-serif);
+  -webkit-font-smoothing: antialiased;
 }
 
-/* ---------- 1. 详情页顶栏返回与快捷入口 ---------- */
-.taxonomy-detail-crumbs {
+.taxonomy-shell ::selection {
+  background: var(--mono-ink);
+  color: var(--mono-paper);
+}
+
+.taxonomy-shell :focus-visible {
+  outline: 1.5px solid var(--mono-ink);
+  outline-offset: 4px;
+  border-radius: 0;
+}
+
+:where(.taxonomy-shell a) {
+  color: inherit;
+  text-decoration: none;
+}
+
+:where(.taxonomy-shell button) {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.taxonomy-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(100%, 1240px);
+  margin-inline: auto;
+  padding: calc(var(--mono-cinema-header-height) + clamp(30px, 4.4vw, 60px))
+    var(--ps-gutter)
+    calc(26px + env(safe-area-inset-bottom, 0px));
+}
+
+.taxonomy-page:focus { outline: none; }
+
+/* ---------- 1. 顶部安静返航带 ---------- */
+.taxonomy-crumbs {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 20px;
-  margin-block-end: clamp(14px, 2vw, 22px);
+  margin-block-end: clamp(28px, 4vw, 52px);
 }
 
-.taxonomy-detail-shortcuts {
+.taxonomy-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 40px;
+  color: var(--mono-muted);
+  font: 400 .84rem / 1 var(--mono-serif);
+  letter-spacing: .03em;
+  white-space: nowrap;
+  transition: color .2s var(--mono-ease-paper);
+}
+
+.taxonomy-back-arrow {
+  display: inline-block;
+  transition: transform .22s var(--mono-ease-paper);
+}
+
+.taxonomy-shortcuts {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: .84rem;
-  color: var(--ps-text-muted);
+  color: var(--mono-faint);
+  font: 400 .8rem / 1 var(--mono-serif);
 }
 
-.taxonomy-detail-shortcuts a {
+.taxonomy-shortcuts a {
   display: inline-flex;
   align-items: center;
-  min-block-size: 32px;
-  color: var(--ps-text-muted);
-  text-decoration: none;
-  transition: color .16s ease;
+  min-block-size: 40px;
+  color: var(--mono-muted);
+  white-space: nowrap;
+  transition: color .2s var(--mono-ease-paper);
 }
 
-.taxonomy-detail-shortcuts a:focus-visible {
-  outline: 2px solid var(--ps-focus);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-/* ---------- 2. 精炼宋体专刊页头（与 /archive 同构） ---------- */
-.taxonomy-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px 32px;
-  padding-block-end: clamp(18px, 2.3vw, 26px);
-  border-block-end: 1px solid var(--ps-hairline);
-}
-
-.taxonomy-head-main {
-  display: grid;
-  gap: 6px;
-  min-inline-size: 0;
-}
-
-.taxonomy-kicker {
+.taxonomy-shortcuts-slash {
+  color: var(--mono-slash);
   font-family: var(--ps-font-serif);
-  font-style: italic;
-  font-size: clamp(.98rem, 1.2vw, 1.14rem);
-  font-weight: 400;
-  line-height: 1.15;
-  letter-spacing: .015em;
-  color: var(--ps-text-muted);
-  font-variant-numeric: tabular-nums;
 }
 
-.taxonomy-title-row {
+/* ---------- 2. 页边定题双栏骨架 ---------- */
+.taxonomy-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 286px) minmax(0, 1fr);
+  align-items: start;
+  column-gap: clamp(44px, 6.4vw, 96px);
+}
+
+.taxonomy-rail {
+  position: sticky;
+  inset-block-start: calc(var(--mono-cinema-header-height) + 28px);
+  min-inline-size: 0;
   display: flex;
-  align-items: center;
-  gap: clamp(12px, 1.6vw, 20px);
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.taxonomy-kind {
+  margin: 0 0 10px;
+  color: var(--mono-faint);
+  font: 400 .76rem / 1.4 var(--mono-serif);
+  letter-spacing: .08em;
 }
 
 .taxonomy-title {
+  margin: 0;
+  color: var(--mono-ink);
+  font: 300 clamp(2.15rem, 3.2vw, 2.95rem) / 1.16 var(--mono-serif);
+  letter-spacing: .035em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.taxonomy-title[data-long="true"] {
+  font-size: clamp(1.65rem, 2.4vw, 2.2rem);
+  line-height: 1.32;
+}
+
+.taxonomy-title:focus { outline: none; }
+
+.taxonomy-hash {
+  margin-inline-end: .12em;
+  color: var(--mono-slash);
+  font: italic 400 .92em / 1 var(--ps-font-serif);
+}
+
+.taxonomy-title-placeholder {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.12em;
+}
+
+.taxonomy-skeleton-title-bar {
+  display: inline-block;
+  inline-size: clamp(140px, 16vw, 210px);
+  block-size: .78em;
+  background: var(--mono-hairline-strong);
+  animation: taxonomy-skel-pulse 1.4s ease-in-out infinite;
+}
+
+.taxonomy-desc {
+  margin: 14px 0 0;
+  max-inline-size: 24em;
+  color: var(--mono-muted);
+  font: 400 .87rem / 1.72 var(--mono-serif);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.taxonomy-stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin-block-start: 20px;
+  color: var(--mono-muted);
+  font: 400 .8rem / 1.4 var(--mono-serif);
+}
+
+.taxonomy-stat-num {
+  margin-inline-end: 3px;
+  color: var(--mono-ink);
+  font: 400 1.65rem / 1 var(--ps-font-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.taxonomy-stat-span {
+  color: var(--mono-faint);
+  font: 400 .73rem / 1 var(--ps-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 可选单张页边实拍图版（无图或加载失败自动隐藏，退为纯排印） */
+.taxonomy-plate {
+  margin: clamp(32px, 4vw, 48px) 0 0;
+  inline-size: min(100%, 236px);
+  visibility: hidden;
+}
+
+.taxonomy-plate[data-ready] {
+  visibility: visible;
+}
+
+.taxonomy-plate a {
+  display: block;
+  overflow: hidden;
+  background: var(--mono-elevated);
+}
+
+.taxonomy-plate img {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  transition: transform .48s var(--mono-ease-lens);
+}
+
+.taxonomy-plate[data-landscape] img {
+  aspect-ratio: 4 / 3;
+}
+
+.taxonomy-plate figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-block-start: 10px;
+  color: var(--mono-faint);
+  font: 400 .74rem / 1.55 var(--mono-serif);
+}
+
+.taxonomy-plate-caption {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.taxonomy-plate-date {
+  flex: none;
+  font: 400 .72rem / 1.55 var(--ps-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 3. 右侧阅读主栏与无框底线类型页签 ---------- */
+.taxonomy-main {
+  min-inline-size: 0;
+  max-inline-size: 44rem;
+}
+
+.taxonomy-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-block-end: clamp(30px, 3.6vw, 44px);
+  padding-block-end: 4px;
+  border-block-end: 1px solid var(--mono-hairline);
+}
+
+.taxonomy-filter-bar--meta-only {
+  justify-content: flex-end;
+  padding-block-end: 12px;
+}
+
+.taxonomy-filter-tabs {
   display: inline-flex;
   align-items: baseline;
+  gap: clamp(18px, 2.4vw, 28px);
+}
+
+.taxonomy-filter-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  padding-inline: 2px;
+  color: var(--mono-faint);
+  font: 300 .92rem / 1 var(--mono-serif);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  transition: color .2s var(--mono-ease-paper);
+}
+
+.taxonomy-filter-tab[aria-current="page"] {
+  color: var(--mono-ink);
+  font-weight: 400;
+}
+
+.taxonomy-filter-tab[aria-current="page"]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -5px;
+  block-size: 1.5px;
+  background: var(--mono-ink);
+}
+
+.taxonomy-filter-stat {
+  margin: 0;
+  color: var(--mono-faint);
+  font: 400 .74rem / 1.4 var(--ps-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 4. 零横线 01/ 悬挂聚光灯条目流 ---------- */
+.taxonomy-stream {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(30px, 3.6vw, 44px);
+}
+
+.taxonomy-row {
+  display: grid;
+  grid-template-columns: 3.1rem minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 10px;
+  color: var(--mono-ink);
+  scroll-margin-block: 6rem 1.5rem;
+  transition: opacity .24s var(--mono-ease-paper), transform .24s var(--mono-ease-paper);
+}
+
+.taxonomy-row-meta {
+  grid-column: 2;
+  display: flex;
   flex-wrap: wrap;
-  gap: .14em;
-  font-family: var(--ps-font-reading-serif);
-  font-size: clamp(2.2rem, 4.1vw, 3.35rem);
-  font-weight: 600;
-  line-height: 1.08;
-  letter-spacing: -.022em;
-  color: var(--ps-text);
+  align-items: baseline;
+  gap: 3px 0;
+  margin: 0 0 6px;
+  color: var(--mono-muted);
+  font: 400 .76rem / 1.45 var(--mono-serif);
+  letter-spacing: .02em;
+  transition: color .2s var(--mono-ease-paper);
+}
+
+.taxonomy-meta-item {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.taxonomy-meta-item + .taxonomy-meta-item::before {
+  content: '·';
+  margin-inline: 7px;
+  color: var(--mono-slash);
+}
+
+.taxonomy-row-num {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: baseline;
+  color: var(--mono-muted);
+  font: 400 1.48rem / 1 var(--ps-font-serif);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color .2s var(--mono-ease-paper);
+}
+
+.taxonomy-row-slash {
+  margin-inline-start: .06em;
+  color: var(--mono-slash);
+  transition: color .2s var(--mono-ease-paper);
+}
+
+.taxonomy-row-title {
+  grid-column: 2;
+  grid-row: 2;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--mono-ink);
+  font: 300 clamp(1.26rem, 1.78vw, 1.56rem) / 1.38 var(--mono-serif);
+  letter-spacing: .015em;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
-.taxonomy-title:focus {
-  outline: none;
+.taxonomy-row-title[data-long] {
+  max-inline-size: 31em;
+  font-size: clamp(1.02rem, 1.25vw, 1.15rem);
+  line-height: 1.66;
 }
 
-.taxonomy-detail-hash {
-  font-family: var(--ps-font-serif);
-  font-weight: 400;
-  color: var(--wood-blue);
-  margin-inline-end: 2px;
+.taxonomy-note-plus {
+  margin-inline-end: 8px;
+  color: var(--mono-muted);
+  font: 400 .86em / 1 var(--ps-font-mono);
 }
 
-.taxonomy-title-count {
-  font-family: var(--ps-font-serif);
-  font-style: italic;
-  font-size: .48em;
-  font-weight: 400;
-  letter-spacing: .01em;
-  color: var(--ps-text-muted);
-  vertical-align: super;
-  top: -.28em;
-  position: relative;
-  font-variant-numeric: tabular-nums;
-}
-
-.taxonomy-sticker {
-  width: clamp(32px, 3.2vw, 44px);
-  filter: var(--ps-sticker-drop);
-  transition: transform .45s var(--ps-ease-spring);
-}
-
-.taxonomy-subline {
-  margin-block-start: 4px;
-  max-inline-size: 560px;
-  font-size: clamp(.88rem, 1vw, .95rem);
-  line-height: 1.58;
-  color: var(--ps-text-muted);
+.taxonomy-row-excerpt {
+  grid-column: 2;
+  margin: 9px 0 0;
+  max-inline-size: 40em;
+  color: var(--mono-body);
+  font: 400 .89rem / 1.78 var(--mono-serif);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
-.taxonomy-detail-summary {
-  margin-block-start: 2px;
-  font-size: .84rem;
-  color: var(--ps-text-body);
-  font-variant-numeric: tabular-nums;
+.taxonomy-row-excerpt[data-single] {
+  -webkit-line-clamp: 4;
 }
 
-.taxonomy-head-controls {
-  display: flex;
-  align-items: center;
-  flex: none;
-  padding-block-end: 2px;
-}
-
-.taxonomy-head-stat {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: .84rem;
-  color: var(--ps-text-muted);
-  font-variant-numeric: tabular-nums;
-  padding-block-end: 4px;
-}
-
-.taxonomy-head-stat strong {
-  font-family: var(--ps-font-serif);
-  font-size: 1.32rem;
-  font-weight: 400;
-  color: var(--ps-text);
-}
-
-/* ---------- 3. 主体区与加载骨架 ---------- */
-.taxonomy-content {
-  flex: 1;
-  padding-block: clamp(22px, 3vw, 34px) clamp(64px, 9vw, 116px);
+/* ---------- 5. 无圆角发丝骨架 ---------- */
+@keyframes taxonomy-skel-pulse {
+  0%, 100% { opacity: .52; }
+  50% { opacity: .24; }
 }
 
 .taxonomy-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.taxonomy-skeleton-row {
   display: grid;
-  gap: 14px;
-  max-inline-size: 540px;
-  padding-block: 12px;
+  grid-template-columns: 3.1rem minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 10px;
+  align-items: center;
+}
+
+.taxonomy-skeleton-meta {
+  grid-column: 2;
+  display: block;
+  inline-size: 112px;
+  block-size: 12px;
+  background: var(--mono-hairline);
+  animation: taxonomy-skel-pulse 1.4s ease-in-out infinite;
+}
+
+.taxonomy-skeleton-num {
+  grid-column: 1;
+  grid-row: 2;
+  display: block;
+  inline-size: 30px;
+  block-size: 20px;
+  background: var(--mono-hairline);
+  animation: taxonomy-skel-pulse 1.4s ease-in-out infinite;
+}
+
+.taxonomy-skeleton-title {
+  grid-column: 2;
+  grid-row: 2;
+  display: block;
+  inline-size: var(--skel-w, 68%);
+  block-size: 22px;
+  background: var(--mono-hairline-strong);
+  animation: taxonomy-skel-pulse 1.4s ease-in-out infinite;
 }
 
 .taxonomy-skeleton-line {
+  grid-column: 2;
   display: block;
-  block-size: 16px;
-  border-radius: 6px;
-  background: var(--ps-hairline);
-  opacity: .72;
+  inline-size: min(36rem, 92%);
+  block-size: 14px;
+  background: var(--mono-hairline);
+  animation: taxonomy-skel-pulse 1.4s ease-in-out infinite;
 }
 
-.taxonomy-skeleton-line.is-short {
-  inline-size: 62%;
-}
-
-/* ---------- 4. 分类索引：两栏发丝线编目（无厚重黑框） ---------- */
-.category-ledger {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: clamp(28px, 4.8vw, 68px);
-  row-gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.category-item {
-  border-block-end: 1px solid var(--ps-hairline);
-}
-
-.category-row {
+/* ---------- 6. 纯排印 404 / 空筛选 / 报错 / 越页版权页 ---------- */
+.taxonomy-state {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  block-size: 100%;
-  padding-block: clamp(22px, 2.8vw, 32px);
-  padding-inline: 4px;
-  color: var(--ps-text);
-  text-decoration: none;
-  transition: opacity .2s ease;
+  align-items: flex-start;
+  gap: 14px;
+  max-inline-size: 36rem;
+  margin-block: clamp(20px, 4.5vh, 48px) clamp(32px, 6vh, 64px);
 }
 
-.category-row-meta {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  font-size: .8rem;
-  color: var(--ps-text-muted);
+.taxonomy-state[data-standalone] {
+  margin-block-start: clamp(32px, 7vh, 84px);
+  margin-inline-start: clamp(0px, 5vw, 56px);
+}
+
+.taxonomy-state-code {
+  margin: 0;
+  color: var(--mono-ink);
+  font: 400 clamp(3.8rem, 8.2vw, 6.8rem) / .88 var(--ps-font-serif);
+  letter-spacing: -.025em;
   font-variant-numeric: tabular-nums;
 }
 
-.category-row-index {
-  font-family: var(--ps-font-serif);
-  font-style: italic;
-  font-size: .96rem;
-  color: var(--ps-text-muted);
+.taxonomy-state[data-tone="error"] .taxonomy-state-code {
+  color: var(--mono-danger);
 }
 
-.category-row-slug {
-  font-family: var(--ps-font-mono);
-  font-size: .74rem;
-  letter-spacing: .01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.taxonomy-state-kicker {
+  margin: 0;
+  color: var(--mono-muted);
+  font: 400 .78rem / 1.4 var(--mono-serif);
+  letter-spacing: .06em;
 }
 
-.category-row-count {
-  margin-inline-start: auto;
-  font-family: var(--ps-font-mono);
-  font-size: .78rem;
-  color: var(--ps-text-body);
-  white-space: nowrap;
+.taxonomy-state[data-tone="error"] .taxonomy-state-kicker {
+  color: var(--mono-danger);
 }
 
-.category-row-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 14px;
+.taxonomy-state-title {
+  margin: 0;
+  color: var(--mono-ink);
+  font: 300 clamp(1.5rem, 2.5vw, 2.15rem) / 1.32 var(--mono-serif);
+  letter-spacing: .02em;
+  text-wrap: pretty;
 }
 
-.category-row-name {
-  font-family: var(--ps-font-reading-serif);
-  font-size: clamp(1.34rem, 2vw, 1.7rem);
-  font-weight: 600;
-  line-height: 1.28;
-  letter-spacing: -.016em;
+.taxonomy-state-title:focus { outline: none; }
+
+.taxonomy-state-desc {
+  margin: 0;
+  color: var(--mono-muted);
+  font: 400 .91rem / 1.75 var(--mono-serif);
+  max-inline-size: 32em;
+  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 
-.category-row-arrow {
-  flex: none;
-  color: var(--ps-text-muted);
-  opacity: .68;
-  transition: transform .24s var(--ps-ease-out), color .2s ease, opacity .2s ease;
-}
-
-.category-row-desc {
-  font-size: .92rem;
-  line-height: 1.66;
-  color: var(--ps-text-body);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.category-meter {
-  position: relative;
-  display: block;
-  inline-size: 100%;
-  block-size: 2px;
-  margin-block-start: auto;
-  padding-block-start: 6px;
-}
-
-.category-meter::before {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  block-size: 1px;
-  background: var(--ps-hairline);
-}
-
-.category-meter-fill {
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-end: 0;
-  block-size: 2px;
-  background: color-mix(in srgb, var(--ps-ink) 38%, transparent);
-  transition: background-color .2s ease;
-}
-
-.category-row:focus-visible {
-  outline: 2px solid var(--ps-focus);
-  outline-offset: 4px;
-  border-radius: 6px;
-}
-
-/* ---------- 5. 标签索引：克制纸面活字标本墙 ---------- */
-.tag-wall {
+.taxonomy-state-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 11px;
-  margin: 0;
-  padding: 6px 0 0;
-  list-style: none;
+  gap: 10px 22px;
+  margin-block-start: 10px;
 }
 
-.tag-specimen {
+.taxonomy-shell .taxonomy-btn-solid {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-block-size: 40px;
-  padding: 6px 14px;
-  border-radius: 9px;
-  border: 1px solid var(--ps-hairline);
-  background: var(--ps-paper-sticker);
-  color: var(--ps-text);
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 42px;
+  padding: 0 22px;
+  border: 1px solid var(--mono-ink);
+  border-radius: 0;
+  background: var(--mono-ink);
+  color: var(--mono-paper);
+  font: 400 .85rem / 1 var(--mono-serif);
+  letter-spacing: .06em;
   text-decoration: none;
-  line-height: 1.25;
-  touch-action: manipulation;
-  transition: border-color .18s ease, background-color .18s ease, transform .18s var(--ps-ease-spring), box-shadow .18s ease, color .18s ease;
+  white-space: nowrap;
+  transition: opacity .2s var(--mono-ease-paper);
 }
 
-:root[data-theme="dark"] .tag-specimen {
-  background: var(--ps-ink-raised);
-  border-color: rgb(250 248 240 / 16%);
+.taxonomy-shell .taxonomy-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  color: var(--mono-muted);
+  font: 400 .84rem / 1.4 var(--mono-serif);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--mono-hairline-strong);
+  text-underline-offset: .32em;
+  white-space: nowrap;
+  transition: color .18s var(--mono-ease-paper), text-decoration-color .18s var(--mono-ease-paper);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .tag-specimen {
-    background: var(--ps-ink-raised);
-    border-color: rgb(250 248 240 / 16%);
-  }
+.taxonomy-state-seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-block-start: 18px;
+  color: var(--mono-faint);
 }
 
-.tag-specimen[data-weight="prominent"] {
-  padding: 8px 16px;
-  border-color: color-mix(in srgb, var(--ps-ink) 30%, transparent);
-  font-family: var(--ps-font-reading-serif);
-  font-size: clamp(1.06rem, 1.45vw, 1.22rem);
-  font-weight: 600;
+.taxonomy-state-rule {
+  display: block;
+  inline-size: 28px;
+  block-size: 1px;
+  background: var(--mono-hairline-strong);
 }
 
-:root[data-theme="dark"] .tag-specimen[data-weight="prominent"] {
-  border-color: rgb(250 248 240 / 34%);
+/* ---------- 7. Monograph 等宽翻页器与安静书末版记 ---------- */
+.taxonomy-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-block-start: clamp(44px, 5.5vw, 68px);
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--mono-hairline);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .tag-specimen[data-weight="prominent"] {
-    border-color: rgb(250 248 240 / 34%);
-  }
+.taxonomy-pager-ctrl {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  color: var(--mono-muted);
+  font: 400 .82rem / 1 var(--mono-serif);
+  white-space: nowrap;
+  transition: color .18s var(--mono-ease-paper);
 }
 
-.tag-specimen[data-weight="regular"] {
-  font-size: .94rem;
+.taxonomy-pager-ctrl.is-disabled {
+  color: var(--mono-slash);
+  pointer-events: none;
+}
+
+.taxonomy-pager-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.taxonomy-pager-num {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 34px;
+  min-block-size: 40px;
+  color: var(--mono-faint);
+  font: 400 .78rem / 1 var(--ps-font-mono);
+  font-variant-numeric: tabular-nums;
+  transition: color .18s var(--mono-ease-paper);
+}
+
+.taxonomy-pager-num[aria-current="page"] {
+  color: var(--mono-ink);
   font-weight: 500;
 }
 
-.tag-specimen[data-weight="quiet"] {
-  background: transparent;
-  font-size: .86rem;
-  font-weight: 400;
-  color: var(--ps-text-body);
+.taxonomy-pager-num[aria-current="page"]::after {
+  content: '';
+  position: absolute;
+  inset: auto 7px 9px;
+  block-size: 1px;
+  background: currentColor;
 }
 
-.tag-specimen-hash {
-  font-family: var(--ps-font-serif);
-  color: var(--ps-text-muted);
-  font-weight: 400;
-  transition: color .18s ease;
+.taxonomy-pager-gap {
+  color: var(--mono-slash);
+  font: 400 .76rem / 1 var(--ps-font-mono);
+  padding-inline: 2px;
 }
 
-.tag-specimen[data-weight="prominent"] .tag-specimen-hash {
-  color: var(--wood-blue);
+.taxonomy-colophon {
+  margin-block-start: auto;
+  padding-block-start: clamp(56px, 7vw, 96px);
 }
 
-.tag-specimen-count {
-  font-family: var(--ps-font-mono);
-  font-size: .74rem;
-  color: var(--ps-text-muted);
-  font-variant-numeric: tabular-nums;
+.taxonomy-colophon-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--mono-hairline);
+  color: var(--mono-muted);
+  font: 400 .77rem / 1.5 var(--mono-serif);
 }
 
-.tag-specimen:focus-visible {
-  outline: 2px solid var(--ps-focus);
-  outline-offset: 2px;
+.taxonomy-colophon-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
 }
 
-/* ---------- 6. 悬停微交互（精细指针） ---------- */
+.taxonomy-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 40px;
+  color: var(--mono-muted);
+  font: 400 .77rem / 1 var(--mono-serif);
+  transition: color .18s var(--mono-ease-paper);
+}
+
+/* ---------- 8. 桌面细指针悬停聚光灯与微动效 ---------- */
 @media (hover: hover) and (pointer: fine) {
-  .taxonomy-sticker:hover {
-    transform: rotate(2deg) scale(1.06);
+  .taxonomy-back-link:hover,
+  .taxonomy-shortcuts a:hover,
+  .taxonomy-filter-tab:hover,
+  .taxonomy-pager-ctrl:hover,
+  .taxonomy-pager-num:hover,
+  .taxonomy-top-btn:hover {
+    color: var(--mono-ink);
   }
 
-  .taxonomy-detail-shortcuts a:hover {
-    color: var(--ps-text);
+  .taxonomy-back-link:hover .taxonomy-back-arrow {
+    transform: translateX(-3px);
+  }
+
+  .taxonomy-shortcuts a:hover,
+  .taxonomy-top-btn:hover {
     text-decoration: underline;
-    text-decoration-color: var(--wood-blue);
-    text-underline-offset: .22em;
+    text-decoration-thickness: 1px;
+    text-underline-offset: .28em;
   }
 
-  .category-row:hover .category-row-name {
-    text-decoration: underline;
-    text-decoration-color: var(--wood-blue);
-    text-underline-offset: .2em;
+  .taxonomy-shell .taxonomy-btn-solid:hover {
+    opacity: .84;
   }
 
-  .category-row:hover .category-row-arrow {
-    color: var(--ps-text);
-    opacity: 1;
+  .taxonomy-shell .taxonomy-link:hover {
+    color: var(--mono-ink);
+    text-decoration-color: var(--mono-ink);
+  }
+
+  .taxonomy-plate a:hover img {
+    transform: scale(1.035);
+  }
+
+  .taxonomy-stream:has(.taxonomy-row:hover) .taxonomy-row:not(:hover) {
+    opacity: .34;
+  }
+
+  .taxonomy-row:hover {
     transform: translateX(4px);
   }
 
-  .category-row:hover .category-meter-fill {
-    background: var(--wood-blue);
+  .taxonomy-row:hover .taxonomy-row-num,
+  .taxonomy-row:hover .taxonomy-row-meta {
+    color: var(--mono-ink);
   }
 
-  .tag-specimen:hover {
-    color: var(--ps-text);
-    background: var(--ps-paper-sticker);
-    border-color: #141414;
-    transform: translate(-1px, -1px);
-    box-shadow: 2.5px 2.5px 0 var(--wood-blue);
-  }
-
-  :root[data-theme="dark"] .tag-specimen:hover {
-    background: var(--ps-ink-raised);
-    border-color: rgb(250 248 240 / 64%);
-  }
-
-  .tag-specimen:hover .tag-specimen-hash {
-    color: var(--wood-blue);
+  .taxonomy-row:hover .taxonomy-row-slash {
+    color: var(--mono-muted);
   }
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .tag-specimen:hover {
-    background: var(--ps-ink-raised);
-    border-color: rgb(250 248 240 / 64%);
+/* ---------- 9. 响应式断点 ---------- */
+@media (min-width: 961px) {
+  .taxonomy-plate--mobile {
+    display: none;
   }
 }
 
-@media (max-width: 760px) {
-  .category-ledger {
+@media (max-width: 960px) {
+  .taxonomy-grid {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: clamp(28px, 4vw, 40px);
+  }
+
+  .taxonomy-rail {
+    position: static;
+  }
+
+  .taxonomy-main {
+    max-inline-size: none;
+  }
+
+  .taxonomy-plate--desktop {
+    display: none;
+  }
+
+  .taxonomy-plate--mobile {
+    display: block;
+    margin-block-start: clamp(32px, 5vw, 44px);
+    inline-size: min(100%, 340px);
+  }
+}
+
+@media (max-width: 720px) {
+  .taxonomy-page {
+    padding-block-start: calc(var(--mono-cinema-header-height) + 26px);
+  }
+
+  .taxonomy-crumbs {
+    margin-block-end: 24px;
+  }
+
+  .taxonomy-row,
+  .taxonomy-skeleton-row {
+    grid-template-columns: 2.35rem minmax(0, 1fr);
+    column-gap: 8px;
+  }
+
+  .taxonomy-row-num {
+    font-size: 1.24rem;
+  }
+
+  .taxonomy-state[data-standalone] {
+    margin-inline-start: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .taxonomy-sticker,
-  .taxonomy-detail-shortcuts a,
-  .category-row,
-  .category-row-arrow,
-  .category-meter-fill,
-  .tag-specimen,
-  .tag-specimen-hash {
+  .taxonomy-back-link,
+  .taxonomy-back-arrow,
+  .taxonomy-shortcuts a,
+  .taxonomy-filter-tab,
+  .taxonomy-row,
+  .taxonomy-row-num,
+  .taxonomy-row-slash,
+  .taxonomy-row-meta,
+  .taxonomy-plate img,
+  .taxonomy-pager-ctrl,
+  .taxonomy-pager-num,
+  .taxonomy-top-btn,
+  .taxonomy-shell .taxonomy-btn-solid,
+  .taxonomy-shell .taxonomy-link {
     transition: none;
+  }
+
+  .taxonomy-plate a:hover img {
+    transform: none;
+  }
+
+  .taxonomy-skeleton-title-bar,
+  .taxonomy-skeleton-meta,
+  .taxonomy-skeleton-num,
+  .taxonomy-skeleton-title,
+  .taxonomy-skeleton-line {
+    animation: none;
   }
 }

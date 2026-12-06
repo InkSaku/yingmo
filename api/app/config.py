@@ -1,5 +1,6 @@
 import os
 import secrets
+import sys
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -72,6 +73,11 @@ class BaseConfig:
     WEB_DIST_DIR = BASE_DIR.parent / "web" / "dist"
     TRUST_PROXY_COUNT = int(os.getenv("TRUST_PROXY_COUNT", "0"))
 
+    SPARK_CREDENTIAL_KEY = os.getenv("SPARK_CREDENTIAL_KEY", "").strip()
+    SPARK_WORKER_LOCK = os.getenv("SPARK_WORKER_LOCK", str(BASE_DIR / "instance" / "spark-worker.lock"))
+    SPARK_LOGIN_HEADLESS = os.getenv("SPARK_LOGIN_HEADLESS", "true").lower() in {"true", "1", "yes"}
+    SPARK_TASK_TIMEOUT_SECONDS = int(os.getenv("SPARK_TASK_TIMEOUT_SECONDS", "1200"))
+
     @classmethod
     def database_uri(cls):
         return _db_url("DATABASE_URL", "sqlite+pysqlite:///yingmo_dev.db")
@@ -80,6 +86,8 @@ class BaseConfig:
 class DevelopmentConfig(BaseConfig):
     APP_ENV = "development"
     DEBUG = True
+    if "SPARK_LOGIN_HEADLESS" not in os.environ:
+        SPARK_LOGIN_HEADLESS = sys.platform not in {"darwin", "win32"}
 
 
 class ProductionConfig(BaseConfig):

@@ -19,9 +19,9 @@ from app.models import Media, Post
 bp = Blueprint("share_preview", __name__)
 
 WEB_ROOT = BASE_DIR.parent / "web"
-HOME_PHOTO = WEB_ROOT / "src/assets/story/ink/hero-study.jpg"
-HOME_DESCRIPTION = "映墨是我的博客。记录一个计算机专业研究生的学习过程，把想明白和没想明白的都写下来。"
-HOME_PHOTO_ALT = "一排并立的厚重黑墨书脊从中央缓缓推开，露出亮蓝印刷字符纹理的通道，一个安静的独行剪影正迈步走入深处"
+HOME_PHOTO = WEB_ROOT / "src/assets/home/window-sea.webp"
+HOME_DESCRIPTION = "文章、随记和照片。"
+HOME_PHOTO_ALT = "从窗里看出去是海，深色窗帘垂在上方"
 SHARE_IMAGE_SIZE = {"wide": (1200, 675), "square": (600, 600)}
 PAPER_COLOR = "#fbf9f7"
 TITLE_TAG = re.compile(r"<title\b[^>]*>.*?</title>", re.IGNORECASE | re.DOTALL)
@@ -126,6 +126,11 @@ def search_page():
     return _document("搜索 · 映墨")
 
 
+@bp.get("/tools/spark", strict_slashes=False)
+def spark_page():
+    return _document("续火花 · 映墨")
+
+
 @bp.get("/studio", strict_slashes=False)
 @bp.get("/studio/<entry>", strict_slashes=False)
 @bp.get("/studio/notes/<entry>", strict_slashes=False)
@@ -195,8 +200,20 @@ def _share_media_jpeg(photo, variant):
 @bp.get("/assets/<path:filename>")
 @limiter.exempt
 def vite_asset(filename):
-    response = send_from_directory(Path(current_app.config["WEB_DIST_DIR"]) / "assets", filename, max_age=31536000)
-    response.cache_control.immutable = True
+    renderer_asset = filename in {"mermaid/renderer.html", "mermaid/renderer.js"}
+    response = send_from_directory(
+        Path(current_app.config["WEB_DIST_DIR"]) / "assets", filename,
+        max_age=0 if renderer_asset else 31536000,
+    )
+    if not renderer_asset:
+        response.cache_control.immutable = True
+    if filename == "mermaid/renderer.html":
+        # Mermaid creates SVG styles during layout. Allow them inside this opaque-origin frame.
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+        )
     return response
 
 

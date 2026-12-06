@@ -61,26 +61,53 @@
   padding: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-large);
-  background: var(--paper);
-  color: var(--ink);
+  border: 2px solid #141414;
+  border-radius: 20px;
+  background: #faf8f0;
+  color: var(--ps-text);
+  box-shadow: 0 5px 0 #141414, 0 22px 48px rgb(20 20 20 / 22%);
 }
 
 .ui-dialog::backdrop {
-  background: var(--shade);
+  background: rgb(20 20 20 / 42%);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+:root[data-theme="dark"] .ui-dialog {
+  border: 1.6px solid rgb(250 248 240 / 72%);
+  background: #1b1b1a;
+  box-shadow: 0 5px 0 #000, 0 24px 54px rgb(0 0 0 / 58%);
+}
+
+:root[data-theme="dark"] .ui-dialog::backdrop {
+  background: rgb(0 0 0 / 64%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .ui-dialog {
+    border: 1.6px solid rgb(250 248 240 / 72%);
+    background: #1b1b1a;
+    box-shadow: 0 5px 0 #000, 0 24px 54px rgb(0 0 0 / 58%);
+  }
+
+  :root:not([data-theme]) .ui-dialog::backdrop {
+    background: rgb(0 0 0 / 64%);
+  }
 }
 
 .ui-dialog__body {
-  padding: clamp(1rem, 5vw, 2rem);
+  padding: clamp(1rem, 4.2vw, 1.75rem);
 }
 
 .ui-dialog__header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: .875rem;
+  padding-block-end: 12px;
   margin-block-end: 1rem;
+  border-block-end: 1px solid var(--ps-hairline);
 }
 
 .ui-dialog__heading {
@@ -100,7 +127,10 @@
 .ui-dialog__header h2 {
   align-self: center;
   margin: 0;
-  font-size: 1.375rem;
+  font-family: var(--ps-font-reading-serif);
+  font-size: 1.26rem;
+  font-weight: 600;
+  letter-spacing: -.015em;
   overflow-wrap: anywhere;
 }
 
@@ -108,12 +138,55 @@
   outline: none;
 }
 
-.ui-dialog__header .button,
-.ui-toast .button {
+.ui-dialog__header .ui-dialog__close,
+.ui-toast .ui-toast__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
-  inline-size: 2.75rem;
+  inline-size: 36px;
+  block-size: 36px;
+  min-inline-size: 36px;
+  min-block-size: 36px;
   padding: 0;
-  font-size: 1.25rem;
+  border-radius: 10px;
+  border: 1.8px solid #141414;
+  background: #faf8f0;
+  color: #141414;
+  box-shadow: var(--wood-plate-shadow, 2px 2px 0 #141414);
+  touch-action: manipulation;
+  transition: transform .18s var(--ps-ease-spring), box-shadow .18s ease;
+}
+
+.ui-dialog__header .ui-dialog__close:focus-visible,
+.ui-toast .ui-toast__close:focus-visible {
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-dialog__header .ui-dialog__close:hover:not(:disabled),
+  .ui-toast .ui-toast__close:hover:not(:disabled) {
+    background: #faf8f0;
+    transform: translateY(-1px);
+    box-shadow: var(--wood-plate-outline), 2px 2px 0 var(--wood-blue);
+  }
+}
+
+.ui-dialog__header .ui-dialog__close:active:not(:disabled),
+.ui-toast .ui-toast__close:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: var(--wood-plate-outline), 0 1px 0 var(--wood-shadow-ink);
+}
+
+@media (pointer: coarse) {
+  .ui-dialog__header .ui-dialog__close,
+  .ui-toast .ui-toast__close {
+    inline-size: 40px;
+    block-size: 40px;
+    min-inline-size: 40px;
+    min-block-size: 40px;
+  }
 }
 
 @media (max-width: 40rem) {
@@ -122,11 +195,31 @@
     inline-size: 100%;
     max-inline-size: none;
     margin: 0 auto;
+    border-inline: 0;
+    border-block-end: 0;
     border-radius: var(--radius-large) var(--radius-large) 0 0;
+    box-shadow: 0 -4px 0 #141414, 0 -16px 36px rgb(20 20 20 / 22%);
+  }
+
+  :root[data-theme="dark"] .ui-dialog--sheet {
+    box-shadow: 0 -4px 0 #000, 0 -18px 42px rgb(0 0 0 / 56%);
   }
 
   .ui-dialog--sheet .ui-dialog__body {
-    padding-block-end: calc(1rem + env(safe-area-inset-bottom, 0px));
+    padding-block-end: calc(1.15rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-color-scheme: dark) and (max-width: 40rem) {
+  :root:not([data-theme]) .ui-dialog--sheet {
+    box-shadow: 0 -4px 0 #000, 0 -18px 42px rgb(0 0 0 / 56%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dialog__header .ui-dialog__close,
+  .ui-toast .ui-toast__close {
+    transition: none;
   }
 }
 

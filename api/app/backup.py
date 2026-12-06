@@ -9,13 +9,15 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import sqlalchemy as sa
+from flask import current_app
 
 from app.extensions import db
+from app.spark.backup import EPHEMERAL_TABLES, reset_restored_spark
 from app.storage import get_storage
 
 
 BACKUP_FORMAT = "ying-mo-application-backup"
-BACKUP_VERSION = 1
+BACKUP_VERSION = 2
 
 
 def _encode_value(value):
@@ -79,7 +81,7 @@ def create_backup(output_path):
                     rows = [
                         {column.name: _encode_value(row._mapping[column.name]) for column in table.columns}
                         for row in connection.execute(sa.select(table))
-                    ]
+                    ] if table.name not in EPHEMERAL_TABLES else []
                     tables[table.name] = {
                         "name": table.name,
                         "columns": [column.name for column in table.columns],
@@ -138,9 +140,8 @@ def _verify_archive(archive):
         if actual != expected:
             raise ValueError(f"backup checksum mismatch: {name}")
     database = json.loads(archive.read("database.json"))
-    if not isinstance(database, dict) or (
-        database.get("format"), database.get("version")
-    ) != (BACKUP_FORMAT, BACKUP_VERSION):
+    if (not isinstance(database, dict) or database.get("format") != BACKUP_FORMAT
+        or type(database.get("version")) is not int or database["version"] not in (1, BACKUP_VERSION)):
         raise ValueError("unsupported backup format")
     table_items = database.get("tables", [])
     if not isinstance(table_items, list) or not all(isinstance(item, dict) for item in table_items):
@@ -148,7 +149,13 @@ def _verify_archive(archive):
     backup_tables = {item.get("name") for item in table_items}
     if len(backup_tables) != len(table_items):
         raise ValueError("backup database contains duplicate tables")
-    if backup_tables != set(db.metadata.tables):
+    expected_tables = set(db.metadata.tables)
+    if database["version"] == 1:
+        expected_tables = {name for name in expected_tables if not name.startswith("spark_")}
+    # 早期备份没有置顶名单，恢复后按最新文章补位。
+    if "article_pins" not in backup_tables:
+        expected_tables.remove("article_pins")
+    if backup_tables != expected_tables:
         raise ValueError("backup schema does not match current application schema")
     rows_by_table = {}
     for item in table_items:
@@ -196,11 +203,18 @@ def _restore_media(archive, files, previous_files, undo):
 
 
 def restore_backup(input_path):
+    from app.spark.lock import worker_lock
+
     source = Path(input_path).resolve()
     with ZipFile(source, "r") as archive:
         rows_by_table, files = _verify_archive(archive)
         sorted_tables = list(db.metadata.sorted_tables)
-        with TemporaryDirectory() as previous_files, ExitStack() as undo, db.engine.connect() as connection:
+        with (
+            worker_lock(current_app.config["SPARK_WORKER_LOCK"]),
+            TemporaryDirectory() as previous_files,
+            ExitStack() as undo,
+            db.engine.connect() as connection,
+        ):
             with connection.begin():
                 dialect = connection.dialect.name
                 if dialect == "sqlite":
@@ -213,12 +227,15 @@ def restore_backup(input_path):
                     for table in reversed(sorted_tables):
                         connection.execute(table.delete())
                     for table in sorted_tables:
+                        if table.name in EPHEMERAL_TABLES:
+                            continue
                         rows = [
                             {column.name: _decode_value(row[column.name], column) for column in table.columns}
-                            for row in rows_by_table[table.name]
+                            for row in rows_by_table.get(table.name, ())
                         ]
                         if rows:
                             connection.execute(table.insert(), rows)
+                    reset_restored_spark(connection)
                 finally:
                     if dialect in {"mysql", "mariadb"}:
                         connection.exec_driver_sql("SET FOREIGN_KEY_CHECKS=1")

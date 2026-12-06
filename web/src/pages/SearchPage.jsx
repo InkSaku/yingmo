@@ -1,42 +1,29 @@
+import '@fontsource/noto-serif-sc/300.css'
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import '@fontsource/instrument-serif/latin-400-italic.css'
 import { MAX_SEARCH_LENGTH } from '../api/search.js'
 import { Header } from '../app/Shell.jsx'
-import { restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
-import searchEmptyArt from '../assets/illustration/search-empty.webp'
-import { COMMUNITY_TIME_ZONE, postTime } from '../data/feedFormat.js'
+import { restoreReadingPosition, saveReadingPosition, useFocusAfterPending } from '../app/readingPosition.js'
+import { chineseMonthDayLabel, postTime } from '../data/feedFormat.js'
 import { parsePositiveInt } from '../data/useArchive.js'
-import { useSearchResults, useSearchSuggestions } from '../data/useSearch.js'
+import { searchQueryLength, useSearchResults, useSearchSuggestions } from '../data/useSearch.js'
 import { useTaxonomyIndex } from '../data/useTaxonomy.js'
-import { useReveal, useSettle } from '../motion/usePaperMotion.js'
 import { entryDisplayTitle, entryExcerpt } from '../ui/BrowseEntry.jsx'
-import { EmptySpread } from '../ui/EmptySpread.jsx'
-import { InkArrow } from '../ui/InkArrow.jsx'
-import { PageNavigator } from '../ui/PageNavigator.jsx'
-import { InkDropSticker } from '../ui/Primitives.jsx'
-import { SiteFooter } from '../ui/SiteFooter.jsx'
-import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
+import { FolioMark } from '../ui/FolioMark.jsx'
+import { SearchArt } from '../ui/SearchArt.jsx'
+import { searchEmptyArt } from '../ui/searchArt/empty.js'
+import { searchErrorArt } from '../ui/searchArt/error.js'
+import { searchIdleArt } from '../ui/searchArt/idle.js'
 import '../styles/search.css'
 
-const beijingIsoFormat = new Intl.DateTimeFormat('en-CA', {
-  timeZone: COMMUNITY_TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
-
-const SITE_INDEX_LINKS = [
-  { to: '/archive', name: '归档', desc: '按北京时间年月翻看' },
-  { to: '/categories', name: '分类', desc: '长期在写的技术与阅读主题' },
-  { to: '/album', name: '相册', desc: '暗房印样台与胶片底片' },
+const SITE_ROUTES = [
+  { to: '/archive', name: '归档', desc: '按年月看' },
+  { to: '/categories', name: '分类', desc: '按主题看文章' },
+  { to: '/tags', name: '标签', desc: '按拼音找' },
+  { to: '/album', name: '相册', desc: '平时拍的照片' },
 ]
 
-function isoDateBeijing(value) {
-  if (!value) return '时间未记录'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '时间未记录' : beijingIsoFormat.format(date)
-}
+const pad2 = (value) => String(value).padStart(2, '0')
 
 function searchHref({ q = '', page = 1 } = {}) {
   const params = new URLSearchParams()
@@ -46,10 +33,49 @@ function searchHref({ q = '', page = 1 } = {}) {
   return qs ? `/search?${qs}` : '/search'
 }
 
+function buildPageSlots(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, index) => index + 1)
+  }
+  const pages = new Set([1, total, current, current - 1, current + 1])
+  if (current <= 3) {
+    pages.add(2)
+    pages.add(3)
+    pages.add(4)
+  }
+  if (current >= total - 2) {
+    pages.add(total - 1)
+    pages.add(total - 2)
+    pages.add(total - 3)
+  }
+  const sorted = [...pages].filter((value) => value >= 1 && value <= total).sort((a, b) => a - b)
+  const slots = []
+  for (let i = 0; i < sorted.length; i += 1) {
+    const value = sorted[i]
+    if (i > 0 && value - sorted[i - 1] > 1) slots.push(`gap-${sorted[i - 1]}-${value}`)
+    slots.push(value)
+  }
+  return slots
+}
+
+function syncFacetFade(rail) {
+  if (!rail) return
+  const maxScroll = rail.scrollWidth - rail.clientWidth
+  if (maxScroll <= 2) {
+    rail.removeAttribute('data-fade-start')
+    rail.removeAttribute('data-fade-end')
+    return
+  }
+  if (rail.scrollLeft > 4) rail.setAttribute('data-fade-start', 'true')
+  else rail.removeAttribute('data-fade-start')
+  if (rail.scrollLeft < maxScroll - 4) rail.setAttribute('data-fade-end', 'true')
+  else rail.removeAttribute('data-fade-end')
+}
+
 /**
- * 纯 React 字面高亮：不走正则也不拼 HTML，确保 _、%、[、( 等符号严格按原文匹配且零 XSS。
+ * 纯 React 字面高亮：不走正则也不拼 HTML，确保特殊字符严格按原文匹配且零 XSS。
  */
-function HighlightText({ text, query, markClass = 'search-hit' }) {
+function HighlightText({ text, query }) {
   if (!text) return null
   const needle = (query || '').trim()
   if (!needle) return text
@@ -66,7 +92,7 @@ function HighlightText({ text, query, markClass = 'search-hit' }) {
     }
     const end = matchAt + needle.length
     parts.push(
-      <mark key={key++} className={markClass}>
+      <mark key={key++} className="search-hit">
         {text.slice(matchAt, end)}
       </mark>,
     )
@@ -81,33 +107,49 @@ function HighlightText({ text, query, markClass = 'search-hit' }) {
   return parts
 }
 
-function SearchResultRow({ entry, query, onOpen }) {
+function SearchLensIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M12.2 12.2L16 16" />
+    </svg>
+  )
+}
+
+function SearchResultRow({ entry, indexNumber, query, onOpen }) {
   const time = postTime(entry)
   const isNote = entry.post_type === 'note'
   const titleInfo = entryDisplayTitle(entry, time)
   const excerpt = entryExcerpt(entry, titleInfo)
-  const dateStr = isoDateBeijing(time)
+  const dateText = chineseMonthDayLabel(time)
   const place = entry.show_location ? [entry.location, entry.mood].filter(Boolean).join(' · ') : ''
-  const longTitle = titleInfo.text.length > 52
+  const longTitle = searchQueryLength(titleInfo.text) > 42
+  const metaParts = [dateText, entry.category?.name || (isNote ? '随记' : '文章')]
+  if (place) metaParts.push(place)
 
   return (
     <Link
       className="search-row"
       to={entry.url}
+      aria-label={`${isNote ? '随记' : '文章'} ${titleInfo.text} · ${dateText}`}
       data-entry-id={entry.id}
       data-kind={entry.post_type}
       onClick={onOpen}
     >
-      <time className="search-row-date" dateTime={time || undefined}>
-        {dateStr}
-      </time>
+      <span className="search-row-lead" aria-hidden="true">
+        {pad2(indexNumber)}
+        <span className="search-row-slash">/</span>
+      </span>
 
       <div className="search-row-main">
-        <div className="search-row-mobile-meta" aria-hidden="true">
-          <span>{dateStr}</span>
-          <span className="search-row-dot">·</span>
-          <span className={`search-row-kind${isNote ? ' is-note' : ''}`}>{isNote ? '随记' : '文章'}</span>
-        </div>
+        <p className="search-row-meta">
+          {metaParts.map((part, idx) => (
+            <Fragment key={`${idx}-${part}`}>
+              {idx > 0 && <span className="search-row-meta-sep" aria-hidden="true">·</span>}
+              {idx === 0 ? <time dateTime={time || undefined}>{part}</time> : <span>{part}</span>}
+            </Fragment>
+          ))}
+        </p>
 
         <h3
           className="search-row-title"
@@ -115,6 +157,7 @@ function SearchResultRow({ entry, query, onOpen }) {
           data-long={longTitle || undefined}
           data-fallback={titleInfo.isFallback || undefined}
         >
+          {isNote && <span className="search-row-note-plus" aria-hidden="true">+</span>}
           <HighlightText text={titleInfo.text} query={query} />
         </h3>
 
@@ -123,15 +166,7 @@ function SearchResultRow({ entry, query, onOpen }) {
             <HighlightText text={excerpt} query={query} />
           </p>
         )}
-
-        {place && <p className="search-row-place">{place}</p>}
       </div>
-
-      <span className={`search-row-kind search-row-kind--desktop${isNote ? ' is-note' : ''}`}>
-        {isNote ? '随记' : '文章'}
-      </span>
-
-      <span className="search-row-arrow" aria-hidden="true">→</span>
     </Link>
   )
 }
@@ -139,13 +174,14 @@ function SearchResultRow({ entry, query, onOpen }) {
 function SearchSkeleton({ query }) {
   return (
     <div className="search-skeleton" role="status" aria-live="polite">
-      <span className="ps-sr-only">正在检索「{query}」…</span>
-      {[0, 1, 2].map((index) => (
+      <span className="ps-sr-only">{query ? `正在检索「${query}」…` : '正在检索…'}</span>
+      {[72, 58, 66].map((width, index) => (
         <div key={index} className="search-skeleton-row" aria-hidden="true">
-          <span className="search-skeleton-bar search-skeleton-date" />
+          <span className="search-skeleton-num" />
           <div className="search-skeleton-body">
-            <span className="search-skeleton-bar search-skeleton-title" />
-            <span className="search-skeleton-bar search-skeleton-line" />
+            <span className="search-skeleton-meta" />
+            <span className="search-skeleton-title" style={{ '--skel-w': `${width}%` }} />
+            <span className="search-skeleton-line" />
           </div>
         </div>
       ))}
@@ -153,12 +189,156 @@ function SearchSkeleton({ query }) {
   )
 }
 
+function SearchFolioState({ tone = 'editorial', code, title, description, actions }) {
+  const isError = tone === 'error'
+  return (
+    <section
+      className="search-folio-state"
+      data-tone={tone}
+      role={isError ? 'alert' : 'status'}
+      aria-live={isError ? 'assertive' : 'polite'}
+    >
+      {code && <p className="search-folio-code" aria-hidden="true">{code}</p>}
+      <h2 className="search-state-heading">{title}</h2>
+      {description && <p className="search-state-desc">{description}</p>}
+      {actions && <div className="search-state-actions">{actions}</div>}
+      <div className="search-folio-seal" aria-hidden="true">
+        <span className="search-folio-rule" />
+        <FolioMark />
+      </div>
+    </section>
+  )
+}
+
+function SearchAside({ categoryFacets, tagFacets }) {
+  const hasFacets = categoryFacets.length > 0 || tagFacets.length > 0
+  if (!hasFacets) {
+    return (
+      <aside className="search-results-aside" aria-label="其他浏览入口">
+        <section>
+          <h2 className="search-aside-title">也可以这样翻</h2>
+          <ul className="search-aside-list">
+            {SITE_ROUTES.map((item) => (
+              <li key={item.to}>
+                <Link className="search-aside-row" to={item.to}>
+                  <span className="search-aside-name">{item.name}</span>
+                  <span className="search-aside-count" aria-hidden="true">→</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </aside>
+    )
+  }
+
+  return (
+    <aside className="search-results-aside" aria-label="命中主题">
+      {categoryFacets.length > 0 && (
+        <section>
+          <h2 className="search-aside-title">相关分类</h2>
+          <ul className="search-aside-list">
+            {categoryFacets.map((item) => (
+              <li key={`cat-${item.id}`}>
+                <Link className="search-aside-row" to={`/categories/${encodeURIComponent(item.slug)}`}>
+                  <span className="search-aside-name">{item.name}</span>
+                  <span className="search-aside-count">{item.count} 篇</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {tagFacets.length > 0 && (
+        <section>
+          <h2 className="search-aside-title">相关标签</h2>
+          <ul className="search-aside-list">
+            {tagFacets.map((item) => (
+              <li key={`tag-${item.id}`}>
+                <Link className="search-aside-row" to={`/tags/${encodeURIComponent(item.slug)}`}>
+                  <span className="search-aside-name">
+                    <span className="search-aside-prefix" aria-hidden="true">#</span>
+                    {item.name}
+                  </span>
+                  <span className="search-aside-count">{item.count}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </aside>
+  )
+}
+
+function SearchPager({ pagination, query, onKeyboardPage }) {
+  const { page, total_pages: totalPages, has_previous: hasPrevious, has_next: hasNext } = pagination
+  if (totalPages <= 1 || page < 1 || page > totalPages) return null
+  const slots = buildPageSlots(page, totalPages)
+
+  return (
+    <nav className="search-pager" aria-label="搜索结果分页">
+      {hasPrevious && page > 1 ? (
+        <Link
+          className="search-pager-ctrl"
+          to={searchHref({ q: query, page: page - 1 })}
+          onClick={(event) => { if (event.detail === 0) onKeyboardPage(event) }}
+        >
+          ← 上一页
+        </Link>
+      ) : (
+        <span className="search-pager-ctrl is-disabled" aria-disabled="true">← 上一页</span>
+      )}
+
+      <div className="search-pager-nums" role="group" aria-label={`共 ${totalPages} 页，当前第 ${page} 页`}>
+        {slots.map((slot) => {
+          if (typeof slot === 'string') {
+            return <span key={slot} className="search-pager-gap" aria-hidden="true">…</span>
+          }
+          if (slot === page) {
+            return (
+              <span key={slot} className="search-pager-num" aria-current="page">
+                {pad2(slot)}
+              </span>
+            )
+          }
+          return (
+            <Link
+              key={slot}
+              className="search-pager-num"
+              to={searchHref({ q: query, page: slot })}
+              aria-label={`第 ${slot} 页`}
+              onClick={(event) => { if (event.detail === 0) onKeyboardPage(event) }}
+            >
+              {pad2(slot)}
+            </Link>
+          )
+        })}
+      </div>
+
+      {hasNext && page < totalPages ? (
+        <Link
+          className="search-pager-ctrl"
+          to={searchHref({ q: query, page: page + 1 })}
+          onClick={(event) => { if (event.detail === 0) onKeyboardPage(event) }}
+        >
+          下一页 →
+        </Link>
+      ) : (
+        <span className="search-pager-ctrl is-disabled" aria-disabled="true">下一页 →</span>
+      )}
+    </nav>
+  )
+}
+
 export default function SearchPage() {
-  const root = useRef(null)
   const listRef = useRef(null)
-  const formWrapRef = useRef(null)
   const inputRef = useRef(null)
+  const panelRef = useRef(null)
+  const facetRowRef = useRef(null)
+  const titleRef = useRef(null)
   const listboxId = useId()
+  const noticeId = useId()
   const navigate = useNavigate()
   const { search } = useLocation()
   const [searchParams] = useSearchParams()
@@ -169,7 +349,7 @@ export default function SearchPage() {
     const rawPage = searchParams.get('page')
     const page = rawPage ? parsePositiveInt(rawPage) : 1
 
-    if (trimmed.length > MAX_SEARCH_LENGTH) {
+    if (searchQueryLength(trimmed) > MAX_SEARCH_LENGTH) {
       return { valid: false, reason: `搜索词最多 ${MAX_SEARCH_LENGTH} 字，请缩短后重试。`, q: trimmed, page: 1 }
     }
     if (Number.isNaN(page) || page < 1) {
@@ -180,6 +360,7 @@ export default function SearchPage() {
 
   const [draftQuery, setDraftQuery] = useState(parsed.q)
   const [focused, setFocused] = useState(false)
+  const [composing, setComposing] = useState(false)
   const [dismissedFor, setDismissedFor] = useState('')
   const [activeIndex, setActiveIndex] = useState(-1)
   const [inputNotice, setInputNotice] = useState('')
@@ -202,28 +383,19 @@ export default function SearchPage() {
     enabled: parsed.valid && Boolean(parsed.q),
   })
   const { posts, categoryFacets, tagFacets, pagination, loading, error, retry } = results
+  const rememberFocus = useFocusAfterPending(loading, titleRef)
 
-  // 复用现有标签接口为初始检字台与未命中空境提供可点的线索印签（失败或为空时静默退化）
   const tagIndex = useTaxonomyIndex('tags')
   const topTags = useMemo(
     () => [...tagIndex.items]
       .sort((a, b) => (b.visible_post_count - a.visible_post_count) || a.name.localeCompare(b.name, 'zh-CN'))
-      .slice(0, 8),
+      .slice(0, 6),
     [tagIndex.items],
   )
 
   const trimmedDraft = draftQuery.trim()
-  const suggestions = useSearchSuggestions(draftQuery, focused && dismissedFor !== trimmedDraft)
-  const showDropdown = Boolean(
-    focused
-    && dismissedFor !== trimmedDraft
-    && trimmedDraft.length >= 1
-    && trimmedDraft.length <= MAX_SEARCH_LENGTH
-    && suggestions.items.length > 0,
-  )
-
-  useSettle(root)
-  useReveal(root)
+  const suggestions = useSearchSuggestions(draftQuery, focused && !composing && dismissedFor !== trimmedDraft)
+  const showDropdown = suggestions.length > 0
 
   useLayoutEffect(() => {
     if (!pendingReturn.current) {
@@ -237,19 +409,18 @@ export default function SearchPage() {
     pendingReturn.current = null
     const target = listRef.current?.querySelector(`[data-entry-id="${saved.entryId}"][data-kind="${saved.kind}"]`)
     if (target) restoreReadingPosition(target, saved.offset)
+    else titleRef.current?.focus({ preventScroll: true })
   }, [loading, error])
 
-  useEffect(() => {
-    function handleOutsideClick(event) {
-      if (formWrapRef.current && !formWrapRef.current.contains(event.target)) {
-        setFocused(false)
-      }
-    }
-    document.addEventListener('pointerdown', handleOutsideClick)
-    return () => document.removeEventListener('pointerdown', handleOutsideClick)
-  }, [])
+  useLayoutEffect(() => {
+    const rail = facetRowRef.current
+    syncFacetFade(rail)
+    if (!rail) return undefined
+    const onResize = () => syncFacetFade(rail)
+    window.addEventListener('resize', onResize, { passive: true })
+    return () => window.removeEventListener('resize', onResize)
+  }, [categoryFacets, tagFacets])
 
-  // 全局 / 键快捷聚焦搜索框
   useEffect(() => {
     function handleSlashShortcut(event) {
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
@@ -285,14 +456,14 @@ export default function SearchPage() {
       inputRef.current?.focus()
       return
     }
-    if (clean.length > MAX_SEARCH_LENGTH) {
+    if (searchQueryLength(clean) > MAX_SEARCH_LENGTH) {
       setInputNotice(`搜索词最多 ${MAX_SEARCH_LENGTH} 字。`)
       return
     }
+    setDraftQuery(clean)
     setInputNotice('')
     setDismissedFor(clean)
     setActiveIndex(-1)
-    setFocused(false)
     void navigate(searchHref({ q: clean, page: 1 }))
   }
 
@@ -301,19 +472,34 @@ export default function SearchPage() {
     setInputNotice('')
     setActiveIndex(-1)
     setDismissedFor('')
-    void navigate('/search')
+    if (parsed.q || !parsed.valid) {
+      void navigate('/search')
+    }
     window.requestAnimationFrame(() => {
       inputRef.current?.focus()
     })
   }
 
+  function handleBarMouseDown(event) {
+    if (event.target.closest('button, input')) return
+    event.preventDefault()
+    inputRef.current?.focus()
+  }
+
+  function handleDropdownBlur(event) {
+    const nextTarget = event.relatedTarget
+    if (nextTarget === inputRef.current || panelRef.current?.contains(nextTarget)) return
+    setFocused(false)
+    setActiveIndex(-1)
+  }
+
   function handleSubmit(event) {
     event.preventDefault()
-    runSearch(draftQuery)
+    if (!composing) runSearch(draftQuery)
   }
 
   function handleKeyDown(event) {
-    if (event.isComposing) return
+    if (composing || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'Escape') {
       if (showDropdown) {
         event.preventDefault()
@@ -328,65 +514,69 @@ export default function SearchPage() {
     if (!showDropdown) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setActiveIndex((prev) => (prev + 1) % suggestions.items.length)
+      setActiveIndex((prev) => (prev + 1) % suggestions.length)
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      setActiveIndex((prev) => (prev <= 0 ? suggestions.items.length - 1 : prev - 1))
-    } else if (event.key === 'Enter' && activeIndex >= 0 && activeIndex < suggestions.items.length) {
+      setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1))
+    } else if (event.key === 'Enter' && activeIndex >= 0 && activeIndex < suggestions.length) {
       event.preventDefault()
-      const picked = suggestions.items[activeIndex]
-      setDraftQuery(picked)
-      runSearch(picked)
+      runSearch(suggestions[activeIndex])
     }
   }
 
-  const outOfRangePage = parsed.valid && Boolean(parsed.q) && !loading && !error && pagination.total > 0 && posts.length === 0 && parsed.page > 1
-  const noMatches = parsed.valid && Boolean(parsed.q) && !loading && !error && pagination.total === 0
+  function backToTop() {
+    titleRef.current?.focus({ preventScroll: true })
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  const outOfRangePage = parsed.valid && Boolean(parsed.q) && !loading && !error && parsed.page > Math.max(1, pagination.total_pages)
+  const noMatches = parsed.valid && Boolean(parsed.q) && !loading && !error && !outOfRangePage && pagination.total === 0
   const hasResults = parsed.valid && Boolean(parsed.q) && !error && pagination.total > 0 && !outOfRangePage
   const hasFacets = categoryFacets.length > 0 || tagFacets.length > 0
-  const emptyClueTags = topTags.slice(0, 6)
+  const emptyClueTags = topTags.slice(0, 5)
+  const inlineQuery = searchQueryLength(parsed.q) <= 32 ? parsed.q : ''
+  const pageOffset = (Math.max(1, pagination.page) - 1) * (pagination.page_size || 20)
 
   return (
-    <div className="paper" ref={root}>
+    <div className="search-shell">
       <Header navigation />
-      <main className="ps-container search-page" id="main" tabIndex={-1}>
-        <header className="search-head">
-          <div className="search-head-main">
-            <p className="search-kicker" lang="en">Search · Index</p>
-            <div className="search-title-row">
-              <h1 className="search-title">搜索</h1>
-              <InkDropSticker className="search-sticker" tilt="6deg" />
-            </div>
-            <p className="search-subline">
-              按字面翻找公开的文章与随记，支持 <code>_</code> 与 <code>%</code> 原文匹配。
-            </p>
-          </div>
-          <p className="search-kbd-hint" aria-hidden="true">
-            按 <kbd>/</kbd> 聚焦 · <kbd>Esc</kbd> 收起
-          </p>
+      <main className="search-page" id="main" tabIndex={-1}>
+        <header className="search-masthead">
+          <h1 className="search-title" ref={titleRef} tabIndex={-1}>搜索</h1>
+          <p className="search-kbd-note" aria-hidden="true">/ 聚焦 · Esc 收起</p>
         </header>
 
-        <div className="search-box-wrap" ref={formWrapRef}>
-          <form className="search-form" role="search" onSubmit={handleSubmit}>
-            <div className={`capsule-field search-field${inputNotice ? ' is-invalid' : ''}`}>
-              <span className="search-field-icon" aria-hidden="true">
-                <StudioInkMark name="search" size={20} />
+        <div className="search-bar-wrap">
+          <form role="search" onSubmit={handleSubmit} noValidate>
+            <div
+              className={`search-bar${inputNotice ? ' is-invalid' : ''}`}
+              onMouseDown={handleBarMouseDown}
+            >
+              <span className="search-bar-ico" aria-hidden="true">
+                <SearchLensIcon />
               </span>
               <input
                 ref={inputRef}
                 type="search"
-                className="capsule-field__input search-input"
+                className="search-input"
                 name="q"
                 role="combobox"
                 aria-label="搜索公开文章与随记"
                 aria-autocomplete="list"
                 aria-expanded={showDropdown}
                 aria-controls={showDropdown ? listboxId : undefined}
-                aria-activedescendant={showDropdown && activeIndex >= 0 ? `${listboxId}-${activeIndex}` : undefined}
-                maxLength={MAX_SEARCH_LENGTH}
-                placeholder="搜标题、摘要或正文里的字词…"
+                aria-activedescendant={showDropdown && activeIndex >= 0 && activeIndex < suggestions.length ? `${listboxId}-${activeIndex}` : undefined}
+                aria-invalid={Boolean(inputNotice)}
+                aria-describedby={inputNotice ? noticeId : undefined}
+                placeholder="输入想找的词"
                 value={draftQuery}
                 onFocus={() => setFocused(true)}
+                onBlur={handleDropdownBlur}
+                onCompositionStart={() => {
+                  setComposing(true)
+                  setActiveIndex(-1)
+                }}
+                onCompositionEnd={() => setComposing(false)}
                 onChange={(event) => {
                   setDraftQuery(event.target.value)
                   setInputNotice('')
@@ -395,162 +585,165 @@ export default function SearchPage() {
                 }}
                 onKeyDown={handleKeyDown}
               />
-              {draftQuery && (
+              {(draftQuery || parsed.q) && (
                 <button
                   type="button"
-                  className="wood-mini-btn search-clear-btn"
+                  className="search-clear-btn"
                   aria-label="清空搜索词"
-                  onClick={() => {
-                    setDraftQuery('')
-                    setInputNotice('')
-                    setActiveIndex(-1)
-                    inputRef.current?.focus()
-                  }}
+                  onClick={clearAndFocus}
                 >
                   清空
                 </button>
               )}
-              <button type="submit" className="wood-cta search-submit-btn">
+              <button type="submit" className="search-submit-btn">
                 <span>搜索</span>
-                <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={15} /></span>
+                <span className="search-submit-arrow" aria-hidden="true">→</span>
               </button>
             </div>
           </form>
 
           {showDropdown && (
-            <div className="search-suggestions-panel">
-              <ul id={listboxId} role="listbox" className="search-suggestions" aria-label="标题建议">
-                {suggestions.items.map((title, index) => (
+            <div className="search-suggest" ref={panelRef} onBlur={handleDropdownBlur}>
+              <ul id={listboxId} role="listbox" className="search-suggest-list" aria-label="标题建议">
+                {suggestions.map((title, index) => (
                   <li
                     key={title}
                     id={`${listboxId}-${index}`}
                     role="option"
+                    tabIndex={-1}
                     aria-selected={index === activeIndex}
+                    className={`search-suggest-item${index === activeIndex ? ' is-active' : ''}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => runSearch(title)}
                   >
-                    <button
-                      type="button"
-                      className={`search-suggestion-item${index === activeIndex ? ' is-active' : ''}`}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        setDraftQuery(title)
-                        runSearch(title)
-                      }}
-                    >
-                      <span className="search-suggestion-title">
-                        <HighlightText text={title} query={trimmedDraft} markClass="search-sug-hit" />
-                      </span>
-                      <span className="search-suggestion-cue" aria-hidden="true">↵</span>
-                    </button>
+                    <span className="search-suggest-title">
+                      <HighlightText text={title} query={trimmedDraft} />
+                    </span>
+                    <span className="search-suggest-cue" aria-hidden="true">↵</span>
                   </li>
                 ))}
               </ul>
-              <div className="search-suggestions-foot">
+              <div className="search-suggest-foot">
                 <button
                   type="button"
-                  className="search-suggestions-submit"
+                  tabIndex={-1}
+                  className="search-suggest-all"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => runSearch(trimmedDraft)}
                 >
-                  直接回车检索全文「{trimmedDraft}」
+                  <span className="search-sug-submit-fine">搜全文「{trimmedDraft}」 →</span>
+                  <span className="search-sug-submit-coarse">搜全文「{trimmedDraft}」</span>
                 </button>
-                <span className="search-suggestions-keys" aria-hidden="true">↑↓ 选择 · Esc 收起</span>
+                <span className="search-suggest-keys" aria-hidden="true">↑↓ 选择 · Esc 收起</span>
               </div>
             </div>
           )}
 
-          {inputNotice && <p className="search-input-error" role="alert">{inputNotice}</p>}
+          {inputNotice && <p className="search-input-error" id={noticeId} role="alert">{inputNotice}</p>}
         </div>
 
-        <div
-          className={`search-content${loading && posts.length > 0 ? ' is-updating' : ''}`}
-          ref={listRef}
-          aria-busy={loading}
-        >
+        <div className="search-body" ref={listRef} aria-busy={loading}>
           {!parsed.valid && (
-            <EmptySpread
+            <SearchFolioState
               tone="error"
-              eyebrow="Invalid Parameter"
               title="搜索参数无法识别。"
               description={parsed.reason}
               actions={(
-                <Link className="wood-cta" to="/search">
-                  <span>重新搜索</span>
-                  <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
-                </Link>
+                <button type="button" className="search-btn-line" onClick={clearAndFocus}>
+                  重新搜索
+                </button>
               )}
             />
           )}
 
           {parsed.valid && !parsed.q && (
-            <section className={`search-idle${topTags.length === 0 ? ' search-idle--single' : ''}`} aria-label="站内探索">
-              {topTags.length > 0 && (
-                <div className="search-idle-col">
-                  <p className="search-idle-caption">常用标签线索</p>
-                  <div className="search-clue-row">
-                    {topTags.map((tag) => (
-                      <Link
-                        key={tag.id}
-                        className="search-clue-pill"
-                        to={`/tags/${encodeURIComponent(tag.slug)}`}
-                      >
-                        <span>#{tag.name}</span>
-                        <small>{tag.visible_post_count}</small>
-                      </Link>
-                    ))}
+            <section className="search-art-stage" aria-label="站内探索">
+              <div className="search-art-col">
+                <SearchArt art={searchIdleArt} />
+              </div>
+              <div className="search-idle-blocks">
+                {topTags.length > 0 && (
+                  <div>
+                    <h2 className="search-idle-caption">常用标签</h2>
+                    <ul className="search-idle-tags">
+                      {topTags.map((tag) => (
+                        <li key={tag.id}>
+                          <Link className="search-idle-tag" to={`/tags/${encodeURIComponent(tag.slug)}`}>
+                            <span className="search-idle-tag-name">
+                              <span className="search-aside-prefix" aria-hidden="true">#</span>
+                              {tag.name}
+                            </span>
+                            <span className="search-idle-tag-count">{tag.visible_post_count} 篇</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                </div>
-              )}
+                )}
 
-              <div className="search-idle-col">
-                <p className="search-idle-caption">站内索引入口</p>
-                <ul className="search-index-list">
-                  {SITE_INDEX_LINKS.map((item) => (
-                    <li key={item.to}>
-                      <Link className="search-index-row" to={item.to}>
-                        <span className="search-index-left">
-                          <span className="search-index-name">{item.name}</span>
-                          <span className="search-index-desc">{item.desc}</span>
-                        </span>
-                        <span className="search-index-arrow" aria-hidden="true">→</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+                <div>
+                  <h2 className="search-idle-caption">也可以这样翻</h2>
+                  <ul className="search-idle-routes">
+                    {SITE_ROUTES.map((item) => (
+                      <li key={item.to}>
+                        <Link className="search-idle-route" to={item.to}>
+                          <span className="search-idle-route-left">
+                            <span className="search-idle-route-name">{item.name}</span>
+                            <span className="search-idle-route-desc">{item.desc}</span>
+                          </span>
+                          <span className="search-idle-route-arrow" aria-hidden="true">→</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             </section>
           )}
 
           {parsed.valid && parsed.q && loading && !posts.length && (
-            <SearchSkeleton query={parsed.q} />
+            <SearchSkeleton query={inlineQuery} />
           )}
 
           {parsed.valid && parsed.q && error && (
-            <EmptySpread
-              tone="error"
-              eyebrow="Connection Interrupted"
-              title="这一页暂时没连上。"
-              description={`搜索请求失败：${error.message}。当前搜索词已保留，可以稍后再试一次。`}
-              actions={(
-                <>
-                  <button type="button" className="wood-tool-btn wood-save-btn" onClick={retry}>再试一次</button>
-                  <Link className="empty-spread-link" to="/archive">先去归档看看 →</Link>
-                </>
-              )}
-            />
+            <section className="search-art-stage" aria-label="加载失败">
+              <div className="search-art-col">
+                <SearchArt art={searchErrorArt} />
+              </div>
+              <div className="search-state-copy">
+                <p className="search-state-kicker is-error">加载失败</p>
+                <h2 className="search-state-heading" role="alert">搜索没加载出来。</h2>
+                <p className="search-state-desc">
+                  网络好像断了，稍后再试。{error.message ? `（${error.message}）` : '搜索词还在，点重试就行。'}
+                </p>
+                <div className="search-state-actions">
+                  <button
+                    type="button"
+                    className="search-btn-line"
+                    onClick={(event) => {
+                      rememberFocus(event)
+                      retry()
+                    }}
+                  >
+                    重试
+                  </button>
+                  <Link className="search-text-link" to="/archive">去归档看看</Link>
+                </div>
+              </div>
+            </section>
           )}
 
           {outOfRangePage && (
-            <EmptySpread
-              eyebrow={`Page ${String(parsed.page).padStart(2, '0')} / ${String(Math.max(1, pagination.total_pages)).padStart(2, '0')} · Out of Range`}
-              title={`翻过头了，关于「${parsed.q}」一共只有 ${Math.max(1, pagination.total_pages)} 页。`}
-              description="地址栏里的页码超出了当前结果范围，回到首页就能接着往下读。"
+            <SearchFolioState
+              code={`${pad2(parsed.page)} / ${pad2(Math.max(1, pagination.total_pages))}`}
+              title={`没有这一页，结果一共 ${Math.max(1, pagination.total_pages)} 页。`}
+              description="回到第 1 页看看，或者换个关键词重新找。"
               actions={(
                 <>
-                  <Link className="wood-cta" to={searchHref({ q: parsed.q, page: 1 })}>
-                    <span>回到第 1 页</span>
-                    <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
+                  <Link className="search-btn-line" to={searchHref({ q: parsed.q, page: 1 })} onClick={rememberFocus}>
+                    回到第 1 页
                   </Link>
-                  <button type="button" className="empty-spread-link search-text-btn" onClick={clearAndFocus}>
+                  <button type="button" className="search-text-link" onClick={clearAndFocus}>
                     重新搜索
                   </button>
                 </>
@@ -559,114 +752,128 @@ export default function SearchPage() {
           )}
 
           {noMatches && (
-            <EmptySpread
-              className="search-empty-spread"
-              eyebrow="0 Matches · No Record"
-              title={(
-                <>
-                  翻遍公开的页脚，
-                  <br />
-                  还没写到
-                  <span className="empty-spread-query">「{parsed.q}」</span>
-                  。
-                </>
-              )}
-              description="检索按字面匹配标题、摘要与正文。可以换个更短的词、检查全半角，或者顺着下面的线索继续逛逛。"
-              actions={(
-                <>
-                  <button type="button" className="wood-tool-btn wood-save-btn" onClick={clearAndFocus}>
+            <section className="search-art-stage" aria-label="没有搜索结果">
+              <div className="search-art-col">
+                <SearchArt art={searchEmptyArt} />
+              </div>
+              <div className="search-state-copy">
+                <h2 className="search-state-heading">
+                  {inlineQuery ? `没找到关于「${inlineQuery}」的内容。` : '没找到相关的内容。'}
+                </h2>
+                <p className="search-state-desc">换个短一点的词试试，或者去归档和分类里翻一翻。</p>
+                <div className="search-state-actions">
+                  <button type="button" className="search-btn-line" onClick={clearAndFocus}>
                     清空重写
                   </button>
-                  <Link className="empty-spread-link" to="/archive">按年月翻归档 →</Link>
-                  <Link className="empty-spread-link" to="/categories">看全部分类 →</Link>
-                </>
-              )}
-              footer={emptyClueTags.length > 0 ? (
-                <div className="search-empty-clues">
-                  <p className="search-idle-caption">顺手翻翻这些线索</p>
-                  <div className="search-clue-row">
-                    {emptyClueTags.map((tag) => (
-                      <Link
-                        key={tag.id}
-                        className="search-clue-pill"
-                        to={`/tags/${encodeURIComponent(tag.slug)}`}
-                      >
-                        <span>#{tag.name}</span>
-                        <small>{tag.visible_post_count}</small>
-                      </Link>
-                    ))}
-                  </div>
+                  <Link className="search-text-link" to="/archive">看归档</Link>
+                  <Link className="search-text-link" to="/categories">看分类</Link>
                 </div>
-              ) : null}
-              illustration={{
-                src: searchEmptyArt,
-                alt: '一把粗墨画的放大镜，镜片织成空荡荡的亮蓝滤字网，几滴细小墨点从网底漏下',
-                width: 1280,
-                height: 714,
-              }}
-            />
-          )}
-
-          {hasResults && (
-            <>
-              <div className="search-summary-bar">
-                <div className="search-summary-left">
-                  <p>
-                    关于 <strong>「{parsed.q}」</strong> 找到 <strong>{pagination.total}</strong> 条公开记录
-                  </p>
-                  {hasFacets && (
-                    <div className="search-facet-inline" aria-label="命中主题">
-                      {categoryFacets.map((item) => (
+                {emptyClueTags.length > 0 && (
+                  <div className="search-empty-clues">
+                    <p className="search-idle-caption">常用标签</p>
+                    <div className="search-empty-clue-row">
+                      {emptyClueTags.map((tag) => (
                         <Link
-                          key={`cat-${item.id}`}
-                          className="wood-stamp-tag search-facet-chip"
-                          to={`/categories/${encodeURIComponent(item.slug)}`}
+                          key={tag.id}
+                          className="search-facet-inline-item"
+                          to={`/tags/${encodeURIComponent(tag.slug)}`}
                         >
-                          <span>{item.name}</span>
-                          <small>{item.count}</small>
-                        </Link>
-                      ))}
-                      {tagFacets.map((item) => (
-                        <Link
-                          key={`tag-${item.id}`}
-                          className="wood-stamp-tag search-facet-chip"
-                          to={`/tags/${encodeURIComponent(item.slug)}`}
-                        >
-                          <span>#{item.name}</span>
-                          <small>{item.count}</small>
+                          <span className="search-aside-prefix" aria-hidden="true">#</span>
+                          <span>{tag.name}</span>
+                          <span className="search-facet-inline-count">{tag.visible_post_count}</span>
                         </Link>
                       ))}
                     </div>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {hasResults && (
+            <div className="search-results-layout">
+              <div className="search-results-main">
+                <div className="search-results-summary">
+                  <p className="search-results-count">
+                    {inlineQuery && <>关于 <span className="search-results-query">「{inlineQuery}」</span> </>}
+                    找到 <span className="search-results-num">{pagination.total}</span> 条
+                  </p>
+                  {pagination.total_pages > 1 && (
+                    <span className="search-results-page-meta">
+                      第 {pad2(pagination.page)} / {pad2(pagination.total_pages)} 页
+                    </span>
                   )}
                 </div>
-                <Link className="search-reset-link" to="/search">清除条件</Link>
+
+                {hasFacets && (
+                  <div
+                    className="search-facets-inline"
+                    ref={facetRowRef}
+                    aria-label="命中主题"
+                    onScroll={(event) => syncFacetFade(event.currentTarget)}
+                  >
+                    <span className="search-facets-inline-label">相关</span>
+                    {categoryFacets.map((item) => (
+                      <Link
+                        key={`cat-${item.id}`}
+                        className="search-facet-inline-item"
+                        to={`/categories/${encodeURIComponent(item.slug)}`}
+                      >
+                        <span>{item.name}</span>
+                        <span className="search-facet-inline-count">{item.count}</span>
+                      </Link>
+                    ))}
+                    {tagFacets.map((item) => (
+                      <Link
+                        key={`tag-${item.id}`}
+                        className="search-facet-inline-item"
+                        to={`/tags/${encodeURIComponent(item.slug)}`}
+                      >
+                        <span className="search-aside-prefix" aria-hidden="true">#</span>
+                        <span>{item.name}</span>
+                        <span className="search-facet-inline-count">{item.count}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {posts.length > 0 && (
+                  <ol className="search-list" role="list">
+                    {posts.map((entry, idx) => (
+                      <li key={`${entry.post_type}-${entry.id}`}>
+                        <SearchResultRow
+                          entry={entry}
+                          indexNumber={pageOffset + idx + 1}
+                          query={parsed.q}
+                          onOpen={rememberEntry}
+                        />
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </div>
 
-              {posts.length > 0 && (
-                <ul className="search-list">
-                  {posts.map((entry) => (
-                    <li key={`${entry.post_type}-${entry.id}`} className="search-row-item">
-                      <SearchResultRow entry={entry} query={parsed.q} onOpen={rememberEntry} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              <PageNavigator
-                page={pagination.page}
-                totalPages={pagination.total_pages}
-                total={pagination.total}
-                hasNext={pagination.has_next}
-                hasPrevious={pagination.has_previous}
-                disabled={loading}
-                label="搜索结果分页"
-                pageHref={(nextPage) => searchHref({ q: parsed.q, page: nextPage })}
-              />
-            </>
+              <SearchAside categoryFacets={categoryFacets} tagFacets={tagFacets} />
+            </div>
           )}
         </div>
 
-        <SiteFooter />
+        <footer className="search-colophon-wrap">
+          {hasResults && (
+            <SearchPager
+              pagination={pagination}
+              query={parsed.q}
+              onKeyboardPage={rememberFocus}
+            />
+          )}
+          <div className="search-end-colophon">
+            <span>映墨 · 时间为北京时间</span>
+            <div className="search-end-right">
+              <button type="button" className="search-back-top" onClick={backToTop}>↑ 回到顶部</button>
+              <FolioMark className="search-folio-mark" />
+            </div>
+          </div>
+        </footer>
       </main>
     </div>
   )

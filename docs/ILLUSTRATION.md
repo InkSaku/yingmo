@@ -6,12 +6,15 @@
 
 | 用途 | 比例 | 尺寸 | 从哪来 | 页面上 |
 |---|---|---|---|---|
-| 首页 `/` 全套叙事（D-041） | 16:9 / 4:3 / 1:1 / 3:3.8 / 5:4 | 详见 `docs/HOME.md` | `web/src/assets/story/ink/*.webp` | 首页全暖纸 `#F5F3EB` 透明背景实体物件配轮廓柔影（`hero-study.jpg` 保留供分享预览） |
+| 早期首页叙事（D-041） | 16:9 / 4:3 / 1:1 / 3:3.8 / 5:4 | 详见 `docs/HOME.md` | `web/src/assets/story/ink/*.webp` | D-041 版画与分镜存档。D-076 首页与分享图用实拍封面 |
 | 文章题图 | 16:9 | 长边至少 1536px，能放大到 2400px 更好 | 上传并标记为插画，设为这一篇的封面 | 文章页卷首；`/posts` 文章列表条目 |
 | 分享卡片 | 横版 + 1:1 | 后端从题图生成，不另外出图 | 自动 | 横版给 `og:image`；方图给微信对话里的小缩略图；输出 JPEG |
 | 404 插画 | 16:9 | 同题图 | `web/src/assets/illustration/not-found.jpg` | 404 页，也用于文章不存在 |
 | 搜索未命中插画 | 16:9 | 1280 × 714 WebP | `web/src/assets/illustration/search-empty.webp` | `/search` 零结果空境（放大镜滤字网）；浅色叠纸，深色装裱暖纸展垫（D-039） |
 | 写作后台空校样 | 4:3 | 960 × 720 透明 WebP | `web/src/assets/illustration/studio-proof-empty.webp` | `/studio/new` 与草稿空校样；浅色直接落纸，深色置入纸色圆角卡片（D-039） |
+| 加载中断插画 | 16:9 | 1600 × 900 WebP | `web/src/assets/illustration/load-error.webp` | 文章/随记列表与详情加载失败页（拔出的插头电线绕成打盹的猫）；对齐 404 非对称海报跨页（D-039、D-060） |
+| 随记与文章空态插画 | 16:9 | 1600 × 900 WebP | `web/src/assets/illustration/notes-empty.webp` | `/notes` 与 `/posts` 尚无内容空境（螺旋线圈便签本末尾线圈绕成栖鸟）；对齐 404 非对称海报跨页（D-039、D-060） |
+| 相册空态插画 | 16:9 | 1600 × 900 WebP | `web/src/assets/illustration/album-empty.webp` | `/album` 尚无照片空境（35mm 胶卷暗盒拉出的齿孔胶片围成等待第一帧的空白画框）；对齐 404 非对称海报跨页（D-039、D-061） |
 
 **不用在**：`/album` 摄影相册（按 `is_illustration` 标记自动排除）与界面元素（按钮、徽标、边框等）。亮蓝 `#0085FC` 只在图里，不进颜色 token。
 
@@ -60,7 +63,7 @@ Input reference: style-anchor.png is PRIMARY STYLE REFERENCE ONLY; reference-mat
 ## 页面上怎么放
 
 - **浅色模式**：`img { mix-blend-mode: multiply }`，暖白底叠在纸上会变成纸色，墨线像直接印在页面上。容器本身要铺纸色（同黏土像，见 `paper-story-ui` 的 `references/pitfalls.md`）。
-- **深色模式**：图片放在纸色圆角卡片里（圆角 24，内边距留出空纸），不做反相。
+- **深色模式**：图片装进共享暖纸展垫（`--ps-illustration-matte`），沿用 24px 圆角并在纸面上用 `multiply` 叠印。内边距留出空纸。
 - **alt**：写物件和双关，例如「一本摊开的书，撕掉的那一页变成一个纸人走开了」。
 - 题图不放视差、不做剧场；只用 22px reveal（D-020）。
 

@@ -22,11 +22,12 @@ def messages(monkeypatch):
     return delivered
 
 
-def email_token(messages, path, email=EMAIL):
+def email_token(messages, path, email=EMAIL, destination=None):
     recipient, _, body = messages[-1]
     assert recipient == email
     link = urlsplit(body.splitlines()[2])
-    assert (link.scheme, link.netloc, link.path, link.query) == ("http", "127.0.0.1:5173", path, "")
+    assert (link.scheme, link.netloc, link.path) == ("http", "127.0.0.1:5173", path)
+    assert parse_qs(link.query) == ({"next": [destination]} if destination else {})
     return parse_qs(link.fragment)["token"][0]
 
 
@@ -95,6 +96,53 @@ def test_signup_can_resend_an_expired_link_and_retry_a_taken_username(app, clien
     duplicate = client.post(confirm, json={**fields, "token": current, "username": "READER"})
     assert duplicate.status_code == 409 and duplicate.json["error"]["code"] == "USERNAME_TAKEN"
     assert client.post(confirm, json={**fields, "token": current}).status_code == 201
+
+
+def test_account_mail_preserves_reading_destination(client, messages):
+    destination = "/archive?year=2025&month=6#June"
+    assert client.post(f"{AUTH}/register", json={"email": EMAIL, "next": destination}).status_code == 202
+    token = email_token(messages, "/verify-email", destination=destination)
+    assert client.post(f"{AUTH}/email-verification/confirm", json={
+        "token": token, "username": "reader", "password": PASSWORD,
+    }).status_code == 201
+
+    destination = "/search?q=注意力#results"
+    assert client.post(f"{AUTH}/password-reset/request", json={"email": EMAIL, "next": destination}).status_code == 202
+    email_token(messages, "/reset-password", destination=destination)
+
+
+def test_account_mail_ignores_destinations_outside_reading_routes(client, messages):
+    for destination in ("https://example.test/posts", "//example.test/posts", "/\\example.test/posts",
+                        "/studio", "/login?next=/archive", "/posts\n#section"):
+        assert client.post(f"{AUTH}/register", json={"email": EMAIL, "next": destination}).status_code == 202
+        email_token(messages, "/verify-email")
+
+
+def test_legacy_member_can_sign_in_and_keeps_ownership_of_an_unverified_email(app, client, messages):
+    reset_code = "a" * 43
+    with app.app_context():
+        member = User(username="reader", username_normalized="reader", email=EMAIL, email_normalized=EMAIL,
+                      nickname="Reader", legacy_sign_in=True)
+        member.set_password(PASSWORD)
+        db.session.add(member)
+        db.session.flush()
+        db.session.add(AccountToken(token_hash=sha256(reset_code.encode()).hexdigest(), email=EMAIL,
+                                    user_id=member.id, purpose="password_reset",
+                                    expires_at=datetime.now(timezone.utc) + timedelta(minutes=5)))
+        db.session.commit()
+
+    browser = app.test_client()
+    signed_in = login(browser)
+    assert signed_in.status_code == 200
+    refreshed = browser.post(f"{AUTH}/refresh", headers={"X-CSRF-TOKEN": browser.get_cookie("csrf_refresh_token").value})
+    assert refreshed.status_code == 200
+    headers = authorization(refreshed.json["data"])
+    assert client.get("/api/v1/spark/summary", headers=headers).status_code == 200
+    assert client.get("/api/v1/posts/me", headers=headers).status_code == 403
+    assert client.post(f"{AUTH}/register", json={"email": EMAIL}).status_code == 202
+    assert client.post(f"{AUTH}/password-reset/request", json={"email": EMAIL}).status_code == 202
+    assert messages == []
+    assert client.post(f"{AUTH}/password-reset/confirm", json={"token": reset_code, "password": NEW_PASSWORD}).status_code == 422
 
 
 def test_password_reset_cancels_live_and_rotated_sessions(app, client, messages):

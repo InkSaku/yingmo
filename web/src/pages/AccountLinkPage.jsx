@@ -1,13 +1,15 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { confirmRegistration } from '../api/account.js'
 import { confirmPasswordReset } from '../api/client.js'
 import { AuthError, AuthLayout, AuthReceipt, AuthSubmit } from '../app/auth/AuthLayout.jsx'
 import { accountPage, readingDestination } from '../app/auth/reading-return.js'
 import { useAuth } from '../app/auth/use-auth.js'
+import { restoreFocusFrom } from '../app/readingPosition.js'
 import { fieldError, useAccountAction } from '../data/useAccountAction.js'
+import { recoverArt } from '../ui/authArt/recover.js'
+import { registerArt } from '../ui/authArt/register.js'
 import { CapsuleField } from '../ui/CapsuleField.jsx'
-import { InkArrow } from '../ui/InkArrow.jsx'
 import { PasswordField } from '../ui/PasswordField.jsx'
 
 const USERNAME_RE = /^[a-zA-Z0-9_-]{3,32}$/
@@ -23,6 +25,8 @@ export default function AccountLinkPage({ registration = false, token = '', disc
   const usernameField = useRef(null)
   const passwordField = useRef(null)
   const confirmationField = useRef(null)
+  const restartLink = useRef(null)
+  const invalidLinkTrigger = useRef(null)
 
   const next = readingDestination(search)
   const validLink = /^[A-Za-z0-9_-]{43}$/.test(token) && error?.code !== 'INVALID_ACCOUNT_LINK'
@@ -32,9 +36,17 @@ export default function AccountLinkPage({ registration = false, token = '', disc
   const lengthOk = charCount >= 8 && charCount <= 128
   const matchOk = Boolean(confirmValue) && passwordValue === confirmValue
 
+  useLayoutEffect(() => {
+    if (validLink) return
+    restoreFocusFrom(invalidLinkTrigger.current, restartLink.current)
+    invalidLinkTrigger.current = null
+  }, [validLink])
+
   function submit(event) {
     event.preventDefault()
-    const fields = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const originalFocus = document.activeElement
+    const fields = new FormData(form)
     const username = String(fields.get('username') || '').trim()
     const password = String(fields.get('password') || '')
     const confirmation = String(fields.get('confirmation') || '')
@@ -58,7 +70,12 @@ export default function AccountLinkPage({ registration = false, token = '', disc
           ? (await confirmRegistration(token, username, password)).data
           : await confirmPasswordReset(token, password)
       } catch (failure) {
-        if (failure?.code === 'INVALID_ACCOUNT_LINK') discardToken?.()
+        if (failure?.code === 'INVALID_ACCOUNT_LINK') {
+          const focused = document.activeElement
+          if (form.contains(focused)) invalidLinkTrigger.current = focused
+          else if (focused === document.body && form.contains(originalFocus)) invalidLinkTrigger.current = originalFocus
+          discardToken?.()
+        }
         if (failure?.code === 'USERNAME_TAKEN') {
           usernameField.current?.focus()
           usernameField.current?.select()
@@ -96,11 +113,18 @@ export default function AccountLinkPage({ registration = false, token = '', disc
     })
   }
 
+  const subtitle = !completed && validLink
+    ? (registration ? '用这个邮箱注册，设置一个用户名和密码。' : '设置新密码后，请用新密码重新登录。')
+    : undefined
+
   return (
-    <AuthLayout title={registration ? '完成注册' : '设置新密码'} first={registration ? '完成' : '设置'}
-      last={registration ? '注册' : '新密码'}>
+    <AuthLayout
+      title={registration ? '完成注册' : '设置新密码'}
+      subtitle={subtitle}
+      art={registration ? registerArt : recoverArt}
+    >
       {completed ? (
-        <>
+        <div className="auth-stack">
           <AuthReceipt>
             {registration
               ? <>账号 <strong>{completed.identifier}</strong> 已完成注册。当前浏览器仍登录着 {user?.username || '另一个账号'}。</>
@@ -108,74 +132,74 @@ export default function AccountLinkPage({ registration = false, token = '', disc
           </AuthReceipt>
           <AuthError error={error} />
           <div className="auth-actions">
-            <Link to={next}>继续当前账号阅读</Link>
-            <button type="button" className="wood-cta" onClick={switchAccount} disabled={busy}>
+            <Link className="auth-text-link" to={next}>继续当前账号阅读</Link>
+            <button type="button" className="auth-submit" onClick={switchAccount} disabled={busy}>
               <span>{busy ? '正在退出…' : '退出并登录该账号'}</span>
-              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
+              <span className="auth-submit-arrow" aria-hidden="true">→</span>
             </button>
           </div>
-        </>
+        </div>
       ) : validLink ? (
-        <>
-          <p className="auth-help">{registration ? '用这个邮箱注册，设置一个用户名和密码。' : '设置新密码后，用新密码重新登录。'}</p>
-          <form className="auth-form auth-form--wide-labels" onSubmit={submit} onChange={() => { if (error) clear() }} noValidate aria-busy={busy}>
-            {registration && (
-              <CapsuleField
-                ref={usernameField}
-                label="用户名"
-                name="username"
-                autoComplete="username"
-                spellCheck={false}
-                autoCapitalize="none"
-                maxLength={32}
-                placeholder="3–32 位字母、数字、_ 或 -"
-                required
-                error={error?.field === 'username' || error?.code === 'USERNAME_TAKEN' ? error.message : undefined}
-              />
-            )}
-            <PasswordField
-              ref={passwordField}
-              label={registration ? '密码' : '新密码'}
-              name="password"
-              autoComplete="new-password"
-              placeholder="8–128 个字符"
-              value={passwordValue}
-              onChange={(event) => setPasswordValue(event.currentTarget.value)}
-              error={error?.field === 'password' ? error.message : undefined}
+        <form className="auth-form" onSubmit={submit} onChange={() => { if (error) clear() }} noValidate aria-busy={busy}>
+          {registration && (
+            <CapsuleField
+              ref={usernameField}
+              label="用户名"
+              name="username"
+              autoComplete="username"
+              spellCheck={false}
+              autoCapitalize="none"
+              maxLength={32}
+              placeholder="3–32 位 · 字母数字 _-"
+              required
+              error={error?.field === 'username' || error?.code === 'USERNAME_TAKEN' ? error.message : undefined}
             />
-            <PasswordField
-              ref={confirmationField}
-              label="确认密码"
-              name="confirmation"
-              autoComplete="new-password"
-              placeholder="再输入一遍"
-              value={confirmValue}
-              onChange={(event) => setConfirmValue(event.currentTarget.value)}
-              error={error?.field === 'confirmation' ? error.message : undefined}
-            />
-            <p className="auth-hints" aria-live="polite">
-              <span className={lengthOk ? 'is-ok' : undefined}>{lengthOk ? '✓ ' : ''}8–128 个字符</span>
-              <span aria-hidden="true">·</span>
-              <span className={matchOk ? 'is-ok' : undefined}>{matchOk ? '✓ ' : ''}两次密码一致</span>
-            </p>
-            <AuthError error={error} />
-            <div className="auth-actions">
-              <Link to={restart}>{restartLabel}</Link>
-              <AuthSubmit busy={busy} label={registration ? '创建账号' : '保存新密码'} pending="正在保存…" />
-            </div>
-          </form>
-        </>
+          )}
+          <PasswordField
+            ref={passwordField}
+            label={registration ? '密码' : '新密码'}
+            name="password"
+            autoComplete="new-password"
+            placeholder="8–128 个字符"
+            value={passwordValue}
+            onChange={(event) => setPasswordValue(event.currentTarget.value)}
+            error={error?.field === 'password' ? error.message : undefined}
+          />
+          <PasswordField
+            ref={confirmationField}
+            label="确认密码"
+            name="confirmation"
+            autoComplete="new-password"
+            placeholder="再输入一遍"
+            value={confirmValue}
+            onChange={(event) => setConfirmValue(event.currentTarget.value)}
+            error={error?.field === 'confirmation' ? error.message : undefined}
+          />
+          <p className="auth-hints" aria-live="polite" aria-atomic="true">
+            <span className={`auth-hint-item${lengthOk ? ' is-ok' : ''}`}>
+              {lengthOk ? '长度已符合要求' : '8–128 个字符'}
+            </span>
+            <span className={`auth-hint-item${matchOk ? ' is-ok' : ''}`}>
+              {matchOk ? '两次密码已一致' : '两次密码需一致'}
+            </span>
+          </p>
+          <AuthError error={error} />
+          <div className="auth-actions">
+            <Link className="auth-text-link" to={restart}>{restartLabel}</Link>
+            <AuthSubmit busy={busy} label={registration ? '创建账号' : '保存新密码'} pending="正在保存…" />
+          </div>
+        </form>
       ) : (
-        <>
+        <div className="auth-stack">
           <AuthError error={error || { message: '未找到有效链接，请从邮件中打开链接或重新申请。' }} />
           <div className="auth-actions">
-            <Link to={accountPage('/login', next)}>返回登录</Link>
-            <Link className="wood-cta" to={restart}>
+            <Link className="auth-text-link" to={accountPage('/login', next)}>返回登录</Link>
+            <Link className="auth-submit" to={restart} ref={restartLink}>
               <span>{restartLabel}</span>
-              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
+              <span className="auth-submit-arrow" aria-hidden="true">→</span>
             </Link>
           </div>
-        </>
+        </div>
       )}
     </AuthLayout>
   )

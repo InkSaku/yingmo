@@ -24,11 +24,11 @@ def upgrade():
     ]
     # The initial SQLite schema has unnamed foreign keys.
     with op.batch_alter_table('posts', naming_convention={'fk': 'fk_%(table_name)s_%(column_0_name)s'}) as batch_op:
+        for name in collection_keys:
+            batch_op.drop_constraint(name, type_='foreignkey')
         batch_op.drop_index(batch_op.f('ix_posts_collection_folder'))
         batch_op.drop_index(batch_op.f('ix_posts_collection_highlight'))
         batch_op.drop_index(batch_op.f('ix_posts_collection_published'))
-        for name in collection_keys:
-            batch_op.drop_constraint(name, type_='foreignkey')
         batch_op.drop_constraint('ck_posts_collection_highlight_order', type_='check')
         batch_op.drop_column('collection_highlight_order')
         batch_op.drop_column('collection_folder_id')

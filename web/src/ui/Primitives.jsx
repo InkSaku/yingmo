@@ -108,7 +108,7 @@ export function CameraSticker({ className = '', tilt = '-8deg' }) {
   )
 }
 
-export function NibSticker({ className = '', tilt = '-8deg', dotColor = '#2968D8', dotRadius = 3.5 }) {
+export function NibSticker({ className = '', tilt = '-8deg', dotColor = '#0085FC', dotRadius = 3.5 }) {
   const body = 'M59 15C51 25 34 43 24 58L34 84V106Q34 111 40 111H78Q84 111 84 106V84L94 58C84 43 67 25 59 15Z'
   return (
     <StickerFrame className={`sticker--nib ${className}`} tilt={tilt} viewBox="0 0 118 124" label="nib">

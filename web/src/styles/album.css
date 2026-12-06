@@ -1,1361 +1,418 @@
-/* 相册页（/album）：暗房印样台（方案 A）—— 7:5 冲印大样 + 按月分章同篇成卷 + 画册/印样双视图 + 沉浸取景。 */
-
+/* D-077 · 浅弧相纸、按月全览、照片正反面与暗房灯箱 */
 .album-shell {
-  --album-film-bg: #ece8dc;
-  --album-film-hole: #dad5c6;
-  --album-sheet-frame: #fff;
-  --album-dot: rgb(20 20 20 / 12%);
-  --album-dock-shadow: 0 5px 0 #141414, 0 18px 36px rgb(20 20 20 / 16%);
+  --album-stock: #f5f3ec;
+  --album-stock-edge: 9px;
+  --album-print-shadow: 0 19px 36px -18px rgb(38 33 25 / 34%), 0 2px 4px rgb(38 33 25 / 12%);
+  --ps-focus: var(--mono-ink);
+  min-block-size: 100svh;
+  background: var(--mono-paper);
+  color: var(--mono-ink);
+  font-family: var(--mono-serif);
+  -webkit-font-smoothing: antialiased;
 }
 
-:root[data-theme="dark"] .album-shell {
-  --album-film-bg: #1c1b19;
-  --album-film-hole: #2e2c27;
-  --album-sheet-frame: #23221f;
-  --album-dot: rgb(245 243 235 / 14%);
-  --album-dock-shadow: 0 0 0 2px rgb(250 248 240 / 82%), 0 20px 46px rgb(0 0 0 / 58%);
+.album-shell ::selection { background: var(--mono-ink); color: var(--mono-paper); }
+
+.album-shell .ps-header.site-header--paper {
+  --hdr-ink: var(--mono-ink);
+  --hdr-muted: var(--mono-muted);
+  --hdr-hairline: var(--mono-hairline-strong);
+  --hdr-sheet-bg: var(--mono-elevated);
+  background: color-mix(in srgb, var(--mono-paper) 93%, transparent);
+  border-block-end-color: var(--mono-hairline);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .album-shell {
-    --album-film-bg: #1c1b19;
-    --album-film-hole: #2e2c27;
-    --album-sheet-frame: #23221f;
-    --album-dot: rgb(245 243 235 / 14%);
-    --album-dock-shadow: 0 0 0 2px rgb(250 248 240 / 82%), 0 20px 46px rgb(0 0 0 / 58%);
-  }
-}
+.album-shell :focus-visible { outline: 1.5px solid var(--mono-ink); outline-offset: 4px; }
 
 .album-page {
   display: flex;
   flex-direction: column;
-  max-inline-size: min(var(--ps-max), 78rem);
   min-block-size: 100svh;
-  padding-block-start: clamp(88px, 8.2vw, 114px);
+  padding-block-start: calc(54px + clamp(34px, 5vw, 70px));
+}
+.album-page:focus { outline: none; }
+.album-content { flex: 1; }
+.album-wrap {
+  inline-size: min(100%, 1320px);
+  margin-inline: auto;
+  padding-inline: var(--ps-gutter);
 }
 
-/* ---------- 页头锁排与相机贴纸沉浸取景触发器 ---------- */
-.album-hero {
-  margin-block-end: clamp(24px, 3vw, 38px);
-}
-
-.album-hero-title {
+.album-head {
   display: flex;
-  flex-direction: column;
-  font-size: clamp(2.85rem, 6.4vw, 5.75rem);
-  gap: clamp(6px, .8vw, 12px);
-  margin-block-end: clamp(18px, 2.4vw, 28px);
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.album-head .album-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px clamp(10px, 1.3vw, 20px);
+  font-size: clamp(2.65rem, 4.2vw, 3.9rem);
+  font-weight: 300;
+  letter-spacing: .04em;
+  line-height: 1;
+}
+.album-count {
+  color: var(--mono-muted);
+  font-size: .83rem;
+  font-weight: 400;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.album-count > span { font: 400 1.36rem var(--ps-font-serif); }
+.album-tabs { display: flex; gap: clamp(18px, 2.4vw, 32px); }
+.album-tab {
+  min-inline-size: 40px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mono-muted);
+  font-size: .95rem;
+  white-space: nowrap;
+}
+.album-tab span { padding-block-end: 6px; }
+.album-tab[aria-pressed="true"] { color: var(--mono-ink); }
+.album-tab[aria-pressed="true"] span { border-block-end: 1px solid currentColor; }
+
+.album-turning {
+  min-block-size: calc(100svh - 238px);
+  padding-block: clamp(4px, 1.3vw, 20px) 44px;
+}
+.album-wheel {
+  position: relative;
+  block-size: clamp(390px, 61svh, 620px);
+  overflow: clip;
+  touch-action: pan-y;
+  user-select: none;
+  --album-step: min(26vw, 380px);
+  --album-drop: 43px;
+  --album-print-height: min(47svh, 455px);
+  --album-print-width: 48%;
+  --album-paper-padding: calc(2 * var(--album-stock-edge));
+}
+.album-print {
+  position: absolute;
+  inset: 49% auto auto 50%;
+  z-index: 2;
+  display: block;
+  inline-size: min(
+    calc((var(--album-print-height) - var(--album-paper-padding)) * var(--album-ratio) + var(--album-paper-padding)),
+    var(--album-print-width),
+    668px
+  );
+  min-inline-size: 60px;
+  padding: var(--album-stock-edge);
+  border: 0;
+  border-radius: 0;
+  background: var(--album-stock);
+  box-shadow: var(--album-print-shadow);
+  transform: translate(-50%, -50%)
+    translate(
+      calc(var(--album-offset) * var(--album-step) + var(--album-drag, 0px)),
+      calc(var(--album-distance) * var(--album-drop))
+    )
+    rotate(calc(var(--album-offset) * 5deg))
+    scale(var(--album-print-scale, .74));
+  transition: transform .38s var(--mono-ease-lens), opacity .24s var(--mono-ease-paper);
+  -webkit-tap-highlight-color: transparent;
+}
+.album-print[data-slot="center"] { z-index: 3; cursor: zoom-in; --album-print-scale: 1; }
+.album-print[data-slot="away"] { z-index: 1; opacity: 0; pointer-events: none; }
+.album-print[data-slot="side"] .public-image { opacity: .87; }
+.album-wheel[data-dragging], .album-wheel[data-dragging] .album-print { cursor: grabbing; }
+.album-wheel[data-dragging] .album-print { transition: none; }
+.album-shell .album-print:focus-visible { outline-offset: -5px; outline-color: var(--mono-darkroom); }
+
+.album-print .public-image {
+  inline-size: 100%;
+  max-block-size: calc(var(--album-print-height) - var(--album-paper-padding));
+  aspect-ratio: var(--album-ratio);
+  border-radius: 0;
+  background: var(--album-stock);
+  color: var(--mono-darkroom);
+  pointer-events: none;
+}
+.album-print .public-image > img { object-fit: contain; -webkit-user-drag: none; }
+.album-print .album-print-display {
+  position: absolute;
+  inset: var(--album-stock-edge);
+  inline-size: auto;
+  block-size: auto;
+  background: transparent;
+}
+.album-print-display:not(:has(> img[data-ready="true"])) { visibility: hidden; }
+
+.album-wheel-caption {
+  display: grid;
+  grid-template-columns: 44px minmax(0, auto) 44px;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(9px, 2.2vw, 32px);
+  inline-size: min(100% - 32px, 860px);
+  margin: -4px auto 0;
+}
+.album-caption-text {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, auto) auto;
+  justify-content: center;
+  align-items: baseline;
+  gap: 4px 20px;
+}
+.album-step {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mono-muted);
+  font: 1.36rem var(--ps-font-serif);
+  touch-action: manipulation;
+}
+.album-step:hover { color: var(--mono-ink); }
+.album-step[aria-disabled="true"] { opacity: .45; cursor: default; }
+.album-frame-count { font: 1.25rem/1.1 var(--ps-font-serif); white-space: nowrap; }
+.album-frame-slash { color: var(--mono-slash); margin-inline: .23em; }
+.album-wheel-name { font-size: 1.14rem; font-weight: 300; letter-spacing: .035em; text-align: start; overflow-wrap: anywhere; }
+.album-wheel-name[data-long], .album-focus-name[data-long] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: .96rem;
+}
+.album-date { color: var(--mono-muted); font: .75rem/1.5 var(--ps-font-mono); font-variant-numeric: tabular-nums; }
+
+.album-wall { padding-block: clamp(42px, 5vw, 70px) clamp(36px, 5vw, 72px); }
+.album-wall-month + .album-wall-month { margin-block-start: clamp(56px, 8vw, 104px); }
+.album-wall .album-wall-month-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-block-end: 20px;
+  color: var(--mono-body);
+  font-size: 1.05rem;
+  font-weight: 300;
+  letter-spacing: .02em;
+}
+.album-wall-year { color: var(--mono-ink); font: 2.25rem/1 var(--ps-font-serif); }
+.album-wall-rows, .album-wall-row { display: flex; gap: var(--album-wall-gap); }
+.album-wall-rows { flex-direction: column; }
+.album-tile {
+  position: relative;
+  flex: 0 1 var(--album-tile-width);
+  min-inline-size: min(44px, 35%);
+  min-block-size: 44px;
+  block-size: var(--album-row-height);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: clip;
+  scroll-margin: 64px 0 12px;
+  touch-action: manipulation;
+}
+.album-tile:not(:disabled) { cursor: zoom-in; }
+.album-tile:focus-visible { z-index: 1; }
+.album-tile .public-image { inline-size: 100%; block-size: 100%; border-radius: 0; }
+.album-tile .public-image > img { object-fit: contain; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .album-tile .public-image { transition: transform .38s var(--mono-ease-lens); }
+  .album-tile:hover .public-image { transform: scale(1.035); }
 }
 
-.album-title-top {
+.album-shell .public-image__error {
+  border: 0;
+  border-radius: 0;
+  background: var(--mono-elevated);
+  color: var(--mono-muted);
+}
+.album-print .public-image__error { background: var(--album-stock); color: var(--mono-darkroom); }
+
+.album-more { display: grid; justify-items: center; gap: 12px; margin-block: 0 36px; }
+.pager-paper-button, .album-focus-read {
   display: inline-flex;
   align-items: center;
-  gap: clamp(14px, 2vw, 28px);
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: .9rem;
+  text-decoration: underline;
+  text-decoration-color: var(--mono-hairline-strong);
+  text-underline-offset: .34em;
 }
-
-.album-camera-trigger {
-  position: relative;
+.pager-paper-button:hover, .album-focus-read:hover { text-decoration-color: currentColor; }
+.pager-paper-error { color: var(--mono-danger); font-size: .9rem; font-weight: 400; }
+.album-state { padding-block: clamp(88px, 13svh, 150px) 60px; }
+.album-state-code { font: clamp(4.6rem, 9vw, 8rem)/.9 var(--ps-font-serif); }
+.album-state h2 { margin-block: 18px 28px; font-size: 1.4rem; font-weight: 300; letter-spacing: .02em; }
+.album-loading { color: var(--mono-muted); font-size: .95rem; }
+.album-state-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  touch-action: manipulation;
-  overflow: visible;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.album-camera-trigger:focus-visible {
-  outline: 2px solid var(--ps-focus);
-  outline-offset: 6px;
-  border-radius: 14px;
-}
-
-.album-sticker {
-  width: clamp(64px, 7.2vw, 108px);
-  filter: var(--ps-sticker-drop);
-  transition: transform .45s var(--ps-ease-spring);
-}
-
-.album-camera-trigger[aria-pressed="true"] .album-sticker {
-  transform: rotate(2deg) scale(1.06);
-}
-
-.album-camera-tip {
-  position: absolute;
-  inset-inline-start: 50%;
-  inset-block-start: -30px;
-  transform: translateX(-50%) translateY(4px);
-  padding: 4px 10px;
-  border-radius: 7px;
-  border: 1.6px solid #141414;
-  background: #141414;
-  color: #faf8f0;
-  font-family: var(--ps-font-sans);
-  font-size: .74rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  line-height: 1.25;
-  white-space: nowrap;
-  box-shadow: 2px 2px 0 var(--wood-blue);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 5;
-  transition: opacity .2s ease, transform .22s var(--ps-ease-spring);
-}
-
-:root[data-theme="dark"] .album-camera-tip {
-  background: #faf8f0;
-  color: #141414;
-  border-color: #faf8f0;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .album-camera-tip {
-    background: #faf8f0;
-    color: #141414;
-    border-color: #faf8f0;
-  }
-}
-
-.album-camera-trigger[aria-pressed="true"] .album-camera-tip,
-.album-camera-trigger:focus-visible .album-camera-tip {
-  opacity: 1;
-  transform: translateX(-50%);
-}
-
-.album-title-mask {
-  font-size: inherit;
-  line-height: inherit;
-}
-
-.album-title-bottom {
-  text-align: right;
-}
-
-/* ---------- 发丝线简介条与硬墨视图分段框 ---------- */
-.album-intro-bar {
-  border-block-start: 1px solid var(--ps-hairline);
-  padding-block-start: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 14px 24px;
-}
-
-.album-intro-copy {
-  min-inline-size: 0;
-}
-
-.album-intro-copy p:first-child {
-  max-inline-size: 500px;
-  font-size: clamp(.95rem, 1.05vw, 1.02rem);
-  line-height: 1.58;
-  color: var(--ps-text-body);
-}
-
-.album-count {
-  margin-block-start: 4px;
-  font-size: .82rem;
-  color: var(--ps-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.album-content {
-  flex: 1;
-  padding-block-end: clamp(64px, 9vw, 116px);
-}
-
-/* ---------- 沉浸取景模式（点相机贴纸淡隐页面文字，专注看画面） ---------- */
-.album-pure-dim {
-  transition: opacity .34s ease;
-}
-
-.paper.album-shell[data-pure="true"] .site-header {
-  opacity: .14;
-}
-
-.paper.album-shell[data-pure="true"] .site-header:is(:hover, :focus-within) {
-  opacity: 1;
-}
-
-.paper.album-shell[data-pure="true"] .album-pure-dim,
-.paper.album-shell[data-pure="true"].is-ready .album-pure-dim.ps-fade-up {
-  opacity: .14;
-  animation: none;
-}
-
-.paper.album-shell[data-pure="true"] .album-pure-dim:is(:hover, :focus-within),
-.paper.album-shell[data-pure="true"].is-ready .album-pure-dim.ps-fade-up:is(:hover, :focus-within) {
-  opacity: 1;
-}
-
-/* ---------- 7:5 首屏「最近定格」冲印大样卡（呼应 /posts 藏书票头条卡） ---------- */
-.album-lead {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: clamp(22px, 3.6vw, 44px);
-  align-items: center;
-  padding: clamp(18px, 2.2vw, 26px);
-  border-radius: var(--ps-radius-xl);
-  background: var(--ps-paper-sticker);
-  border: 1.8px solid #141414;
-  box-shadow: 4px 4px 0 #141414;
-  transition: opacity var(--ps-dur-reveal) var(--ps-ease-out), transform .24s var(--ps-ease-spring), box-shadow .22s ease, border-color .22s ease;
-}
-
-:root[data-theme="dark"] .album-lead {
-  background: var(--ps-ink-raised);
-  border-color: rgb(250 248 240 / 42%);
-  box-shadow: 4px 4px 0 #000;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .album-lead {
-    background: var(--ps-ink-raised);
-    border-color: rgb(250 248 240 / 42%);
-    box-shadow: 4px 4px 0 #000;
-  }
-}
-
-.album-lead-media {
-  position: relative;
-  min-inline-size: 0;
-}
-
-.album-lead-photo {
-  --album-ratio: 1.5;
-  aspect-ratio: var(--album-ratio);
-  max-block-size: min(56svh, 460px);
-  overflow: hidden;
-  border-radius: var(--ps-radius-lg);
-  box-shadow: 0 0 0 1px var(--ps-hairline);
-}
-
-.album-frame-pill {
-  position: absolute;
-  inset: auto auto 12px 12px;
-  padding: 4px 10px;
-  border-radius: var(--ps-radius-pill);
-  background: rgb(20 20 20 / 74%);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  color: #faf8f0;
-  font-family: var(--ps-font-mono);
-  font-size: .72rem;
-  font-weight: 500;
-  letter-spacing: .04em;
-  pointer-events: none;
-}
-
-.album-lead-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-inline-size: 0;
-}
-
-.album-lead-kicker {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-block-end: 12px;
-  font-size: .84rem;
-  color: var(--ps-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.album-lead-title {
-  font-size: clamp(1.5rem, 2.5vw, 2.2rem);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -.026em;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-  margin-block-end: 12px;
-}
-
-.album-lead-title[data-long="true"] {
-  font-size: clamp(1.26rem, 2vw, 1.75rem);
-  line-height: 1.3;
-  letter-spacing: -.02em;
-}
-
-.album-lead-caption,
-.album-lead-note {
-  font-family: var(--ps-font-reading-serif);
-  font-size: clamp(.95rem, 1.1vw, 1.04rem);
-  line-height: 1.74;
-  color: var(--ps-text-body);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  margin-block-end: 20px;
-}
-
-.album-lead-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 18px;
-  margin-block-start: 4px;
-}
-
-.album-lead-cta {
-  min-block-size: 40px;
-}
-
-/* ---------- 通用照片框 ---------- */
-.album-photo .public-image {
-  inline-size: 100%;
-  block-size: 100%;
-  aspect-ratio: auto !important;
-  border-radius: inherit;
-}
-
-.album-photo .public-image img {
-  transition: transform .6s var(--ps-ease-out), opacity .26s var(--ps-ease-out);
-}
-
-.album-source-bookmark {
-  gap: 8px;
-}
-
-.album-link-arrow {
-  display: inline-block;
-  flex: none;
-  color: var(--ps-text-muted);
-  transition: transform .26s var(--ps-ease-out), color .2s ease;
-}
-
-/* ---------- 按北京时间月份分章（与 /posts 同源） ---------- */
-.album-months {
-  margin-block-start: clamp(44px, 6vw, 72px);
-}
-
-.album-month-group + .album-month-group {
-  margin-block-start: clamp(44px, 6vw, 72px);
-}
-
-.album-month-head {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-block-end: clamp(18px, 2.4vw, 28px);
-}
-
-.album-month-label {
-  font-family: var(--ps-font-serif);
-  font-size: clamp(1.22rem, 1.65vw, 1.52rem);
-  font-weight: 400;
-  letter-spacing: .04em;
-  color: var(--ps-text-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.album-month-rule {
-  flex: 1;
-  block-size: 1px;
-  background: var(--ps-hairline);
-}
-
-.album-month-tag {
-  font-family: var(--ps-font-mono);
-  font-size: .74rem;
-  letter-spacing: .05em;
-  color: var(--ps-text-muted);
-  white-space: nowrap;
-}
-
-.album-month-rolls {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(36px, 4.8vw, 60px);
-}
-
-/* ---------- 同篇成卷（Shoot Roll）：消除同篇 9 行重复标题 ---------- */
-.album-roll {
-  padding-block-end: clamp(28px, 3.6vw, 44px);
-  border-block-end: 1px solid var(--ps-hairline);
-}
-
-.album-roll:last-child {
-  border-block-end: 0;
-  padding-block-end: 0;
-}
-
-.album-roll-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  margin-block-end: clamp(16px, 2.2vw, 24px);
-}
-
-.album-roll-head-main {
-  display: flex;
-  align-items: baseline;
-  gap: clamp(12px, 1.6vw, 18px);
-  min-inline-size: 0;
-}
-
-.album-roll-day {
-  font-family: var(--ps-font-serif);
-  font-size: clamp(2.15rem, 3.2vw, 2.85rem);
-  line-height: .88;
-  letter-spacing: -.03em;
-  color: color-mix(in srgb, var(--ps-ink) 22%, transparent);
-  font-variant-numeric: tabular-nums;
-  user-select: none;
-  flex: none;
-}
-
-:root[data-theme="dark"] .album-roll-day {
-  color: color-mix(in srgb, var(--ps-ink) 28%, transparent);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .album-roll-day {
-    color: color-mix(in srgb, var(--ps-ink) 28%, transparent);
-  }
-}
-
-.album-roll-heading {
-  min-inline-size: 0;
-}
-
-.album-roll-title {
-  font-size: clamp(1.14rem, 1.55vw, 1.38rem);
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -.02em;
-  color: var(--ps-text);
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
-
-.album-roll-sub {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 9px;
-  margin-block-start: 4px;
-  font-size: .82rem;
-  color: var(--ps-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 12 栏原比例编辑画幅网格 */
-.album-roll-grid {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: clamp(16px, 2vw, 24px) clamp(14px, 1.8vw, 22px);
-  align-items: start;
-}
-
-.album-roll-tile {
-  margin: 0;
-  min-inline-size: 0;
-}
-
-.album-roll-tile[data-span="3"] { grid-column: span 3; }
-.album-roll-tile[data-span="4"] { grid-column: span 4; }
-.album-roll-tile[data-span="5"] { grid-column: span 5; }
-.album-roll-tile[data-span="6"] { grid-column: span 6; }
-.album-roll-tile[data-span="7"] { grid-column: span 7; }
-.album-roll-tile[data-span="8"] { grid-column: span 8; }
-.album-roll-tile[data-span="12"] { grid-column: span 12; }
-
-.album-roll-tile:focus-within,
-.album-solo:focus-within,
-.album-sheet-cell:focus-within {
-  opacity: 1;
-  transform: none;
-  transition: none;
-}
-
-.album-roll-photo {
-  --album-ratio: 1.333;
-  aspect-ratio: var(--album-ratio);
-  overflow: hidden;
-  border-radius: var(--ps-radius-lg);
-  box-shadow: var(--ps-shadow-photo), 0 0 0 1px var(--ps-hairline);
-  transition: transform .42s var(--ps-ease-out), box-shadow .42s ease;
-}
-
-.album-roll-tile[data-row-kind="solo"] .album-roll-photo {
-  max-block-size: min(68svh, 580px);
-}
-
-.album-roll-tile[data-row-kind="solo"][data-portrait="true"] .album-roll-photo {
-  max-inline-size: min(100%, 480px);
-}
-
-.album-tile-foot {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-block-start: 8px;
-  min-block-size: 1.25em;
-  font-size: .8rem;
-  color: var(--ps-text-muted);
-}
-
-.album-tile-caption {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.album-tile-code {
-  flex: none;
-  font-family: var(--ps-font-mono);
-  font-size: .72rem;
-  letter-spacing: .04em;
-  color: var(--ps-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------- 单张篇幅（7:5 编辑跨页，拒绝空荡孤独感） ---------- */
-.album-solo {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: clamp(20px, 3.6vw, 44px);
-  align-items: end;
-  padding-block-end: clamp(28px, 3.6vw, 44px);
-  border-block-end: 1px solid var(--ps-hairline);
-}
-
-.album-solo:last-child {
-  border-block-end: 0;
-  padding-block-end: 0;
-}
-
-.album-solo[data-panorama="true"] {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
-
-.album-solo-media {
-  min-inline-size: 0;
-}
-
-.album-solo-photo {
-  --album-ratio: 1.5;
-  aspect-ratio: var(--album-ratio);
-  max-block-size: min(68svh, 560px);
-  overflow: hidden;
-  border-radius: var(--ps-radius-lg);
-  box-shadow: var(--ps-shadow-photo), 0 0 0 1px var(--ps-hairline);
-  transition: transform .42s var(--ps-ease-out), box-shadow .42s ease;
-}
-
-.album-solo[data-portrait="true"] .album-solo-photo {
-  max-inline-size: min(100%, 440px);
-}
-
-.album-solo-aside {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-inline-size: 0;
-  padding-block-end: 4px;
-}
-
-.album-solo[data-panorama="true"] .album-solo-aside {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 6px 24px;
-}
-
-.album-solo[data-panorama="true"] .album-solo-top {
-  grid-column: 1 / -1;
-}
-
-.album-solo[data-panorama="true"] .album-solo-link {
-  grid-column: 2;
-  grid-row: 2 / span 2;
-  margin-block-start: 0;
-}
-
-.album-solo-top {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-block-end: 10px;
-}
-
-.album-solo-caption {
-  margin-block-start: 8px;
-  font-family: var(--ps-font-reading-serif);
-  font-size: .96rem;
-  line-height: 1.72;
-  color: var(--ps-text-body);
-  overflow-wrap: anywhere;
-}
-
-.album-solo-link {
-  margin-block-start: 16px;
-}
-
-/* ---------- 锯齿地名邮戳（借鉴 @lottabydesign，只给开启显示地点的记录） ---------- */
-.album-loc-stamp {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 9px 2px 7px;
-  border-radius: 5px;
-  border: 1.4px dashed color-mix(in srgb, var(--ps-ink) 44%, transparent);
-  background: var(--ps-paper-raised);
-  color: var(--ps-text);
-  font-size: .74rem;
-  font-weight: 500;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.album-loc-dot {
-  inline-size: 5px;
-  block-size: 5px;
-  border-radius: 50%;
-  background: var(--wood-blue);
-  flex: none;
-}
-
-/* ---------- 暗房点阵桌台（叠卡成摞 & 胶片印样共享静默纸面点阵） ---------- */
-.album-surface-dots {
-  padding: clamp(20px, 2.8vw, 34px);
-  border-radius: var(--ps-radius-xl);
-  border: 1px solid var(--ps-hairline);
-  background-color: color-mix(in srgb, var(--ps-paper-raised) 52%, var(--ps-paper));
-  background-image: radial-gradient(var(--album-dot) 1px, transparent 1px);
-  background-size: 22px 22px;
-}
-
-/* ---------- 叠卡成摞视图（借鉴 @SashaMozdir：回形针 / 蓝胶带 + 悬停扇开） ---------- */
-.album-stacks-board {
-  margin-block-start: 6px;
-}
-
-.album-stacks-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(32px, 4vw, 48px) clamp(24px, 3vw, 38px);
-}
-
-.album-stack-card {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-}
-
-.album-stack-deck {
-  position: relative;
-  display: block;
-  inline-size: 100%;
-  aspect-ratio: 4 / 3;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: zoom-in;
-  margin-block-start: 10px;
-  scroll-margin-block: 6rem 6rem;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.album-stack-deck:focus-visible {
-  outline: 2px solid var(--ps-focus);
-  outline-offset: 8px;
-  border-radius: 14px;
-}
-
-.album-stack-layer {
-  position: absolute;
-  inset: 0;
-  display: block;
-  padding: 8px;
-  border-radius: 12px;
-  background: #faf8f0;
-  border: 1.8px solid #141414;
-  transition: transform .36s var(--ps-ease-spring), box-shadow .24s ease;
-}
-
-:root[data-theme="dark"] .album-stack-layer {
-  box-shadow: 0 0 0 1px rgb(250 248 240 / 48%), 0 12px 26px rgb(0 0 0 / 46%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .album-stack-layer {
-    box-shadow: 0 0 0 1px rgb(250 248 240 / 48%), 0 12px 26px rgb(0 0 0 / 46%);
-  }
-}
-
-.album-stack-layer .public-image {
-  inline-size: 100%;
-  block-size: 100%;
-  aspect-ratio: auto !important;
-  border-radius: 6px;
-  background: #f2efe6;
-}
-
-.album-stack-layer .public-image.is-contain {
-  background: #fff;
-}
-
-.album-stack-layer .public-image.is-contain img {
-  object-fit: contain;
-  padding: 4px;
-}
-
-.album-stack-layer--back2 {
-  transform: rotate(5.5deg) translate(7px, 2px) scale(.965);
-  box-shadow: 0 8px 18px rgb(20 20 20 / 10%);
-}
-
-.album-stack-layer--back1 {
-  transform: rotate(-4.8deg) translate(-6px, 2px) scale(.975);
-  box-shadow: 0 10px 22px rgb(20 20 20 / 12%);
-}
-
-.album-stack-layer--front {
-  position: relative;
-  block-size: 100%;
-  box-shadow: 3px 3px 0 #141414, 0 16px 32px rgb(20 20 20 / 12%);
-}
-
-:root[data-theme="dark"] .album-stack-layer--front {
-  box-shadow: 0 0 0 1.4px rgb(250 248 240 / 78%), 3px 3px 0 #000, 0 18px 34px rgb(0 0 0 / 50%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .album-stack-layer--front {
-    box-shadow: 0 0 0 1.4px rgb(250 248 240 / 78%), 3px 3px 0 #000, 0 18px 34px rgb(0 0 0 / 50%);
-  }
-}
-
-/* 粗墨回形针 & 电光蓝胶带 */
-.album-stack-clip {
-  position: absolute;
-  inset-block-start: -15px;
-  inset-inline-start: 22px;
-  inline-size: 21px;
-  block-size: 40px;
-  pointer-events: none;
-  filter: drop-shadow(1px 2px 0 rgb(20 20 20 / 18%));
-}
-
-.album-stack-tape {
-  position: absolute;
-  inset-block-start: -10px;
-  inset-inline-start: 50%;
-  inline-size: 68px;
-  block-size: 18px;
-  transform: translateX(-50%) rotate(-3deg);
-  border-radius: 3px;
-  background: rgb(0 133 252 / 78%);
-  border: 1.5px solid #141414;
-  box-shadow: 1.5px 1.5px 0 rgb(20 20 20 / 45%);
-  pointer-events: none;
-}
-
-.album-stack-badge {
-  position: absolute;
-  inset-block-start: -11px;
-  inset-inline-end: -10px;
-  display: grid;
-  place-items: center;
-  min-inline-size: 28px;
-  block-size: 28px;
-  padding-inline: 6px;
-  border-radius: 999px;
-  background: #141414;
-  color: #faf8f0;
-  border: 1.8px solid #faf8f0;
-  box-shadow: 2px 2px 0 var(--wood-blue);
-  font-family: var(--ps-font-mono);
-  font-size: .76rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.album-stack-meta {
-  margin-block-start: 16px;
-  min-inline-size: 0;
-}
-
-.album-stack-kicker {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: .78rem;
-  color: var(--ps-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.album-stack-title {
-  margin-block-start: 5px;
-  font-size: 1.02rem;
-  font-weight: 600;
-  line-height: 1.38;
-  color: var(--ps-text);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.album-stack-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-block-start: 8px;
-}
-
-.album-stack-source {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-block-size: 32px;
-  color: var(--ps-text-muted);
-  font-size: .8rem;
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color .18s ease;
-}
-
-/* ---------- 胶卷定位到达高亮脉冲 ---------- */
-@keyframes album-frame-ping {
-  0% { box-shadow: 0 0 0 0 rgb(0 133 252 / 65%); }
-  45% { box-shadow: 0 0 0 5px var(--wood-blue); }
-  100% { box-shadow: 0 0 0 0 transparent; }
-}
-
-.album-photo.is-pinged {
-  animation: album-frame-ping .85s var(--ps-ease-out);
-}
-
-/* ---------- 底部暖纸暗房微型胶卷悬浮坞（与 /studio 工具坞同构） ---------- */
-.album-dock {
-  position: fixed;
-  inset-block-end: max(18px, env(safe-area-inset-bottom));
-  inset-inline-start: 50%;
-  transform: translate3d(-50%, 0, 0);
-  z-index: 62;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  max-inline-size: min(calc(100vw - 48px), 780px);
-  pointer-events: none;
-  transition: opacity .28s ease, transform .34s var(--ps-ease-out);
-}
-
-.album-dock.is-docked {
-  opacity: 0;
-  transform: translate3d(-50%, 22px, 0) scale(.96);
-}
-
-:root:has(.photo-lightbox[open]) .album-dock {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.album-dock-tip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-inline-size: min(440px, 84vw);
-  padding: 5px 12px;
-  border-radius: 9px;
-  background: #faf8f0;
-  color: #141414;
-  border: 1.8px solid #141414;
-  box-shadow: 2px 3px 0 var(--wood-blue);
-  font-size: .78rem;
-  font-weight: 600;
-  pointer-events: none;
-}
-
-.album-dock-tip-code {
-  flex: none;
-  font-family: var(--ps-font-mono);
-  font-size: .73rem;
-  color: var(--wood-blue);
-}
-
-.album-dock-tip-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.album-dock-tray {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  max-inline-size: 100%;
-  padding: 6px 10px 6px 14px;
-  border-radius: 18px;
-  background: #faf8f0;
-  color: #141414;
-  border: 2.2px solid #141414;
-  box-shadow: var(--album-dock-shadow);
-  pointer-events: auto;
-}
-
-.album-dock-readout {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  flex: none;
-  white-space: nowrap;
-}
-
-.album-dock-month {
-  font-family: var(--ps-font-serif);
-  font-size: 1rem;
-  letter-spacing: .03em;
-  color: #6e6a61;
-  font-variant-numeric: tabular-nums;
-}
-
-.album-dock-code {
-  font-family: var(--ps-font-mono);
-  font-size: .78rem;
-  font-weight: 700;
-  color: #141414;
-  font-variant-numeric: tabular-nums;
-}
-
-.album-dock-sep {
-  inline-size: 1px;
-  block-size: 20px;
-  background: rgb(20 20 20 / 16%);
-  flex: none;
-}
-
-.album-dock-strip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-inline-size: min(460px, 46vw);
-  overflow-x: auto;
-  padding: 3px 2px;
-  scrollbar-width: none;
-  cursor: ew-resize;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.album-dock-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.album-dock-frame {
-  flex: none;
-  inline-size: 22px;
-  block-size: 18px;
-  padding: 0;
-  border-radius: 4px;
-  border: 1.4px solid rgb(20 20 20 / 28%);
-  background: #e5e1d6;
-  overflow: hidden;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  opacity: .74;
-  transition: inline-size .2s var(--ps-ease-spring), block-size .2s var(--ps-ease-spring), opacity .16s ease, border-color .16s ease, box-shadow .16s ease, transform .18s var(--ps-ease-spring);
-}
-
-.album-dock-frame img {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  pointer-events: none;
-}
-
-.album-dock-dot {
-  inline-size: 4px;
-  block-size: 4px;
-  border-radius: 50%;
-  background: rgb(20 20 20 / 32%);
-}
-
-.album-dock-frame[aria-current="true"] {
-  inline-size: 34px;
-  block-size: 24px;
-  opacity: 1;
-  border: 1.8px solid #141414;
-  box-shadow: 2px 2px 0 var(--wood-blue);
-}
-
-.album-dock-frame:focus-visible,
-.album-dock-stamp:focus-visible {
-  outline: 2px solid var(--ps-focus);
-  outline-offset: 2px;
-}
-
-.album-dock-stamp {
-  flex: none;
-  inline-size: 30px;
-  block-size: 30px;
-  padding: 0;
-  border-radius: 8px;
-  border: 1.6px solid #141414;
-  background: #faf8f0;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: transform .18s var(--ps-ease-spring), box-shadow .18s ease, background-color .16s ease;
-}
-
-.album-dock-stamp[aria-pressed="true"] {
-  background: #141414;
-  box-shadow: 2px 2px 0 var(--wood-blue);
-}
-
-.album-dock-stamp[aria-pressed="true"] svg path {
-  stroke: #faf8f0;
-}
-
-/* ---------- 胶片印样模式（Contact Sheet：原比例零裁切） ---------- */
-.album-sheets {
-  margin-block-start: 6px;
-}
-
-.album-sheet-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(12px, 1.5vw, 18px);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.album-sheet-cell {
-  background: var(--album-film-bg);
-  border: 1px solid var(--ps-hairline);
-  border-radius: 14px;
-  padding: 10px 10px 9px;
-  min-inline-size: 0;
-  transition: opacity var(--ps-dur-reveal) var(--ps-ease-out), transform .24s var(--ps-ease-out), border-color .22s ease;
-}
-
-.album-sprockets {
-  display: flex;
-  justify-content: space-between;
-  padding-inline: 3px;
-  margin-block-end: 8px;
-}
-
-.album-sprockets i {
-  display: block;
-  inline-size: 14px;
-  block-size: 5px;
-  border-radius: 2px;
-  background: var(--album-film-hole);
-}
-
-.album-sheet-photo {
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border-radius: 7px;
-  background: var(--album-sheet-frame);
-  box-shadow: inset 0 0 0 1px var(--ps-hairline);
-}
-
-.album-sheet-photo .public-image {
-  background: var(--album-sheet-frame);
-}
-
-.album-sheet-photo .public-image img {
-  object-fit: contain;
-}
-
-.album-sheet-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-block-start: 6px;
-  min-inline-size: 0;
-}
-
-.album-sheet-code {
-  flex: none;
-  font-family: var(--ps-font-mono);
-  font-size: .74rem;
-  font-weight: 600;
-  color: var(--ps-text);
-  font-variant-numeric: tabular-nums;
-}
-
-.album-sheet-source {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-inline-size: 0;
-  min-block-size: 32px;
-  color: var(--ps-text-muted);
-  font-size: .78rem;
-  text-decoration: none;
-  transition: color .2s ease;
-}
-
-.album-sheet-source > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---------- 状态与翻页 ---------- */
-.album-status {
-  margin-block-start: 28px;
-}
-
-.album-more {
   min-block-size: 44px;
-  margin-block-start: clamp(32px, 4.5vw, 56px);
+  padding: 0 18px;
+  border: 0;
+  border-radius: 0;
+  background: var(--mono-ink);
+  color: var(--mono-paper);
+  font-size: .86rem;
+  text-decoration: none;
 }
+.album-state-action:hover { opacity: .84; }
+.album-state-mark { display: block; margin-block-start: 48px; }
 
-.album-more[aria-disabled="true"] {
-  opacity: .6;
+.album-colophon {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  border-block-start: 1px solid var(--mono-hairline);
+  padding-block: 16px 24px;
+  color: var(--mono-muted);
+  font-size: .8rem;
 }
+.album-colophon-tail { display: inline-flex; align-items: center; gap: 14px; }
+.album-colophon a { display: inline-flex; align-items: center; min-block-size: 44px; text-decoration: none; }
+.album-colophon a:hover { text-decoration: underline; }
 
-/* ---------- 细指针物理悬停 ---------- */
-@media (hover: hover) and (pointer: fine) {
-  .album-camera-trigger:hover .album-sticker {
-    transform: rotate(-1.5deg) scale(1.06);
-  }
-  .album-camera-trigger:hover .album-camera-tip {
-    opacity: 1;
-    transform: translateX(-50%);
-  }
-  .album-photo .photo-trigger-mark {
-    opacity: 0;
-    transform: translateY(3px) scale(.92);
-    transition: opacity .22s ease, transform .26s var(--ps-ease-spring), box-shadow .18s ease;
-  }
-  .album-photo:is(:hover, :focus-visible) .photo-trigger-mark {
-    opacity: 1;
-    transform: none;
-    box-shadow: 2px 2px 0 var(--wood-blue);
-  }
-  .album-roll-photo:hover,
-  .album-solo-photo:hover {
-    transform: translateY(-2px);
-  }
-  .album-lead-photo:hover .public-image img,
-  .album-roll-photo:hover .public-image img,
-  .album-solo-photo:hover .public-image img {
-    transform: scale(1.028);
-  }
-  .album-sheet-cell:hover {
-    transform: translateY(-2px);
-    border-color: color-mix(in srgb, var(--ps-ink) 34%, transparent);
-  }
-  .album-sheet-photo:hover .public-image img {
-    transform: scale(1.03);
-  }
-  .album-source-bookmark:hover > span:nth-child(2),
-  .album-sheet-source:hover > span:first-child {
-    text-decoration: underline;
-    text-underline-offset: .22em;
-  }
-  .album-sheet-source:hover {
-    color: var(--ps-text);
-  }
-  .album-source-bookmark:hover .album-link-arrow,
-  .album-sheet-source:hover .album-link-arrow,
-  .album-stack-source:hover .album-link-arrow {
-    transform: translateX(3px);
-    color: var(--ps-text);
-  }
-  .album-stack-source:hover {
-    color: var(--ps-text);
-  }
-  .album-stack-source:hover > span:first-child {
-    text-decoration: underline;
-    text-underline-offset: .22em;
-  }
-  .album-stack-deck:is(:hover, :focus-visible) .album-stack-layer--back1 {
-    transform: rotate(-10deg) translate(-18px, -7px) scale(.975);
-  }
-  .album-stack-deck:is(:hover, :focus-visible) .album-stack-layer--back2 {
-    transform: rotate(9.5deg) translate(18px, -5px) scale(.965);
-  }
-  .album-stack-deck:is(:hover, :focus-visible) .album-stack-layer--front {
-    transform: translateY(-4px);
-    box-shadow: 4px 5px 0 var(--wood-blue), 0 22px 40px rgb(20 20 20 / 16%);
-  }
-  .album-dock-frame:hover:not([aria-current="true"]) {
-    opacity: 1;
-    border-color: #141414;
-    transform: translateY(-2px);
-  }
-  .album-dock-stamp:hover {
-    transform: translateY(-1px);
-    box-shadow: 2px 2px 0 var(--wood-blue);
-  }
+:root:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; scrollbar-gutter: stable; }
+body:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; }
+.album-focus {
+  position: fixed;
+  inset: 0;
+  inline-size: min(1080px, calc(100% - 48px));
+  max-inline-size: none;
+  max-block-size: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: var(--mono-paper);
+  color: var(--mono-ink);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
-
-/* ---------- 响应式（平板 & 手机 390px 零溢出预算） ---------- */
-@media (max-width: 960px) {
-  .album-lead {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-  }
-  .album-solo {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
-  .album-solo[data-panorama="true"] .album-solo-aside {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .album-solo[data-panorama="true"] .album-solo-link {
-    margin-block-start: 14px;
-  }
-  .album-stacks-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .album-sheet-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+.album-focus::backdrop { background: color-mix(in srgb, var(--mono-paper) 97%, transparent); }
+.album-focus-tools, .album-focus-actions { display: flex; align-items: center; gap: clamp(6px, 2vw, 20px); }
+.album-focus-tools {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  justify-content: space-between;
+  padding: 8px 16px 6px;
+  background: var(--mono-paper);
 }
-
-@media (max-width: 900px) {
-  .album-dock {
-    display: none;
-  }
+.album-focus-tools button {
+  min-block-size: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font-size: .89rem;
+  touch-action: manipulation;
 }
+.album-focus-tools button:hover { text-decoration: underline; text-underline-offset: .26em; }
+.album-focus-view { touch-action: pan-y; }
+.album-focus-front { padding: 14px 12px 12px; text-align: center; }
+.album-focus-print {
+  inline-size: min(868px, 100%, calc(67dvh * var(--album-ratio) + 2 * var(--album-stock-edge)));
+  min-inline-size: 36px;
+  margin-inline: auto;
+  padding: var(--album-stock-edge);
+  background: var(--album-stock);
+  box-shadow: var(--album-print-shadow);
+}
+.album-focus-print .public-image, .album-focus-note-image {
+  inline-size: 100%;
+  aspect-ratio: var(--album-ratio);
+  border-radius: 0;
+  background: transparent;
+}
+.album-focus .public-image > img { object-fit: contain; -webkit-user-drag: none; }
+.album-focus-name {
+  margin: 18px auto 0;
+  max-inline-size: 40em;
+  font-size: 1.12rem;
+  font-weight: 300;
+  overflow-wrap: anywhere;
+}
+.album-focus-back {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(22px, 5vw, 70px);
+  inline-size: min(100%, 970px);
+  min-block-size: min(43dvh, 410px);
+  margin-inline: auto;
+  padding: clamp(24px, 3.2vw, 48px);
+}
+.album-focus-facts {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-block-end: 14px;
+  color: var(--mono-muted);
+  font-size: .78rem;
+  overflow-wrap: anywhere;
+}
+.album-focus-back .album-focus-title {
+  font-size: clamp(1.7rem, 3.5vw, 3rem);
+  font-weight: 300;
+  line-height: 1.24;
+  letter-spacing: .035em;
+  overflow-wrap: anywhere;
+}
+.album-focus-back .album-focus-title[data-long] { font-size: clamp(1.08rem, 2.4vw, 1.6rem); line-height: 1.5; }
+.album-focus-caption {
+  max-inline-size: 32em;
+  margin-block: 14px 14px;
+  color: var(--mono-body);
+  font-size: .96rem;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.album-focus-note-image { inline-size: min(100%, calc(46dvh * var(--album-ratio))); }
+.album-focus-pager { display: flex; justify-content: center; align-items: center; gap: 16px; padding: 6px 0 12px; }
 
-@media (max-width: 680px) {
-  .album-hero-title {
-    font-size: clamp(2.45rem, 11vw, 3.2rem);
-  }
-  .album-camera-tip {
-    inset-inline-start: 0;
-    inset-block-start: -28px;
-    transform: translateY(4px);
-    font-size: .7rem;
-  }
-  .album-camera-trigger[aria-pressed="true"] .album-camera-tip,
-  .album-camera-trigger:focus-visible .album-camera-tip {
-    transform: none;
-  }
-  .album-intro-bar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .album-view-seg .wood-seg-btn {
-    padding-inline: 10px;
-    font-size: .77rem;
-  }
-  .album-surface-dots {
-    padding: 16px 14px;
-    border-radius: 18px;
-  }
-  .album-stacks-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 34px;
-  }
-  .album-stack-card {
-    max-inline-size: 320px;
-    inline-size: 100%;
-    margin-inline: auto;
-  }
-  .album-month-tag {
-    display: none;
-  }
-  .album-roll-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-  .album-roll-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-  }
-  .album-roll-tile[data-span] {
-    grid-column: 1;
-  }
-  .album-roll-photo {
-    max-block-size: 72svh;
-  }
-  .album-sheet-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .album-sheet-cell {
-    padding: 8px 8px 7px;
-    border-radius: 12px;
-  }
-  .album-sprockets i {
-    inline-size: 11px;
-    block-size: 4px;
-  }
-  .album-sheet-photo .photo-trigger-mark {
-    display: none;
-  }
-  .album-sheet-source {
-    min-block-size: 38px;
+@media (prefers-reduced-motion: no-preference) {
+  .album-focus[open], .album-lightbox[open] { animation: album-expose .24s var(--mono-ease-paper) both; }
+  @keyframes album-expose { from { opacity: 0; } to { opacity: 1; } }
+  .album-focus-front, .album-focus-back { animation: album-turn .24s var(--mono-ease-paper) both; }
+  .album-focus-back { --album-turn-angle: 4deg; }
+  @keyframes album-turn {
+    from { opacity: 0; transform: perspective(1300px) rotateY(var(--album-turn-angle, -4deg)); }
+    to { opacity: 1; transform: none; }
   }
 }
 
-@media (hover: none) {
-  .album-sheet-photo .photo-trigger-mark {
-    display: none;
+@media (max-width: 720px) {
+  .album-shell { --album-stock-edge: 8px; }
+  .album-page { padding-block-start: 91px; }
+  .album-turning { min-block-size: calc(100svh - 180px); padding-block-start: 20px; }
+  .album-wheel {
+    block-size: clamp(295px, 47svh, 474px);
+    --album-step: 40vw;
+    --album-drop: 24px;
+    --album-print-height: 38svh;
+    --album-print-width: 76%;
   }
-}
-
-@media (pointer: coarse) {
-  .album-camera-trigger {
-    min-inline-size: 44px;
-    min-block-size: 44px;
-  }
-  .album-sheet-source,
-  .album-stack-source {
-    min-block-size: 40px;
-  }
+  .album-caption-text { grid-template-columns: auto minmax(0, auto); gap: 4px 12px; }
+  .album-caption-text .album-date { grid-column: 1 / -1; justify-self: center; }
+  .album-wheel-name { font-size: 1rem; }
+  .album-wall .album-wall-month-head { margin-block-end: 14px; }
+  .album-focus { inline-size: calc(100% - 20px); }
+  .album-focus-print { inline-size: min(100%, calc(60dvh * var(--album-ratio) + 2 * var(--album-stock-edge))); }
+  .album-focus-back { grid-template-columns: minmax(0, 1fr); min-block-size: 0; padding: 16px 22px; }
+  .album-focus-note-image { inline-size: min(100%, calc(26dvh * var(--album-ratio))); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .album-sticker,
-  .album-camera-tip,
-  .album-pure-dim,
-  .album-lead,
-  .album-roll-photo,
-  .album-solo-photo,
-  .album-photo .public-image img,
-  .album-photo .photo-trigger-mark,
-  .album-sheet-cell,
-  .album-stack-layer,
-  .album-dock,
-  .album-dock-frame,
-  .album-dock-stamp,
-  .album-link-arrow {
-    transition: none;
-  }
-  .album-photo.is-pinged {
-    animation: none;
-  }
+  .album-print, .album-lightbox .lightbox-thumb-box, .album-lightbox .lightbox-thumb-pointer { transition: none; }
 }

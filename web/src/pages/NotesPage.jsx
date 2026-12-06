@@ -1,82 +1,85 @@
+import '@fontsource/noto-serif-sc/300.css'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Header } from '../app/Shell.jsx'
-import { restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
-import { dayDetail, dayLabel, groupByDay } from '../data/feedFormat.js'
+import { readingListLinkState, restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
+import { groupByDay } from '../data/feedFormat.js'
 import { useNotes } from '../data/useNotes.js'
-import { useReveal, useSettle } from '../motion/usePaperMotion.js'
-import { NoteEntry } from '../ui/NoteEntries.jsx'
+import { NoteDay } from '../ui/NoteEntries.jsx'
+import { NoteColophon, NoteFolioState } from '../ui/NoteFolio.jsx'
 import { PaginationButton } from '../ui/PaginationButton.jsx'
-import { InkDropSticker, State } from '../ui/Primitives.jsx'
-import { SiteFooter } from '../ui/SiteFooter.jsx'
+import '../styles/notes.css'
 
 export default function NotesPage() {
-  const root = useRef(null)
   const list = useRef(null)
   const title = useRef(null)
+  const focusAfterRetry = useRef(false)
   const [position] = useState(() => window.history.state?.yingmoNotes)
   const pendingReturn = useRef(position)
   const page = useNotes(position?.count)
   const { items, error, loading } = page
+  const linkState = readingListLinkState('/notes')
 
-  useSettle(root)
-  useReveal(root)
   useLayoutEffect(() => {
     if (!position) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [position])
+
   useLayoutEffect(() => {
     const saved = pendingReturn.current
     if (!saved || loading || error) return
     pendingReturn.current = null
-    const entry = list.current?.querySelector(`[data-note-id="${saved.noteId}"]`)
+    const id = CSS.escape(String(saved.noteId))
+    const entry = (saved.photo && list.current?.querySelector(`[data-note-photo][data-note-id="${id}"]`))
+      || list.current?.querySelector(`.note-entry[data-note-id="${id}"]`)
     if (entry) restoreReadingPosition(entry, saved.offset)
     else title.current?.focus({ preventScroll: true })
   }, [loading, error])
 
+  useLayoutEffect(() => {
+    if (loading || !focusAfterRetry.current) return
+    focusAfterRetry.current = false
+    if (!error && document.activeElement === document.body) {
+      const target = list.current?.querySelector('.note-entry') || title.current
+      target?.focus()
+    }
+  }, [loading, error])
+
+  function retryList(event) {
+    if (loading) return
+    focusAfterRetry.current = document.activeElement === event.currentTarget
+    void page.loadNextPage()
+  }
+
   function rememberNote(event) {
     const entry = event.currentTarget
     saveReadingPosition(event, 'yingmoNotes', {
-      noteId: entry.dataset.noteId, offset: entry.getBoundingClientRect().top, count: items.length,
+      noteId: entry.dataset.noteId, photo: entry.hasAttribute('data-note-photo'),
+      offset: entry.getBoundingClientRect().top, count: items.length,
     })
   }
 
+  const days = groupByDay(items)
+  const initialError = Boolean(error) && items.length === 0
+  const countSummary = items.length > 0 ? `已显示 ${items.length} 条随记，按北京时间分天` : ''
+
   return (
-    <div className="paper" ref={root}>
+    <div className="notes-reading">
       <Header navigation />
-      <main className="ps-container notes-page" id="main" tabIndex={-1}>
-        <header className="notes-hero">
-          <h1 ref={title} tabIndex={-1} className="ps-page-title notes-hero-title">
-            <span className="notes-title-top">
-              <span>随记</span>
-              <InkDropSticker className="notes-sticker" tilt="-7deg" />
-            </span>
-            <span className="ps-line-mask notes-title-mask">
-              <span className="notes-title-bottom ps-rise">零碎的念头</span>
-            </span>
-          </h1>
-          <div className="notes-intro-bar ps-fade-up">
-            <p>零碎的想法、随手拍下的光影，和还没长成文章的片段。</p>
-            <span className="notes-timezone">按北京时间排列</span>
-          </div>
+      <main className="notes-page" id="main" tabIndex={-1}>
+        <header className="notes-masthead">
+          <h1 ref={title} tabIndex={-1} className="notes-masthead-title">随记</h1>
         </header>
-        <div className="notes-timeline" ref={list} aria-busy={loading}>
-          {groupByDay(items).map((day) => (
-            <section className="note-day ps-reveal" key={day.key} aria-labelledby={`noteday-${day.key}`}>
-              <div className="note-day-date">
-                <h2 id={`noteday-${day.key}`}><time dateTime={day.time}>{dayLabel(day.time)}</time></h2>
-                <p>{dayDetail(day.time)}</p>
-              </div>
-              <ul className="note-day-entries">
-                {day.items.map((note) => <li key={note.id}><NoteEntry note={note} onOpen={rememberNote} /></li>)}
-              </ul>
-            </section>
-          ))}
-          {loading && !items.length && <p className="ps-muted" role="status">正在翻找随记…</p>}
-          {error && <State kind="error">随记加载失败。{error.message}</State>}
-          {!loading && !items.length && !error && <State>还没有公开发布的随记。</State>}
-          <PaginationButton page={page} count={items.length} areaRef={list}
-            entrySelector=".note-entry" titleRef={title} className="notes-more" />
+        <span className="ps-sr-only" role="status">{countSummary}</span>
+        <div className="notes-spreads" ref={list} aria-busy={loading}>
+          {loading && !error && !items.length && <p className="notes-loading" role="status">正在加载…</p>}
+          {!loading && !items.length && !error && <NoteFolioState />}
+          {initialError && <NoteFolioState kind="error" loading={loading} onRetry={retryList} />}
+          {days.map((day) => <NoteDay key={day.key} day={day} onOpen={rememberNote} linkState={linkState} />)}
+          {items.length > 0 && (
+            <PaginationButton variant="paper" page={page} count={items.length} areaRef={list}
+              entrySelector=".note-entry" titleRef={title} className="notes-more" errorPrefix="随记加载失败。" />
+          )}
         </div>
-        <SiteFooter />
+        <NoteColophon />
       </main>
     </div>
   )

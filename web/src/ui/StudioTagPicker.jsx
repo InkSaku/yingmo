@@ -1,46 +1,46 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { searchTagOptions } from '../api/taxonomy.js'
 import { MAX_POST_TAGS, MAX_TAG_LENGTH, normalizeTagName, selectedTagNames, tagKey } from '../data/taxonomy.js'
+import { StudioEditorMark } from './StudioEditorMark.jsx'
 
 export function StudioTagPicker({ value = [], onChange, disabled = false, initialTags = [], active = true }) {
   const helpId = useId()
   const [query, setQuery] = useState('')
   const [retry, setRetry] = useState(0)
   const [known, setKnown] = useState(() => Object.fromEntries(initialTags.map((tag) => [tagKey(tag.name), tag])))
-  const [result, setResult] = useState({ query: '', items: [], loading: false, error: '' })
+  const [result, setResult] = useState(null)
 
   const names = useMemo(() => selectedTagNames(value), [value])
   const normalized = normalizeTagName(query)
+  const request = useMemo(() => (active ? { query: normalized, retry } : null), [active, normalized, retry])
 
   useEffect(() => {
-    if (!active) return undefined
+    if (!request) return undefined
     const controller = new AbortController()
-    let alive = true
+    const { query } = request
     const timer = window.setTimeout(() => {
-      if (!alive) return
-      setResult((prev) => ({ ...prev, query: normalized, loading: true, error: '' }))
-      searchTagOptions({ q: normalized, limit: normalized ? 20 : 10, signal: controller.signal })
+      searchTagOptions({ q: query, limit: query ? 20 : 10, signal: controller.signal })
         .then(({ data }) => {
-          if (!alive || controller.signal.aborted) return
+          if (controller.signal.aborted) return
           const items = data ?? []
           setKnown((prev) => ({ ...prev, ...Object.fromEntries(items.map((tag) => [tagKey(tag.name), tag])) }))
-          setResult({ query: normalized, items, loading: false, error: '' })
+          setResult({ request, items, error: '' })
         })
         .catch((error) => {
-          if (!alive || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
-          setResult({ query: normalized, items: [], loading: false, error: error.message || '标签暂时无法读取。' })
+          if (controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
+          setResult({ request, items: [], error: error.message || '标签暂时无法读取。' })
         })
-    }, normalized ? 180 : 0)
+    }, query ? 180 : 0)
 
     return () => {
-      alive = false
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [active, normalized, retry])
+  }, [request])
 
-  const items = result.query === normalized ? result.items : []
-  const loading = active && (result.loading || result.query !== normalized)
+  const current = result?.request === request ? result : null
+  const items = current?.items ?? []
+  const loading = active && !current
   const exact = items.find((tag) => tagKey(tag.name) === tagKey(normalized))
   const isSelected = (name) => names.some((item) => tagKey(item) === tagKey(name))
 
@@ -75,7 +75,7 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
   }
 
   function handleKeyDown(event) {
-    if (event.isComposing) return
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
       if (!normalized) return
       event.preventDefault()
@@ -101,6 +101,7 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
         <span className="studio-tag-hash" aria-hidden="true">#</span>
         <input
           type="text"
+          className="studio-tag-input"
           aria-label="搜索或新建标签"
           aria-describedby={helpId}
           maxLength={MAX_TAG_LENGTH}
@@ -113,7 +114,7 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
         {normalized && (
           <button
             type="button"
-            className="wood-mini-btn"
+            className="lp-btn is-sm"
             disabled={!canCreate}
             onClick={() => addNames(exact?.name || normalized)}
           >
@@ -126,8 +127,8 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
         <span>
           {loading
             ? '正在搜索标签…'
-            : result.error
-              ? result.error
+            : current?.error
+              ? current.error
               : exact?.is_active === false
                 ? '该标签已停用，请换一个名称。'
                 : exact
@@ -136,8 +137,8 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
                     ? `按回车新建「${normalized}」`
                     : `已选 ${names.length} / ${MAX_POST_TAGS} 个标签`}
         </span>
-        {result.error && (
-          <button type="button" className="wood-mini-btn" disabled={disabled} onClick={() => setRetry((v) => v + 1)}>
+        {current?.error && (
+          <button type="button" className="lp-btn is-sm" disabled={disabled} onClick={() => setRetry((v) => v + 1)}>
             重试
           </button>
         )}
@@ -149,7 +150,7 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
             const info = known[tagKey(name)]
             const inactive = info?.is_active === false
             return (
-              <li key={tagKey(name)} className={`wood-stamp-tag studio-tag-chip${inactive ? ' is-inactive' : ''}`}>
+              <li key={tagKey(name)} className={`studio-tag-chip${inactive ? ' is-inactive' : ''}`}>
                 <span>#{name}{inactive ? '（已停用）' : ''}</span>
                 <button
                   type="button"
@@ -158,7 +159,7 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
                   aria-label={`移除标签 ${name}`}
                   onClick={() => toggleTag(name)}
                 >
-                  ×
+                  <StudioEditorMark name="close" size={13} />
                 </button>
               </li>
             )
@@ -180,7 +181,7 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
                 disabled={disabled || blocked}
                 onClick={() => toggleTag(tag.name)}
               >
-                <span>{picked ? '✓ ' : '#'}{tag.name}</span>
+                <span className="studio-tag-option-name">{!picked && '#'}{tag.name}</span>
                 <small>{tag.is_active === false ? '已停用' : `${tag.visible_post_count ?? 0}`}</small>
               </button>
             )

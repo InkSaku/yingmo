@@ -22,7 +22,7 @@ const studioTitle = '.studio-page h1'
 function matrixPlan() {
   const viewports = [{ w: 1440, h: 900 }, { w: 390, h: 844, mobile: true }]
   const pages = [
-    { name: 'welcome', path: '/', ready: '.story main h1' },
+    { name: 'welcome', path: '/', ready: '.home-page main h1' },
     { name: 'studio-login', path: studioPath, ready: identifierInput },
   ]
   if (process.env.YINGMO_QA_IDENTIFIER || process.env.YINGMO_QA_PASSWORD) {

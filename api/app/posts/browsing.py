@@ -9,7 +9,7 @@ from app.common.markdown import MEDIA_PLACEHOLDER_RE, render_safe_markdown_docum
 from app.common.time import isoformat_utc
 from app.extensions import db
 from app.models import ArticleSlug, Media, MediaKind, Post, PostType, User
-from app.posts.body import plain_excerpt
+from app.posts.body import is_short_essay, plain_excerpt
 from app.posts.service import current_article_slug, current_article_slugs
 
 
@@ -54,11 +54,14 @@ def public_article_reference(post, slug):
     return data
 
 
-def _public_category(post):
+def public_category(post):
     category = post.category
     if category is None or not category.is_active:
         return None
     return {"id": category.id, "name": category.name, "slug": category.slug}
+
+
+_public_category = public_category
 
 
 def _public_tags(post):
@@ -74,14 +77,17 @@ def serialize_public_article(post, slug, cover=None, *, photos=None):
     rendered = None
     if photos is not None and post.content_format == "markdown":
         rendered = render_safe_markdown_document(post.body)
+    resolved_cover = cover if cover and cover.bound_id == post.id else None
+    rendered_html = rendered["html"] if rendered else None
     data.update(
         summary=post.summary,
         content_excerpt=plain_excerpt(
-            post, BROWSE_EXCERPT_SOURCE_LIMIT, rendered_html=rendered["html"] if rendered else None,
+            post, BROWSE_EXCERPT_SOURCE_LIMIT, rendered_html=rendered_html,
         ),
-        cover_media=cover.public_image_dict() if cover and cover.bound_id == post.id else None,
+        cover_media=resolved_cover.public_image_dict() if resolved_cover else None,
         reading_minutes=estimate_reading_minutes(post.body),
         category=_public_category(post),
+        is_short=is_short_essay(post, resolved_cover, rendered_html=rendered_html),
     )
     if photos is not None:
         if rendered is not None:

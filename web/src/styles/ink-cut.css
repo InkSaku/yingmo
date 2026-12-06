@@ -5,27 +5,33 @@
    ========================================================================== */
 
 :root {
-  --wood-shadow: 0 3px 0 #141414;
-  --wood-plate-shadow: 2px 2px 0 #141414;
-  --wood-blue: #0085fc;
+  --wood-outline: 0 0 0 1.5px transparent;
+  --wood-plate-outline: 0 0 0 1.1px transparent;
+  --wood-shadow-ink: #141414;
+  --wood-shadow: var(--wood-outline), 0 3px 0 var(--wood-shadow-ink);
+  --wood-plate-shadow: var(--wood-plate-outline), 2px 2px 0 var(--wood-shadow-ink);
+  --wood-blue: var(--ps-blue);
+  --wood-cta-bg: #141414;
+  --wood-cta-fg: #faf8f0;
 }
 
+/* 外廓与偏影分开，交互只改偏影也能保留夜纸上的纸边。 */
 :root[data-theme="dark"] {
-  --wood-shadow: 0 0 0 1.5px rgb(250 248 240 / 80%), 0 3px 0 #000;
-  --wood-plate-shadow: 0 0 0 1.1px rgb(250 248 240 / 68%), 2px 2px 0 #000;
+  --wood-outline: 0 0 0 1.5px rgb(250 248 240 / 80%);
+  --wood-plate-outline: 0 0 0 1.1px rgb(250 248 240 / 72%);
+  --wood-shadow-ink: #000;
+  --wood-cta-bg: #faf8f0;
+  --wood-cta-fg: #141414;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --wood-shadow: 0 0 0 1.5px rgb(250 248 240 / 80%), 0 3px 0 #000;
-    --wood-plate-shadow: 0 0 0 1.1px rgb(250 248 240 / 68%), 2px 2px 0 #000;
+    --wood-outline: 0 0 0 1.5px rgb(250 248 240 / 80%);
+    --wood-plate-outline: 0 0 0 1.1px rgb(250 248 240 / 72%);
+    --wood-shadow-ink: #000;
+    --wood-cta-bg: #faf8f0;
+    --wood-cta-fg: #141414;
   }
-}
-
-/* 首页 .story 固定浅色昼章（D-027），保持浅色硬墨投影 */
-.story {
-  --wood-shadow: 0 3px 0 #141414;
-  --wood-plate-shadow: 2px 2px 0 #141414;
 }
 
 .studio-ink-mark,
@@ -108,16 +114,34 @@
   padding-inline: 14px;
 }
 
-.wood-tool-btn[aria-expanded="true"],
-details[open] > summary.wood-tool-btn {
-  box-shadow: 2px 3px 0 var(--wood-blue);
+.wood-tool-btn[aria-expanded="true"]:where(:not(:disabled, [aria-disabled="true"])),
+details[open] > summary.wood-tool-btn:where(:not([aria-disabled="true"])) {
+  box-shadow: var(--wood-outline), 2px 3px 0 var(--wood-blue);
 }
 
-.wood-tool-btn:disabled,
-.wood-tool-btn[aria-disabled="true"] {
+:is(.wood-tool-btn, .wood-keycap):is(:disabled, [aria-disabled="true"]) {
+  box-shadow: var(--wood-shadow);
   opacity: .45;
   cursor: default;
   transform: none;
+}
+
+:root[data-theme="dark"] :is(.wood-tool-btn, .wood-keycap, .wood-mini-btn):is(:disabled, [aria-disabled="true"]) {
+  background: rgb(250 248 240 / 7%);
+  color: rgb(245 243 235 / 42%);
+  border-color: rgb(250 248 240 / 24%);
+  box-shadow: none;
+  opacity: 1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) :is(.wood-tool-btn, .wood-keycap, .wood-mini-btn):is(:disabled, [aria-disabled="true"]) {
+    background: rgb(250 248 240 / 7%);
+    color: rgb(245 243 235 / 42%);
+    border-color: rgb(250 248 240 / 24%);
+    box-shadow: none;
+    opacity: 1;
+  }
 }
 
 .wood-keycap {
@@ -144,13 +168,15 @@ details[open] > summary.wood-tool-btn {
 
 /* ---------- 3. 唯一亮蓝偏影主按钮（Primary CTA） ---------- */
 .wood-cta {
+  --wood-cta-shadow-ink: var(--wood-blue);
+  --wood-cta-shadow-offset: 3px 3px;
   min-block-size: 38px;
-  padding: 0 6px 0 16px;
+  padding: 0 16px;
   border-radius: var(--ps-radius-pill);
-  background: #141414;
-  color: #faf8f0;
-  border: 2px solid #141414;
-  box-shadow: 3px 3px 0 var(--wood-blue);
+  background: var(--wood-cta-bg);
+  color: var(--wood-cta-fg);
+  border: 2px solid var(--wood-cta-bg);
+  box-shadow: var(--wood-cta-shadow-offset) 0 var(--wood-cta-shadow-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -166,12 +192,16 @@ details[open] > summary.wood-tool-btn {
   transition: transform .2s var(--ps-ease-spring), box-shadow .18s ease, background-color .18s ease;
 }
 
+.wood-cta:where(:has(> .wood-cta-arrow)) {
+  padding-inline-end: 6px;
+}
+
 .wood-cta-arrow {
   inline-size: 24px;
   block-size: 24px;
   border-radius: 50%;
-  background: #faf8f0;
-  color: #141414;
+  background: var(--wood-cta-fg);
+  color: var(--wood-cta-bg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -182,71 +212,47 @@ details[open] > summary.wood-tool-btn {
   transition: transform .2s var(--ps-ease-spring);
 }
 
-.wood-cta:disabled,
-.wood-cta[aria-disabled="true"] {
+.wood-cta.wood-cta--danger {
+  --wood-cta-bg: var(--ps-danger-ink);
+  --wood-cta-fg: #faf8f0;
+  --wood-cta-shadow-ink: var(--wood-shadow-ink);
+  padding-inline: 18px;
+  border-color: #141414;
+  box-shadow: var(--wood-outline), var(--wood-cta-shadow-offset) 0 var(--wood-cta-shadow-ink);
+}
+
+.wood-cta:is(:disabled, [aria-disabled="true"]) {
+  --wood-cta-shadow-ink: var(--wood-shadow-ink);
   opacity: .45;
   cursor: default;
   transform: none;
 }
 
-:root[data-theme="dark"] .wood-cta {
-  background: #faf8f0;
-  color: #141414;
-  border-color: #faf8f0;
-  box-shadow: 3px 3px 0 var(--wood-blue);
+:root[data-theme="dark"] .wood-cta:is(:disabled, [aria-disabled="true"]) {
+  background: rgb(250 248 240 / 12%);
+  color: rgb(245 243 235 / 46%);
+  border-color: rgb(250 248 240 / 24%);
+  box-shadow: none;
+  opacity: 1;
 }
 
-:root[data-theme="dark"] .wood-cta-arrow {
-  background: #141414;
-  color: #faf8f0;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .wood-cta {
-    background: #faf8f0;
-    color: #141414;
-    border-color: #faf8f0;
-    box-shadow: 3px 3px 0 var(--wood-blue);
-  }
-  :root:not([data-theme]) .wood-cta-arrow {
-    background: #141414;
-    color: #faf8f0;
-  }
-}
-
-.story .wood-cta {
-  background: #141414;
-  color: #faf8f0;
-  border-color: #141414;
-  box-shadow: 3px 3px 0 var(--wood-blue);
-}
-
-.story .wood-cta-arrow {
-  background: #faf8f0;
-  color: #141414;
-}
-
-.wood-cta.wood-cta--danger {
-  padding-inline: 18px;
-  background: var(--ps-signal-error);
-  color: #faf8f0;
-  border-color: #141414;
-  box-shadow: 3px 3px 0 #141414;
-}
-
-:root[data-theme="dark"] .wood-cta.wood-cta--danger {
-  background: var(--ps-signal-error);
-  color: #faf8f0;
-  border-color: #141414;
-  box-shadow: 0 0 0 1.5px rgb(250 248 240 / 80%), 3px 3px 0 #000;
+:root[data-theme="dark"] .wood-cta:is(:disabled, [aria-disabled="true"]) .wood-cta-arrow {
+  background: rgb(245 243 235 / 16%);
+  color: rgb(245 243 235 / 54%);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .wood-cta.wood-cta--danger {
-    background: var(--ps-signal-error);
-    color: #faf8f0;
-    border-color: #141414;
-    box-shadow: 0 0 0 1.5px rgb(250 248 240 / 80%), 3px 3px 0 #000;
+  :root:not([data-theme]) .wood-cta:is(:disabled, [aria-disabled="true"]) {
+    background: rgb(250 248 240 / 12%);
+    color: rgb(245 243 235 / 46%);
+    border-color: rgb(250 248 240 / 24%);
+    box-shadow: none;
+    opacity: 1;
+  }
+
+  :root:not([data-theme]) .wood-cta:is(:disabled, [aria-disabled="true"]) .wood-cta-arrow {
+    background: rgb(245 243 235 / 16%);
+    color: rgb(245 243 235 / 54%);
   }
 }
 
@@ -272,7 +278,7 @@ details[open] > summary.wood-tool-btn {
   transition: color .18s ease, opacity .18s ease;
 }
 
-.wood-bookmark-link:disabled {
+.wood-bookmark-link:is(:disabled, [aria-disabled="true"]) {
   opacity: .45;
   cursor: default;
 }
@@ -304,26 +310,12 @@ details[open] > summary.wood-tool-btn {
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: .02em;
-  box-shadow: 1.5px 1.5px 0 #141414;
+  box-shadow: var(--wood-plate-outline), 1.5px 1.5px 0 var(--wood-shadow-ink);
   white-space: nowrap;
 }
 
 .wood-stamp-tag.is-accent {
-  box-shadow: 2px 2px 0 var(--wood-blue);
-}
-
-:root[data-theme="dark"] .wood-stamp-tag:not(.is-accent) {
-  box-shadow: 0 0 0 1px rgb(250 248 240 / 72%), 1.5px 1.5px 0 #000;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .wood-stamp-tag:not(.is-accent) {
-    box-shadow: 0 0 0 1px rgb(250 248 240 / 72%), 1.5px 1.5px 0 #000;
-  }
-}
-
-.story .wood-stamp-tag:not(.is-accent) {
-  box-shadow: 1.5px 1.5px 0 #141414;
+  box-shadow: var(--wood-plate-outline), 2px 2px 0 var(--wood-blue);
 }
 
 .wood-mini-btn {
@@ -352,11 +344,11 @@ details[open] > summary.wood-tool-btn {
 .wood-mini-btn[aria-pressed="true"] {
   background: #141414;
   color: #faf8f0;
-  box-shadow: 2px 2px 0 var(--wood-blue);
+  box-shadow: var(--wood-plate-outline), 2px 2px 0 var(--wood-blue);
 }
 
-.wood-mini-btn:disabled,
-.wood-mini-btn[aria-disabled="true"] {
+.wood-mini-btn:is(:disabled, [aria-disabled="true"]) {
+  box-shadow: var(--wood-plate-shadow);
   opacity: .45;
   cursor: default;
   transform: none;
@@ -369,67 +361,75 @@ details[open] > summary.wood-tool-btn {
 
 /* ---------- 6. 细指针物理交互与触屏/减少动态降级 ---------- */
 @media (hover: hover) and (pointer: fine) {
-  .wood-seg-btn:hover:not([aria-pressed="true"], [aria-current="page"], [aria-selected="true"]):not(:has(> input:checked)) {
+  .wood-seg-btn:hover:not(:disabled, [aria-disabled="true"], [aria-pressed="true"], [aria-current="page"], [aria-selected="true"], :has(> input:checked)) {
     color: #141414;
     background: rgb(20 20 20 / 7%);
   }
 
-  .wood-tool-btn:hover:not(:disabled):not([aria-disabled="true"]),
-  .wood-keycap:hover:not(:disabled),
-  .wood-mini-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  :is(.wood-tool-btn, .wood-keycap):hover:not(:disabled, [aria-disabled="true"]) {
     transform: translateY(-1px);
-    box-shadow: 2px 3px 0 var(--wood-blue);
+    box-shadow: var(--wood-outline), 2px 3px 0 var(--wood-tool-hover-ink, var(--wood-blue));
   }
 
-  .wood-tool-btn:active:not(:disabled):not([aria-disabled="true"]),
-  .wood-keycap:active:not(:disabled),
-  .wood-mini-btn:active:not(:disabled):not([aria-disabled="true"]) {
-    transform: translateY(1px);
-    box-shadow: 0 1px 0 #141414;
+  .wood-tool-btn--danger:hover:not(:disabled, [aria-disabled="true"]) {
+    --wood-tool-hover-ink: var(--ps-danger-ink);
+    color: var(--ps-danger-ink);
+    border-color: var(--ps-danger-ink);
   }
 
-  .wood-tool-btn.wood-tool-btn--danger:hover:not(:disabled) {
-    color: var(--ps-signal-error);
-    border-color: var(--ps-signal-error);
-    box-shadow: 2px 3px 0 var(--ps-signal-error);
+  .wood-mini-btn:hover:not(:disabled, [aria-disabled="true"]) {
+    transform: translateY(-1px);
+    box-shadow: var(--wood-plate-outline), 2px 3px 0 var(--wood-blue);
   }
 
-  .wood-cta:hover:not(:disabled):not([aria-disabled="true"]) {
+  .wood-cta:hover:not(:disabled, [aria-disabled="true"]) {
     transform: translate(-1px, -1px);
-    box-shadow: 4px 4px 0 var(--wood-blue);
+    --wood-cta-shadow-offset: 4px 4px;
   }
 
-  .wood-cta.wood-cta--danger:hover:not(:disabled) {
-    box-shadow: 4px 4px 0 #141414;
-  }
-
-  .wood-cta:hover:not(:disabled):not([aria-disabled="true"]) .wood-cta-arrow {
+  .wood-cta:hover:not(:disabled, [aria-disabled="true"]) .wood-cta-arrow {
     transform: translateX(1.5px);
   }
 
-  .wood-cta:active:not(:disabled):not([aria-disabled="true"]) {
-    transform: translate(1px, 1px);
-    box-shadow: 1.5px 1.5px 0 var(--wood-blue);
-  }
-
-  .wood-bookmark-link:hover:not(:disabled) .wood-bookmark-plate {
+  .wood-bookmark-link:hover:not(:disabled, [aria-disabled="true"]) .wood-bookmark-plate {
     transform: translate(-1px, -1px);
-    box-shadow: 2px 2px 0 var(--wood-blue);
+    box-shadow: var(--wood-plate-outline), 2px 2px 0 var(--wood-blue);
   }
 }
 
+:is(.wood-tool-btn, .wood-keycap):active:not(:disabled, [aria-disabled="true"]) {
+  transform: translateY(1px);
+  box-shadow: var(--wood-outline), 0 1px 0 var(--wood-shadow-ink);
+}
+
+.wood-mini-btn:active:not(:disabled, [aria-disabled="true"]) {
+  transform: translateY(1px);
+  box-shadow: var(--wood-plate-outline), 0 1px 0 var(--wood-shadow-ink);
+}
+
+.wood-cta:active:not(:disabled, [aria-disabled="true"]) {
+  --wood-cta-shadow-offset: 1.5px 1.5px;
+  transform: translate(1px, 1px);
+}
+
+.wood-bookmark-link:active:not(:disabled, [aria-disabled="true"]) .wood-bookmark-plate {
+  transform: translateY(1px);
+  box-shadow: var(--wood-plate-outline), 0 1px 0 var(--wood-shadow-ink);
+}
+
 @media (hover: none) {
-  :is(.wood-seg-btn, .wood-tool-btn, .wood-cta, .wood-bookmark-link, .wood-mini-btn):active {
-    opacity: .72;
+  .wood-seg:has(> .wood-seg-btn:active:not(:disabled, [aria-disabled="true"])) {
+    transform: translateY(1px);
+    box-shadow: var(--wood-outline), 0 1px 0 var(--wood-shadow-ink);
   }
 }
 
 @media (pointer: coarse) {
   .wood-seg-btn { min-block-size: 36px; }
+  .wood-mini-btn { min-block-size: 40px; }
   .wood-tool-btn,
   .wood-cta { min-block-size: 42px; }
   .wood-bookmark-link { min-block-size: 40px; }
-  .wood-mini-btn { min-block-size: 36px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

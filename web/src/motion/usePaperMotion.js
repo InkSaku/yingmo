@@ -68,7 +68,10 @@ export function useHeaderChrome(headerRef, floatRef) {
       const y = window.scrollY || 0
       const d = y - lastY
       if (header) {
-        if (y < 90) header.classList.remove('is-tucked', 'has-veil')
+        if (header.dataset.sheetOpen === 'true') {
+          header.classList.remove('is-tucked')
+          if (y >= 24) header.classList.add('has-veil')
+        } else if (y < 90) header.classList.remove('is-tucked', 'has-veil')
         else if (d > 6) header.classList.add('is-tucked')
         else if (d < -6 || !header.classList.contains('is-tucked')) {
           header.classList.remove('is-tucked')

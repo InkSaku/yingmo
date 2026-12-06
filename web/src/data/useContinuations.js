@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   createContinuationDraft,
   getContinuationCandidates,
@@ -8,48 +8,51 @@ import {
 
 const PAGE_SIZE = 8
 const INITIAL_RESULTS = { rows: [], pagination: null, loading: false, error: '' }
+const LOADING_RESULTS = { ...INITIAL_RESULTS, loading: true }
 
 export function useContinuationCandidates({ postId, enabled, direction, query, page, attempt }) {
-  const [results, setResults] = useState(INITIAL_RESULTS)
+  const [result, setResult] = useState(null)
+  const q = query.trim()
+  const request = useMemo(() => (enabled && postId ? { postId, direction, q, page, attempt } : null),
+    [postId, enabled, direction, q, page, attempt])
 
   useEffect(() => {
-    if (!enabled || !postId) return undefined
+    if (!request) return undefined
+    const { postId, direction, q, page } = request
     const controller = new AbortController()
     const timer = setTimeout(async () => {
-      setResults((previous) => ({ ...previous, loading: true, error: '' }))
       try {
-        const result = await getContinuationCandidates(
-          postId,
-          { direction, q: query.trim(), page, pageSize: PAGE_SIZE },
-          controller.signal,
+        const { data, meta } = await getContinuationCandidates(
+          postId, { direction, q, page, pageSize: PAGE_SIZE }, controller.signal,
         )
         if (!controller.signal.aborted) {
-          setResults({
-            rows: result.data ?? [],
-            pagination: result.meta?.pagination ?? null,
+          setResult({
+            request,
+            rows: data ?? [],
+            pagination: meta?.pagination ?? null,
             loading: false,
             error: '',
           })
         }
       } catch (failure) {
         if (!controller.signal.aborted) {
-          setResults({
-            rows: [],
-            pagination: null,
-            loading: false,
+          setResult({
+            ...INITIAL_RESULTS,
+            request,
             error: failure.message || '候选文章加载失败。',
           })
         }
       }
-    }, query ? 240 : 0)
+    }, q ? 240 : 0)
 
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [postId, enabled, direction, query, page, attempt])
+  }, [request])
 
-  return enabled ? results : INITIAL_RESULTS
+  if (!request) return INITIAL_RESULTS
+  return result?.request === request ? result : LOADING_RESULTS
 }
 
 export function useContinuationDraftStarter() {

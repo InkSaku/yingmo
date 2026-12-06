@@ -10,30 +10,38 @@ export function usePhotoGalleryOpen() {
   return useContext(OpenPhotoContext)
 }
 
-export function PhotoGallery({ photos, as: Container = 'div', className, children, onOpenSource }) {
+export function PhotoGallery({ photos, as: Container = 'div', className, children, onOpenSource, onClosePhoto, lightboxVariant }) {
   const root = useRef(null)
   const [session, setSession] = useState(null)
 
   const findTrigger = useCallback((id, opener) => {
+    // 相册的灯箱叠在相纸上。关掉灯箱时回到相纸上的入口，即使灯箱里已经换过图。
+    if (lightboxVariant === 'album') return opener?.isConnected ? opener : undefined
     const matches = (button) => button?.isConnected && button.dataset.photoId === String(id)
     if (matches(opener)) return opener
     return Array.from(root.current?.querySelectorAll('[data-photo-id]') ?? []).find(matches)
-  }, [])
+  }, [lightboxVariant])
 
-  const open = useCallback((id, event) => {
+  const open = useCallback((id, event, photoIds) => {
     const target = event?.currentTarget
     const trigger = findTrigger(id, target) || target
-    setSession({ id, opener: trigger, animate: (event?.detail ?? 0) > 0 })
-  }, [findTrigger])
-  const close = useCallback(() => setSession(null), [])
+    setSession({ id, opener: trigger, animate: lightboxVariant !== 'album' && (event?.detail ?? 0) > 0, photoIds })
+  }, [findTrigger, lightboxVariant])
+  const close = useCallback((id) => {
+    setSession(null)
+    onClosePhoto?.(id)
+  }, [onClosePhoto])
 
-  const index = session ? photos.findIndex((photo) => photo.media.id === session.id) : -1
+  const gallery = session?.photoIds
+    ? photos.filter(({ media }) => session.photoIds.includes(media.id))
+    : photos
+  const index = session ? gallery.findIndex(({ media }) => media.id === session.id) : -1
   return (
     <OpenPhotoContext value={open}>
       <Container ref={root} className={className}>{children}</Container>
       {index >= 0 && (
-        <MediaLightbox photos={photos} initialIndex={index} session={session} findTrigger={findTrigger}
-          onClose={close} onOpenSource={onOpenSource} />
+        <MediaLightbox photos={gallery} initialIndex={index} session={session} findTrigger={findTrigger}
+          onClose={close} onOpenSource={onOpenSource} variant={lightboxVariant} />
       )}
     </OpenPhotoContext>
   )
@@ -42,14 +50,21 @@ export function PhotoGallery({ photos, as: Container = 'div', className, childre
 export function GalleryPhoto({ media, alt, className = '', eager = false, thumbnailOnly = false, style }) {
   const open = useContext(OpenPhotoContext)
   if (!open || !publicImagePath(media)) {
-    return <PublicImage media={media} alt={alt} className={className} eager={eager} thumbnailOnly={thumbnailOnly} />
+    return (
+      <PublicImage
+        media={media}
+        alt={alt}
+        className={className}
+        eager={eager}
+        thumbnailOnly={thumbnailOnly}
+        style={style}
+      />
+    )
   }
-  const description = alt ?? media.alt_text
-
   return (
     <button type="button" className={`photo-trigger ${className}`} data-photo-id={media.id} style={style}
-      aria-haspopup="dialog" aria-label={description ? `查看大图：${description}` : '查看大图'}
-      onClick={(event) => open(media.id, event)}>
+      aria-haspopup="dialog" onClick={(event) => open(media.id, event)}>
+      <span className="ps-sr-only">查看大图</span>
       <PublicImage media={media} alt={alt} eager={eager} thumbnailOnly={thumbnailOnly} />
       <span className="photo-trigger-mark" aria-hidden="true">
         <StudioInkMark name="viewfinder" size={20} />

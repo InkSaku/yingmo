@@ -1,10 +1,51 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { visitReadingAnchor } from '../app/readingPosition.js'
+import { continuationLabel } from '../data/continuations.js'
 import { READING_FONTS, READING_SIZES } from '../data/useReadingSettings.js'
-import { StudioInkMark } from './StudioInkMarks.jsx'
 
-const wideQuery = '(min-width: 1170px)'
+const wideQuery = '(min-width: 981px)'
 const isWide = () => window.matchMedia(wideQuery).matches
+
+const LATEX_SYMBOLS = {
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε',
+  zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'θ', iota: 'ι', kappa: 'κ',
+  lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ',
+  sigma: 'σ', tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', chi: 'χ',
+  psi: 'ψ', omega: 'ω',
+  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π',
+  Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+  times: '×', cdot: '·', pm: '±', mp: '∓', div: '÷',
+  le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠', approx: '≈', equiv: '≡',
+  infty: '∞', partial: '∂', nabla: '∇', sum: '∑', prod: '∏', int: '∫',
+  to: '→', rightarrow: '→', leftarrow: '←', Rightarrow: '⇒', Leftarrow: '⇐',
+  in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', cap: '∩', cup: '∪',
+  ldots: '…', cdots: '⋯', dots: '…',
+}
+
+function cleanOutlineLabel(raw) {
+  let text = String(raw || '').trim()
+  if (!text) return ''
+  text = text.replace(/\\\((.*?)\\\)/g, '$1').replace(/\$([^$]+)\$/g, '$1')
+  text = text.replace(/\\(?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}/g, '$1/$2')
+  text = text.replace(/\\sqrt\{([^{}]+)\}/g, (_, inner) => {
+    const clean = inner.trim()
+    return clean.length <= 2 && /^[a-zA-Z0-9]+$/.test(clean) ? `√${clean}` : `√(${clean})`
+  })
+  text = text.replace(
+    /\\(?:text|mathrm|mathbf|mathit|mathcal|mathbb|mathsf|mathtt|operatorname|boldsymbol)\{([^{}]+)\}/g,
+    '$1',
+  )
+  text = text.replace(/\\([a-zA-Z]+)\b/g, (match, name) => LATEX_SYMBOLS[name] ?? match)
+  text = text
+    .replace(/\\[,;:! ]/g, ' ')
+    .replace(/\\([{}%&_#])/g, '$1')
+    .replace(/([_^])\{([^{}]+)\}/g, '$1$2')
+    .replace(/[{}]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  return text
+}
 
 function watchWidth(notify) {
   const query = window.matchMedia(wideQuery)
@@ -17,7 +58,7 @@ function normalizeOutline(outline) {
   const items = []
   for (const item of Array.isArray(outline) ? outline : []) {
     const id = typeof item?.id === 'string' ? item.id.trim() : ''
-    const label = typeof item?.label === 'string' ? item.label.trim() : ''
+    const label = typeof item?.label === 'string' ? cleanOutlineLabel(item.label) : ''
     const level = Number(item?.level)
     if (!id || !label || ![2, 3, 4].includes(level) || seen.has(id)) continue
     seen.add(id)
@@ -26,155 +67,291 @@ function normalizeOutline(outline) {
   return items
 }
 
-function closeOnEscape(event) {
-  const details = event.currentTarget
-  if (event.key === 'Escape' && details.open) {
-    event.preventDefault()
-    details.open = false
-    details.querySelector('summary').focus()
-  }
+function plainClick(event) {
+  return !event.defaultPrevented && event.button === 0
+    && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 }
 
-function collapseOutline(event) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+function closeOnEscape(event) {
+  const details = event.currentTarget
+  if (event.key !== 'Escape' || event.defaultPrevented || !details.open) return
+  event.preventDefault()
+  details.open = false
+  details.querySelector('summary')?.focus({ preventScroll: true })
+}
+
+function collapseDetails(event) {
+  if (!plainClick(event)) return
   const details = event.currentTarget.closest('details')
   if (details) details.open = false
 }
 
-function useActiveHeading(items, enabled) {
-  const [activeId, setActiveId] = useState('')
-  const ids = useMemo(() => items.map(({ id }) => id), [items])
-
+function useDismissOnOutsidePress(ref) {
   useEffect(() => {
-    if (!enabled || !ids.length) return undefined
-    let frame = 0
-    function update() {
-      frame = 0
-      const threshold = Math.min(240, Math.round(window.innerHeight * 0.28))
-      const atBottom = window.scrollY > 40
-        && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 24
-      let current = ''
-      let lastVisible = ''
-      for (const id of ids) {
-        const element = document.getElementById(id)
-        if (!element) continue
-        const top = element.getBoundingClientRect().top
-        if (top <= window.innerHeight) lastVisible = id
-        if (top <= threshold) current = id
-      }
-      if (atBottom && lastVisible) current = lastVisible
-      setActiveId((previous) => (previous === current ? previous : current))
+    function dismiss(event) {
+      const details = ref.current
+      if (details?.open && !details.contains(event.target)) details.open = false
     }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
-    schedule()
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-    }
-  }, [ids, enabled])
-
-  return enabled ? activeId : ''
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [ref])
 }
 
-export function ArticleOutline({ outline }) {
-  const { pathname, search, hash } = useLocation()
-  const wide = useSyncExternalStore(watchWidth, isWide)
-  const items = useMemo(() => normalizeOutline(outline), [outline])
-  const scrolledId = useActiveHeading(items, wide)
-  if (!items.length) return null
+export function useWideReadingLayout() {
+  return useSyncExternalStore(watchWidth, isWide)
+}
 
-  const firstLevel = Math.min(...items.map(({ level }) => level))
-  const links = (
-    <nav aria-label="文章目录" className="article-outline-links">
-      <ul>
-        {items.map(({ id, label, level }) => {
-          const fragment = `#${encodeURIComponent(id)}`
-          const current = scrolledId ? scrolledId === id : hash === fragment
-          return (
-            <li key={id} data-depth={level - firstLevel}>
-              <Link to={{ pathname, search, hash: fragment }} onClick={collapseOutline}
-                aria-current={current ? 'location' : undefined}>{label}</Link>
-            </li>
-          )
-        })}
-      </ul>
+function ArticleSeries({ post, collapsible }) {
+  const chain = post.continuation?.chain
+  if (!Array.isArray(chain) || chain.length < 2) return null
+
+  const current = chain.findIndex((item) => item.id === post.id)
+  const title = post.category?.name ? `${post.category.name} · 系列连载` : '系列连载'
+  const counter = `${String(Math.max(1, current + 1)).padStart(2, '0')} / ${String(chain.length).padStart(2, '0')}`
+  const entries = (
+    <ol className="article-series-list">
+      {chain.map((item, index) => {
+        const isCurrent = index === current
+        const content = (
+          <>
+            <span className="article-series-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+            <span>{continuationLabel(item)}</span>
+          </>
+        )
+        return (
+          <li key={item.id}>
+            {!isCurrent && item.url
+              ? <Link className="article-series-link" to={item.url}>{content}</Link>
+              : <span className="article-series-link" aria-current={isCurrent ? 'page' : undefined}>{content}</span>}
+          </li>
+        )
+      })}
+    </ol>
+  )
+
+  return collapsible ? (
+    <details className="article-series" onKeyDown={closeOnEscape}>
+      <summary title={title}><span>连载</span><span className="article-series-counter">{counter}</span></summary>
+      {entries}
+    </details>
+  ) : (
+    <nav className="article-series" aria-label={title}>
+      <p className="article-series-heading"><span>{title}</span><span className="article-series-counter">{counter}</span></p>
+      {entries}
     </nav>
   )
-
-  return wide
-    ? <aside className="article-outline"><p>目录</p>{links}</aside>
-    : <details className="article-outline" onKeyDown={closeOnEscape}>
-        <summary className="wood-tool-btn article-tool-toggle">
-          <StudioInkMark name="list" size={19} />
-          <span>目录</span>
-        </summary>
-        {links}
-      </details>
 }
 
-function ReadingChoice({ label, options, selected, onSelect }) {
-  const name = useId()
-  return (
-    <fieldset>
-      <legend>{label}</legend>
-      <div className="wood-seg">
-        {options.map(({ value, label }) => (
-          <label className="wood-seg-btn article-setting-option" key={value} data-value={value}>
-            <input type="radio" name={name} value={value} checked={selected === value}
-              className="ps-sr-only" onChange={() => onSelect(value)} />
-            <span>{label}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  )
-}
-
-export function ReadingProgress({ targetRef }) {
-  const barRef = useRef(null)
+function useArticlePosition(items, articleRef, textRef, barRef) {
+  const [position, setPosition] = useState({ index: 0, percent: 0 })
 
   useEffect(() => {
+    const article = articleRef.current
+    const text = textRef.current
+    const bar = barRef.current
+    if (!article || !text || !bar) return undefined
+
+    const anchors = new Map(Array.from(article.querySelectorAll('[id]'), (element) => [element.id, element]))
+    const targets = items.map(({ id }) => anchors.get(id))
     let frame = 0
     function update() {
       frame = 0
-      const bar = barRef.current
-      const target = targetRef?.current
-      if (!bar || !target) return
-      const rect = target.getBoundingClientRect()
-      const total = Math.max(1, target.offsetHeight - window.innerHeight * 0.55)
-      const scrolled = Math.max(0, window.innerHeight * 0.2 - rect.top)
-      const ratio = Math.min(1, scrolled / total)
-      const visible = window.scrollY > 48 && target.offsetHeight > window.innerHeight * 0.8
+      const height = window.innerHeight
+      const threshold = Math.min(208, Math.round(height * 0.25))
+      const atBottom = window.scrollY > 40 && window.scrollY + height >= document.documentElement.scrollHeight - 3
+      let current = 0
+      for (const [index, target] of targets.entries()) {
+        if (target && target.getBoundingClientRect().top <= threshold) current = index
+      }
+      if (atBottom) current = items.length - 1
+
+      const rect = text.getBoundingClientRect()
+      const total = Math.max(1, rect.height - height * 0.55)
+      const ratio = Math.min(1, Math.max(0, height * 0.22 - rect.top) / total)
+      const percent = Math.round(ratio * 100)
       bar.style.transform = `scaleX(${ratio.toFixed(4)})`
-      bar.classList.toggle('is-active', visible)
+      bar.classList.toggle('is-active', window.scrollY > 48 && rect.height > height * 0.8)
+      setPosition((previous) => previous.index === current && previous.percent === percent
+        ? previous : { index: current, percent })
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
-    schedule()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    observer?.observe(article)
+    observer?.observe(text)
     window.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
+    schedule()
     return () => {
       cancelAnimationFrame(frame)
+      observer?.disconnect()
       window.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
     }
-  }, [targetRef])
+  }, [items, articleRef, textRef, barRef])
 
-  return <div className="article-progress" ref={barRef} aria-hidden="true" />
+  return position
 }
 
-export function ReadingSettings({ size, font, setSize, setFont }) {
+export function ArticleContents({ post, wide, frontId, endId, photoStops, articleRef, textRef, backLink }) {
+  const { pathname, search, state } = useLocation()
+  const outlineId = useId()
+  const mobile = useRef(null)
+  const progress = useRef(null)
+  const [pinned, setPinned] = useState(false)
+  useDismissOnOutsidePress(mobile)
+
+  const items = useMemo(() => {
+    const headings = normalizeOutline(post.outline)
+    return [
+      { id: frontId, label: '开头', level: 2 },
+      ...(headings.length ? headings : photoStops),
+      { id: endId, label: '结尾', level: 2 },
+    ]
+  }, [post.outline, frontId, endId, photoStops])
+  const { index: current, percent } = useArticlePosition(items, articleRef, textRef, progress)
+  const remaining = Math.max(1, Math.ceil(post.reading_minutes * (100 - percent) / 100))
+
+  function revealCurrent(event) {
+    if (!event.currentTarget.open) return
+    const panel = event.currentTarget.querySelector('.article-contents-sheet')
+    const active = panel.querySelector('[aria-current="location"]')
+    if (!active) return
+    const { top, bottom } = active.getBoundingClientRect()
+    const bounds = panel.getBoundingClientRect()
+    if (top < bounds.top || bottom > bounds.bottom) {
+      panel.scrollTop += top - bounds.top - 12
+    }
+  }
+
+  const links = (
+    <nav id={outlineId} className="article-outline-links" aria-label="文章目录">
+      <ol>
+        {items.map(({ id, label, level }, index) => (
+          <li key={id} data-depth={level - 2} data-read={index < current || undefined}>
+            <Link
+              to={{ pathname, search, hash: `#${encodeURIComponent(id)}` }}
+              state={state}
+              onClick={(event) => {
+                if (!plainClick(event)) return
+                collapseDetails(event)
+                if (event.currentTarget.hash === window.location.hash) {
+                  event.preventDefault()
+                  visitReadingAnchor(articleRef.current, event.currentTarget.hash)
+                }
+              }}
+              aria-current={current === index ? 'location' : undefined}
+            >
+              <span className="article-outline-tick" aria-hidden="true" />
+              <span className="article-outline-label">{label}</span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )
+  const readout = (
+    <p className="article-readout">
+      <span>已读 {percent}%</span>
+      {post.reading_minutes > 0 && <span>{percent >= 98 ? '已读完' : `余 ${remaining} 分钟`}</span>}
+    </p>
+  )
+
   return (
-    <details className="article-settings" onKeyDown={closeOnEscape}>
-      <summary className="wood-tool-btn article-tool-toggle">
-        <StudioInkMark name="settings" size={19} />
-        <span>阅读设置</span>
+    <>
+      <div className="article-progress" ref={progress} aria-hidden="true" />
+      {wide ? (
+        <aside className="article-left-rail" aria-label="文章导览">
+          {backLink}
+          <div
+            className="article-outline"
+            data-pinned={pinned || undefined}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !pinned) return
+              event.preventDefault()
+              setPinned(false)
+              event.currentTarget.querySelector('button')?.focus({ preventScroll: true })
+            }}
+          >
+            <button
+              className="article-outline-toggle"
+              type="button"
+              aria-expanded={pinned}
+              aria-controls={outlineId}
+              onClick={() => setPinned((value) => !value)}
+            >
+              <span>目录</span><span className="article-outline-chevron" aria-hidden="true">›</span>
+            </button>
+            {links}
+            {readout}
+          </div>
+          <ArticleSeries post={post} collapsible />
+        </aside>
+      ) : (
+        <div className="article-bottom-bar">
+          <details className="article-bottom-directory" ref={mobile} onKeyDown={closeOnEscape} onToggle={revealCurrent}>
+            <summary>
+              <span>目录</span>
+              <span className="article-current-label" aria-hidden="true">{items[current]?.label}</span>
+              <span className="article-outline-chevron" aria-hidden="true">⌃</span>
+            </summary>
+            <div className="article-contents-sheet">
+              {links}
+              {readout}
+              <ArticleSeries post={post} />
+            </div>
+          </details>
+        </div>
+      )}
+    </>
+  )
+}
+
+export function ArticleReadingSettings({ size, font, setSize, setFont }) {
+  const panel = useRef(null)
+  const fontGroup = useId()
+  const sizeGroup = useId()
+  useDismissOnOutsidePress(panel)
+
+  return (
+    <details className="article-typeset" ref={panel} onKeyDown={closeOnEscape}>
+      <summary className="site-tool-btn article-typeset-toggle">
+        <span aria-hidden="true" className="article-typeset-glyph">Aa</span>
+        <span>排版</span>
       </summary>
-      <div className="article-setting-panel">
-        <ReadingChoice label="字号" options={READING_SIZES} selected={size} onSelect={setSize} />
-        <ReadingChoice label="字形" options={READING_FONTS} selected={font} onSelect={setFont} />
+      <div className="article-typeset-sheet">
+        <fieldset className="article-typeset-field">
+          <legend>字体</legend>
+          {READING_FONTS.map(({ value, label }) => (
+            <label key={value} className="article-typeset-opt">
+              <input
+                type="radio"
+                name={fontGroup}
+                value={value}
+                checked={font === value}
+                className="ps-sr-only"
+                onChange={() => setFont(value)}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
+
+        <fieldset className="article-typeset-field">
+          <legend>字号</legend>
+          {READING_SIZES.map(({ value, label }) => (
+            <label key={value} className="article-typeset-opt">
+              <input
+                type="radio"
+                name={sizeGroup}
+                value={value}
+                checked={size === value}
+                className="ps-sr-only"
+                onChange={() => setSize(value)}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
       </div>
     </details>
   )

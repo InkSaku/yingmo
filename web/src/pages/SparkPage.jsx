@@ -1,0 +1,363 @@
+import '@fontsource/instrument-serif/latin-400.css'
+import '@fontsource/instrument-serif/latin-400-italic.css'
+import '@fontsource/noto-serif-sc/300.css'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../app/auth/use-auth.js'
+import { ACTIVE_JOB_STATUSES, BROKEN_SESSION_STATUSES, deriveDeliveryState } from '../data/spark.js'
+import { useSpark } from '../data/useSpark.js'
+import { useSparkNotifications } from '../data/useSparkNotifications.js'
+import '../styles/spark.css'
+import { FolioMark } from '../ui/FolioMark.jsx'
+import { LoadingReflection } from '../ui/LoadingReflection.jsx'
+import { SparkArt } from '../ui/SparkArt.jsx'
+import { sparkBrokenArt } from '../ui/sparkArt/index.js'
+import { SparkBindDialog } from '../ui/SparkBindDialog.jsx'
+import { SparkHeader, SparkRail } from '../ui/SparkChrome.jsx'
+import {
+  SparkAccountDrawer,
+  SparkAddFriendDialog,
+  SparkDryRunDialog,
+  SparkPlanDrawer,
+  SparkReceiptsDrawer,
+  SparkSendConfirmDialog,
+  SparkUnbindDialog,
+  SparkUncertainDialog,
+} from '../ui/SparkDrawers.jsx'
+import {
+  SparkAttentionBar,
+  SparkFriendsPanel,
+  SparkHistorySection,
+  SparkOnboarding,
+} from '../ui/SparkWorkbench.jsx'
+
+export default function SparkPage() {
+  const { user } = useAuth()
+  const notifications = useSparkNotifications()
+  const spark = useSpark({ onSendJobSettled: notifications.refreshUnread })
+
+  const [scope, setScope] = useState('selected')
+  const [search, setSearch] = useState('')
+  const [modal, setModal] = useState(null)
+  const [sendError, setSendError] = useState('')
+  const searchInputRef = useRef(null)
+  const prevCountRef = useRef(null)
+
+  const data = spark.data
+  const selectedCount = data?.selected_count ?? 0
+  useEffect(() => {
+    if (prevCountRef.current === null && data) {
+      prevCountRef.current = selectedCount
+      if (selectedCount === 0 && (data.contacts || []).length > 0) {
+        setScope('all')
+      }
+    }
+  }, [selectedCount, data])
+
+  const delivery = useMemo(() => deriveDeliveryState(data), [data])
+  const activeJobs = useMemo(
+    () => (Array.isArray(data?.jobs) ? data.jobs : []).filter((job) => ACTIVE_JOB_STATUSES.has(job.status)),
+    [data],
+  )
+
+  const canQueue = Boolean(
+    data?.bound
+    && !spark.busy
+    && !data?.queue?.busy
+    && activeJobs.length === 0
+    && !BROKEN_SESSION_STATUSES.has(data?.session_status),
+  )
+  const canDryRun = Boolean(
+    canQueue
+    && !spark.contactsDirty
+    && data?.selected_count > 0
+    && data?.config?.schedule_time
+    && (data?.config?.messages || []).length > 0,
+  )
+
+  function scrollToSection(id) {
+    const target = document.getElementById(id)
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  function focusFriends() {
+    setScope('all')
+    scrollToSection('spark-friends')
+    setTimeout(() => searchInputRef.current?.focus({ preventScroll: true }), 180)
+  }
+
+  function handleOpenReceipts() {
+    setModal('receipts')
+    void notifications.loadPage(1)
+  }
+
+  async function handleStartScan(forceNew = false) {
+    setModal('scan')
+    await spark.startLoginSession({ forceNew })
+  }
+
+  function handleOpenSendConfirm() {
+    setSendError('')
+    spark.beginManualSendAttempt()
+    setModal('send')
+  }
+
+  function handleCloseSendConfirm() {
+    spark.clearManualSendAttempt()
+    setSendError('')
+    setModal(null)
+  }
+
+  async function handleConfirmSend() {
+    setSendError('')
+    const result = await spark.queueJob('send')
+    if (result.ok) {
+      setModal(null)
+      scrollToSection('spark-history')
+    } else {
+      setSendError(result.error || '提交发送任务失败。')
+    }
+  }
+
+  async function handleQueue(kind) {
+    const result = await spark.queueJob(kind)
+    if (result.ok) {
+      setModal(null)
+      scrollToSection('spark-history')
+    }
+    return result
+  }
+
+  async function handleAddFriend(nickname) {
+    const result = await spark.addManualContact(nickname)
+    if (result.ok) setScope('all')
+    return result
+  }
+
+  async function handleUnbind() {
+    const result = await spark.unbind()
+    if (result.ok) setModal(null)
+  }
+
+  return (
+    <div className="spark-page">
+      <SparkHeader
+        data={data}
+        unreadCount={notifications.unreadCount}
+        onOpenReceipts={handleOpenReceipts}
+        onOpenAccount={() => setModal('account')}
+      />
+
+      <main className="sp-wrap" id="main-content" tabIndex={-1}>
+        {spark.loading && !data ? (
+          <div className="sp-loading-center">
+            <LoadingReflection subtitle="正在读取续火花工作台…" />
+          </div>
+        ) : spark.loadError && !data ? (
+          <section className="sp-spread sp-spread--error" role="alert" aria-labelledby="spark-err-title">
+            <div className="sp-spread-art-col">
+              <SparkArt art={sparkBrokenArt} className="sp-spread-art" />
+            </div>
+            <div className="sp-spread-copy">
+              <span className="sp-spread-kicker sp-spread-kicker--danger">连接中断</span>
+              <h1 id="spark-err-title">续火花没加载出来</h1>
+              <p>网络好像断了，或者本地后端服务暂时没有响应，稍后再试。</p>
+              <p className="sp-subtle">{spark.loadError.message || '加载失败，请稍后重试。'}</p>
+              <div className="sp-spread-acts">
+                <button type="button" className="sp-cta" onClick={() => { void spark.reload() }}>
+                  <span>重试加载</span>
+                  <span className="sp-arrow" aria-hidden="true">→</span>
+                </button>
+                <Link className="sp-link" to="/posts">返回博客</Link>
+              </div>
+            </div>
+          </section>
+        ) : data ? (
+          <>
+            <SparkAttentionBar
+              data={data}
+              delivery={delivery}
+              busy={spark.busy}
+              onRefresh={() => { void spark.reload() }}
+              onOpenScan={() => { void handleStartScan(false) }}
+              onOpenAccount={() => setModal('account')}
+              onOpenUncertain={() => setModal('uncertain')}
+            />
+
+            {!data.bound ? (
+              <SparkOnboarding
+                data={data}
+                busy={spark.busy}
+                onStartScan={() => { void handleStartScan(false) }}
+                onResumeScan={() => setModal('scan')}
+                onDownloadHelper={spark.downloadHelper}
+                onUploadCredentials={spark.uploadCredentials}
+              />
+            ) : (
+              <div className="sp-folio">
+                <SparkRail
+                  data={data}
+                  delivery={delivery}
+                  activeJobs={activeJobs}
+                  contactsDirty={spark.contactsDirty}
+                  busy={spark.busy}
+                  canQueue={canQueue}
+                  canDryRun={canDryRun}
+                  onSaveSelection={() => { void spark.saveSelection() }}
+                  onToggleAutoRun={(enabled) => { void spark.toggleAutoRun(enabled) }}
+                  onOpenPlanEditor={() => setModal('plan')}
+                  onOpenScan={() => { void handleStartScan(false) }}
+                  onOpenAccount={() => setModal('account')}
+                  onOpenDryRun={() => setModal('dry_run')}
+                  onOpenSendConfirm={handleOpenSendConfirm}
+                  onOpenUncertain={() => setModal('uncertain')}
+                  onFocusFriends={focusFriends}
+                  onScrollHistory={() => scrollToSection('spark-history')}
+                />
+
+                <div className="sp-main">
+                  <SparkFriendsPanel
+                    data={data}
+                    selection={spark.selection}
+                    contactsDirty={spark.contactsDirty}
+                    delivery={delivery}
+                    scope={scope}
+                    search={search}
+                    busy={spark.busy}
+                    canQueue={canQueue}
+                    searchInputRef={searchInputRef}
+                    onScopeChange={setScope}
+                    onSearchChange={setSearch}
+                    onToggleContact={spark.toggleContact}
+                    onSaveSelection={() => { void spark.saveSelection() }}
+                    onResetSelection={spark.resetSelection}
+                    onSync={() => { void handleQueue('sync') }}
+                    onHarvest={() => { void handleQueue('harvest') }}
+                    onOpenAddFriend={() => setModal('add_friend')}
+                  />
+
+                  <SparkHistorySection
+                    data={data}
+                    activeJobs={activeJobs}
+                    settledJob={spark.settledJob}
+                    now={spark.now}
+                    busy={spark.busy}
+                    canQueue={canQueue}
+                    canDryRun={canDryRun}
+                    onRefresh={() => {
+                      void spark.reload()
+                      void notifications.refreshUnread()
+                    }}
+                    onCancelJob={(jobId) => { void spark.cancelJob(jobId) }}
+                    onDismissSettledJob={spark.dismissSettledJob}
+                    onRetryKind={(kind) => { void handleQueue(kind) }}
+                    onOpenScan={() => { void handleStartScan(false) }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <footer className="sp-colophon">
+              <span>映墨 · 续火花 · 时间为北京时间</span>
+              <div className="sp-colophon-right">
+                <button
+                  type="button"
+                  className="sp-colophon-top"
+                  onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                >
+                  ↑ 回到顶部
+                </button>
+                <FolioMark className="sp-folio-mark" />
+              </div>
+            </footer>
+          </>
+        ) : null}
+      </main>
+
+      <SparkBindDialog
+        open={modal === 'scan'}
+        data={data}
+        busy={spark.busy}
+        onClose={() => setModal(null)}
+        onStartNew={() => handleStartScan(true)}
+        onConfirm={spark.confirmLogin}
+        onCancelSession={spark.cancelLogin}
+      />
+
+      <SparkPlanDrawer
+        open={modal === 'plan'}
+        data={data}
+        busy={spark.busy}
+        onSave={spark.savePlan}
+        onClose={() => setModal(null)}
+      />
+
+      <SparkReceiptsDrawer
+        open={modal === 'receipts'}
+        localDay={data?.local_day}
+        notifications={notifications}
+        onClose={() => setModal(null)}
+        onScrollHistory={() => scrollToSection('spark-history')}
+      />
+
+      <SparkAccountDrawer
+        open={modal === 'account'}
+        user={user}
+        data={data}
+        busy={spark.busy}
+        onClose={() => setModal(null)}
+        onStartScan={() => { void handleStartScan(false) }}
+        onRequestUnbind={() => setModal('unbind')}
+        onDownloadHelper={spark.downloadHelper}
+        onUploadCredentials={spark.uploadCredentials}
+      />
+
+      <SparkAddFriendDialog
+        open={modal === 'add_friend'}
+        busy={spark.busy}
+        onAdd={handleAddFriend}
+        onClose={() => setModal(null)}
+      />
+
+      <SparkDryRunDialog
+        open={modal === 'dry_run'}
+        selectedCount={data?.selected_count || 0}
+        busy={spark.busy}
+        onConfirm={() => { void handleQueue('dry_run') }}
+        onClose={() => setModal(null)}
+      />
+
+      <SparkSendConfirmDialog
+        open={modal === 'send'}
+        pendingSend={data?.pending_send}
+        busy={spark.busy}
+        error={sendError}
+        onConfirm={() => { void handleConfirmSend() }}
+        onClose={handleCloseSendConfirm}
+      />
+
+      <SparkUncertainDialog
+        open={modal === 'uncertain'}
+        delivery={delivery}
+        onClose={() => setModal(null)}
+        onScrollHistory={() => scrollToSection('spark-history')}
+      />
+
+      <SparkUnbindDialog
+        open={modal === 'unbind'}
+        busy={spark.busy}
+        onConfirm={() => { void handleUnbind() }}
+        onClose={() => setModal(null)}
+      />
+
+      {spark.toast && (
+        <div className="spark-toast-host" aria-live="polite" aria-atomic="true">
+          <div className="sp-toast">
+            <span className="sp-dot" data-tone="ink" aria-hidden="true" />
+            <span>{spark.toast}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -4,22 +4,24 @@ import { getMySettings, updateMyProfile } from '../../api/users.js'
 import { IMAGE_ACCEPT, useStudioUpload } from '../../data/useStudioUpload.js'
 import { PublicImage } from '../../media/PublicImage.jsx'
 import { StudioImage } from '../../media/StudioImage.jsx'
-import { InkArrow } from '../../ui/InkArrow.jsx'
-import { InkDropSticker, State } from '../../ui/Primitives.jsx'
-import { StudioInkMark } from '../../ui/StudioInkMarks.jsx'
+import { FolioMark } from '../../ui/FolioMark.jsx'
+import { State } from '../../ui/Primitives.jsx'
+import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
+import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
 import '../../styles/studio-manage.css'
 
-function AvatarPreview({ media, nickname }) {
+function AvatarPrint({ media, nickname, className = 'studio-profile-avatar' }) {
   if (!media) {
     return (
-      <div className="studio-profile-avatar is-empty" aria-label="暂未设置头像">
-        <InkDropSticker className="studio-profile-avatar-drop" tilt="-5deg" dotColor="#0085FC" />
+      <div className={`${className} is-monogram`} role="img" aria-label="暂未设置头像">
+        <span className="studio-monogram-cn">映墨</span>
+        <span className="studio-monogram-en" lang="en">Ex Libris</span>
       </div>
     )
   }
   const hasManage = Boolean(media.manage_display_path || media.manage_thumbnail_path)
   return (
-    <div className="studio-profile-avatar">
+    <div className={`lp-print-frame ${className}`}>
       {hasManage
         ? <StudioImage media={media} alt={`${nickname || '作者'}的头像`} className="studio-profile-avatar-img" />
         : <PublicImage media={media} eager alt={`${nickname || '作者'}的头像`} className="studio-profile-avatar-img" />}
@@ -29,6 +31,7 @@ function AvatarPreview({ media, nickname }) {
 
 export default function StudioProfilePage() {
   const uploader = useStudioUpload()
+  const titleRef = useRef(null)
   const fileInput = useRef(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -135,7 +138,7 @@ export default function StudioProfilePage() {
       }
       const { data } = await updateMyProfile(payload)
       syncFromServer(data)
-      setNotice('作者资料已更新，关于页与派生头像会立刻同步。')
+      setNotice('已保存。')
     } catch (error) {
       setSaveError(error.message || '暂时无法保存资料，请重试。')
     } finally {
@@ -145,123 +148,160 @@ export default function StudioProfilePage() {
 
   return (
     <main className="ps-container studio-page studio-manage-page" id="main" tabIndex={-1}>
-      <header className="studio-list-heading settle">
-        <h1>作者资料</h1>
-        <InkDropSticker />
-      </header>
+      <header className="studio-masthead">
+        <div className="studio-masthead-copy">
+          <h1 ref={titleRef} tabIndex={-1} className="studio-masthead-title">
+            <span>作者资料</span>
+            <span className="editorial-italic-accent" lang="en">Author Profile</span>
+          </h1>
+          <p className="studio-masthead-sub">
+            昵称、简介和头像会显示在「关于」页。
+          </p>
+        </div>
 
-      <div className="ps-rule-head studio-manage-bar">
-        <p className="ps-muted">这里的昵称、简介与头像会展示给已登录读者的「关于」页。</p>
-        <Link className="wood-tool-btn wood-save-btn" to="/about" target="_blank" rel="noopener">
+        <Link className="lp-btn" to="/about" target="_blank" rel="noopener">
+          <StudioEditorMark name="article" size={14} />
           <span>预览关于页</span>
-          <InkArrow direction="up-right" size={14} />
+          <StudioEditorMark name="upRight" size={13} />
         </Link>
-      </div>
+      </header>
 
       {loading && <p className="ps-muted studio-manage-status" role="status">正在读取作者资料…</p>}
 
       {!loading && loadError && (
         <div className="studio-manage-status">
-          <State kind="error">{loadError}</State>
-          <button type="button" className="wood-tool-btn wood-save-btn" onClick={() => setAttempt((v) => v + 1)}>
-            重试
-          </button>
+          <StudioEmptyState
+            tone="error"
+            title="作者资料没加载出来"
+            description="网络好像断了，稍后再试。"
+            hint={loadError}
+            actions={(
+              <button type="button" className="lp-btn" onClick={() => setAttempt((v) => v + 1)}>
+                再试一次
+              </button>
+            )}
+          />
         </div>
       )}
 
       {!loading && !loadError && savedProfile && (
-        <form className="studio-profile-form" onSubmit={handleSubmit}>
-          <fieldset className="studio-profile-fieldset" disabled={saving}>
-            <section className="studio-profile-avatar-row" aria-label="作者头像">
-              <AvatarPreview media={avatarMedia} nickname={trimmedNickname} />
-              <div className="studio-profile-avatar-controls">
-                <p className="studio-profile-avatar-title">头像</p>
-                <p className="ps-muted">上传后自动生成去 EXIF 的 WebP 展示图；更换或清除后旧头像对读者立刻失效。</p>
-                <div className="studio-profile-avatar-actions">
-                  <button
-                    type="button"
-                    className="wood-tool-btn"
-                    disabled={busy}
-                    onClick={() => fileInput.current?.click()}
-                  >
-                    <StudioInkMark name="image" size={19} />
-                    <span>{avatarMedia ? '更换头像' : '上传头像'}</span>
-                  </button>
-                  {avatarMedia && (
+        <div className="studio-profile-split">
+          <form className="studio-profile-form" onSubmit={handleSubmit}>
+            <fieldset className="studio-profile-fieldset" disabled={saving}>
+              <section className="studio-profile-avatar-row" aria-label="作者头像">
+                <AvatarPrint media={avatarMedia} nickname={trimmedNickname} />
+                <div className="studio-profile-avatar-controls">
+                  <p className="studio-profile-avatar-title">派生头像</p>
+                  <p className="ps-muted">上传后会去掉拍摄信息。换掉或清除后，旧头像马上不再显示。</p>
+                  <div className="studio-profile-avatar-actions">
                     <button
                       type="button"
-                      className="wood-tool-btn wood-save-btn wood-tool-btn--danger"
+                      className="lp-btn is-sm"
                       disabled={busy}
-                      onClick={clearAvatar}
+                      onClick={() => fileInput.current?.click()}
                     >
-                      清除头像
+                      <StudioEditorMark name="image" size={14} />
+                      <span>{avatarMedia ? '更换头像' : '上传头像'}</span>
                     </button>
+                    {avatarMedia && (
+                      <button
+                        type="button"
+                        className="lp-btn is-sm is-danger"
+                        disabled={busy}
+                        onClick={clearAvatar}
+                      >
+                        清除头像
+                      </button>
+                    )}
+                    <input ref={fileInput} type="file" hidden accept={IMAGE_ACCEPT} onChange={handleAvatarSelect} />
+                  </div>
+                  {uploader.progress?.target === 'avatar' && (
+                    <p className="ps-muted" role="status">正在上传头像…</p>
                   )}
-                  <input ref={fileInput} type="file" hidden accept={IMAGE_ACCEPT} onChange={handleAvatarSelect} />
+                  {uploader.error && <State kind="error">{uploader.error}</State>}
                 </div>
-                {uploader.progress?.target === 'avatar' && (
-                  <p className="ps-muted" role="status">正在上传头像…</p>
-                )}
-                {uploader.error && <State kind="error">{uploader.error}</State>}
-              </div>
-            </section>
+              </section>
 
-            <label className="studio-setting-field">
-              <span>昵称（1–50 字）</span>
-              <input
-                name="nickname"
-                maxLength={50}
-                required
-                value={nickname}
-                onChange={(event) => {
-                  setNickname(event.target.value)
-                  setSaveError('')
-                  setNotice('')
-                }}
-              />
-            </label>
+              <label className="studio-setting-field">
+                <span className="studio-field-head">
+                  <span>昵称（1–50 字）</span>
+                  <span className="studio-field-counter">{nickname.length} / 50</span>
+                </span>
+                <input
+                  name="nickname"
+                  maxLength={50}
+                  required
+                  value={nickname}
+                  onChange={(event) => {
+                    setNickname(event.target.value)
+                    setSaveError('')
+                    setNotice('')
+                  }}
+                />
+              </label>
 
-            <label className="studio-setting-field">
-              <span>个人简介（选填，最多 500 字）</span>
-              <textarea
-                name="bio"
-                rows={5}
-                maxLength={500}
-                placeholder="介绍一下自己、正在研究的方向，或者写这个博客的缘由。"
-                value={bio}
-                onChange={(event) => {
-                  setBio(event.target.value)
-                  setSaveError('')
-                  setNotice('')
-                }}
-              />
-              <small className="studio-field-counter ps-muted">{bio.length} / 500</small>
-            </label>
-          </fieldset>
+              <label className="studio-setting-field">
+                <span className="studio-field-head">
+                  <span>个人简介（选填，最多 500 字）</span>
+                  <span className="studio-field-counter">{bio.length} / 500</span>
+                </span>
+                <textarea
+                  name="bio"
+                  rows={5}
+                  maxLength={500}
+                  placeholder="随便写几句。"
+                  value={bio}
+                  onChange={(event) => {
+                    setBio(event.target.value)
+                    setSaveError('')
+                    setNotice('')
+                  }}
+                />
+              </label>
+            </fieldset>
 
-          {saveError && <State kind="error">{saveError}</State>}
-          {notice && <State kind="ok">{notice}</State>}
+            {saveError && <State kind="error">{saveError}</State>}
+            {notice && <State kind="ok">{notice}</State>}
 
-          <div className="studio-profile-submit">
-            <button type="submit" className="wood-cta" disabled={busy || !dirty}>
-              <span>{saving ? '正在保存…' : '保存资料'}</span>
-              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
-            </button>
-            {dirty && !saving && (
-              <button
-                type="button"
-                className="wood-tool-btn wood-save-btn"
-                onClick={() => {
-                  syncFromServer(savedProfile)
-                  setSaveError('')
-                  setNotice('')
-                }}
-              >
-                还原修改
+            <div className="studio-profile-submit">
+              {dirty && !saving && (
+                <button
+                  type="button"
+                  className="lp-btn"
+                  onClick={() => {
+                    syncFromServer(savedProfile)
+                    setSaveError('')
+                    setNotice('')
+                  }}
+                >
+                  还原修改
+                </button>
+              )}
+              <button type="submit" className="lp-cta" disabled={busy || !dirty}>
+                <span>{saving ? '正在保存…' : '保存资料'}</span>
+                <StudioEditorMark name="right" size={14} />
               </button>
-            )}
-          </div>
-        </form>
+            </div>
+          </form>
+
+          <aside className="studio-profile-preview" aria-label="关于页实时扉页预览">
+            <span className="studio-profile-preview-eyebrow" lang="en">ABOUT · 实时扉页预览</span>
+            <AvatarPrint media={avatarMedia} nickname={trimmedNickname} className="studio-profile-preview-photo" />
+            <div className="studio-profile-preview-body">
+              <div className="studio-profile-preview-name">
+                <h2>{trimmedNickname || '未署名作者'}</h2>
+                <span className="lp-stamp">作者</span>
+              </div>
+              <p className="studio-profile-preview-bio">
+                {trimmedBio || '还没写简介。写了会显示在「关于」页。'}
+              </p>
+            </div>
+            <footer className="studio-profile-preview-foot" aria-hidden="true">
+              <span>映墨</span>
+              <FolioMark className="lp-folio-mark" />
+            </footer>
+          </aside>
+        </div>
       )}
     </main>
   )

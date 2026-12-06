@@ -1,12 +1,13 @@
 from io import BytesIO
 
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 
 from app.access import can_read_post, readable_post_predicate
 from app.common.auth import is_author
 from app.extensions import db
 from app.models import ArticleSlug, Media, MediaKind, Post, PostType
+from app.models.media import NOTEBOOK_IMAGE_PREFIX
 from app.posts.browsing import serialize_browse_post
 from app.storage import get_storage
 
@@ -88,7 +89,11 @@ def public_post_images():
 
 
 def public_album_images():
-    return public_post_images().where(Media.is_illustration.is_(False))
+    # 相册只收实拍照片：排除标记为插画的媒体，也排除 Notebook 导入器自动提取的图表附件（D-071）。
+    return public_post_images().where(
+        Media.is_illustration.is_(False),
+        func.coalesce(Media.original_filename, "").notlike(f"{NOTEBOOK_IMAGE_PREFIX}%"),
+    )
 
 
 def is_current_author_avatar(media):

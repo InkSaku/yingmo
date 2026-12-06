@@ -1,9 +1,11 @@
-import { createElement, Fragment } from 'react'
-import { Link } from 'react-router-dom'
+import { cloneElement, createElement, Fragment } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { PublicImage, publicImageAspectRatio, publicImagePath } from '../media/PublicImage.jsx'
 import { GalleryPhoto } from '../media/PhotoGallery.jsx'
 import { CodeBlock } from './CodeBlock.jsx'
 import { MathExpression } from './MathExpression.jsx'
+import { MermaidDiagram } from './MermaidDiagram.jsx'
+import { scrollArticleContent } from './scrollArticleContent.js'
 import '../styles/content.css'
 
 // 属性按后端 common/markdown.py 的安全 HTML 契约映射。
@@ -16,8 +18,14 @@ const ATTRIBUTES = {
 const TABLE_STRUCTURE = new Set(['table', 'thead', 'tbody', 'tr'])
 const EMPTY_MEDIA = []
 
+function FragmentLink({ href, ...props }) {
+  const { pathname, search, state } = useLocation()
+  if (!state?.readingList) return <a href={href} {...props} />
+  return <Link to={{ pathname, search, hash: href }} state={state} {...props} />
+}
+
 function renderLink({ key, href, ...props }, children) {
-  if (href?.startsWith('#')) return <a key={key} href={href} {...props}>{children}</a>
+  if (href?.startsWith('#')) return <FragmentLink key={key} href={href} {...props}>{children}</FragmentLink>
 
   if (!href) return <Fragment key={key}>{children}</Fragment>
   let url
@@ -31,6 +39,9 @@ function renderLink({ key, href, ...props }, children) {
   }
   if (url.origin !== window.location.origin) {
     return <a key={key} href={href} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>
+  }
+  if (url.hash && url.pathname === window.location.pathname && url.search === window.location.search) {
+    return <FragmentLink key={key} href={url.hash} {...props}>{children}</FragmentLink>
   }
   if (url.pathname.startsWith('/posts/') || /^\/notes(?:\/\d+)?\/?$/.test(url.pathname)) {
     return <Link key={key} to={`${url.pathname}${url.search}${url.hash}`} {...props}>{children}</Link>
@@ -49,7 +60,31 @@ function photoParagraph(node) {
   return child.localName === 'img' ? child : null
 }
 
-function renderImage(node, key, { mediaById, photos, imageComponent }, standalone = false) {
+function isPhotograph(media) {
+  return Boolean(publicImagePath(media) && !media.is_illustration && !media.is_notebook_diagram)
+}
+
+function plateNumber(number) {
+  return String(number).padStart(2, '0')
+}
+
+export function ArticlePhotoCaption({ media, plate, total }) {
+  const caption = media.caption || (plate && total > 1 ? media.alt_text : null)
+  const numbered = plate && total > 1
+  if (!caption && !numbered) return null
+  return (
+    <figcaption className="article-photo-caption" data-numbered={numbered || undefined}>
+      {numbered && (
+        <span className="article-photo-number" aria-label={`第 ${plate} 张，共 ${total} 张`}>
+          {plateNumber(plate)}<span>/</span>{plateNumber(total)}
+        </span>
+      )}
+      {caption && <span>{caption}</span>}
+    </figcaption>
+  )
+}
+
+function renderImage(node, key, { mediaById, photos, imageComponent, article }, standalone = false) {
   const media = mediaById.get(mediaId(node))
   if (!media) return null
 
@@ -59,12 +94,14 @@ function renderImage(node, key, { mediaById, photos, imageComponent }, standalon
   const Photo = imageComponent || (canOpen ? GalleryPhoto : PublicImage)
   if (!standalone) return <Photo key={key} media={media} alt={alt} className="content-inline-image" />
 
+  const plate = article?.plates.get(node)
   return (
     <figure key={key} className="content-photo" data-size={media.display_size} data-align={media.alignment}
-      data-portrait={media.height > media.width || undefined}
+      data-portrait={media.height > media.width || undefined} data-article-plate={plate}
       style={{ '--ps-photo-ratio': publicImageAspectRatio(media) ?? 4 / 3 }}>
       <Photo media={media} alt={alt} />
-      {media.caption && <figcaption>{media.caption}</figcaption>}
+      {article ? <ArticlePhotoCaption media={media} plate={plate} total={article.total} />
+        : media.caption && <figcaption>{media.caption}</figcaption>}
     </figure>
   )
 }
@@ -81,12 +118,16 @@ function renderNode(node, key, context, parentTag) {
   if (tag === 'pre') {
     const code = node.firstElementChild
     const language = /^language-([-\w+.]+)$/i.exec(code?.getAttribute('class') ?? '')?.[1].toLowerCase()
-    return <CodeBlock key={key} code={node.textContent} language={language} />
+    if (language === 'mermaid') {
+      if (context.renderDiagram) return context.renderDiagram(code.textContent, context.diagramIndex++, key)
+      return <MermaidDiagram key={key} source={code.textContent} article={context.paperCode} />
+    }
+    return <CodeBlock key={key} code={node.textContent} language={language} article={context.paperCode} />
   }
   const math = node.getAttribute('data-math')
   if (math !== null && ((tag === 'span' && node.classList.contains('math-inline'))
     || (tag === 'div' && node.classList.contains('math-block')))) {
-    return <MathExpression key={key} expression={math} displayMode={tag === 'div'} />
+    return <MathExpression key={key} expression={math} displayMode={tag === 'div'} articleLayout={Boolean(context.article)} />
   }
 
   const props = { key }
@@ -96,13 +137,38 @@ function renderNode(node, key, context, parentTag) {
   const children = node.hasChildNodes() ? renderChildren(node, key, context) : undefined
   if (tag === 'a') return renderLink(props, children)
   if (tag === 'table') {
-    return <div key={key} className="content-table" tabIndex={0} role="region" aria-label="表格">{createElement(tag, props, children)}</div>
+    return (
+      <div key={key} className="content-table" tabIndex={0} role="region" aria-label="表格"
+        onKeyDown={context.article ? scrollArticleContent : undefined}>
+        {createElement(tag, props, children)}
+      </div>
+    )
   }
   if (/^h[1-6]$/.test(tag) && props.id) props.tabIndex = -1
+  if (tag === 'h2' && context.article && children) {
+    const index = children.findIndex((child) => typeof child === 'string' && child.trim())
+    const number = /^(\s*)(\d{1,2})(?:\.\s+|、\s*)/.exec(children[index])
+    if (number) {
+      children[index] = children[index].slice(number[0].length)
+      return createElement(tag, { ...props, className: 'article-numbered-section' },
+        <span className="article-section-no" aria-hidden="true">{plateNumber(number[2])}<span>/</span></span>,
+        <span>{children}</span>,
+      )
+    }
+  }
   return createElement(tag, props, children)
 }
 
 const headingText = (text) => text.normalize('NFC').replace(/\s+/g, ' ').trim()
+
+function photoStop(article, figures) {
+  const first = figures[0].props['data-article-plate']
+  const last = figures.at(-1).props['data-article-plate']
+  const id = `article/photos-${first}`
+  const range = first === last ? plateNumber(first) : `${plateNumber(first)}–${plateNumber(last)}`
+  article.stops.push({ id, label: `照片 ${range}`, level: 2 })
+  return { id, tabIndex: -1 }
+}
 
 function renderChildren(parent, prefix, context, repeatedTitle = null) {
   const children = []
@@ -110,19 +176,22 @@ function renderChildren(parent, prefix, context, repeatedTitle = null) {
 
   function flushPhotos() {
     if (!figures.length) return
-    if (figures.length === 1) children.push(figures[0])
-    else {
+    const plates = figures.every((figure) => figure.props['data-article-plate'])
+    const makeStops = plates && context.article?.makeStops
+    if (figures.length === 1) {
+      const [figure] = figures
+      children.push(makeStops ? cloneElement(figure, photoStop(context.article, figures)) : figure)
+    } else {
       const rows = []
       for (let index = 0; index < figures.length; index += 2) {
         const row = figures.slice(index, index + 2)
         const totalRatio = row.reduce((total, figure) => total + figure.props.style['--ps-photo-ratio'], 0)
         // A combined flex-grow below one leaves part of the row unfilled.
         const scale = Math.max(1, 1 / totalRatio)
-        rows.push(
-          <div key={row[0].key} className="content-photo-row" style={{ '--ps-photo-ratio-scale': scale }}>{row}</div>,
-        )
+        const stop = makeStops && index % 4 === 0 ? photoStop(context.article, figures.slice(index, index + 4)) : null
+        rows.push(<div key={row[0].key} className="content-photo-row" style={{ '--ps-photo-ratio-scale': scale }} {...stop}>{row}</div>)
       }
-      children.push(<div className="content-photo-grid" key={`grid-${figures[0].key}`}>{rows}</div>)
+      children.push(<div className="content-photo-grid" data-article-plates={plates || undefined} key={`grid-${figures[0].key}`}>{rows}</div>)
     }
     figures = []
   }
@@ -150,10 +219,13 @@ function renderChildren(parent, prefix, context, repeatedTitle = null) {
   return children
 }
 
-export function renderMarkdown({ html, media = EMPTY_MEDIA, title, cover, imageComponent }) {
+export function renderMarkdown({
+  html, media = EMPTY_MEDIA, title, cover, imageComponent, articleLayout, promoteLead, paperCode = articleLayout, diagramRenderer,
+}) {
   const photos = new Map()
   if (!imageComponent && publicImagePath(cover)) photos.set(cover.id, { media: cover })
-  if (!html) return { content: null, photos: [...photos.values()] }
+  const coverPlate = articleLayout && isPhotograph(cover) ? 1 : undefined
+  if (!html) return { content: null, lead: null, photos: [...photos.values()], coverPlate, plateCount: coverPlate ?? 0, photoStops: [] }
 
   // 模板的内容保持离线，直到 React 渲染允许的节点。
   const template = document.createElement('template')
@@ -169,9 +241,33 @@ export function renderMarkdown({ html, media = EMPTY_MEDIA, title, cover, imageC
   }
 
   const mediaById = new Map(media.map((item) => [Number(item.id), item]))
-  const context = { mediaById, photos, imageComponent }
+  const plates = new Map()
+  let plateCount = coverPlate ?? 0
+  if (articleLayout) {
+    for (const child of template.content.children) {
+      const image = photoParagraph(child)
+      if (image && isPhotograph(mediaById.get(mediaId(image)))) plates.set(image, ++plateCount)
+    }
+  }
+  const photoStops = []
+  const article = articleLayout ? {
+    plates, total: plateCount, stops: photoStops,
+    makeStops: !template.content.querySelector('h2[id], h3[id], h4[id]'),
+  } : null
+  const renderDiagram = diagramRenderer?.(template.content.querySelectorAll('pre > code[class="language-mermaid" i]').length)
+  const context = { mediaById, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0 }
   const first = template.content.firstElementChild
   const repeatedTitle = title && first?.localName === 'h1' && headingText(first.textContent) === headingText(title) ? first : null
+  let lead = null
+  if (promoteLead) {
+    const paragraph = repeatedTitle ? repeatedTitle.nextElementSibling : first
+    // 只有章节前的独立首段可排成卷首导语。链接、媒体与公式仍在原文位置。
+    if (paragraph?.localName === 'p' && paragraph.textContent.trim()
+      && paragraph.textContent.length <= 280 && !paragraph.querySelector('a, img, [id], [data-math]')) {
+      lead = renderNode(paragraph, 'article-opening', context)
+      paragraph.remove()
+    }
+  }
   const content = renderChildren(template.content, 'body', context, repeatedTitle)
-  return { content, photos: [...photos.values()] }
+  return { content, lead, photos: [...photos.values()], coverPlate, plateCount, photoStops }
 }

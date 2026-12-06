@@ -50,6 +50,18 @@ python run.py                 # http://127.0.0.1:8000
 cd api && .venv/bin/pytest
 ```
 
+#### 续火花本地 worker
+
+在 `api/` 激活同一个虚拟环境并升级数据库。Chromium 安装一次即可，worker 在单独的终端运行。
+
+```bash
+python -m playwright install chromium
+python scripts/run_local_spark.py --check
+python scripts/run_local_spark.py
+```
+
+首次自检会将加密密钥写入本地 `api/.env`。已运行的 Flask 进程需重启一次以读取密钥。自检启动空白 Chromium 并检查 SQLite 和密钥。前端联调所需接口见[续火花功能地图](docs/FEATURE-MAP.md#7-续火花d-068)。
+
 ### 前端（Node.js 20+）
 
 ```bash

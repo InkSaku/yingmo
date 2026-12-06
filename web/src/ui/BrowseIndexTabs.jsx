@@ -2,14 +2,15 @@ import { Link } from 'react-router-dom'
 import '../styles/browse.css'
 
 const INDEX_TABS = [
-  { id: 'archive', to: '/archive', label: '按年月' },
-  { id: 'categories', to: '/categories', label: '按分类' },
-  { id: 'tags', to: '/tags', label: '按标签' },
+  { id: 'archive', to: '/archive', label: '年月' },
+  { id: 'categories', to: '/categories', label: '分类' },
+  { id: 'tags', to: '/tags', label: '标签' },
 ]
 
-export function BrowseIndexTabs({ active }) {
+// D-070：三种翻阅方式是三个页面之间的导航，用文字页签，当前页加一道墨线，不再套粗边分段框。
+export function BrowseIndexTabs({ active, className = '' }) {
   return (
-    <nav className="browse-index-tabs" aria-label="切换浏览索引">
+    <nav className={`browse-index-tabs ${className}`.trim()} aria-label="切换翻阅方式">
       {INDEX_TABS.map((tab) => (
         <Link
           key={tab.id}

@@ -1,4 +1,4 @@
-const readingPath = /^\/(?:posts(?:\/[^/]+)?|notes(?:\/[0-9]+)?|album|archive|about|categories(?:\/[^/]+)?|tags(?:\/[^/]+)?|search)\/?$/
+const readingPath = /^\/(?:posts(?:\/[^/]+)?|notes(?:\/[0-9]+)?|album|archive|about|categories(?:\/[^/]+)?|tags(?:\/[^/]+)?|search|tools\/spark)\/?$/
 
 export function readingDestination(search) {
   const next = new URLSearchParams(search).get('next')

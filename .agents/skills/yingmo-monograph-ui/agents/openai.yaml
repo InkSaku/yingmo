@@ -1,0 +1,4 @@
+interface:
+  display_name: "映墨暗房画册"
+  short_description: "映墨第三代开本画册与摄影暗房博客 UI 设计语言：暖白书纸与炭黑夜纸、零彩色强调、清瘦宋体、全出血实拍与纯排印兜底"
+  default_prompt: "使用 $yingmo-monograph-ui（映墨暗房画册）继承并彰显映墨第三代画册与暗房视觉语言：暖白书纸 #FBFAF6 / 炭黑夜纸 #141413、零电光蓝、清瘦 Noto Serif SC 200/300/400 × Instrument Serif、零框留白秩序、真实摄影与无图纯排印兜底；锁视觉 DNA，不预设单页固定布局。"

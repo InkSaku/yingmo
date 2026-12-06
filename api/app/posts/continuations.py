@@ -1,14 +1,16 @@
 """接着写：把系列文章按先后接成一串，同一串统一公开或仅自己可见。"""
+from collections import defaultdict
 from datetime import timezone
 
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, case, or_
 from sqlalchemy.orm import joinedload
 
 from app.access import can_read_post, readable_post_predicate
 from app.common.time import isoformat_utc
 from app.extensions import db
-from app.models import Post, PostContinuation, PostStatus, PostType, PostVisibility
+from app.models import ArticleSlug, Media, Post, PostContinuation, PostStatus, PostType, PostVisibility
 from app.posts.body import plain_excerpt
+from app.posts.browsing import estimate_reading_minutes, public_category
 from app.posts.service import DomainError, current_article_slug, current_article_slugs
 
 READABLE_STATES = (PostStatus.PUBLISHED.value, PostStatus.ARCHIVED.value)
@@ -19,7 +21,7 @@ CANDIDATE_DIRECTIONS = ("earlier", "later")
 def _active_link(post_id):
     return db.session.scalar(
         db.select(PostContinuation)
-        .options(joinedload(PostContinuation.source_post))
+        .options(joinedload(PostContinuation.source_post).joinedload(Post.category))
         .where(PostContinuation.post_id == post_id)
     )
 
@@ -113,6 +115,126 @@ def continuation_previews(posts, actor_id):
     }
 
 
+def continuation_chains(posts, actor_id=None):
+    """列表页装订连载用（D-072）：批量展开每篇所属的可读公开文章接续链（少于两篇不返回）。"""
+    seed_ids = [post.id for post in posts]
+    if not seed_ids:
+        return {}
+    initial_edges = db.session.execute(
+        db.select(PostContinuation.post_id, PostContinuation.source_post_id).where(
+            or_(
+                PostContinuation.post_id.in_(seed_ids),
+                PostContinuation.source_post_id.in_(seed_ids),
+            ),
+        )
+    ).all()
+    if not initial_edges:
+        return {}
+
+    adj = defaultdict(set)
+    seen = set()
+    for post_id, source_id in initial_edges:
+        adj[post_id].add(source_id)
+        adj[source_id].add(post_id)
+        seen.add(post_id)
+        seen.add(source_id)
+
+    frontier = set(seen)
+    while frontier:
+        rows = db.session.execute(
+            db.select(PostContinuation.post_id, PostContinuation.source_post_id).where(
+                or_(
+                    PostContinuation.post_id.in_(frontier),
+                    PostContinuation.source_post_id.in_(frontier),
+                ),
+            )
+        ).all()
+        next_frontier = set()
+        for post_id, source_id in rows:
+            adj[post_id].add(source_id)
+            adj[source_id].add(post_id)
+            if post_id not in seen:
+                seen.add(post_id)
+                next_frontier.add(post_id)
+            if source_id not in seen:
+                seen.add(source_id)
+                next_frontier.add(source_id)
+        frontier = next_frontier
+
+    readable_rows = db.session.execute(
+        db.select(Post, ArticleSlug.slug)
+        .options(joinedload(Post.category))
+        .join(ArticleSlug, ArticleSlug.current_post_id == Post.id)
+        .where(
+            Post.id.in_(seen),
+            Post.post_type == PostType.ARTICLE.value,
+            readable_post_predicate(actor_id, include_archived=(actor_id is not None)),
+        )
+        .order_by(Post.published_at.asc(), Post.id.asc())
+    ).all()
+    readable_by_id = {post.id: (post, slug) for post, slug in readable_rows}
+    if len(readable_by_id) < 2:
+        return {}
+
+    cover_ids = {post.cover_media_id for post, _ in readable_rows if post.cover_media_id is not None}
+    covers = {}
+    if cover_ids:
+        from app.media_memory import public_post_images
+        covers = {
+            photo.id: photo
+            for photo in db.session.scalars(public_post_images().where(Media.id.in_(cover_ids)))
+        }
+
+    seed_set = set(seed_ids)
+    visited = set()
+    result = {}
+    for start_id in seed_ids:
+        if start_id not in adj or start_id in visited:
+            continue
+        stack = [start_id]
+        component = set()
+        while stack:
+            node = stack.pop()
+            if node in visited:
+                continue
+            visited.add(node)
+            component.add(node)
+            stack.extend(adj[node] - visited)
+
+        members = [
+            readable_by_id[post.id]
+            for post, _ in readable_rows
+            if post.id in component
+        ]
+        if len(members) < 2:
+            continue
+        serialized = [
+            {
+                "id": item.id,
+                "title": item.title,
+                "slug": item_slug,
+                "url": f"/posts/{item_slug}",
+                "published_at": isoformat_utc(item.published_at),
+                "reading_minutes": estimate_reading_minutes(item.body),
+                "category": public_category(item),
+                "cover_media": (
+                    covers[item.cover_media_id].public_image_dict()
+                    if item.cover_media_id in covers and covers[item.cover_media_id].bound_id == item.id
+                    else None
+                ),
+            }
+            for item, item_slug in members
+        ]
+        series_payload = {
+            "id": members[0][0].id,
+            "members": serialized,
+        }
+        for item, _ in members:
+            if item.id in seed_set:
+                result[item.id] = series_payload
+    return result
+
+
 def _later_posts(post, actor_id):
     seen = {post.id}
     frontier = {post.id}
@@ -156,15 +278,61 @@ def can_manage_continuations(post, actor_id):
     )
 
 
+def _chain_posts(post, actor_id):
+    """按发布先后返回同一接续链里当前用户可读的全部文章（少于两篇返回空列表）。"""
+    ids = chain_post_ids(post.id)
+    if len(ids) < 2:
+        return []
+    posts = db.session.scalars(
+        db.select(Post).where(
+            Post.id.in_(ids),
+            readable_post_predicate(actor_id, include_archived=(actor_id is not None)),
+        ).order_by(Post.published_at.asc(), Post.id.asc())
+    ).all()
+    return posts if len(posts) >= 2 else []
+
+
+def _source_real_photo(source):
+    """取原帖首张可读实拍（封面优先，沿用相册口径，排除插画、Notebook 图表与未公开媒体）。"""
+    from app.media_memory import public_album_images
+
+    stmt = (
+        public_album_images()
+        .where(Post.id == source.id)
+        .order_by(
+            case((Media.id == Post.cover_media_id, 0), else_=1),
+            Media.id.asc(),
+        )
+        .limit(1)
+    )
+    row = db.session.execute(stmt).first()
+    return row[0].public_image_dict() if row else None
+
+
+def source_card_preview(source, actor_id, *, slug=None):
+    """正文下方原帖预览卡数据：在基础预览上补充启用分类、阅读时长与可读实拍图。"""
+    preview = post_preview(source, actor_id, slug=slug)
+    if preview["state"] != "available":
+        return preview
+    return {
+        **preview,
+        "category": public_category(source),
+        "reading_minutes": estimate_reading_minutes(source.body),
+        "photo": _source_real_photo(source),
+    }
+
+
 def continuation_detail(post, actor_id):
     link = _active_link(post.id)
     later = _later_posts(post, actor_id)
-    later_slugs = current_article_slugs([
-        item.id for item in later if item.post_type == PostType.ARTICLE.value
+    chain = _chain_posts(post, actor_id)
+    slugs = current_article_slugs([
+        item.id for item in (*later, *chain) if item.post_type == PostType.ARTICLE.value
     ])
     return {
-        "source": post_preview(link.source_post, actor_id) if link else None,
-        "later": [post_reference(item, slug=later_slugs.get(item.id)) for item in later],
+        "source": source_card_preview(link.source_post, actor_id) if link else None,
+        "later": [post_reference(item, slug=slugs.get(item.id)) for item in later],
+        "chain": [post_reference(item, slug=slugs.get(item.id)) for item in chain],
         "can_continue": can_continue(post, actor_id),
     }
 
@@ -183,7 +351,7 @@ def continuation_management(post):
     return {
         "is_continuation": link is not None,
         "can_continue": can_continue(post, post.author_id),
-        "source": post_preview(link.source_post, post.author_id) if link else None,
+        "source": source_card_preview(link.source_post, post.author_id) if link else None,
         "later": [post_reference(item, slug=slugs.get(item.id)) for item in later],
         "chain_visibility": (
             PostVisibility.PUBLIC.value
@@ -315,9 +483,9 @@ def prepare_continuation_publish(post, *, confirm_widen=False):
         _set_visibility(item, PostVisibility.PUBLIC.value)
 
 
-def set_chain_visibility(post, actor_id, visibility):
+def set_chain_visibility(post, actor_id, visibility, *, include_current=True, confirm_widen=True):
     """整串一起改可见范围；调用方已按 ID 升序锁住整串。"""
-    if visibility not in {PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value}:
+    if visibility not in (PostVisibility.PUBLIC.value, PostVisibility.PRIVATE.value):
         raise DomainError("VALIDATION_ERROR", "visibility 仅支持 public/private。", 422)
     ids = chain_post_ids(post.id)
     if len(ids) < 2:
@@ -327,7 +495,19 @@ def set_chain_visibility(post, actor_id, visibility):
     ).all()
     if any(item.author_id != actor_id for item in members):
         raise DomainError("PERMISSION_DENIED", "无法修改不属于自己的文章。", 403)
-    return sum(1 for item in members if _set_visibility(item, visibility))
+    if visibility == PostVisibility.PUBLIC.value and not confirm_widen:
+        private = [item for item in members if item.status in READABLE_STATES and item.visibility == PostVisibility.PRIVATE.value]
+        if private:
+            slugs = current_article_slugs([item.id for item in private])
+            raise DomainError(
+                "CONTINUATION_WIDEN_CONFIRM",
+                "保存后，以下文章会一起改为公开。请在发布设置确认。",
+                409,
+                details={"posts": [_chain_label(item, slug=slugs.get(item.id)) for item in private]},
+            )
+    return sum(
+        1 for item in members if (include_current or item.id != post.id) and _set_visibility(item, visibility)
+    )
 
 
 def discard_draft_link(post_id):

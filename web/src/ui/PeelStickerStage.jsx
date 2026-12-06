@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
+import { FolioMark } from './FolioMark.jsx'
 import { createPeelStickerEngine } from './peelStickerEngine.js'
 
-const STICKERS = [
+const FACES = [
   { id: 'avatar', label: '头像' },
-  { id: 'ink', label: '墨滴' },
-  { id: 'nib', label: '笔尖' },
-  { id: 'camera', label: '相机' },
+  { id: 'exlibris', label: '藏书票' },
+  { id: 'plate', label: '照片' },
 ]
 
 const FINISHES = [
   { id: 1, label: '素纸' },
-  { id: 5, label: '版画网点' },
-  { id: 3, label: '棱镜镭射' },
-  { id: 4, label: '液态水波' },
-  { id: 2, label: '细闪' },
+  { id: 2, label: '网点' },
+  { id: 3, label: '相纸' },
 ]
 
 function detectDarkTheme() {
@@ -23,17 +21,16 @@ function detectDarkTheme() {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
 }
 
-export function PeelStickerStage({ avatarSrc }) {
+export function PeelStickerStage({ avatarSrc, plateSrc, plateLabel, plateDate }) {
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const underlayRef = useRef(null)
   const engineRef = useRef(null)
 
-  const [sticker, setSticker] = useState('avatar')
-  const [finish, setFinish] = useState(5)
+  const [face, setFace] = useState('avatar')
+  const [finish, setFinish] = useState(1)
   const [peeled, setPeeled] = useState(false)
 
-  // 初始化 WebGL 2 引擎、ResizeObserver、离屏暂停与主题同步
   useEffect(() => {
     const stage = stageRef.current
     const canvas = canvasRef.current
@@ -41,8 +38,8 @@ export function PeelStickerStage({ avatarSrc }) {
 
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     const engine = createPeelStickerEngine(canvas, {
-      initialSticker: 'avatar',
-      initialMode: 5,
+      initialFace: 'avatar',
+      initialMode: 1,
       initialDark: detectDarkTheme(),
       reducedMotion: reduced,
       onPeelProgress(reveal) {
@@ -82,7 +79,13 @@ export function PeelStickerStage({ avatarSrc }) {
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
     mq?.addEventListener?.('change', syncTheme)
 
+    let fontsAlive = true
+    document.fonts?.ready?.then(() => {
+      if (fontsAlive) engine.rebuildFonts()
+    })
+
     return () => {
+      fontsAlive = false
       ro?.disconnect()
       io?.disconnect()
       mo.disconnect()
@@ -92,7 +95,6 @@ export function PeelStickerStage({ avatarSrc }) {
     }
   }, [])
 
-  // 加载专属头像位图喂给贴纸引擎（同时支持本地打包资产与后端认证 Blob URL）
   useEffect(() => {
     if (!avatarSrc) {
       engineRef.current?.setAvatarImage(null)
@@ -113,10 +115,30 @@ export function PeelStickerStage({ avatarSrc }) {
     }
   }, [avatarSrc])
 
-  function handleSelectSticker(next) {
-    setSticker(next)
+  useEffect(() => {
+    if (!plateSrc) {
+      engineRef.current?.setPlateAsset({ img: null, label: plateLabel, dateText: plateDate })
+      return undefined
+    }
+    let alive = true
+    const img = new Image()
+    img.decoding = 'async'
+    img.onload = () => {
+      if (alive) engineRef.current?.setPlateAsset({ img, label: plateLabel, dateText: plateDate })
+    }
+    img.onerror = () => {
+      if (alive) engineRef.current?.setPlateAsset({ img: null, label: plateLabel, dateText: plateDate })
+    }
+    img.src = plateSrc
+    return () => {
+      alive = false
+    }
+  }, [plateSrc, plateLabel, plateDate])
+
+  function handleSelectFace(next) {
+    setFace(next)
     setPeeled(false)
-    engineRef.current?.setSticker(next)
+    engineRef.current?.setFace(next)
   }
 
   function handleSelectFinish(next) {
@@ -130,66 +152,77 @@ export function PeelStickerStage({ avatarSrc }) {
   }
 
   return (
-    <div className="about-sticker-stage-wrap">
-      <div className="about-sticker-stage" ref={stageRef}>
-        <div className="about-sticker-underlay" ref={underlayRef} aria-hidden={!peeled}>
+    <div className="about-print-shell">
+      <div className="about-print-stage" ref={stageRef}>
+        <div className="about-print-underlay" ref={underlayRef} aria-hidden={!peeled}>
           <span className="about-underlay-eyebrow" lang="en">Ex Libris · Yingmo</span>
           <p className="about-underlay-quote">
-            拍下来，拆开看，
+            想看就看，
             <br />
-            再老老实实写清楚。
+            不看也没关系。
           </p>
-          <span className="about-underlay-meta" lang="en">NO. 01 · HANGZHOU · UTC+8</span>
+          <span className="about-underlay-meta">
+            <span lang="en">NO. 01 · UTC+8</span>
+            <FolioMark className="about-underlay-mark" />
+          </span>
         </div>
 
         <canvas
           ref={canvasRef}
-          className="about-peel-canvas"
+          className="about-print-canvas"
           role="img"
-          aria-label="可拖拽掀角的映墨模切藏书票贴纸"
+          aria-label="可以掀开一角的藏书票"
         />
       </div>
 
-      <div className="about-sticker-hint-row">
-        <p className="about-sticker-hint">拖住边缘掀开看看纸底彩蛋 · 双击定格</p>
+      <p className="about-print-hint">
+        <span className="about-hint-fine">拖动边角可以掀开 · 双击固定</span>
+        <span className="about-hint-coarse">轻点或横划可以掀开</span>
+      </p>
+
+      <div className="about-print-controls" role="group" aria-label="切换样式">
+        <div className="about-controls-row">
+          <div className="about-control-group" role="group" aria-label="选择票面">
+            {FACES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="about-tab-btn"
+                aria-pressed={face === item.id}
+                onClick={() => handleSelectFace(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <span className="about-control-sep" aria-hidden="true">/</span>
+
+          <div className="about-control-group" role="group" aria-label="选择纸面">
+            {FINISHES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="about-tab-btn"
+                aria-pressed={finish === item.id}
+                onClick={() => handleSelectFinish(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <span className="about-control-sep about-control-sep--mobile-hide" aria-hidden="true">/</span>
+
         <button
           type="button"
           className="about-peek-btn"
           aria-pressed={peeled}
           onClick={handleTogglePeek}
         >
-          {peeled ? '合回贴纸' : '掀开一角'}
+          {peeled ? '合回相纸' : '掀开一角'}
         </button>
-      </div>
-
-      <div className="about-sticker-controls">
-        <div className="wood-seg about-sticker-seg" role="group" aria-label="选择映墨贴纸">
-          {STICKERS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="wood-seg-btn"
-              aria-pressed={sticker === item.id}
-              onClick={() => handleSelectSticker(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="about-finish-strip" role="group" aria-label="选择贴纸表面质感">
-          {FINISHES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="about-finish-btn"
-              aria-pressed={finish === item.id}
-              onClick={() => handleSelectFinish(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
       </div>
     </div>
   )

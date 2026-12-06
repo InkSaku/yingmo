@@ -1,24 +1,54 @@
-import { useRef } from 'react'
+import '@fontsource/noto-serif-sc/300.css'
+import { useLayoutEffect } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { useSettle } from '../../motion/usePaperMotion.js'
-import { useAuth } from './use-auth.js'
-import { accountPage, readingDestination } from './reading-return.js'
-import { InkArrow } from '../../ui/InkArrow.jsx'
+import { LoadingReflection } from '../../ui/LoadingReflection.jsx'
+import { StatusArt } from '../../ui/StatusArt.jsx'
+import { blockedArt } from '../../ui/statusArt/blocked.js'
+import { disconnectedArt } from '../../ui/statusArt/disconnected.js'
+import { restoreFocusFrom } from '../readingPosition.js'
 import { Header } from '../Shell.jsx'
+import { accountPage, readingDestination } from './reading-return.js'
+import { useAuth } from './use-auth.js'
+import '../../styles/status-pages.css'
 
-function PaperStatus({ eyebrow, title, body, actions, navigation = false, immediate = false }) {
-  const root = useRef(null)
-  useSettle(root)
+function SessionLoading() {
   return (
-    <div className={`paper${immediate ? ' is-ready' : ''}`} ref={root}>
-      <Header navigation={navigation} />
-      <main className="ps-container status-page status-page--centered" id="main">
-        <div className={`status-card${immediate ? '' : ' ps-fade-up'}`}>
-          {eyebrow && <p className="ps-eyebrow status-card__eyebrow">{eyebrow}</p>}
-          <h1 className="status-card__title">{title}</h1>
-          {body && <p className="ps-body ps-muted status-card__body">{body}</p>}
-          {actions && <div className="status-card__actions">{actions}</div>}
+    <div className="paper status-shell is-ready">
+      <Header />
+      <main className="status-loading-main" id="main">
+        <div className="status-loading" role="status" aria-live="polite">
+          <LoadingReflection />
+          <p className="status-loading-wordmark">映墨</p>
+          <span className="status-loading-rule" aria-hidden="true" />
+          <p className="status-loading-note">稍等…</p>
         </div>
+      </main>
+    </div>
+  )
+}
+
+function StudioReaderBlocked() {
+  return (
+    <div className="paper status-shell">
+      <Header navigation />
+      <main className="status-spread-main" id="main" tabIndex={-1}>
+        <section className="status-spread" aria-labelledby="studio-blocked-title">
+          <div className="status-art-col">
+            <StatusArt art={blockedArt} />
+          </div>
+          <div className="status-copy-col">
+            <p className="status-kicker">/studio</p>
+            <h1 id="studio-blocked-title" className="status-heading">后台只有作者能进</h1>
+            <p className="status-desc">你登录的是读者账号。文章、随记和相册都可以看。</p>
+            <div className="status-actions">
+              <Link className="status-btn-solid" to="/posts">
+                <span>返回文章</span>
+                <span className="status-btn-arrow" aria-hidden="true">→</span>
+              </Link>
+              <Link className="status-btn-hairline" to="/album">看相册</Link>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   )
@@ -26,25 +56,59 @@ function PaperStatus({ eyebrow, title, body, actions, navigation = false, immedi
 
 function SessionStatus({ failed }) {
   const { error, retry } = useAuth()
+
   if (!failed) {
-    return <PaperStatus immediate eyebrow="映墨" title="正在打开映墨…" body="正在确认你的登录状态。" />
+    return <SessionLoading />
   }
   return (
-    <PaperStatus
-      eyebrow="连接状态"
-      title="暂时无法连接映墨"
-      body={error?.message || '服务器暂时没有回应，请稍后再试一次。'}
-      actions={(
-        <>
-          <button type="button" className="wood-cta" onClick={retry}>
-            <span>重试</span>
-            <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
-          </button>
-          <Link className="status-link" to="/">返回首页</Link>
-        </>
-      )}
-    />
+    <div className="paper status-shell">
+      <Header />
+      <main className="status-spread-main" id="main" tabIndex={-1}>
+        <section className="status-spread" aria-labelledby="session-error-title">
+          <div className="status-art-col">
+            <StatusArt art={disconnectedArt} />
+          </div>
+          <div className="status-copy-col">
+            <p className="status-kicker status-kicker--error">连接中断</p>
+            <h1 id="session-error-title" className="status-heading">连不上</h1>
+            <p className="status-desc">网络好像断了，稍后再试。</p>
+            <p className="status-hint">{error?.message || '服务器没有回应。'}</p>
+            <div className="status-actions">
+              <button type="button" className="status-btn-solid" data-session-retry onClick={retry}>
+                <span>重试</span>
+                <span className="status-btn-arrow" aria-hidden="true">→</span>
+              </button>
+              <Link className="status-link" to="/">返回首页</Link>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
   )
+}
+
+export function SessionRecoveryFocus() {
+  const { status, retryTrigger } = useAuth()
+  const { key } = useLocation()
+
+  useLayoutEffect(() => {
+    const trigger = retryTrigger.current
+    if (!trigger) return
+    if (trigger.historyIndex !== window.history.state?.idx) {
+      retryTrigger.current = null
+      return
+    }
+    if (status === 'loading') return
+    // 重试后可能先重定向，等目标页面的主区挂载再交还焦点。
+    const main = document.querySelector('main#main')
+    if (!main) return
+    const target = main.querySelector('[data-session-retry]') ?? main
+    if (target === main && !main.hasAttribute('tabindex')) main.tabIndex = -1
+    restoreFocusFrom(trigger.element, target)
+    retryTrigger.current = null
+  }, [key, status, retryTrigger])
+
+  return null
 }
 
 export function StudioAccess({ guest, children }) {
@@ -52,23 +116,7 @@ export function StudioAccess({ guest, children }) {
   if (status === 'loading' || status === 'error') return <SessionStatus failed={status === 'error'} />
   if (status === 'guest') return guest
   if (user.role === 'system_admin') return children
-  return (
-    <PaperStatus
-      navigation
-      eyebrow="访问说明"
-      title="写作后台仅对作者开放"
-      body="你现在登录的是读者账号，可以阅读公开文章、随记与相册。"
-      actions={(
-        <>
-          <Link className="wood-cta" to="/posts">
-            <span>返回文章</span>
-            <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
-          </Link>
-          <Link className="status-link" to="/album">逛逛相册</Link>
-        </>
-      )}
-    />
-  )
+  return <StudioReaderBlocked />
 }
 
 export function ReaderAccess() {

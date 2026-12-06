@@ -83,7 +83,7 @@ def _register_document_routes(app):
         body = (
             "User-agent: *\nDisallow: /studio\nDisallow: /posts\nDisallow: /notes\n"
             "Disallow: /album\nDisallow: /archive\nDisallow: /categories\nDisallow: /tags\n"
-            "Disallow: /search\nDisallow: /api/\n"
+            "Disallow: /search\nDisallow: /tools/spark\nDisallow: /api/\n"
         )
         response = make_response(body)
         response.headers["Content-Type"] = "text/plain; charset=utf-8"
@@ -116,7 +116,7 @@ def _register_request_hooks(app):
     def security_headers(response):
         response.headers["X-Request-ID"] = g.request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
+        response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers["Referrer-Policy"] = "no-referrer"
         image_sources = "'self' blob:"
         document_policy = ""
@@ -126,10 +126,10 @@ def _register_request_hooks(app):
             document_policy = (
                 f"; script-src 'self' 'nonce-{nonce}'; font-src 'self' data:; style-src-attr 'unsafe-inline'"
             )
-        response.headers["Content-Security-Policy"] = (
+        response.headers.setdefault("Content-Security-Policy", (
             f"default-src 'self'; img-src {image_sources}; media-src 'self' blob:; "
             f"object-src 'none'; base-uri 'self'; frame-ancestors 'none'{document_policy}"
-        )
+        ))
         if request.path.startswith("/api/"):
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["Pragma"] = "no-cache"

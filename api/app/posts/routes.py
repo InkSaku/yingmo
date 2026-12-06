@@ -4,19 +4,20 @@ from uuid import UUID
 
 from flask import Blueprint, request, url_for
 from flask_jwt_extended import jwt_required
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.access import can_read_post, readable_post_predicate, semantic_time_expression
-from app.common.auth import current_user, reader_required
+from app.common.auth import current_account, current_user, is_author, reader_required
 from app.common.markdown import remove_media_placeholders, render_safe_markdown_document
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
+from app.common.time import isoformat_utc
 from app.common.validation import parse_iso_datetime, validate_external_url
 from app.extensions import db
-from app.media_memory import public_post_images
+from app.media_memory import public_album_images, public_post_images
 from app.models import (
     ArticleSlug, Category,
     Media, MediaKind, Post, PostRevision, PostStatus, PostType, PostVisibility, Tag, User, post_tags,
@@ -32,7 +33,7 @@ from app.posts.browsing import (
     estimate_reading_minutes, serialize_browse_posts, serialize_public_article, serialize_public_note,
 )
 from app.posts.continuations import (
-    CANDIDATE_DIRECTIONS, can_manage_continuations, chain_post_ids, continuation_detail,
+    CANDIDATE_DIRECTIONS, can_manage_continuations, chain_post_ids, continuation_chains, continuation_detail,
     continuation_management, continuation_previews, create_continuation_draft, discard_draft_link,
     guard_continuation_patch, link_candidates, link_existing, posts_in_chains,
     prepare_continuation_publish, set_chain_visibility, unlink_source,
@@ -43,6 +44,7 @@ from app.posts.revisions import (
 )
 from app.posts.related import related_articles
 from app.posts.note_experience import note_experience
+from app.posts.pins import article_pins, featured_article_rows, pin_article, unpin_article
 
 
 bp = Blueprint("posts", __name__)
@@ -116,14 +118,39 @@ def _extract_expected_version(data, *, required=False):
 
 def _apply_versioned_patch(post, actor, data, *, require_version=False):
     payload, expected_version = _extract_expected_version(data, required=require_version)
+    sync_chain = payload.pop("sync_chain_visibility", False)
+    if not isinstance(sync_chain, bool):
+        raise DomainError("VALIDATION_ERROR", "sync_chain_visibility 必须是布尔值。", 422)
+    if sync_chain and (require_version or expected_version is None or "visibility" not in payload):
+        raise DomainError("VALIDATION_ERROR", "整串保存需提供 visibility 和 expected_version。", 422)
+    confirm_widen = payload.pop("confirm_widen_chain", False) if sync_chain else False
+    if not isinstance(confirm_widen, bool):
+        raise DomainError("VALIDATION_ERROR", "confirm_widen_chain 必须是布尔值。", 422)
+
+    post_id = post.id
+    begin_post_write()
+    if sync_chain:
+        planned_ids = chain_post_ids(post_id)
+        post = lock_posts(planned_ids).get(post_id)
+        if post is None or post.author_id != actor.id or post.deleted_at is not None:
+            return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
+        if post.post_type != PostType.ARTICLE.value or not post.was_published:
+            raise DomainError("VALIDATION_ERROR", "整串保存仅适用于已发布过的文章。", 422)
+        if chain_post_ids(post_id) - planned_ids:
+            return _edit_conflict(post, expected_version)
+
     if expected_version is not None and expected_version != post.edit_version:
         return _edit_conflict(post, expected_version)
-    begin_post_write()
-    post_id = post.id  # flush 失败后 post 已过期，rollback 之前不能再读它的属性。
     source_edit_version = post.edit_version
     before = snapshot_post(post) if post.was_published else None
+    chain_visibility = payload.pop("visibility") if sync_chain else None
     try:
         _apply_patch(post, actor, payload)
+        if sync_chain:
+            set_chain_visibility(
+                post, actor.id, chain_visibility, include_current=False, confirm_widen=confirm_widen,
+            )
+            post.visibility = chain_visibility
         # A relationship-only edit (for example Tags) must still advance the version.
         post.updated_at = utcnow()
         if before is not None:
@@ -446,36 +473,139 @@ def get_post(post_id):
     return success_response(_detail(post,actor))
 
 
+def _latest_article_real_photos(post_ids):
+    if not post_ids:
+        return {}
+    stmt = (
+        public_album_images()
+        .where(Post.id.in_(post_ids))
+        .order_by(
+            Post.id.asc(),
+            case((Media.id == Post.cover_media_id, 0), else_=1),
+            Media.id.asc(),
+        )
+    )
+    photos = {}
+    for media, post, _ in db.session.execute(stmt):
+        if post.id not in photos:
+            photos[post.id] = media.public_image_dict()
+    return photos
+
+
+def _latest_cover_plates(limit=3):
+    time_expr = semantic_time_expression()
+    landscape_first = case(
+        (and_(Media.width.is_not(None), Media.height.is_not(None), Media.width >= Media.height), 0),
+        else_=1,
+    )
+    stmt = (
+        public_album_images()
+        .order_by(
+            landscape_first,
+            time_expr.desc(),
+            Post.id.desc(),
+            case((Media.id == Post.cover_media_id, 0), else_=1),
+            Media.id.asc(),
+        )
+        .limit(48)
+    )
+    plates = []
+    fallback = []
+    seen_sha = set()
+    seen_posts = set()
+    for media, post, slug in db.session.execute(stmt):
+        dedupe_key = media.content_sha256 or f"id:{media.id}"
+        if dedupe_key in seen_sha:
+            continue
+        seen_sha.add(dedupe_key)
+        plate = {
+            "id": media.id,
+            "post_id": post.id,
+            "post_type": post.post_type,
+            "title": post.title,
+            "url": f"/posts/{slug}" if post.post_type == PostType.ARTICLE.value else f"/notes/{post.id}",
+            "published_at": isoformat_utc(post.semantic_time),
+            "photo": media.public_image_dict(),
+        }
+        if post.show_location and post.location:
+            plate["location"] = post.location
+        if post.id not in seen_posts:
+            seen_posts.add(post.id)
+            plates.append(plate)
+            if len(plates) >= limit:
+                break
+        elif len(fallback) < limit:
+            fallback.append(plate)
+    if len(plates) < limit:
+        plates.extend(fallback[: limit - len(plates)])
+    return plates
+
+
 @bp.get("/latest")
 @reader_required
 def latest_articles():
-    statement = (
+    base_statement = (
         db.select(Post, ArticleSlug.slug)
         .options(joinedload(Post.category))
         .join(ArticleSlug, ArticleSlug.current_post_id == Post.id)
         .where(Post.post_type == PostType.ARTICLE.value, readable_post_predicate(None))
     )
+    category_slug = (request.args.get("category") or "").strip().lower()
+    statement = base_statement
+    scope = "latest-articles"
+    if category_slug:
+        statement = statement.where(
+            Post.category.has(and_(Category.slug == category_slug, Category.is_active.is_(True)))
+        )
+        scope = f"latest-articles:{category_slug}"
     page = descending_cursor_page(
         statement, Post.published_at, Post.id,
-        lambda row: (row.Post.published_at, row.Post.id), scope="latest-articles",
+        lambda row: (row.Post.published_at, row.Post.id), scope=scope,
     )
     if page is None:
         return error_response("VALIDATION_ERROR", "游标或分页参数不合法。", 422)
     rows, meta = page
-    cover_ids = {post.cover_media_id for post, _ in rows if post.cover_media_id is not None}
+    all_total = db.session.scalar(base_statement.with_only_columns(func.count(Post.id)).order_by(None)) or 0
+    total = (
+        db.session.scalar(statement.with_only_columns(func.count(Post.id)).order_by(None)) or 0
+        if category_slug
+        else all_total
+    )
+    meta = {
+        **meta,
+        "total": total,
+        "all_total": all_total,
+        "cover_plates": _latest_cover_plates(),
+    }
+    include_featured = request.args.get("include_featured") == "1"
+    featured_rows = featured_article_rows(statement) if include_featured else []
+    articles = {post.id: (post, slug) for post, slug in rows}
+    articles.update({post.id: (post, slug) for post, slug, _ in featured_rows})
+    posts = [post for post, _ in articles.values()]
+    cover_ids = {post.cover_media_id for post in posts if post.cover_media_id is not None}
     covers = {}
     if cover_ids:
         covers = {
             photo.id: photo for photo in db.session.scalars(public_post_images().where(Media.id.in_(cover_ids)))
         }
-    continuations = continuation_previews([post for post, _ in rows], actor_id=None)
-    return success_response([
-        {
+    real_photos = _latest_article_real_photos([post.id for post in posts])
+    continuations = continuation_previews(posts, actor_id=None)
+    chains = continuation_chains(posts, actor_id=None)
+    serialized = {
+        post.id: {
             **serialize_public_article(post, slug, covers.get(post.cover_media_id)),
+            "photo": real_photos.get(post.id),
             "continues": continuations.get(post.id),
+            "series": chains.get(post.id),
         }
-        for post, slug in rows
-    ], meta=meta)
+        for post, slug in articles.values()
+    }
+    if include_featured:
+        meta["featured_articles"] = [
+            {**serialized[post.id], "is_pinned": position is not None}
+            for post, _, position in featured_rows
+        ]
+    return success_response([serialized[post.id] for post, _ in rows], meta=meta)
 
 
 def _public_article_neighbors(post):
@@ -755,6 +885,41 @@ def delete_post(post_id):
     return success_response(None)
 
 
+@bp.get("/me/article-pins")
+@jwt_required(locations=["headers"])
+def get_article_pins():
+    actor = current_user()
+    if actor is None:
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    return success_response(article_pins(actor.id))
+
+
+@bp.route("/me/article-pins/<int:post_id>", methods=["PUT", "DELETE"])
+@jwt_required(locations=["headers"])
+def update_article_pin(post_id):
+    # SQLite 先取写锁，MySQL 锁定唯一的作者账号，串行处理置顶位的分配。
+    begin_post_write()
+    actor = current_account(for_update=True)
+    if not is_author(actor):
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    author_id = actor.id
+    post = lock_post(post_id) if 0 < post_id < 1 << 63 else None
+    if post is None or post.author_id != author_id or post.deleted_at is not None:
+        return error_response("RESOURCE_NOT_FOUND", "文章不存在。", 404)
+    try:
+        if request.method == "PUT":
+            if post.post_type != PostType.ARTICLE.value or not can_read_post(None, post) or not current_article_slug(post.id):
+                raise DomainError("VALIDATION_ERROR", "只有已公开发布的文章可以置顶。", 422)
+            pin_article(post.id)
+        else:
+            unpin_article(post.id)
+        db.session.commit()
+    except DomainError as error:
+        db.session.rollback()
+        return _handle_domain(error)
+    return success_response(article_pins(author_id))
+
+
 @bp.get("/me")
 @jwt_required(locations=["headers"])
 def my_posts():
@@ -840,6 +1005,7 @@ def update_continuation_chain_visibility(post_id):
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or set(data) != {"visibility"}:
         return error_response("VALIDATION_ERROR", "请求仅接受 visibility。", 422)
+    begin_post_write()
     planned = chain_post_ids(post_id)
     posts_by_id = lock_posts(planned)
     post = posts_by_id.get(post_id)

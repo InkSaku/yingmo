@@ -1,79 +1,37 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getAlbumPhotos } from '../api/album.js'
 import { getLatestPosts } from '../api/posts.js'
-import { COMMUNITY_TIME_ZONE, postTime } from './feedFormat.js'
+import { cleanPlainExcerpt, dotDateLabel } from './feedFormat.js'
 
-const dotParts = new Intl.DateTimeFormat('en-US', {
-  timeZone: COMMUNITY_TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
-
-function dateParts(value) {
-  const date = value ? new Date(value) : null
-  if (!date || Number.isNaN(date.getTime())) return null
-  const map = Object.fromEntries(dotParts.formatToParts(date).map(({ type, value: part }) => [type, part]))
-  return { year: map.year, month: map.month, day: map.day }
+export function formatHomeDate(value, now = new Date()) {
+  const date = dotDateLabel(value)
+  const year = dotDateLabel(now).split('.')[0]
+  return date.startsWith(`${year}.`) ? date.slice(year.length + 1) : date
 }
 
-export function formatHomeDate(value) {
-  const parts = dateParts(value)
-  return parts ? `${parts.year}.${parts.month}.${parts.day}` : '未记录'
+export function homeExcerptLead(raw) {
+  const text = cleanPlainExcerpt(raw)
+  const characters = Array.from(text)
+  if (characters.length <= 100) return text
+  const sentence = text.match(/^.{6,}?[。！？!?]/u)?.[0]
+  if (sentence && Array.from(sentence).length <= 100) return sentence
+  return characters.slice(0, 99).join('').trimEnd() + '…'
 }
 
-export function formatHomeMonth(value) {
-  const parts = dateParts(value)
-  return parts ? `${parts.year}.${parts.month}` : ''
-}
-
-export function formatHomeExcerpt(raw) {
-  if (!raw) return ''
-  return String(raw)
-    .replace(/[（(]\s*https?:\/\/[^）)\s]+\s*[）)]/g, '')
-    .replace(/https?:\/\/\S+/g, '')
-    .replace(/\s*\n+\s*/g, ' ')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim()
-    .replace(/[。.]\.{1,}$|\.{2,}$/, '…')
-    .replace(/。…$/, '…')
-}
-
-export function homePostKicker(post) {
-  if (!post) return '笔记'
-  const tags = Array.isArray(post.tags) ? post.tags : []
-  const firstTag = tags[0]?.name || (typeof tags[0] === 'string' ? tags[0] : '')
-  if (firstTag) return firstTag
-  if (post.category?.name) return post.category.name
-  if (post.post_type === 'note') return '随记'
-  if (Number.isFinite(post.reading_minutes) && post.reading_minutes > 0) {
-    return `笔记 · ${post.reading_minutes} min`
-  }
-  return '笔记'
-}
-
-export function latestUpdateDate(posts, photos) {
-  const timestamps = [
-    ...(posts || []).map((item) => postTime(item)),
-    ...(photos || []).map((item) => item?.created_at || item?.post?.semantic_time),
-  ]
-    .map((v) => (v ? new Date(v).getTime() : NaN))
-    .filter((ms) => Number.isFinite(ms))
-  if (!timestamps.length) return ''
-  return formatHomeDate(Math.max(...timestamps))
+// 标题按字宽估算：汉字算 1，西文与数字算半个。超过 14 个字宽就换小一号的字。
+export function homeTitleIsLong(title) {
+  let width = 0
+  for (const char of String(title || '')) width += /[\u2E80-\uFFFF]/.test(char) ? 1 : 0.55
+  return width > 14
 }
 
 const EMPTY_STATE = {
-  posts: [],
-  hasMorePosts: false,
-  photos: [],
-  hasMorePhotos: false,
-  loading: false,
+  items: [],
+  loading: true,
   error: null,
 }
 
-// 首页内容橱窗数据钩子：严格遵守 D-040，仅在已登录态请求文章与相册接口；未登录零请求。
-export function useHomeShowcase(enabled) {
+function useShowcaseSection(enabled, getPage, pageSize) {
   const [state, setState] = useState(EMPTY_STATE)
   const [reloadTick, setReloadTick] = useState(0)
 
@@ -88,38 +46,24 @@ export function useHomeShowcase(enabled) {
     }
 
     const controller = new AbortController()
-    setState((prev) => ({ ...prev, loading: true, error: null }))
-
-    Promise.allSettled([
-      getLatestPosts({ pageSize: 4, signal: controller.signal }),
-      getAlbumPhotos({ pageSize: 5, signal: controller.signal }),
-    ]).then(([postsResult, photosResult]) => {
-      if (controller.signal.aborted) return
-
-      const postsOk = postsResult.status === 'fulfilled'
-      const photosOk = photosResult.status === 'fulfilled'
-
-      const posts = postsOk && Array.isArray(postsResult.value?.data) ? postsResult.value.data : []
-      const hasMorePosts = postsOk ? Boolean(postsResult.value?.meta?.next_cursor) : false
-      const photos = photosOk && Array.isArray(photosResult.value?.data) ? photosResult.value.data : []
-      const hasMorePhotos = photosOk ? Boolean(photosResult.value?.meta?.next_cursor) : false
-
-      const error = !postsOk && !photosOk
-        ? (postsResult.reason || photosResult.reason || new Error('暂时无法读取归档内容。'))
-        : null
-
-      setState({
-        posts,
-        hasMorePosts,
-        photos,
-        hasMorePhotos,
-        loading: false,
-        error,
+    setState((prev) => ({ ...prev, loading: true }))
+    getPage({ pageSize, signal: controller.signal })
+      .then(({ data }) => {
+        if (!Array.isArray(data)) throw new Error('返回的列表无法读取。')
+        if (!controller.signal.aborted) setState({ items: data, loading: false, error: null })
       })
-    })
+      .catch((error) => {
+        if (!controller.signal.aborted) setState({ items: [], loading: false, error })
+      })
 
     return () => controller.abort()
-  }, [enabled, reloadTick])
+  }, [enabled, getPage, pageSize, reloadTick])
 
   return { ...state, reload }
+}
+
+export function useHomeShowcase(enabled) {
+  const latest = useShowcaseSection(enabled, getLatestPosts, 1)
+  const album = useShowcaseSection(enabled, getAlbumPhotos, 5)
+  return { latest, album }
 }

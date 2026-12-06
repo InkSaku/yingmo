@@ -2,13 +2,14 @@ import { api } from './client.js'
 
 export const STUDIO_PAGE_SIZE = 12
 
-export async function getStudioPosts(group, postType, { cursor, signal }) {
+export async function getStudioPosts(group, postType, { cursor, signal, q = '' }) {
   const query = new URLSearchParams({
     group, post_type: postType, page: cursor || '1', page_size: String(STUDIO_PAGE_SIZE),
   })
+  if (q.trim()) query.set('q', q.trim())
   const { data, meta } = await api.get(`/posts/me?${query}`, { signal })
-  const { page, has_next } = meta.pagination
-  return { data, meta: { next_cursor: has_next ? String(page + 1) : null } }
+  const { page, has_next, total } = meta.pagination
+  return { data, meta: { next_cursor: has_next ? String(page + 1) : null, total } }
 }
 
 export function getStudioPost(id, signal) {
@@ -29,6 +30,15 @@ export function publishStudioPost(id, fields) {
 
 export function deleteStudioPost(id) {
   return api.delete(`/posts/${id}`)
+}
+
+export function getStudioArticlePins(signal) {
+  return api.get('/posts/me/article-pins', { signal })
+}
+
+export function setStudioArticlePin(id, pinned) {
+  const path = `/posts/me/article-pins/${id}`
+  return pinned ? api.put(path) : api.delete(path)
 }
 
 export function previewStudioMarkdown(body, signal) {
@@ -68,10 +78,6 @@ export function linkContinuation(id, targetPostId, confirmWidenChain = false) {
 
 export function unlinkContinuation(id) {
   return api.delete(`/posts/${id}/continuation-link`)
-}
-
-export function setContinuationChainVisibility(id, visibility) {
-  return api.post(`/posts/${id}/continuation-chain/visibility`, { visibility })
 }
 
 export function getPostRevisions(id, { page = 1, pageSize = 20 } = {}, signal) {

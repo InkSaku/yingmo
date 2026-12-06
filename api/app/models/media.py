@@ -9,6 +9,9 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
+NOTEBOOK_IMAGE_PREFIX = "notebook-image-"
+
+
 class MediaKind:
     IMAGE = "image"
     LIVE_PHOTO_IMAGE = "live_photo_image"
@@ -68,12 +71,16 @@ class Media(db.Model):
 
     def public_image_dict(self):
         data = self.to_dict()
-        return {
+        public = {
             key: data[key] for key in (
                 "id", "public_id", "kind", "width", "height", "alt_text", "caption", "alignment",
                 "display_size", "is_illustration", "read_path", "display_path", "thumbnail_path", "created_at",
             )
         }
+        public["is_notebook_diagram"] = bool(
+            self.original_filename and self.original_filename.startswith(NOTEBOOK_IMAGE_PREFIX)
+        )
+        return public
 
     def to_dict(self, *, include_manage_paths=False):
         data = {

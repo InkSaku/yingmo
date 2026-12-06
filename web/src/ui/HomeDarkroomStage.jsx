@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EditorialFilm } from './EditorialFilm.jsx'
 
-// 炭黑夜章交互核心（D-049）：
-// 左侧：原地 X 光透视黑盒（闭合态光标/触控圆形 X-RAY 镜片透视，点击或切标签丝滑径向展开，3 枚蓝图坐标针联动）
-//       可原地无缝切换至 15.5s 4 幕品牌短片检片台（EditorialFilm）。
-// 右侧：@architect_UX 版画暗房三联卡（读 / 算 / 写，暖纸装裱 + 悬停聚光与蓝线锚定）。
+// 炭黑夜章（D-049 交互，D-069 版式）：一拍一事。
+// 先是标题与一句话，再是一整块暖纸大图：原地 X 光透视黑盒（闭合态光标/触控圆形镜片透视，
+// 点击或切标签径向展开，3 枚坐标针联动），首屏的短片钮会把这块原地换成 15.5s 4 幕检片台（EditorialFilm）；
+// 最后是读 / 算 / 写三块无框暖纸版画。
 
 const CALLOUTS = [
   {
@@ -24,7 +24,7 @@ const CALLOUTS = [
     tag: '02 · 结构与连线',
     title: '看清黑盒里的每一条通路',
     body: '把多层张量、注意力权重和梯度流向画成直观结构图，搞懂它为什么在这里生效。',
-    x: '76%',
+    x: '73%',
     y: '28%',
   },
   {
@@ -41,19 +41,16 @@ const CALLOUTS = [
 
 const METHODS = [
   {
-    num: '01 / READ',
     name: '读',
     desc: '论文、源码与老教材，搭梯子一层层往里翻。',
     alt: '木梯搭进翻开的厚书，书页沿着书脊向上叠成阶梯',
   },
   {
-    num: '02 / UNTANGLE',
     name: '算',
     desc: '把绕在一起的线头理顺成墨轨，写通再重跑。',
     alt: '缠在一起的墨线穿过木梳，从另一侧理成四道平行线',
   },
   {
-    num: '03 / ARCHIVE',
     name: '写',
     desc: '从一滴墨开始，把直觉与踩过的坑落在纸上。',
     alt: '钢笔垂下的一滴墨连进书脊，铺开成亮蓝的印字书页',
@@ -73,7 +70,6 @@ export function HomeDarkroomStage({
   readingLink,
   signedIn,
   filmOpen,
-  onOpenFilm,
   onCloseFilm,
 }) {
   const [phase, setPhase] = useState('closed') // 'closed' | 'open'
@@ -83,6 +79,8 @@ export function HomeDarkroomStage({
   const stageRef = useRef(null)
   const insideRef = useRef(null)
   const loupeRef = useRef(null)
+  const closedTabRef = useRef(null)
+  const openTabRef = useRef(null)
   const animRef = useRef({
     phase: 'closed',
     tx: 220,
@@ -179,7 +177,7 @@ export function HomeDarkroomStage({
     setPhase(next)
     setHoveredId(null)
     if (next === 'closed') setActiveId(null)
-    if (filmOpen && onCloseFilm) onCloseFilm()
+    if (filmOpen && onCloseFilm) onCloseFilm(false)
 
     if (reducedMotion()) {
       cancelAnimationFrame(st.raf)
@@ -204,7 +202,10 @@ export function HomeDarkroomStage({
     if (!filmOpen) {
       applyClipInstant(st.phase === 'open')
     }
-    return () => cancelAnimationFrame(st.raf)
+    return () => {
+      cancelAnimationFrame(st.raf)
+      st.raf = 0
+    }
   }, [applyClipInstant, filmOpen])
 
   function handlePointerMove(e) {
@@ -245,10 +246,27 @@ export function HomeDarkroomStage({
     kick()
   }
 
-  function handleStageClick(e) {
-    if (e.target.closest('button')) return
-    if (animRef.current.dragged) return
+  function handleStageToggle() {
+    if (animRef.current.dragged) {
+      animRef.current.dragged = false
+      return
+    }
     switchPhase(isOpen ? 'closed' : 'open')
+  }
+
+  function handleTabKeyDown(e) {
+    let next = null
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      next = isOpen ? 'closed' : 'open'
+    } else if (e.key === 'Home') {
+      next = 'closed'
+    } else if (e.key === 'End') {
+      next = 'open'
+    }
+    if (!next) return
+    e.preventDefault()
+    switchPhase(next)
+    ;(next === 'open' ? openTabRef : closedTabRef).current?.focus()
   }
 
   return (
@@ -256,29 +274,38 @@ export function HomeDarkroomStage({
       <div className="home-wrap">
         <div className="home-night-top">
           <div>
-            <p className="home-night-kicker">01 / DARKROOM METHOD — 同一个问题，两种样子</p>
             <h2 id="home-method-heading" className="home-night-heading">
-              打开黑盒，留住过程
-              <em lang="en">Surface vs. Inside</em>
+              打开黑盒{'\u2002'}留住过程
             </h2>
+            <p className="home-night-sub">同一个问题，两种样子。</p>
           </div>
 
-          <div className="home-night-seg" role="tablist" aria-label="黑盒对照视角">
+          <div className="wood-seg home-night-seg" role="tablist" aria-label="黑盒对照视角">
             <button
+              ref={closedTabRef}
+              id="home-xray-tab-closed"
               type="button"
               role="tab"
-              className="home-night-seg-btn"
+              className="wood-seg-btn"
               aria-selected={!filmOpen && !isOpen}
+              aria-controls="home-xray-panel"
+              tabIndex={!filmOpen && isOpen ? -1 : 0}
               onClick={() => switchPhase('closed')}
+              onKeyDown={handleTabKeyDown}
             >
               表面看到
             </button>
             <button
+              ref={openTabRef}
+              id="home-xray-tab-open"
               type="button"
               role="tab"
-              className="home-night-seg-btn"
+              className="wood-seg-btn"
               aria-selected={!filmOpen && isOpen}
+              aria-controls="home-xray-panel"
+              tabIndex={!filmOpen && isOpen ? 0 : -1}
               onClick={() => switchPhase('open')}
+              onKeyDown={handleTabKeyDown}
             >
               拆开记住
             </button>
@@ -287,7 +314,12 @@ export function HomeDarkroomStage({
 
         <div className="home-night-grid">
           {/* 左侧：黑盒 X 光透视台 ↔ 15.5s 四幕品牌短片检片台 */}
-          <div className="home-xray-card">
+          <div
+            id="home-xray-panel"
+            className="home-xray-card"
+            role={filmOpen ? undefined : 'tabpanel'}
+            aria-labelledby={filmOpen ? undefined : (isOpen ? 'home-xray-tab-open' : 'home-xray-tab-closed')}
+          >
             {filmOpen ? (
               <EditorialFilm
                 videoSrc={filmVideo}
@@ -295,6 +327,7 @@ export function HomeDarkroomStage({
                 readingLink={readingLink}
                 signedIn={signedIn}
                 embedded
+                scrollOnOpen
                 onCloseFilm={onCloseFilm}
               />
             ) : (
@@ -308,7 +341,6 @@ export function HomeDarkroomStage({
                   onPointerLeave={handlePointerClear}
                   onPointerCancel={handlePointerClear}
                   onPointerUp={(e) => { if (e.pointerType !== 'mouse') handlePointerClear() }}
-                  onClick={handleStageClick}
                 >
                   <div className="home-xray-layer home-xray-outside">
                     <img
@@ -326,18 +358,22 @@ export function HomeDarkroomStage({
                     />
                   </div>
 
+                  <button
+                    type="button"
+                    className="home-xray-stage-toggle"
+                    aria-expanded={isOpen}
+                    aria-label={isOpen ? '合上黑盒，回到表面看到视角' : '拆开黑盒，查看内部结构与三个拆解点'}
+                    onClick={handleStageToggle}
+                  />
+
                   <div ref={loupeRef} className="home-xray-loupe" aria-hidden="true">
                     <svg viewBox="0 0 200 200" fill="none" focusable="false">
                       <circle cx="100" cy="100" r="97" stroke="#141414" strokeWidth="1.9" />
                       <path d="M100 3V14M100 186V197M3 100H14M186 100H197" stroke="#141414" strokeWidth="1.9" strokeLinecap="round" />
                       <path d="M168.6 31.4A97 97 0 0 1 197 100" stroke="#0085FC" strokeWidth="2.8" strokeLinecap="round" />
                     </svg>
-                    <span className="home-xray-loupe-tag">X-RAY · 点击拆开</span>
+                    <span className="home-xray-loupe-tag">透视 · 点击拆开</span>
                   </div>
-
-                  <span className="home-xray-badge" aria-hidden="true">
-                    {isOpen ? '02 · 内部结构' : '01 · 外部黑盒'}
-                  </span>
 
                   <div className="home-xray-pins">
                     {CALLOUTS.map((item) => {
@@ -351,6 +387,7 @@ export function HomeDarkroomStage({
                           aria-pressed={activeId === item.id}
                           aria-label={`${item.num} ${item.label}：${item.title}`}
                           disabled={!isOpen}
+                          tabIndex={isOpen ? 0 : -1}
                           style={{ left: item.x, top: item.y }}
                           onClick={(e) => {
                             e.stopPropagation()
@@ -358,6 +395,8 @@ export function HomeDarkroomStage({
                           }}
                           onMouseEnter={() => { if (isOpen) setHoveredId(item.id) }}
                           onMouseLeave={() => setHoveredId((prev) => (prev === item.id ? null : prev))}
+                          onFocus={() => { if (isOpen) setHoveredId(item.id) }}
+                          onBlur={() => setHoveredId((prev) => (prev === item.id ? null : prev))}
                         >
                           <b>{item.num}</b>
                           <span>{item.label}</span>
@@ -376,41 +415,29 @@ export function HomeDarkroomStage({
                       </>
                     ) : isOpen ? (
                       <>
-                        <h4>02 · 内部结构（已拆开黑盒）</h4>
-                        <p>自己记住的，是一层层打开黑盒、看清里面的连线和把直觉写出来的过程。点上方 01/02/03 坐标针看拆解。</p>
+                        <h4>内部结构</h4>
+                        <p>自己记住的，是一层层打开黑盒、看清里面的连线，和把直觉写出来的过程。</p>
                       </>
                     ) : (
                       <>
-                        <h4>01 · 外部黑盒（悬停 X 光透视）</h4>
-                        <p>别人看到的是一段能跑的代码和整理好的笔记。把光标移到黑盒上透视内部，或点击直接拆开。</p>
+                        <h4>外部黑盒</h4>
+                        <p>别人看到的，是一段能跑的代码、一个黑盒模块和一页整理好的笔记。</p>
                       </>
                     )}
                   </div>
-
-                  <button
-                    type="button"
-                    className="home-reel-trigger"
-                    onClick={onOpenFilm}
-                    aria-label="在暗房检片台展开播放 15 秒短片《拆开映墨》"
-                  >
-                    <span className="home-play-tri" aria-hidden="true">▸</span>
-                    <span>拆开映墨 00:15</span>
-                  </button>
                 </div>
               </>
             )}
           </div>
 
-          {/* 右侧：暗房版画三联卡（读 / 算 / 写） */}
+          {/* 读 / 算 / 写：三块无框暖纸版画 */}
           <div className="home-triptych">
             {METHODS.map((item, idx) => (
-              <article key={item.num} className="home-print-card">
+              <article key={item.name} className="home-print-card">
                 <div className="home-print-mat">
                   <img src={trioImages[idx]} alt={item.alt} loading="lazy" draggable="false" />
                 </div>
-                <span className="home-print-rule" aria-hidden="true" />
                 <div className="home-print-body">
-                  <span className="home-print-num">{item.num}</span>
                   <h3>{item.name}</h3>
                   <p>{item.desc}</p>
                 </div>

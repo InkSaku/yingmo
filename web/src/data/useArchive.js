@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ARCHIVE_PAGE_SIZE, getArchive } from '../api/archive.js'
 
+const EMPTY_ITEMS = []
+const EMPTY_PLATES = {}
+const EMPTY_PAGINATION = { page: 1, page_size: ARCHIVE_PAGE_SIZE, total: 0, total_pages: 0, has_next: false, has_previous: false }
+
 export function parsePositiveInt(raw) {
   if (raw === null || raw === undefined || raw === '') return null
   if (!/^\d+$/.test(raw)) return Number.NaN
@@ -74,15 +78,23 @@ export function groupArchiveItems(items = []) {
   return groups
 }
 
+export function groupArchiveByYear(items = []) {
+  const groups = []
+  for (const item of items) {
+    const last = groups[groups.length - 1]
+    if (last && last.year === item.year) {
+      last.items.push(item)
+    } else {
+      groups.push({ year: item.year, items: [item] })
+    }
+  }
+  return groups
+}
+
 export function useArchive({ year = null, month = null, page = 1, enabled = true } = {}) {
-  const [state, setState] = useState({
-    items: [],
-    facets: [],
-    pagination: { page: 1, page_size: ARCHIVE_PAGE_SIZE, total: 0, total_pages: 0, has_next: false, has_previous: false },
-    loading: enabled,
-    error: null,
-  })
+  const [state, setState] = useState({ facets: EMPTY_ITEMS, yearPlates: EMPTY_PLATES })
   const [attempt, setAttempt] = useState(0)
+  const requestKey = JSON.stringify([year, month, page, attempt])
 
   const retry = useCallback(() => {
     setAttempt((value) => value + 1)
@@ -93,46 +105,45 @@ export function useArchive({ year = null, month = null, page = 1, enabled = true
     const controller = new AbortController()
     let active = true
 
-    Promise.resolve().then(() => {
-      if (active) setState((prev) => ({ ...prev, loading: true, error: null }))
-    })
-
     getArchive({ year, month, page, pageSize: ARCHIVE_PAGE_SIZE, signal: controller.signal })
       .then(({ data, meta }) => {
         if (!active || controller.signal.aborted) return
         setState({
-          items: data?.items ?? [],
-          facets: data?.month_facets ?? [],
-          pagination: meta?.pagination ?? {
-            page,
-            page_size: ARCHIVE_PAGE_SIZE,
-            total: 0,
-            total_pages: 0,
-            has_next: false,
-            has_previous: page > 1,
-          },
-          loading: false,
+          requestKey,
+          items: data?.items ?? EMPTY_ITEMS,
+          facets: data?.month_facets ?? EMPTY_ITEMS,
+          yearPlates: data?.year_plates ?? EMPTY_PLATES,
+          pagination: meta?.pagination ?? { ...EMPTY_PAGINATION, page },
           error: null,
         })
       })
       .catch((error) => {
         if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
-        setState((prev) => ({ ...prev, loading: false, error }))
+        setState((prev) => ({ requestKey, facets: prev.facets, yearPlates: prev.yearPlates, error }))
       })
 
     return () => {
       active = false
       controller.abort()
     }
-  }, [year, month, page, enabled, attempt])
+  }, [year, month, page, enabled, requestKey])
 
+  // 月份索引与年度图版覆盖整个归档，正文和页码只属于发起请求时的范围。
+  const result = enabled && state.requestKey === requestKey ? state : null
+  const items = result?.items ?? EMPTY_ITEMS
   const summary = useMemo(() => summarizeArchiveFacets(state.facets), [state.facets])
-  const groups = useMemo(() => groupArchiveItems(state.items), [state.items])
+  const groups = useMemo(() => groupArchiveItems(items), [items])
+  const yearGroups = useMemo(() => groupArchiveByYear(items), [items])
 
   return {
-    ...state,
     ...summary,
+    items,
     groups,
+    yearGroups,
+    yearPlates: state.yearPlates,
+    pagination: result?.pagination ?? EMPTY_PAGINATION,
+    loading: enabled && !result,
+    error: result?.error ?? null,
     retry,
   }
 }

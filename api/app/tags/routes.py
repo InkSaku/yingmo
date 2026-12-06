@@ -8,9 +8,11 @@ from app.access import author_managed_post_predicate
 from app.common.auth import current_user, reader_required
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
+from app.common.time import isoformat_utc
 from app.extensions import db
 from app.common.validation import SLUG_RE, normalize_name
-from app.models import Post, PostType, Tag, post_tags
+from app.media_memory import public_album_images
+from app.models import Media, Post, PostType, Tag, post_tags
 from app.posts.browsing import public_post_entries, serialize_public_post_page
 
 bp = Blueprint("tags", __name__)
@@ -78,6 +80,35 @@ def list_tags():
     return success_response([{**tag.public_dict(), "visible_post_count": count} for tag, count in rows])
 
 
+def _tag_detail_plate(tag_id):
+    stmt = (
+        public_album_images()
+        .join(post_tags, post_tags.c.post_id == Post.id)
+        .where(post_tags.c.tag_id == tag_id)
+        .order_by(
+            Post.published_at.desc(),
+            Post.id.desc(),
+            case((Media.id == Post.cover_media_id, 0), else_=1),
+            Media.id.asc(),
+        )
+        .limit(1)
+    )
+    row = db.session.execute(stmt).first()
+    if row is None:
+        return None
+    media, post, slug = row
+    is_article = post.post_type == PostType.ARTICLE.value
+    return {
+        "post_id": post.id,
+        "post_type": post.post_type,
+        "title": post.title,
+        "url": f"/posts/{slug}" if is_article else f"/notes/{post.id}",
+        "published_at": isoformat_utc(post.published_at),
+        "semantic_time": isoformat_utc(post.published_at if is_article else post.semantic_time),
+        "photo": media.public_image_dict(),
+    }
+
+
 @bp.get("/<slug>")
 @reader_required
 def tag_detail(slug):
@@ -104,6 +135,7 @@ def tag_detail(slug):
         "tag": tag.public_dict(),
         "posts": serialize_public_post_page(stmt, page, size, filtered_total),
         "visible_post_count": total,
+        "plate": _tag_detail_plate(tag.id),
     }, meta=pagination_meta(page, size, filtered_total))
 
 

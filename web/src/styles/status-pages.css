@@ -1,0 +1,438 @@
+/* 404 与路由守卫状态页（/404 · 读者访问 /studio 拦截 · 会话断连 · 会话加载）
+ * 方案 A：留白对开（Quiet Spread）× 映墨水光映墨（D-095 / D-096）
+ */
+.status-shell {
+  --status-header-size: 54px;
+  --ps-paper: var(--mono-paper);
+  --ps-ink: var(--mono-ink);
+  --ps-text: var(--mono-ink);
+  --ps-text-body: var(--mono-body);
+  --ps-text-muted: var(--mono-muted);
+  --ps-whisper: var(--mono-hairline);
+  --ps-hairline: var(--mono-hairline);
+  --ps-focus: var(--mono-ink);
+  --focus: var(--mono-ink);
+  --art-ink: light-dark(rgb(26 25 22 / 84%), rgb(236 232 222 / 78%));
+  --art-accent: light-dark(#cf7557, #d98364);
+  --art-reflection: light-dark(rgb(26 25 22 / 14%), rgb(236 232 222 / 16%));
+
+  min-block-size: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: var(--mono-paper);
+  color: var(--mono-ink);
+  font-family: var(--mono-serif);
+  -webkit-font-smoothing: antialiased;
+}
+
+.status-shell ::selection {
+  background: var(--mono-ink);
+  color: var(--mono-paper);
+}
+
+.status-shell :focus-visible {
+  outline: 1.5px solid var(--mono-ink);
+  outline-offset: 4px;
+  border-radius: 0;
+}
+
+/* ---------- 1. 留白对开主舞台（404 / 后台拦截 / 会话断连） ---------- */
+.status-spread-main {
+  flex: 1;
+  min-block-size: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-block: calc(var(--status-header-size) + clamp(28px, 6vh, 64px)) clamp(44px, 7vh, 80px);
+  padding-inline: var(--ps-gutter);
+}
+
+.status-spread {
+  inline-size: min(880px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 3.85fr) minmax(0, 5fr);
+  column-gap: clamp(32px, 6vw, 84px);
+  align-items: center;
+}
+
+.status-art-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.status-art {
+  inline-size: min(276px, 100%);
+  aspect-ratio: 1;
+  margin: 0;
+  color: var(--art-ink);
+  animation: status-art-settle .62s var(--mono-ease-paper) both;
+}
+
+.status-art-svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+@keyframes status-art-settle {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.status-copy-col {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  animation: status-copy-settle .56s var(--mono-ease-paper) .04s both;
+}
+
+@keyframes status-copy-settle {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- 2. 排印层级（Monograph 细宋体 300/400 × Instrument Serif） ---------- */
+.status-kicker {
+  margin: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  font: 400 .76rem / 1.4 var(--ps-font-mono);
+  letter-spacing: .04em;
+  color: var(--mono-faint);
+}
+
+.status-kicker--error {
+  font-family: var(--mono-serif);
+  letter-spacing: .06em;
+  color: var(--mono-danger);
+}
+
+.status-code {
+  margin: -4px 0 -2px;
+  font-family: var(--ps-font-serif);
+  font-weight: 400;
+  font-size: clamp(3.6rem, 6.2vw, 5.2rem);
+  line-height: .88;
+  letter-spacing: -.025em;
+  color: var(--mono-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-heading {
+  margin: 0;
+  font: 300 clamp(1.85rem, 3vw, 2.5rem) / 1.16 var(--mono-serif);
+  letter-spacing: .04em;
+  color: var(--mono-ink);
+  text-wrap: balance;
+}
+
+.status-heading--sub {
+  font-size: clamp(1.38rem, 2.1vw, 1.72rem);
+  line-height: 1.32;
+}
+
+.status-desc {
+  margin: 0;
+  max-inline-size: 30em;
+  font: 400 .94rem / 1.74 var(--mono-serif);
+  color: var(--mono-body);
+  text-wrap: pretty;
+}
+
+.status-hint {
+  margin: -4px 0 0;
+  max-inline-size: 32em;
+  overflow-wrap: anywhere;
+  font: 400 .8rem / 1.6 var(--ps-font-mono);
+  color: var(--mono-faint);
+}
+
+/* ---------- 3. 直角纯墨操作区 ---------- */
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  margin-block-start: 10px;
+}
+
+.status-btn-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-block-size: 44px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 0;
+  background: var(--mono-ink);
+  color: var(--mono-paper);
+  font: 400 .88rem / 1 var(--mono-serif);
+  letter-spacing: .06em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity .22s var(--mono-ease-paper);
+}
+
+.status-btn-arrow {
+  display: inline-block;
+  transition: transform .24s var(--mono-ease-paper);
+}
+
+.status-btn-hairline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--mono-hairline-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--mono-ink);
+  font: 400 .86rem / 1 var(--mono-serif);
+  letter-spacing: .04em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .22s var(--mono-ease-paper), opacity .22s var(--mono-ease-paper);
+}
+
+.status-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mono-muted);
+  font: 400 .86rem / 1.4 var(--mono-serif);
+  text-decoration: underline;
+  text-decoration-color: var(--mono-hairline-strong);
+  text-underline-offset: .32em;
+  cursor: pointer;
+  transition: color .2s var(--mono-ease-paper), text-decoration-color .2s var(--mono-ease-paper);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .status-btn-solid:hover { opacity: .84; }
+  .status-btn-solid:hover .status-btn-arrow { transform: translateX(3px); }
+  .status-btn-hairline:hover { border-color: var(--mono-ink); }
+  .status-link:hover {
+    color: var(--mono-ink);
+    text-decoration-color: var(--mono-ink);
+  }
+}
+
+/* ---------- 4. 会话加载页（单色「指间映水」静水微澜，零赤陶） ---------- */
+.status-loading-main {
+  flex: 1;
+  min-block-size: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-block: calc(var(--status-header-size) + 24px) 48px;
+  padding-inline: var(--ps-gutter);
+}
+
+.status-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  animation: status-art-settle .55s var(--mono-ease-paper) both;
+}
+
+.status-loading-reflection {
+  inline-size: 86px;
+  block-size: 86px;
+  color: var(--mono-ink);
+}
+
+.status-loading-reflection svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.status-lr-ink {
+  opacity: .88;
+}
+
+.status-lr-orb {
+  opacity: .42;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: status-orb-breathe 3.2s var(--mono-ease-lens) infinite;
+}
+
+.status-lr-wave-1 {
+  opacity: .34;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: status-wave-shimmer 3.2s var(--mono-ease-lens) .48s infinite;
+}
+
+.status-lr-wave-2 {
+  opacity: .26;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: status-wave-shimmer 3.2s var(--mono-ease-lens) .96s infinite;
+}
+
+@keyframes status-orb-breathe {
+  0%, 100% {
+    opacity: .26;
+    transform: scale(.985);
+  }
+  46% {
+    opacity: .58;
+    transform: scale(1.015);
+  }
+}
+
+@keyframes status-wave-shimmer {
+  0%, 100% {
+    opacity: .20;
+    transform: scaleX(.975);
+  }
+  46% {
+    opacity: .52;
+    transform: scaleX(1.035);
+  }
+}
+
+.status-loading-wordmark {
+  margin: 0;
+  font: 300 1.38rem / 1.1 var(--mono-serif);
+  letter-spacing: .24em;
+  padding-inline-start: .24em;
+  color: var(--mono-ink);
+}
+
+.status-loading-rule {
+  position: relative;
+  display: block;
+  inline-size: 42px;
+  block-size: 1px;
+  background: var(--mono-hairline-strong);
+  overflow: hidden;
+}
+
+.status-loading-rule::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--mono-ink);
+  transform-origin: left;
+  animation: status-rule-scan 2.6s var(--mono-ease-paper) infinite;
+}
+
+@keyframes status-rule-scan {
+  0% {
+    transform: scaleX(0);
+    opacity: .22;
+  }
+  48% {
+    transform: scaleX(1);
+    opacity: .76;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+    opacity: .22;
+  }
+}
+
+.status-loading-note {
+  margin: 0;
+  font: 400 .84rem / 1.5 var(--mono-serif);
+  letter-spacing: .06em;
+  color: var(--mono-muted);
+}
+
+/* ---------- 5. 响应式与减弱动态 ---------- */
+@media (max-width: 860px) {
+  .status-spread {
+    inline-size: min(440px, 100%);
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+  }
+
+  .status-art-col {
+    justify-content: flex-start;
+    margin-inline-start: -10px;
+  }
+
+  .status-art {
+    inline-size: clamp(146px, 42vw, 184px);
+  }
+}
+
+@media (max-width: 560px) {
+  .status-spread-main {
+    align-items: flex-start;
+    padding-block: calc(var(--status-header-size) + 26px) 56px;
+  }
+
+  .status-actions {
+    inline-size: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .status-btn-solid,
+  .status-btn-hairline {
+    inline-size: 100%;
+    min-block-size: 46px;
+  }
+
+  .status-actions .status-link {
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-art,
+  .status-copy-col,
+  .status-loading,
+  .status-lr-orb,
+  .status-lr-wave-1,
+  .status-lr-wave-2,
+  .status-loading-rule::after {
+    animation: none;
+  }
+
+  .status-lr-orb { opacity: .42; }
+  .status-lr-wave-1 { opacity: .34; }
+  .status-lr-wave-2 { opacity: .26; }
+  .status-loading-rule::after {
+    transform: scaleX(.42);
+    opacity: .55;
+  }
+
+  .status-btn-solid,
+  .status-btn-arrow,
+  .status-btn-hairline,
+  .status-link {
+    transition: none;
+  }
+}

@@ -1,50 +1,32 @@
 /* ==========================================================================
-   browse.css：第二阶段阅读列表共用样式（归档 / 分类详情 / 标签详情 / 搜索）
-   遵守 ink-cut-ui 克制边界：列表行保持安静的发丝线杂志排版，翻页控制使用硬墨木刻基元。
+   browse.css：发现与编目共用样式（归档 / 分类 / 标签 / 搜索）
+   遵守 ink-cut-ui 克制边界：索引切换与翻页采用暖纸硬墨基元，
+   正文列表行保持安静的发丝线宋体出版物排版，克制电光蓝。
    ========================================================================== */
 
-/* ---------- 站内索引维度切换条（按年月 / 按分类 / 按标签） ---------- */
+/* ---------- 翻阅方式页签（年月 / 分类 / 标签，D-070 文字页签） ---------- */
 .browse-index-tabs {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 18px;
-  margin-block-start: 6px;
+  gap: 4px clamp(20px, 2.4vw, 28px);
+  padding-block-end: 6px;
 }
 
 .browse-index-tab {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  min-block-size: 34px;
-  padding-block: 4px;
+  min-block-size: 40px;
+  border-block-end: 2px solid transparent;
   color: var(--ps-text-muted);
-  font-size: .86rem;
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
-  touch-action: manipulation;
-  transition: color .16s ease;
+  white-space: nowrap;
+  transition: color .18s ease, border-color .18s ease;
 }
 
 .browse-index-tab[aria-current="page"] {
   color: var(--ps-text);
-  font-weight: 600;
-}
-
-.browse-index-tab[aria-current="page"]::after {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 2px;
-  block-size: 2px;
-  border-radius: 2px;
-  background: var(--wood-blue);
-}
-
-.browse-index-tab:focus-visible {
-  outline: 2px solid var(--ps-focus);
-  outline-offset: 2px;
-  border-radius: 4px;
+  border-block-end-color: var(--ps-text);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -53,14 +35,20 @@
   }
 }
 
-/* ---------- 文章 / 随记文末分类与标签条（安静的发丝线活字标本） ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .browse-index-tab {
+    transition: none;
+  }
+}
+
+/* ---------- 文章 / 随记文末纸面活字分类与标签条（零灰圆药丸、零蓝悬停、触屏 ≥40px） ---------- */
 .taxonomy-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
   padding-block-start: 20px;
-  border-block-start: 1px solid var(--ps-hairline);
+  border-block-start: 1px solid var(--ps-whisper);
 }
 
 .taxonomy-strip-cat,
@@ -68,35 +56,33 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-block-size: 34px;
-  padding: 4px 11px;
+  min-block-size: 36px;
+  padding: 5px 12px;
   border-radius: 7px;
-  border: 1px solid var(--ps-hairline);
+  border: 1px solid var(--ps-whisper);
   background: transparent;
   color: var(--ps-text-body);
-  font-size: .84rem;
+  font-size: .82rem;
   line-height: 1.3;
   text-decoration: none;
   touch-action: manipulation;
-  transition: border-color .18s ease, background-color .18s ease, color .18s ease, transform .18s var(--ps-ease-spring), box-shadow .18s ease;
+  transition: border-color .18s ease, background-color .18s ease, color .18s ease;
 }
 
 .taxonomy-strip-cat {
-  border-color: color-mix(in srgb, var(--ps-ink) 26%, transparent);
   background: var(--ps-paper-sticker);
+  border-color: var(--ps-hairline);
   color: var(--ps-text);
   font-weight: 600;
 }
 
 :root[data-theme="dark"] .taxonomy-strip-cat {
   background: var(--ps-ink-raised);
-  border-color: rgb(250 248 240 / 28%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) .taxonomy-strip-cat {
     background: var(--ps-ink-raised);
-    border-color: rgb(250 248 240 / 28%);
   }
 }
 
@@ -104,12 +90,13 @@
   font-size: .72rem;
   font-weight: 500;
   color: var(--ps-text-muted);
-  padding-inline-end: 6px;
-  border-inline-end: 1px solid var(--ps-hairline);
+  padding-inline-end: 7px;
+  border-inline-end: 1px solid var(--ps-whisper);
 }
 
 .taxonomy-strip-hash {
   font-family: var(--ps-font-serif);
+  font-style: italic;
   color: var(--ps-text-muted);
   transition: color .18s ease;
 }
@@ -122,42 +109,30 @@
 
 @media (hover: hover) and (pointer: fine) {
   .taxonomy-strip-cat:hover {
-    border-color: #141414;
-    transform: translate(-1px, -1px);
-    box-shadow: 2px 2px 0 var(--wood-blue);
-  }
-
-  :root[data-theme="dark"] .taxonomy-strip-cat:hover {
-    border-color: rgb(250 248 240 / 62%);
+    border-color: var(--ps-ink);
+    color: var(--ps-text);
   }
 
   .taxonomy-strip-tag:hover {
     color: var(--ps-text);
-    border-color: color-mix(in srgb, var(--ps-ink) 34%, transparent);
-    background: var(--ps-paper-sticker);
-  }
-
-  :root[data-theme="dark"] .taxonomy-strip-tag:hover {
-    background: var(--ps-ink-raised);
-    border-color: rgb(250 248 240 / 34%);
+    background: color-mix(in srgb, var(--ps-ink) 4%, transparent);
+    border-color: var(--ps-hairline);
   }
 
   .taxonomy-strip-tag:hover .taxonomy-strip-hash {
-    color: var(--wood-blue);
+    color: var(--ps-text);
   }
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .taxonomy-strip-cat:hover {
-    border-color: rgb(250 248 240 / 62%);
-  }
-
-  :root:not([data-theme]) .taxonomy-strip-tag:hover {
-    background: var(--ps-ink-raised);
-    border-color: rgb(250 248 240 / 34%);
+@media (max-width: 680px), (pointer: coarse) {
+  .taxonomy-strip-cat,
+  .taxonomy-strip-tag {
+    min-block-size: 40px;
+    padding: 6px 13px;
   }
 }
 
+/* ---------- 编目列表行（统一宋体文章标题 + 发丝线聚光灯秩序） ---------- */
 .browse-list {
   margin: 0;
   padding: 0;
@@ -165,20 +140,37 @@
 }
 
 .browse-list > li {
-  border-block-end: 1px solid var(--ps-hairline);
+  border-block-end: 1px solid var(--ps-whisper);
 }
 
 .browse-entry {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(7.2rem, 8.6rem) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(7.4rem, 8.8rem) minmax(0, 1fr) auto;
   align-items: baseline;
   column-gap: clamp(16px, 2.8vw, 34px);
   row-gap: 6px;
   padding-block: clamp(16px, 2.1vw, 22px);
+  padding-inline-start: 10px;
+  margin-inline-start: -10px;
   min-block-size: 56px;
   color: var(--ps-text);
   text-decoration: none;
   scroll-margin-block: 5.5rem 1.5rem;
+  transition: opacity .2s ease;
+}
+
+.browse-entry::before {
+  content: '';
+  position: absolute;
+  inset-block: 12px;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  border-radius: 2px;
+  background: var(--ps-ink);
+  opacity: 0;
+  transform: scaleY(.35);
+  transition: opacity .18s ease, transform .22s var(--ps-ease-out);
 }
 
 .browse-entry-date {
@@ -186,17 +178,13 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  font-size: .84rem;
+  font-family: var(--ps-font-mono);
+  font-size: .8rem;
   line-height: 1.45;
   color: var(--ps-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.browse-entry-date[data-compact="true"] {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
+  transition: color .18s ease;
 }
 
 .browse-entry-kind {
@@ -205,8 +193,9 @@
   padding: 1px 7px;
   border-radius: 5px;
   border: 1px solid var(--ps-hairline);
+  font-family: var(--ps-font-sans);
   font-size: .72rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.4;
   color: var(--ps-text-muted);
   background: transparent;
@@ -218,31 +207,39 @@
 
 .browse-entry-body {
   min-inline-size: 0;
+  transition: transform .22s var(--ps-ease-out);
 }
 
 .browse-entry-title {
-  font-size: clamp(1.08rem, 1.45vw, 1.32rem);
+  margin: 0;
+  font-family: var(--ps-font-reading-serif);
+  font-size: clamp(1.1rem, 1.45vw, 1.3rem);
   font-weight: 600;
   line-height: 1.38;
-  letter-spacing: -.018em;
+  letter-spacing: -.014em;
   color: var(--ps-text);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
 .browse-entry-title[data-long="true"] {
-  font-size: clamp(1.02rem, 1.3vw, 1.2rem);
+  font-size: clamp(1.02rem, 1.3vw, 1.18rem);
   line-height: 1.44;
 }
 
-.browse-entry-title[data-serif="true"] {
+.browse-entry-title[data-kind="note"] {
+  font-weight: 500;
+  color: var(--ps-text-body);
+}
+
+.browse-entry-title[data-fallback="true"] {
   font-family: var(--ps-font-reading-serif);
   font-weight: 500;
 }
 
 .browse-entry-excerpt {
   margin-block-start: 6px;
-  font-size: .92rem;
+  font-size: .9rem;
   line-height: 1.66;
   color: var(--ps-text-body);
   display: -webkit-box;
@@ -254,7 +251,7 @@
 
 .browse-entry-place {
   margin-block-start: 6px;
-  font-size: .8rem;
+  font-size: .79rem;
   line-height: 1.45;
   color: var(--ps-text-muted);
   overflow-wrap: anywhere;
@@ -263,19 +260,39 @@
 .browse-entry-arrow {
   align-self: center;
   color: var(--ps-text-muted);
-  opacity: .68;
-  transition: transform .26s var(--ps-ease-out), color .2s ease, opacity .2s ease;
+  opacity: .52;
+  transition: transform .24s var(--ps-ease-out), color .18s ease, opacity .18s ease;
 }
 
 .browse-entry:focus-visible {
   outline: 2px solid var(--ps-focus);
-  outline-offset: 3px;
+  outline-offset: 2px;
   border-radius: 6px;
 }
 
+.browse-entry:focus-visible::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .browse-entry:hover::before {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+
+  .browse-entry:hover .browse-entry-date {
+    color: var(--ps-text);
+  }
+
+  .browse-entry:hover .browse-entry-body {
+    transform: translateX(3px);
+  }
+
   .browse-entry:hover .browse-entry-title {
+    color: var(--ps-text);
     text-decoration: underline;
+    text-decoration-color: var(--ps-hairline);
     text-underline-offset: .24em;
   }
 
@@ -286,7 +303,7 @@
   }
 }
 
-/* ---------- 页码分页器（硬墨木刻风） ---------- */
+/* ---------- 页码分页器（轻重分明的出版物页码 + 唯一活字方印 + 双主题反色） ---------- */
 .page-nav {
   display: flex;
   align-items: center;
@@ -295,11 +312,21 @@
   gap: 12px 16px;
   margin-block-start: clamp(32px, 4.5vw, 52px);
   padding-block-start: clamp(18px, 2.6vw, 26px);
-  border-block-start: 1px solid var(--ps-hairline);
+  border-block-start: 1px solid var(--ps-whisper);
 }
 
-.page-nav-btn {
+.wood-tool-btn.page-nav-btn {
   min-block-size: 40px;
+  padding-inline: 14px;
+  gap: 7px;
+}
+
+.page-nav-center {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
 }
 
 .page-nav-numbers {
@@ -307,7 +334,7 @@
   align-items: center;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .page-nav-num {
@@ -317,26 +344,43 @@
   min-inline-size: 36px;
   min-block-size: 36px;
   padding-inline: 8px;
-  border-radius: 9px;
-  border: 1.6px solid #141414;
-  background: #faf8f0;
-  color: #141414;
-  box-shadow: var(--wood-plate-shadow);
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--ps-text-muted);
   font-family: var(--ps-font-mono);
   font-size: .82rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
   text-decoration: none;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform .16s var(--ps-ease-spring), box-shadow .16s ease, background-color .16s ease, color .16s ease;
+  transition: transform .16s var(--ps-ease-spring), box-shadow .16s ease, background-color .16s ease, color .16s ease, border-color .16s ease;
 }
 
 .page-nav-num.is-current {
+  border: 1.8px solid #141414;
   background: #141414;
   color: #faf8f0;
+  font-weight: 700;
   box-shadow: 2px 2px 0 var(--wood-blue);
   cursor: default;
+}
+
+:root[data-theme="dark"] .page-nav-num.is-current {
+  border-color: #faf8f0;
+  background: #faf8f0;
+  color: #141414;
+  box-shadow: 2px 2px 0 var(--wood-blue);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .page-nav-num.is-current {
+    border-color: #faf8f0;
+    background: #faf8f0;
+    color: #141414;
+    box-shadow: 2px 2px 0 var(--wood-blue);
+  }
 }
 
 .page-nav-num:focus-visible {
@@ -348,24 +392,52 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-inline-size: 24px;
+  min-inline-size: 22px;
   color: var(--ps-text-muted);
   font-size: .84rem;
   user-select: none;
 }
 
-.page-nav-compact {
-  display: none;
-  font-size: .84rem;
+.page-nav-total {
+  font-size: .8rem;
   color: var(--ps-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+.page-nav-compact {
+  display: none;
+  font-size: .82rem;
+  color: var(--ps-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.page-nav-compact-total {
+  color: var(--ps-text-muted);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .page-nav-num:not(.is-current):hover {
+    color: var(--ps-text);
+    background: var(--ps-paper-sticker);
+    border-color: var(--ps-hairline);
     transform: translateY(-1px);
-    box-shadow: 2px 3px 0 var(--wood-blue);
+  }
+
+  :root[data-theme="dark"] .page-nav-num:not(.is-current):hover {
+    background: var(--ps-ink-raised);
+    border-color: rgb(250 248 240 / 32%);
+    box-shadow: var(--wood-plate-outline);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .page-nav-num:not(.is-current):hover {
+    background: var(--ps-ink-raised);
+    border-color: rgb(250 248 240 / 32%);
+    box-shadow: var(--wood-plate-outline);
   }
 }
 
@@ -373,6 +445,17 @@
   .browse-entry {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 6px;
+    padding-inline-start: 0;
+    margin-inline-start: 0;
+  }
+
+  .browse-entry:active {
+    background: color-mix(in srgb, var(--ps-ink) 4%, transparent);
+    border-radius: 6px;
+  }
+
+  .browse-entry::before {
+    display: none;
   }
 
   .browse-entry-date {
@@ -382,23 +465,52 @@
     gap: 8px;
   }
 
-  .page-nav-numbers {
+  .page-nav {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 10px;
+  }
+
+  .wood-tool-btn.page-nav-btn {
+    padding-inline: 11px;
+    font-size: .78rem;
+    gap: 5px;
+  }
+
+  .page-nav-center {
     display: none;
   }
 
   .page-nav-compact {
-    display: inline-flex;
-    align-items: center;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 360px) {
+  .page-nav-compact-total {
+    display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .browse-index-tab,
   .taxonomy-strip-cat,
   .taxonomy-strip-tag,
   .taxonomy-strip-hash,
+  .browse-entry,
+  .browse-entry::before,
+  .browse-entry-date,
+  .browse-entry-body,
   .browse-entry-arrow,
   .page-nav-num {
     transition: none;
+  }
+
+  .browse-entry:hover .browse-entry-body,
+  .browse-entry:hover .browse-entry-arrow,
+  .page-nav-num:not(.is-current):hover {
+    transform: none;
   }
 }

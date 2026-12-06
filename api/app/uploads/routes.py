@@ -365,9 +365,11 @@ def thumbnail(public_id):
 @bp.get("/album")
 @reader_required
 def album():
+    photos = public_album_images()
     page = descending_cursor_page(
-        public_album_images(), Media.created_at, Media.id,
-        lambda row: (row.Media.created_at, row.Media.id), scope="album-photos", default_size=24,
+        photos, Media.created_at, Media.id,
+        lambda row: (row.Media.created_at, row.Media.id),
+        scope="album-photos", default_size=24,
     )
     if page is None:
         return error_response("VALIDATION_ERROR", "游标或分页参数不合法。", 422)

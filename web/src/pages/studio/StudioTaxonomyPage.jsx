@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   createCategory,
@@ -10,11 +10,29 @@ import {
 } from '../../api/taxonomy.js'
 import { articleSlugFromTitle, validArticleSlug } from '../../data/studioSlug.js'
 import { Dialog } from '../../ui/ExtraControls.jsx'
-import { InkArrow } from '../../ui/InkArrow.jsx'
-import { InkDropSticker, State } from '../../ui/Primitives.jsx'
+import { State } from '../../ui/Primitives.jsx'
+import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
+import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
 import '../../styles/studio-manage.css'
 
+function TaxonomyRowsSkeleton({ count = 3 }) {
+  return (
+    <div className="studio-taxonomy-skeleton" role="status" aria-label="正在读取列表">
+      {Array.from({ length: count }, (_, idx) => (
+        <div key={idx} className="studio-taxonomy-skel-row" aria-hidden="true">
+          <div className="studio-taxonomy-skel-main">
+            <span className="studio-skeleton-bar is-title" />
+            <span className="studio-skeleton-bar is-sub" />
+          </div>
+          <span className="studio-skeleton-bar is-actions" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function StudioTaxonomyPage() {
+  const titleRef = useRef(null)
   const [categories, setCategories] = useState([])
   const [catLoading, setCatLoading] = useState(true)
   const [catError, setCatError] = useState('')
@@ -41,15 +59,24 @@ export default function StudioTaxonomyPage() {
 
   const [tagQuery, setTagQuery] = useState('')
   const [tags, setTags] = useState([])
+  const [allActiveTags, setAllActiveTags] = useState([])
   const [tagLoading, setTagLoading] = useState(true)
   const [tagError, setTagError] = useState('')
   const [tagRefresh, setTagRefresh] = useState(0)
 
   const [mergeTarget, setMergeTarget] = useState(null)
-  const [mergeDestId, setMergeDestId] = useState('')
+  const [mergeDest, setMergeDest] = useState(null)
+  const [mergeQuery, setMergeQuery] = useState('')
+  const [mergeOptions, setMergeOptions] = useState([])
+  const [mergeFocusedId, setMergeFocusedId] = useState(null)
+  const [mergeLoading, setMergeLoading] = useState(false)
+  const [mergeListError, setMergeListError] = useState('')
   const [mergeReason, setMergeReason] = useState('')
   const [mergeBusy, setMergeBusy] = useState(false)
   const [mergeError, setMergeError] = useState('')
+  const mergeSearchRef = useRef(null)
+  const mergeOptionRefs = useRef(new Map())
+  const mergeTerm = mergeQuery.trim()
 
   const loadCategories = useCallback(async (signal) => {
     setCatLoading(true)
@@ -83,6 +110,18 @@ export default function StudioTaxonomyPage() {
 
   useEffect(() => {
     const controller = new AbortController()
+    searchTagOptions({ q: '', limit: 20, signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) {
+          setAllActiveTags((data ?? []).filter((item) => item.is_active !== false))
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [tagRefresh])
+
+  useEffect(() => {
+    const controller = new AbortController()
     let alive = true
     const q = tagQuery.trim()
     const timer = window.setTimeout(() => {
@@ -107,6 +146,34 @@ export default function StudioTaxonomyPage() {
       controller.abort()
     }
   }, [tagQuery, tagRefresh])
+
+  useEffect(() => {
+    if (!mergeTarget) return undefined
+    const controller = new AbortController()
+    let alive = true
+    const timer = window.setTimeout(() => {
+      if (!alive) return
+      setMergeLoading(true)
+      setMergeListError('')
+      searchTagOptions({ q: mergeTerm, limit: 20, signal: controller.signal })
+        .then(({ data }) => {
+          if (!alive || controller.signal.aborted) return
+          const filtered = (data ?? []).filter((item) => item.id !== mergeTarget.id && item.is_active !== false)
+          setMergeOptions(filtered)
+          setMergeLoading(false)
+        })
+        .catch((error) => {
+          if (!alive || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
+          setMergeListError(error.message || '暂时无法读取可选目标标签。')
+          setMergeLoading(false)
+        })
+    }, mergeTerm ? 160 : 0)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [mergeTarget, mergeTerm])
 
   async function handleCreateCategory(event) {
     event.preventDefault()
@@ -212,10 +279,42 @@ export default function StudioTaxonomyPage() {
     }
   }
 
-  async function confirmMerge(event) {
+  function openMergeDialog(tag) {
+    setMergeTarget(tag)
+    setMergeDest(null)
+    setMergeQuery('')
+    setMergeOptions(allActiveTags.filter((item) => item.id !== tag.id && item.is_active !== false))
+    setMergeFocusedId(null)
+    setMergeListError('')
+    setMergeReason('')
+    setMergeError('')
+  }
+
+  function updateMergeQuery(value) {
+    setMergeQuery(value)
+    if (value.trim() === mergeTerm) return
+    setMergeOptions([])
+    setMergeFocusedId(null)
+    setMergeListError('')
+    setMergeLoading(true)
+  }
+
+  function handleMergeOptionKeyDown(event, index) {
+    if (!mergeOptions.length) return
+    let next = -1
+    if (event.key === 'ArrowDown') next = (index + 1) % mergeOptions.length
+    else if (event.key === 'ArrowUp') next = (index - 1 + mergeOptions.length) % mergeOptions.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = mergeOptions.length - 1
+    if (next < 0) return
     event.preventDefault()
+    const targetItem = mergeOptions[next]
+    if (targetItem) mergeOptionRefs.current.get(targetItem.id)?.focus()
+  }
+
+  async function confirmMerge() {
     if (!mergeTarget || mergeBusy) return
-    const targetId = Number(mergeDestId)
+    const targetId = Number(mergeDest?.id)
     const reason = mergeReason.trim()
     if (!targetId) {
       setMergeError('请选择要合并到的目标标签。')
@@ -229,11 +328,14 @@ export default function StudioTaxonomyPage() {
     setMergeError('')
     try {
       const { data } = await mergeTag(mergeTarget.id, { target_id: targetId, reason })
+      const sourceName = mergeTarget.name
+      const destName = mergeDest?.name || ''
       setMergeTarget(null)
-      setMergeDestId('')
+      setMergeDest(null)
+      setMergeQuery('')
       setMergeReason('')
       setTagRefresh((v) => v + 1)
-      setNotice(`已合并标签「#${mergeTarget.name}」，共迁移 ${data?.moved_posts ?? 0} 篇记录。`)
+      setNotice(`已将「#${sourceName}」合并到「#${destName}」，共迁移 ${data?.moved_posts ?? 0} 篇记录。`)
     } catch (error) {
       setMergeError(error.message || '暂时无法合并标签。')
     } finally {
@@ -241,37 +343,48 @@ export default function StudioTaxonomyPage() {
     }
   }
 
-  const mergeCandidates = mergeTarget
-    ? tags.filter((item) => item.id !== mergeTarget.id && item.is_active !== false)
-    : []
+  const canMergeTags = allActiveTags.length > 1 || tags.filter((item) => item.is_active !== false).length > 1
+  const tabbableMergeOption = mergeOptions.find((item) => item.id === mergeFocusedId) ?? mergeOptions[0]
 
   return (
     <main className="ps-container studio-page studio-manage-page" id="main" tabIndex={-1}>
-      <header className="studio-list-heading settle">
-        <h1>主题管理</h1>
-        <InkDropSticker />
+      <header className="studio-masthead">
+        <div className="studio-masthead-copy">
+          <h1 ref={titleRef} tabIndex={-1} className="studio-masthead-title">
+            <span>主题管理</span>
+            <span className="editorial-italic-accent" lang="en">Taxonomy</span>
+          </h1>
+          <p className="studio-masthead-sub">
+            管理文章分类与常用标签；首次随发布内容使用后，分类和标签的网址标识会固定下来。
+          </p>
+        </div>
+
+        <div className="studio-manage-links">
+          <Link className="lp-btn" to="/categories" target="_blank" rel="noopener">
+            <StudioEditorMark name="archive" size={14} />
+            <span>查看分类</span>
+            <StudioEditorMark name="upRight" size={13} />
+          </Link>
+          <Link className="lp-btn" to="/tags" target="_blank" rel="noopener">
+            <StudioEditorMark name="tag" size={14} />
+            <span>查看标签</span>
+            <StudioEditorMark name="upRight" size={13} />
+          </Link>
+        </div>
       </header>
 
       <div className="ps-rule-head studio-manage-bar">
-        <p className="ps-muted">管理文章分类与常用标签。首次随发布文章使用后，分类和标签的网址标识会固定下来。</p>
-        <div className="studio-manage-links">
-          <Link className="wood-tool-btn wood-save-btn" to="/categories" target="_blank" rel="noopener">
-            <span>查看分类</span>
-            <InkArrow direction="up-right" size={14} />
-          </Link>
-          <Link className="wood-tool-btn wood-save-btn" to="/tags" target="_blank" rel="noopener">
-            <span>查看标签</span>
-            <InkArrow direction="up-right" size={14} />
-          </Link>
-        </div>
+        <p className="studio-manage-summary">
+          {categories.length} 个启用分类 · {allActiveTags.length}{allActiveTags.length >= 20 ? '+' : ''} 个启用标签
+        </p>
       </div>
 
       {notice && <div className="studio-manage-notice"><State kind="ok">{notice}</State></div>}
 
       <section className="studio-taxonomy-section" aria-labelledby="studio-categories-heading">
         <div className="studio-taxonomy-head">
-          <h2 id="studio-categories-heading" className="ps-h3">文章分类</h2>
-          <span className="ps-muted">{categories.length} 个启用中</span>
+          <h2 id="studio-categories-heading" className="studio-manage-section-title">文章分类</h2>
+          <span className="studio-manage-section-count">{categories.length} 个启用中</span>
         </div>
 
         <form className="studio-cat-create" onSubmit={handleCreateCategory}>
@@ -318,17 +431,33 @@ export default function StudioTaxonomyPage() {
           </label>
           {createError && <State kind="error">{createError}</State>}
           <div className="studio-cat-create-actions">
-            <button type="submit" className="wood-cta" disabled={creating || !newName.trim()}>
+            <button type="submit" className="lp-cta" disabled={creating || !newName.trim()}>
               <span>{creating ? '正在创建…' : '新建分类'}</span>
-              <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={16} /></span>
+              <StudioEditorMark name="right" size={14} />
             </button>
           </div>
         </form>
 
-        {catLoading && <p className="ps-muted" role="status">正在读取分类…</p>}
-        {catError && <State kind="error">{catError}</State>}
+        {catLoading && <TaxonomyRowsSkeleton count={3} />}
+        {!catLoading && catError && (
+          <StudioEmptyState
+            tone="error"
+            compact
+            title="分类没加载出来"
+            description={catError}
+            actions={(
+              <button type="button" className="lp-btn" onClick={() => void loadCategories()}>
+                再试一次
+              </button>
+            )}
+          />
+        )}
         {!catLoading && !catError && categories.length === 0 && (
-          <State>还没有启用中的分类，可以在上方新建第一个。</State>
+          <StudioEmptyState
+            compact
+            title="还没有启用中的分类"
+            description="在上面填名称和网址就能新建。"
+          />
         )}
         {!catLoading && categories.length > 0 && (
           <ul className="studio-taxonomy-list">
@@ -338,24 +467,36 @@ export default function StudioTaxonomyPage() {
                   <div className="studio-taxonomy-title">
                     <strong>{category.name}</strong>
                     <code lang="en">/{category.slug}</code>
-                    {category.first_used_at && <span className="wood-stamp-tag">已固定网址</span>}
+                    {category.first_used_at && <span className="lp-stamp">已固定网址</span>}
                   </div>
-                  {category.description && <p className="ps-muted">{category.description}</p>}
+                  {category.description && <p className="studio-taxonomy-desc">{category.description}</p>}
                 </div>
                 <div className="studio-taxonomy-actions">
-                  <button type="button" className="wood-mini-btn" onClick={() => startEditCategory(category)}>
-                    编辑
+                  <button
+                    type="button"
+                    className="lp-row-act"
+                    onClick={() => startEditCategory(category)}
+                    aria-label={`编辑分类「${category.name}」`}
+                  >
+                    <span className="lp-row-plate" aria-hidden="true">
+                      <StudioEditorMark name="settings" size={14} />
+                    </span>
+                    <span>编辑</span>
                   </button>
                   <button
                     type="button"
-                    className="wood-mini-btn"
+                    className="lp-row-act is-danger"
                     onClick={() => {
                       setDeactivateTarget({ kind: 'category', item: category })
                       setDeactivateReason('')
                       setDeactivateError('')
                     }}
+                    aria-label={`停用分类「${category.name}」`}
                   >
-                    停用
+                    <span className="lp-row-plate" aria-hidden="true">
+                      <StudioEditorMark name="trash" size={14} />
+                    </span>
+                    <span>停用</span>
                   </button>
                 </div>
               </li>
@@ -366,22 +507,55 @@ export default function StudioTaxonomyPage() {
 
       <section className="studio-taxonomy-section" aria-labelledby="studio-tags-heading">
         <div className="studio-taxonomy-head">
-          <h2 id="studio-tags-heading" className="ps-h3">标签整理</h2>
-          <input
-            type="search"
-            className="studio-taxonomy-search"
-            aria-label="筛选标签"
-            placeholder="搜索标签名…"
-            maxLength={80}
-            value={tagQuery}
-            onChange={(event) => setTagQuery(event.target.value)}
-          />
+          <h2 id="studio-tags-heading" className="studio-manage-section-title">标签整理</h2>
+          <div className="lp-search-wrap studio-taxonomy-search">
+            <StudioEditorMark name="search" size={14} />
+            <input
+              type="search"
+              aria-label="筛选标签"
+              placeholder="搜索标签名…"
+              maxLength={80}
+              value={tagQuery}
+              onChange={(event) => setTagQuery(event.target.value)}
+            />
+            {tagQuery && (
+              <button
+                type="button"
+                className="lp-search-clear"
+                aria-label="清空标签搜索"
+                onClick={() => setTagQuery('')}
+              >
+                <StudioEditorMark name="close" size={13} />
+              </button>
+            )}
+          </div>
         </div>
 
-        {tagLoading && <p className="ps-muted" role="status">正在读取标签…</p>}
-        {tagError && <State kind="error">{tagError}</State>}
+        {tagLoading && <TaxonomyRowsSkeleton count={4} />}
+        {!tagLoading && tagError && (
+          <StudioEmptyState
+            tone="error"
+            compact
+            title="标签没加载出来"
+            description={tagError}
+            actions={(
+              <button type="button" className="lp-btn" onClick={() => setTagRefresh((v) => v + 1)}>
+                再试一次
+              </button>
+            )}
+          />
+        )}
         {!tagLoading && !tagError && tags.length === 0 && (
-          <State>{tagQuery.trim() ? '没有找到匹配的标签。' : '写文章或随记时输入标签名会自动创建。'}</State>
+          <StudioEmptyState
+            compact
+            title={tagQuery.trim() ? `没有找到包含「${tagQuery.trim()}」的标签` : '还没有标签'}
+            description={tagQuery.trim() ? '换个关键词试试。' : '写东西时输入标签名会自动创建。'}
+            actions={tagQuery.trim() ? (
+              <button type="button" className="lp-btn" onClick={() => setTagQuery('')}>
+                查看全部标签
+              </button>
+            ) : null}
+          />
         )}
         {!tagLoading && tags.length > 0 && (
           <ul className="studio-taxonomy-list">
@@ -391,36 +565,39 @@ export default function StudioTaxonomyPage() {
                   <div className="studio-taxonomy-title">
                     <strong>#{tag.name}</strong>
                     <code lang="en">/{tag.slug}</code>
-                    <span className="ps-muted">{tag.visible_post_count ?? 0} 条公开</span>
-                    {tag.is_active === false && <span className="wood-stamp-tag">已停用</span>}
+                    <span className="studio-taxonomy-count">{tag.visible_post_count ?? 0} 条公开</span>
+                    {tag.is_active === false && <span className="lp-stamp is-dashed">已停用</span>}
                   </div>
                 </div>
                 {tag.is_active !== false && (
                   <div className="studio-taxonomy-actions">
-                    {tags.filter((item) => item.is_active !== false).length > 1 && (
+                    {canMergeTags && (
                       <button
                         type="button"
-                        className="wood-mini-btn"
-                        onClick={() => {
-                          setMergeTarget(tag)
-                          setMergeDestId('')
-                          setMergeReason('')
-                          setMergeError('')
-                        }}
+                        className="lp-row-act"
+                        onClick={() => openMergeDialog(tag)}
+                        aria-label={`合并标签「#${tag.name}」`}
                       >
-                        合并到…
+                        <span className="lp-row-plate" aria-hidden="true">
+                          <StudioEditorMark name="continue" size={14} />
+                        </span>
+                        <span>合并到…</span>
                       </button>
                     )}
                     <button
                       type="button"
-                      className="wood-mini-btn"
+                      className="lp-row-act is-danger"
                       onClick={() => {
                         setDeactivateTarget({ kind: 'tag', item: tag })
                         setDeactivateReason('')
                         setDeactivateError('')
                       }}
+                      aria-label={`停用标签「#${tag.name}」`}
                     >
-                      停用
+                      <span className="lp-row-plate" aria-hidden="true">
+                        <StudioEditorMark name="trash" size={14} />
+                      </span>
+                      <span>停用</span>
                     </button>
                   </div>
                 )}
@@ -435,6 +612,8 @@ export default function StudioTaxonomyPage() {
         dismissible={!editCatBusy}
         onClose={() => setEditingCat(null)}
         title={`编辑分类「${editingCat?.name ?? ''}」`}
+        icon={<span className="studio-dialog-plate"><StudioEditorMark name="archive" size={15} /></span>}
+        closeIcon={<StudioEditorMark name="close" size={15} />}
         className="studio-dialog"
       >
         <form className="studio-dialog-form" onSubmit={submitEditCategory}>
@@ -452,10 +631,10 @@ export default function StudioTaxonomyPage() {
           </label>
           {editCatError && <State kind="error">{editCatError}</State>}
           <div className="studio-dialog-actions">
-            <button type="button" className="wood-tool-btn wood-save-btn" disabled={editCatBusy} onClick={() => setEditingCat(null)}>
+            <button type="button" className="lp-btn" disabled={editCatBusy} onClick={() => setEditingCat(null)}>
               取消
             </button>
-            <button type="submit" className="wood-cta" disabled={editCatBusy}>
+            <button type="submit" className="lp-cta" disabled={editCatBusy}>
               <span>{editCatBusy ? '正在保存…' : '保存'}</span>
             </button>
           </div>
@@ -467,29 +646,33 @@ export default function StudioTaxonomyPage() {
         dismissible={!deactivateBusy}
         onClose={() => setDeactivateTarget(null)}
         title={`停用${deactivateTarget?.kind === 'category' ? '分类' : '标签'}「${deactivateTarget?.item?.name ?? ''}」`}
+        icon={<span className="studio-dialog-plate is-danger"><StudioEditorMark name="trash" size={15} /></span>}
+        closeIcon={<StudioEditorMark name="close" size={15} />}
         className="studio-dialog"
       >
-        <p className="studio-dialog-copy">停用后该主题会从公开索引中隐藏，已有内容本身不会被删除。</p>
-        <label className="studio-setting-field">
-          <span>停用原因</span>
-          <input
-            maxLength={120}
-            value={deactivateReason}
-            placeholder="例如：合并归类 / 暂不使用"
-            onChange={(e) => {
-              setDeactivateReason(e.target.value)
-              setDeactivateError('')
-            }}
-          />
-        </label>
-        {deactivateError && <State kind="error">{deactivateError}</State>}
-        <div className="studio-dialog-actions">
-          <button type="button" className="wood-tool-btn wood-save-btn" disabled={deactivateBusy} onClick={() => setDeactivateTarget(null)}>
-            取消
-          </button>
-          <button type="button" className="wood-cta wood-cta--danger" disabled={deactivateBusy} onClick={confirmDeactivate}>
-            <span>{deactivateBusy ? '正在处理…' : '确认停用'}</span>
-          </button>
+        <div className="studio-dialog-form">
+          <p className="studio-dialog-copy">停用后该主题会从公开索引中隐藏，已有内容本身不会被删除。</p>
+          <label className="studio-setting-field">
+            <span>停用原因</span>
+            <input
+              maxLength={120}
+              value={deactivateReason}
+              placeholder="例如：合并归类 / 暂不使用"
+              onChange={(e) => {
+                setDeactivateReason(e.target.value)
+                setDeactivateError('')
+              }}
+            />
+          </label>
+          {deactivateError && <State kind="error">{deactivateError}</State>}
+          <div className="studio-dialog-actions">
+            <button type="button" className="lp-btn" disabled={deactivateBusy} onClick={() => setDeactivateTarget(null)}>
+              取消
+            </button>
+            <button type="button" className="lp-cta is-danger" disabled={deactivateBusy} onClick={confirmDeactivate}>
+              <span>{deactivateBusy ? '正在处理…' : '确认停用'}</span>
+            </button>
+          </div>
         </div>
       </Dialog>
 
@@ -498,38 +681,110 @@ export default function StudioTaxonomyPage() {
         dismissible={!mergeBusy}
         onClose={() => setMergeTarget(null)}
         title={`合并标签「#${mergeTarget?.name ?? ''}」`}
-        className="studio-dialog"
+        icon={<span className="studio-dialog-plate"><StudioEditorMark name="tag" size={15} /></span>}
+        closeIcon={<StudioEditorMark name="close" size={15} />}
+        className="studio-dialog studio-merge-dialog"
       >
-        <form className="studio-dialog-form" onSubmit={confirmMerge}>
+        <div className="studio-dialog-form">
           <p className="studio-dialog-copy">该标签下的所有文章与随记会迁移到目标标签，原标签将自动停用。</p>
-          <label className="studio-setting-field">
-            <span>合并到目标标签</span>
-            <select value={mergeDestId} onChange={(e) => { setMergeDestId(e.target.value); setMergeError('') }}>
-              <option value="">请选择目标标签</option>
-              {mergeCandidates.map((item) => (
-                <option key={item.id} value={item.id}>#{item.name}（{item.visible_post_count ?? 0} 条公开）</option>
-              ))}
-            </select>
-          </label>
+
+          <div className="studio-setting-field">
+            <div className="studio-merge-label-row">
+              <span>合并到目标标签</span>
+              {mergeDest && <span className="lp-stamp is-solid">已选 #{mergeDest.name}</span>}
+            </div>
+            <div className="lp-search-wrap studio-merge-search-box">
+              <StudioEditorMark name="search" size={14} />
+              <input
+                ref={mergeSearchRef}
+                type="search"
+                aria-label="筛选目标标签"
+                placeholder="输入名称筛选目标标签…"
+                maxLength={80}
+                value={mergeQuery}
+                disabled={mergeBusy}
+                onChange={(event) => updateMergeQuery(event.target.value)}
+              />
+              {mergeQuery && (
+                <button
+                  type="button"
+                  className="lp-search-clear"
+                  aria-label="清空目标标签筛选"
+                  disabled={mergeBusy}
+                  onClick={() => {
+                    mergeSearchRef.current?.focus()
+                    updateMergeQuery('')
+                  }}
+                >
+                  <StudioEditorMark name="close" size={13} />
+                </button>
+              )}
+            </div>
+            {mergeListError && <State kind="error">{mergeListError}</State>}
+            {!mergeListError && mergeLoading && mergeOptions.length === 0 && (
+              <p className="studio-merge-status" role="status">正在读取可选标签…</p>
+            )}
+            {!mergeListError && !mergeLoading && mergeOptions.length === 0 && (
+              <p className="studio-merge-status">没有匹配的可选目标标签。</p>
+            )}
+            {mergeOptions.length > 0 && (
+              <div className="studio-merge-listbox" role="listbox" aria-label="目标标签列表">
+                {mergeOptions.map((item, index) => {
+                  const selected = mergeDest?.id === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      ref={(el) => {
+                        if (el) mergeOptionRefs.current.set(item.id, el)
+                        else mergeOptionRefs.current.delete(item.id)
+                      }}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      className="studio-merge-option"
+                      disabled={mergeBusy}
+                      tabIndex={item.id === tabbableMergeOption?.id ? 0 : -1}
+                      onFocus={() => setMergeFocusedId(item.id)}
+                      onClick={() => {
+                        setMergeDest(item)
+                        setMergeFocusedId(item.id)
+                        setMergeError('')
+                      }}
+                      onKeyDown={(event) => handleMergeOptionKeyDown(event, index)}
+                    >
+                      <span className="studio-merge-check" aria-hidden="true" />
+                      <span className="studio-merge-option-main">
+                        <span className="studio-merge-option-name">#{item.name}</span>
+                        <code className="studio-merge-option-slug" lang="en">/{item.slug}</code>
+                      </span>
+                      <span className="studio-merge-option-count">{item.visible_post_count ?? 0} 条公开</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
           <label className="studio-setting-field">
             <span>合并原因</span>
             <input
               maxLength={120}
               value={mergeReason}
               placeholder="例如：同义标签合并"
+              disabled={mergeBusy}
               onChange={(e) => { setMergeReason(e.target.value); setMergeError('') }}
             />
           </label>
           {mergeError && <State kind="error">{mergeError}</State>}
           <div className="studio-dialog-actions">
-            <button type="button" className="wood-tool-btn wood-save-btn" disabled={mergeBusy} onClick={() => setMergeTarget(null)}>
+            <button type="button" className="lp-btn" disabled={mergeBusy} onClick={() => setMergeTarget(null)}>
               取消
             </button>
-            <button type="submit" className="wood-cta" disabled={mergeBusy}>
+            <button type="button" className="lp-cta" disabled={mergeBusy || !mergeDest} onClick={confirmMerge}>
               <span>{mergeBusy ? '正在合并…' : '确认合并'}</span>
             </button>
           </div>
-        </form>
+        </div>
       </Dialog>
     </main>
   )

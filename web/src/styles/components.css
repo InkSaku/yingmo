@@ -91,9 +91,40 @@
   overflow: hidden;
   background: var(--ps-photo-wait);
 }
+.public-image[data-failed="true"] {
+  background: var(--ps-paper-raised);
+}
 .public-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .public-image__img { opacity: 0; transition: opacity .26s var(--ps-ease-out); }
 .public-image__img[data-ready="true"] { opacity: 1; }
+.public-image__error {
+  position: absolute;
+  inset: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+  border-radius: max(6px, calc(var(--ps-radius-sm) - 4px));
+  border: 1px dashed var(--ps-hairline);
+  color: var(--ps-text-muted);
+  font-size: .74rem;
+  line-height: 1.35;
+  text-align: center;
+  overflow: hidden;
+}
+.public-image__error-mark {
+  font-size: .88rem;
+  line-height: 1;
+  opacity: .68;
+}
+.public-image__error-text {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .record-row {
   display: flex;
@@ -118,99 +149,53 @@
 .state--error { color: var(--error); }
 .state--ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 34%, transparent); }
 
-/* ---------- 硬墨信笺输入框（ui/CapsuleField）：暖纸硬墨底托 + 焦聚亮蓝偏影 ---------- */
-.capsule-field {
+.editorial-italic-accent {
+  font-family: var(--ps-font-serif);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--ps-text-muted);
+}
+
+/* ---------- 居中发丝线翻页印条（复用 ink-cut.css 的 .wood-tool-btn） ---------- */
+.pager-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  padding: 6px 10px 6px 20px;
-  border: 2px solid #141414;
-  border-radius: 16px;
-  background: #faf8f0;
-  box-shadow: 0 3px 0 #141414;
-  cursor: text;
-  transition: border-color .2s ease, box-shadow .2s ease, transform .18s var(--ps-ease-spring);
+  gap: 18px;
+  margin-block-start: clamp(32px, 4.4vw, 52px);
 }
-:root[data-theme="dark"] .capsule-field {
-  background: var(--ps-ink-raised);
-  border-color: rgb(250 248 240 / 48%);
-  box-shadow: 0 3px 0 #000;
+.pager-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .capsule-field {
-    background: var(--ps-ink-raised);
-    border-color: rgb(250 248 240 / 48%);
-    box-shadow: 0 3px 0 #000;
-  }
+.pager-error > [role="alert"] {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
-.capsule-field:hover:not(:focus-within):not(.is-invalid) {
-  border-color: #141414;
-}
-:root[data-theme="dark"] .capsule-field:hover:not(:focus-within):not(.is-invalid) {
-  border-color: rgb(250 248 240 / 78%);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .capsule-field:hover:not(:focus-within):not(.is-invalid) {
-    border-color: rgb(250 248 240 / 78%);
-  }
-}
-.capsule-field:focus-within {
-  border-color: #141414;
-  box-shadow: 3px 3px 0 var(--wood-blue);
-}
-:root[data-theme="dark"] .capsule-field:focus-within {
-  border-color: #faf8f0;
-  box-shadow: 3px 3px 0 var(--wood-blue);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .capsule-field:focus-within {
-    border-color: #faf8f0;
-    box-shadow: 3px 3px 0 var(--wood-blue);
-  }
-}
-.capsule-field.is-invalid {
-  border-color: var(--ps-signal-error);
-  box-shadow: 0 3px 0 var(--ps-signal-error);
-}
-.capsule-field.is-invalid:focus-within {
-  border-color: var(--ps-signal-error);
-  box-shadow: 3px 3px 0 var(--ps-signal-error);
-}
-.capsule-field__label { flex: none; min-width: 2.6em; font-size: .86rem; font-weight: 600; color: var(--ps-text-muted); cursor: text; }
-.capsule-field__input {
+.pager-bar-rule {
   flex: 1;
-  min-width: 0;
-  padding: 10px 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ps-text);
-  font-size: 1rem;
+  block-size: 1px;
+  background: var(--ps-whisper);
 }
-.capsule-field__input::placeholder { color: var(--ps-text-muted); opacity: .75; }
-.capsule-field__toggle { flex: none; }
-.capsule-field .ps-round { flex: none; }
-
-@keyframes ps-capsule-shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-4px); }
-  55% { transform: translateX(4px); }
-  80% { transform: translateX(-2px); }
+.wood-tool-btn.pager-wood-btn {
+  min-block-size: 40px;
+  padding-inline: 18px;
+  gap: 8px;
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .capsule-field.is-invalid { animation: ps-capsule-shake .3s var(--ps-ease-out); }
+.pager-wood-arrow {
+  display: inline-flex;
+  align-items: center;
+  transition: transform .2s var(--ps-ease-spring);
 }
-
-@media (max-width: 680px) {
-  .capsule-field { min-height: 62px; padding-left: 20px; gap: 8px; }
-  .capsule-field__label { min-width: 2.2em; }
-  .capsule-field .ps-round { width: 46px; height: 46px; }
+@media (hover: hover) and (pointer: fine) {
+  .wood-tool-btn.pager-wood-btn:hover:not([aria-disabled="true"]) .pager-wood-arrow {
+    transform: translateY(2px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .capsule-field, .sticker, .public-image__img { transition: none; }
+  .sticker, .public-image__img, .pager-wood-arrow { transition: none; }
   .public-image__img { opacity: 1; }
-  .capsule-field.is-invalid { animation: none; }
 }

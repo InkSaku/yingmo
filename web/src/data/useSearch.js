@@ -10,74 +10,60 @@ const EMPTY_PAGINATION = {
   has_previous: false,
 }
 
+const EMPTY_RESULTS = {
+  posts: [],
+  categoryFacets: [],
+  tagFacets: [],
+  pagination: EMPTY_PAGINATION,
+  error: null,
+}
+
+export function searchQueryLength(query) {
+  return [...query].length
+}
+
 export function useSearchResults({ q = '', page = 1, enabled = false } = {}) {
-  const [state, setState] = useState({
-    posts: [],
-    categoryFacets: [],
-    tagFacets: [],
-    pagination: EMPTY_PAGINATION,
-    loading: enabled,
-    error: null,
-  })
+  const [state, setState] = useState(null)
   const [attempt, setAttempt] = useState(0)
+  const requestKey = JSON.stringify([q, page, attempt])
+  const canLoad = enabled && Boolean(q)
 
   const retry = useCallback(() => setAttempt((v) => v + 1), [])
 
   useEffect(() => {
-    if (!enabled || !q) return undefined
+    if (!canLoad) return undefined
     const controller = new AbortController()
     let active = true
-    Promise.resolve().then(() => {
-      if (active) setState((prev) => ({ ...prev, loading: true, error: null }))
-    })
     searchPosts({ q, page, pageSize: SEARCH_PAGE_SIZE, signal: controller.signal })
       .then(({ data, meta }) => {
         if (!active || controller.signal.aborted) return
         setState({
+          requestKey,
           posts: data?.posts ?? [],
           categoryFacets: data?.category_facets ?? [],
           tagFacets: data?.tag_facets ?? [],
           pagination: meta?.pagination ?? { ...EMPTY_PAGINATION, page },
-          loading: false,
           error: null,
         })
       })
       .catch((error) => {
         if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
-        setState({
-          posts: [],
-          categoryFacets: [],
-          tagFacets: [],
-          pagination: EMPTY_PAGINATION,
-          loading: false,
-          error,
-        })
+        setState({ ...EMPTY_RESULTS, requestKey, error })
       })
     return () => {
       active = false
       controller.abort()
     }
-  }, [q, page, enabled, attempt])
+  }, [q, page, canLoad, requestKey])
 
-  if (!enabled || !q) {
-    return {
-      posts: [],
-      categoryFacets: [],
-      tagFacets: [],
-      pagination: EMPTY_PAGINATION,
-      loading: false,
-      error: null,
-      retry,
-    }
-  }
-
-  return { ...state, retry }
+  const result = canLoad && state?.requestKey === requestKey ? state : null
+  return { ...(result ?? EMPTY_RESULTS), loading: canLoad && !result, retry }
 }
 
 export function useSearchSuggestions(input, active) {
   const trimmed = input.trim()
-  const valid = active && trimmed.length >= 1 && trimmed.length <= MAX_SEARCH_LENGTH
-  const [state, setState] = useState({ query: '', items: [], loading: false })
+  const valid = active && Boolean(trimmed) && searchQueryLength(trimmed) <= MAX_SEARCH_LENGTH
+  const [state, setState] = useState(null)
 
   useEffect(() => {
     if (!valid) return undefined
@@ -85,15 +71,14 @@ export function useSearchSuggestions(input, active) {
     let alive = true
     const timer = window.setTimeout(() => {
       if (!alive) return
-      setState((prev) => ({ ...prev, query: trimmed, loading: true }))
       getSearchSuggestions(trimmed, controller.signal)
         .then(({ data }) => {
           if (!alive || controller.signal.aborted) return
-          setState({ query: trimmed, items: data?.post_titles ?? [], loading: false })
+          setState({ query: trimmed, items: data?.post_titles ?? [] })
         })
         .catch(() => {
           if (!alive || controller.signal.aborted) return
-          setState({ query: trimmed, items: [], loading: false })
+          setState({ query: trimmed, items: [] })
         })
     }, 180)
     return () => {
@@ -103,9 +88,5 @@ export function useSearchSuggestions(input, active) {
     }
   }, [trimmed, valid])
 
-  if (!valid) return { items: [], loading: false }
-  return {
-    items: state.query === trimmed ? state.items : [],
-    loading: state.loading || state.query !== trimmed,
-  }
+  return valid && state?.query === trimmed ? state.items : []
 }

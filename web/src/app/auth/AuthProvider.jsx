@@ -12,6 +12,7 @@ function sessionFromUser(user) {
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(loading);
   const attempt = useRef(0);
+  const retryTrigger = useRef(null);
 
   const confirmSession = useCallback(async () => {
     const currentAttempt = ++attempt.current;
@@ -23,7 +24,11 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  function retry() {
+  function retry(event) {
+    const trigger = event?.currentTarget;
+    retryTrigger.current = trigger === document.activeElement
+      ? { element: trigger, historyIndex: window.history.state?.idx }
+      : null;
     setSession(loading);
     return confirmSession();
   }
@@ -47,7 +52,7 @@ export function AuthProvider({ children }) {
   }, [confirmSession]);
 
   return (
-    <AuthContext.Provider value={{ ...session, login, logout, retry }}>
+    <AuthContext.Provider value={{ ...session, login, logout, retry, retryTrigger }}>
       {children}
     </AuthContext.Provider>
   );

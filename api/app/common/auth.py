@@ -12,7 +12,9 @@ def is_author(user):
 
 
 def can_sign_in(user):
-    return user is not None and user.is_active and (is_author(user) or user.email_verified_at is not None)
+    return user is not None and user.is_active and (
+        is_author(user) or user.email_verified_at is not None or user.legacy_sign_in
+    )
 
 
 def current_account(*, for_update=False):

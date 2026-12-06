@@ -12,11 +12,17 @@
 }
 
 .empty-spread--with-art {
-  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3.2fr) minmax(0, 5fr);
+  gap: clamp(28px, 5vw, 76px);
+  padding-block: clamp(24px, 3.6vw, 44px);
 }
 
 .empty-spread--compact {
   padding-block: clamp(12px, 2vw, 20px) clamp(12px, 2vw, 18px);
+}
+
+.empty-spread--with-art.empty-spread--compact {
+  padding-block: clamp(18px, 2.8vw, 32px);
 }
 
 .empty-spread-copy {
@@ -32,41 +38,53 @@
   line-height: 1.2;
   letter-spacing: .025em;
   color: var(--ps-text-muted);
-  margin-block-end: 8px;
+  margin-block-end: 10px;
   font-variant-numeric: tabular-nums;
 }
 
 .empty-spread-title {
   margin: 0;
   font-family: var(--ps-font-reading-serif);
-  font-size: clamp(1.42rem, 2.35vw, 2.02rem);
+  font-size: clamp(1.52rem, 2.45vw, 2.15rem);
   font-weight: 600;
-  line-height: 1.34;
+  line-height: 1.28;
   letter-spacing: -.018em;
   color: var(--ps-text);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
-.empty-spread--compact .empty-spread-title {
+.empty-spread--with-art .empty-spread-title {
+  font-size: clamp(1.75rem, 3vw, 2.45rem);
+  line-height: 1.2;
+}
+
+.empty-spread--compact:not(.empty-spread--with-art) .empty-spread-title {
   font-size: clamp(1.34rem, 2vw, 1.72rem);
 }
 
 .empty-spread-query {
   display: inline;
   color: var(--ps-text);
-  text-decoration: underline;
-  text-decoration-color: var(--wood-blue);
-  text-decoration-thickness: 2px;
-  text-underline-offset: .18em;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
 .empty-spread-desc {
-  margin-block-start: 12px;
-  max-inline-size: 34rem;
-  font-size: clamp(.88rem, 1vw, .94rem);
-  line-height: 1.7;
+  margin-block-start: 14px;
+  max-inline-size: 32rem;
+  font-size: clamp(.94rem, 1.08vw, 1.02rem);
+  line-height: 1.72;
+  color: var(--ps-text-body);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.empty-spread-hint {
+  margin-block-start: 8px;
+  max-inline-size: 32rem;
+  font-size: .86rem;
+  line-height: 1.64;
   color: var(--ps-text-muted);
   overflow-wrap: anywhere;
 }
@@ -75,8 +93,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 18px;
-  margin-block-start: 20px;
+  gap: 12px 18px;
+  margin-block-start: 22px;
 }
 
 .empty-spread-link {
@@ -104,7 +122,7 @@
   border-block-start: 1px solid var(--ps-hairline);
 }
 
-/* 三等：紧凑左侧红墨线报错校准条 */
+/* 三等：紧凑左侧红墨线报错校准条（仅无插画嵌入区块使用） */
 .empty-spread-callout {
   border-inline-start: 3px solid var(--ps-signal-error);
   padding-block: 3px;
@@ -115,17 +133,30 @@
   color: var(--ps-signal-error);
 }
 
-.empty-spread--error .empty-spread-title {
+.empty-spread--error:not(.empty-spread--with-art) .empty-spread-title {
   font-size: clamp(1.28rem, 1.9vw, 1.56rem);
 }
 
-/* 一等：ink-wit-poster 插画槽位（浅色叠暖纸，深色装裱暖纸圆角卡并用 multiply 消除边缘接缝） */
+/* 一等：ink-wit-poster 插画槽位（对齐 404：浅色叠暖纸，深色装裱暖纸圆角卡并用 multiply 消除边缘接缝） */
 .empty-spread-art {
   margin: 0;
   inline-size: 100%;
-  padding: clamp(10px, 1.8vw, 22px);
-  border-radius: var(--ps-radius-xl);
+  padding: clamp(6px, 1vw, 12px);
+  border-radius: var(--ps-illustration-radius);
   background: var(--ps-illustration-matte);
+  isolation: isolate;
+}
+
+:root[data-theme="dark"] .empty-spread-art {
+  border: 1.5px solid rgb(250 248 240 / 22%);
+  box-shadow: 0 18px 42px rgb(0 0 0 / 44%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .empty-spread-art {
+    border: 1.5px solid rgb(250 248 240 / 22%);
+    box-shadow: 0 18px 42px rgb(0 0 0 / 44%);
+  }
 }
 
 .empty-spread-art img {
@@ -133,18 +164,8 @@
   inline-size: 100%;
   aspect-ratio: 16 / 9;
   object-fit: contain;
-  mix-blend-mode: multiply;
-  filter: brightness(1.03) contrast(1.02);
-}
-
-:root[data-theme="dark"] .empty-spread-art {
-  background: #faf8f2;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .empty-spread-art {
-    background: #faf8f2;
-  }
+  mix-blend-mode: var(--ps-illustration-blend);
+  filter: var(--ps-illustration-filter);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -157,11 +178,25 @@
 @media (max-width: 820px) {
   .empty-spread--with-art {
     grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
+    gap: 20px;
+    padding-block: 16px 24px;
   }
 
   .empty-spread-art {
-    max-inline-size: 28rem;
+    order: -1;
+    justify-self: center;
+    max-inline-size: min(100%, 24rem);
+    padding: 8px;
+    border-radius: 18px;
+  }
+
+  .empty-spread-actions {
+    gap: 12px 16px;
+    margin-block-start: 18px;
+  }
+
+  .empty-spread-link {
+    min-block-size: 40px;
   }
 }
 

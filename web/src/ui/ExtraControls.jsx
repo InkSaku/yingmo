@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import { Button } from './Primitives.jsx'
+import { StudioInkMark } from './StudioInkMarks.jsx'
 import '../styles/extra-controls.css'
 
 export function Capsule({ children, className = '', ...props }) {
@@ -96,7 +97,7 @@ export function Tabs({ items, value, onChange, label }) {
   )
 }
 
-export function Dialog({ open, onClose, title, icon, children, className = '', dismissible = true }) {
+export function Dialog({ open, onClose, title, icon, closeIcon, children, className = '', dismissible = true }) {
   const dialog = useRef(null)
   const heading = useRef(null)
   const titleId = useId()
@@ -137,7 +138,9 @@ export function Dialog({ open, onClose, title, icon, children, className = '', d
             {icon && <span className="ui-dialog__icon" aria-hidden="true">{icon}</span>}
             <h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>
           </div>
-          <Button variant="quiet" className="ui-dialog__close" aria-label="关闭" disabled={!dismissible} onClick={requestClose}>×</Button>
+          <Button variant="quiet" className="ui-dialog__close" aria-label="关闭" disabled={!dismissible} onClick={requestClose}>
+            {closeIcon ?? <StudioInkMark name="close" size={18} />}
+          </Button>
         </header>
         {children}
       </div>
@@ -154,7 +157,9 @@ export function Toast({ message, onDismiss }) {
     <div className={message ? 'ui-toast ui-toast--visible' : 'ui-toast'}>
       <p role="status">{message}</p>
       {message && onDismiss && (
-        <Button variant="quiet" aria-label="关闭提示" onClick={() => onDismiss()}>×</Button>
+        <Button variant="quiet" className="ui-toast__close" aria-label="关闭提示" onClick={() => onDismiss()}>
+          <StudioInkMark name="close" size={16} />
+        </Button>
       )}
     </div>
   )

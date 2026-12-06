@@ -3,8 +3,8 @@ import { deleteStudioPost, getStudioPosts, STUDIO_PAGE_SIZE } from '../api/studi
 import { removeDeletedDrafts } from './offlineStudioDraft.js'
 import { useCursorPages } from './useCursorPages.js'
 
-export function useStudioPosts(ownerId, group, postType) {
-  const getPage = useCallback((options) => getStudioPosts(group, postType, options), [group, postType])
+export function useStudioPosts(ownerId, group, postType, query = '') {
+  const getPage = useCallback((options) => getStudioPosts(group, postType, { ...options, q: query }), [group, postType, query])
   const page = useCursorPages(getPage, STUDIO_PAGE_SIZE)
 
   async function remove(id) {

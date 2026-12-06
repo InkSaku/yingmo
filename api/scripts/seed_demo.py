@@ -43,15 +43,15 @@ from app.storage import get_storage  # noqa: E402
 
 TIMELINE_DAYS = 913
 PHOTO_ALT = {
-    "river-path.jpg": "沿河延伸的小路和远山",
-    "stairwell.jpg": "狭长楼梯上方的一扇窗",
-    "table.jpg": "桌上的面包和两个杯子",
-    "lantern.jpg": "屋檐下的亮灯",
-    "clouds.jpg": "地平线上的一排低云",
-    "window.jpg": "窗框里露出一小片蓝天",
-    "leaf.jpg": "一串被阳光照亮的叶子",
-    "book.jpg": "翻开停在一半的书",
-    "bus-stop.jpg": "停靠在站牌旁的公交车",
+    "river-path.jpg": "垂柳与河岸静水倒影",
+    "stairwell.jpg": "阳光旧巷与半掩的漆蓝木门",
+    "table.jpg": "暮色海湾里归航的孤帆",
+    "lantern.jpg": "雪落湖岸的枯枝与木舟",
+    "clouds.jpg": "云隙斜光与远处的长桥",
+    "window.jpg": "暗色木窗与窗外的海风",
+    "leaf.jpg": "秋日檐角垂落的银杏叶",
+    "book.jpg": "炭色浮雕墙面与一只停驻的白鸽",
+    "bus-stop.jpg": "暮云低垂的海岸线",
 }
 
 

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { MailLinkRoute } from './auth/MailLinkRoute.jsx'
-import { LoginAccess, ReaderAccess, StudioAccess } from './auth/RouteGuards.jsx'
+import { LoginAccess, ReaderAccess, SessionRecoveryFocus, StudioAccess } from './auth/RouteGuards.jsx'
 import { Header } from './Shell.jsx'
 import { LoginPage } from '../pages/LoginPage.jsx'
 import { NotFoundPage } from '../pages/NotFoundPage.jsx'
@@ -18,7 +18,9 @@ const ArchivePage = lazy(() => import('../pages/ArchivePage.jsx'))
 const AboutPage = lazy(() => import('../pages/AboutPage.jsx'))
 const TaxonomyIndexPage = lazy(() => import('../pages/TaxonomyIndexPage.jsx'))
 const TaxonomyDetailPage = lazy(() => import('../pages/TaxonomyDetailPage.jsx'))
+const TagsPage = lazy(() => import('../pages/TagsPage.jsx'))
 const SearchPage = lazy(() => import('../pages/SearchPage.jsx'))
+const SparkPage = lazy(() => import('../pages/SparkPage.jsx'))
 const EmailRequestPage = lazy(() => import('../pages/EmailRequestPage.jsx'))
 const AccountLinkPage = lazy(() => import('../pages/AccountLinkPage.jsx'))
 const StudioLayout = lazy(() => import('../pages/studio/StudioLayout.jsx'))
@@ -47,6 +49,7 @@ export function App() {
     if (path === '/categories') label = '分类'
     if (path === '/tags') label = '标签'
     if (path === '/search') label = '搜索'
+    if (path === '/tools/spark') label = '续火花'
     if (/^\/studio(?:\/[^/]+|\/notes\/[^/]+)?$/.test(path)) label = '写作后台'
     if (DevKit && path === '/dev/kit') label = '组件预览'
     document.title = label ? `${label} · 映墨` : '映墨'
@@ -70,11 +73,12 @@ export function App() {
             <Route path="/album" caseSensitive element={<AlbumPage />} />
             <Route path="/archive" caseSensitive element={<ArchivePage />} />
             <Route path="/about" caseSensitive element={<AboutPage />} />
-            <Route path="/categories" caseSensitive element={<TaxonomyIndexPage kind="categories" />} />
+            <Route path="/categories" caseSensitive element={<TaxonomyIndexPage key="categories" kind="categories" />} />
             <Route path="/categories/:slug" caseSensitive element={<TaxonomyDetailPage kind="categories" />} />
-            <Route path="/tags" caseSensitive element={<TaxonomyIndexPage kind="tags" />} />
+            <Route path="/tags" caseSensitive element={<TagsPage />} />
             <Route path="/tags/:slug" caseSensitive element={<TaxonomyDetailPage kind="tags" />} />
             <Route path="/search" caseSensitive element={<SearchPage />} />
+            <Route path="/tools/spark" caseSensitive element={<SparkPage />} />
           </Route>
           <Route path="/studio" caseSensitive element={<StudioAccess guest={<LoginPage studio />}><StudioLayout /></StudioAccess>}>
             <Route index element={<StudioPage />} />
@@ -87,6 +91,7 @@ export function App() {
           {DevKit && <Route path="/dev/kit" caseSensitive element={<><Header navigation /><DevKit /></>} />}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        <SessionRecoveryFocus />
       </Suspense>
     </AuthProvider>
   )

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>页面原型 · 映墨 Monograph UI 起手母本</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Noto+Serif+SC:wght@200;300;400;500&family=Plus+Jakarta+Sans:wght@400;500&display=swap">
+<style>
+/* 复制本模板至 qa-output/<slice>-prototype/index.html，搭配 /Users/hannn/Documents/static_images_converted 真实实拍出稿 */
+:root {
+  color-scheme: light;
+  --mono-paper: #fbfaf6;
+  --mono-elevated: #f5f3ec;
+  --mono-darkroom: #0c0b09;
+  --mono-ink: #121210;
+  --mono-body: #33312c;
+  --mono-muted: #5d5950;
+  --mono-faint: #736e64;
+  --mono-slash: rgb(18 18 16 / 34%);
+  --mono-hairline: rgb(18 18 16 / 9%);
+  --mono-hairline-strong: rgb(18 18 16 / 18%);
+  --mono-on-photo: #f5f1e8;
+  --mono-danger: #992b22;
+  --mono-sheet-shadow: 0 20px 48px rgb(18 18 16 / 14%), 0 2px 8px rgb(18 18 16 / 6%);
+  --mono-serif: 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --mono-num: 'Instrument Serif', Georgia, serif;
+  --mono-code: 'IBM Plex Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+  --mono-sans: 'Plus Jakarta Sans', 'PingFang SC', system-ui, sans-serif;
+  --mono-gutter: clamp(20px, 4.2vw, 56px);
+  --mono-ease-paper: cubic-bezier(.22, 1, .36, 1);
+  --mono-ease-lens: cubic-bezier(.16, 1, .3, 1);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --mono-paper: #141413;
+  --mono-elevated: #1c1c1a;
+  --mono-ink: #f2efe6;
+  --mono-body: #d0cbc0;
+  --mono-muted: #a59f92;
+  --mono-faint: #8b8579;
+  --mono-slash: rgb(242 239 230 / 32%);
+  --mono-hairline: rgb(242 239 230 / 10%);
+  --mono-hairline-strong: rgb(242 239 230 / 22%);
+  --mono-danger: #ec8879;
+  --mono-sheet-shadow: 0 24px 56px rgb(0 0 0 / 62%), 0 0 0 1px rgb(242 239 230 / 12%);
+}
+*, *::before, *::after { box-sizing: border-box; }
+::selection { background: var(--mono-ink); color: var(--mono-paper); }
+html, body { margin: 0; background: var(--mono-paper); color: var(--mono-ink); font-family: var(--mono-sans); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, figure, ul { margin: 0; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+img { display: block; max-inline-size: 100%; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 1.5px solid currentColor; outline-offset: 4px; border-radius: 1px; }
+
+.site-header {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 80;
+  block-size: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--mono-gutter);
+  background: color-mix(in srgb, var(--mono-paper) 93%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-block-end: 1px solid var(--mono-hairline);
+}
+.site-brand { display: inline-flex; align-items: baseline; gap: 8px; }
+.site-brand-cn { font-family: var(--mono-serif); font-size: 1.05rem; letter-spacing: .1em; }
+.site-brand-en { font-family: var(--mono-num); font-style: italic; font-size: .95rem; color: var(--mono-muted); }
+.hdr-right { display: flex; align-items: center; gap: 28px; }
+.public-nav { display: flex; gap: 24px; font-family: var(--mono-serif); font-size: .84rem; color: var(--mono-muted); }
+.public-nav a[aria-current="page"] { color: var(--mono-ink); }
+.hdr-tools { display: inline-flex; align-items: center; gap: 12px; font-family: var(--mono-serif); font-size: .82rem; color: var(--mono-muted); }
+.tool-sep { inline-size: 1px; block-size: 11px; background: var(--mono-hairline-strong); }
+
+.wrap {
+  max-inline-size: 1320px;
+  margin-inline: auto;
+  min-block-size: 100svh;
+  display: flex;
+  flex-direction: column;
+  padding: calc(54px + clamp(44px, 6vw, 80px)) var(--mono-gutter) clamp(40px, 5vw, 64px);
+}
+.masthead-h1 { font-family: var(--mono-serif); font-size: clamp(2.6rem, 4.3vw, 4rem); font-weight: 300; line-height: 1; letter-spacing: .04em; }
+.colophon {
+  margin-block-start: auto;
+  padding-block-start: 20px;
+  border-block-start: 1px solid var(--mono-hairline);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--mono-serif);
+  font-size: .78rem;
+  font-weight: 300;
+  color: var(--mono-muted);
+}
+@media (max-width: 720px) { .public-nav { display: none; } }
+</style>
+</head>
+<body>
+  <header class="site-header" id="top">
+    <a class="site-brand" href="#top"><span class="site-brand-cn">映墨</span><span class="site-brand-en" lang="en">Yingmo.</span></a>
+    <div class="hdr-right">
+      <nav class="public-nav" aria-label="阅读导航">
+        <a href="#top" aria-current="page">文章</a><a href="#top">随记</a><a href="#top">相册</a><a href="#top">归档</a>
+      </nav>
+      <div class="hdr-tools">
+        <button type="button" id="themeBtn">浅色 / 夜纸</button>
+        <span class="tool-sep"></span>
+        <span>索引 ···</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1 class="masthead-h1">章节原型标题</h1>
+    <!-- 在此围绕当前页面使命自由构思排版，严守 Monograph UI 视觉 DNA -->
+
+    <footer class="colophon">
+      <span>映墨 · 按北京时间编年留存</span>
+      <span style="display:inline-flex;align-items:center;gap:16px;">
+        <a href="#top">↑ 回到卷首</a>
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+          <circle cx="7" cy="2" r="1.15"/><circle cx="2" cy="7" r="1.15"/><circle cx="12" cy="7" r="1.15"/><circle cx="7" cy="12" r="1.15"/><circle cx="7" cy="7" r="1.15"/>
+        </svg>
+      </span>
+    </footer>
+  </main>
+
+<script>
+document.getElementById('themeBtn').addEventListener('click', () => {
+  const root = document.documentElement
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'
+})
+</script>
+</body>
+</html>

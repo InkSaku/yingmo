@@ -118,12 +118,12 @@ class DocumentHead(HTMLParser):
         return [value for key, value in self.meta if key == name]
 
 
-def upload_jpeg(client, author, size=(20, 12), **save_options):
+def upload_jpeg(client, author, size=(20, 12), *, filename="walk.jpg", **save_options):
     image = BytesIO()
     Image.new("RGB", size, "steelblue").save(image, "JPEG", **save_options)
     original = image.getvalue()
     image.seek(0)
-    response = client.post(f"{UPLOADS}/images", headers=author, data={"file": (image, "walk.jpg")})
+    response = client.post(f"{UPLOADS}/images", headers=author, data={"file": (image, filename)})
     return response_data(response, 201), original
 
 
@@ -424,6 +424,41 @@ def test_home_share_and_reader_shell_keep_the_vite_build(app, client, author, tm
     assert client.get("/mark.svg").status_code == 200
 
 
+def test_mermaid_renderer_styles_are_isolated_from_the_reading_document(app, client, tmp_path):
+    app.config["WEB_DIST_DIR"] = tmp_path
+    assets = tmp_path / "assets"
+    renderer = assets / "mermaid"
+    renderer.mkdir(parents=True)
+    (renderer / "renderer.html").write_text("<!doctype html><title>Mermaid</title>", encoding="utf-8")
+    (renderer / "renderer.js").write_text("", encoding="utf-8")
+    (assets / "index.js").write_text("export {}", encoding="utf-8")
+    (tmp_path / "index.html").write_text(
+        '<html><head><title>映墨</title><script nonce="__YINGMO_THEME_NONCE__"></script></head>'
+        '<body><div id="root"></div></body></html>',
+        encoding="utf-8",
+    )
+
+    frame = client.get("/assets/mermaid/renderer.html")
+    assert frame.status_code == 200
+    assert frame.headers["X-Frame-Options"] == "SAMEORIGIN"
+    policy = frame.headers["Content-Security-Policy"]
+    assert "sandbox allow-scripts" in policy and "allow-same-origin" not in policy
+    assert "style-src 'unsafe-inline'" in policy
+    assert "frame-ancestors 'self'" in policy
+    assert frame.cache_control.max_age == 0 and not frame.cache_control.immutable
+
+    bootstrap = client.get("/assets/mermaid/renderer.js")
+    assert bootstrap.status_code == 200 and bootstrap.cache_control.max_age == 0
+    asset = client.get("/assets/index.js")
+    assert asset.headers["X-Frame-Options"] == "DENY"
+    assert "frame-ancestors 'none'" in asset.headers["Content-Security-Policy"]
+    assert asset.cache_control.immutable
+    document = client.get("/posts/transformer")
+    assert document.status_code == 200
+    assert document.headers["X-Frame-Options"] == "DENY"
+    assert "style-src 'unsafe-inline'" not in document.headers["Content-Security-Policy"]
+
+
 def test_share_images_use_the_reader_display_and_crop_the_center(app, client, author, reader):
     # Three colored bands distinguish a centered square crop from stretching or edge cropping.
     image = Image.new("RGB", (800, 450), "red")
@@ -521,6 +556,35 @@ def test_album_share_requires_a_reader_and_rechecks_visibility(client, author, r
     response_data(client.patch(f"{POSTS}/{first['id']}", headers=author, json={"visibility": "private"}))
     assert photos_on_page() == ([], None)
     assert client.get(cover_path, headers=reader).status_code == 404
+
+
+def test_album_excludes_notebook_figures_before_pagination(client, author, reader):
+    first, _ = upload_jpeg(client, author)
+    create_article(client, author, "first-photo", cover_media_id=first["id"])
+    second, _ = upload_jpeg(client, author)
+    create_article(client, author, "second-photo", cover_media_id=second["id"])
+    diagram, _ = upload_jpeg(client, author, filename="notebook-image-1.jpg")
+    post = create_article(client, author, "notebook-figure", published=False,
+                          body=f"注意力图。\n\n[[ym-media:{diagram['id']}]]")
+    bind_to_post(client, author, diagram, post)
+    response_data(client.post(f"{POSTS}/{post['id']}/publish", headers=author, json={}))
+
+    query = {"page_size": 1}
+    assert client.get(ALBUM, query_string=query).status_code == 401
+    first_page = client.get(ALBUM, headers=reader, query_string=query)
+    assert [photo["id"] for photo in response_data(first_page)] == [second["id"]]
+    cursor = first_page.json["meta"]["next_cursor"]
+    assert cursor
+    next_page = client.get(ALBUM, headers=reader, query_string={**query, "cursor": cursor})
+    assert [photo["id"] for photo in response_data(next_page)] == [first["id"]]
+    assert next_page.json["meta"]["next_cursor"] is None
+
+    album = response_data(client.get(ALBUM, headers=reader))
+    assert [photo["id"] for photo in album] == [second["id"], first["id"]]
+    assert client.get(f"{API}/share/album/{diagram['public_id']}/wide.jpg", headers=reader).status_code == 404
+    detail = response_data(article_detail(client, "notebook-figure", reader))
+    assert [photo["id"] for photo in detail["bound_media"]] == [diagram["id"]]
+    assert client.get(diagram["display_path"], headers=reader).status_code == 200
 
 
 def test_old_links_and_cover_images_recheck_reader_visibility(client, author, reader):
@@ -789,6 +853,63 @@ def test_revision_restore_obeys_continuation_visibility(client, author, reader):
         saved = response_data(client.get(f"{POSTS}/me/{post['id']}", headers=author))
         assert saved["visibility"] == "private"
         assert article_detail(client, post["slug"], reader).status_code == 404
+
+
+def test_studio_saves_article_and_chain_visibility_in_one_transaction(client, author, reader):
+    first = create_article(client, author, "private-series-first", visibility="private")
+    second = create_article(client, author, "private-series-second", visibility="private")
+    response_data(client.post(f"{POSTS}/{second['id']}/continuation-links", headers=author, json={
+        "target_post_id": first["id"],
+    }))
+    path = f"{POSTS}/{second['id']}"
+    drafts = [f"{POSTS}/me/{post['id']}" for post in (first, second)]
+    before = [response_data(client.get(url, headers=author)) for url in drafts]
+    payload = {
+        "expected_version": before[1]["edit_version"],
+        "sync_chain_visibility": True,
+        "visibility": "public",
+        "title": "更新后的后篇",
+        "slug": first["slug"],
+    }
+
+    rejected = client.patch(path, headers=author, json=payload)
+    assert rejected.status_code == 409 and rejected.json["error"]["code"] == "DUPLICATE_RESOURCE"
+    for post, url in zip(before, drafts):
+        saved = response_data(client.get(url, headers=author))
+        assert (saved["visibility"], saved["title"], saved["edit_version"]) == (
+            "private", post["title"], post["edit_version"],
+        )
+        assert article_detail(client, post["slug"], reader).status_code == 404
+        assert response_data(client.get(f"{url}/revisions", headers=author)) == []
+
+    stale = client.patch(path, headers=author, json={
+        **payload, "expected_version": payload["expected_version"] - 1, "slug": second["slug"],
+    })
+    assert stale.status_code == 409 and stale.json["error"]["code"] == "EDIT_CONFLICT"
+    assert article_detail(client, first["slug"], reader).status_code == 404
+
+    corrected = {**payload, "slug": "updated-series-second"}
+    confirmation = client.patch(path, headers=author, json=corrected)
+    assert confirmation.status_code == 409 and confirmation.json["error"]["code"] == "CONTINUATION_WIDEN_CONFIRM"
+    assert {entry["id"] for entry in confirmation.json["error"]["details"]["posts"]} == {first["id"], second["id"]}
+    for post, url in zip(before, drafts):
+        assert article_detail(client, post["slug"], reader).status_code == 404
+        saved = response_data(client.get(url, headers=author))
+        assert (saved["slug"], saved["title"], saved["edit_version"]) == (
+            post["slug"], post["title"], post["edit_version"],
+        )
+        assert response_data(client.get(f"{url}/revisions", headers=author)) == []
+
+    updated = response_data(client.patch(path, headers=author, json={**corrected, "confirm_widen_chain": True}))
+    assert (updated["visibility"], updated["title"], updated["slug"]) == (
+        "public", payload["title"], "updated-series-second",
+    )
+    for url, slug, changes in zip(drafts, (first["slug"], updated["slug"]), (
+        {"visibility"}, {"visibility", "title", "slug"},
+    )):
+        assert article_detail(client, slug, reader).status_code == 200
+        revision, = response_data(client.get(f"{url}/revisions", headers=author))
+        assert set(revision["changed_fields"]) == changes
 
 
 def test_post_and_upload_writes_require_the_author(client, author, reader):
@@ -1263,7 +1384,7 @@ def test_archive_uses_beijing_months_for_filtering_counts_and_pagination(app, cl
     for suffix in ("/0", "/10000", "/2026/13", "?page=0", "?page_size=101"):
         assert client.get(f"{ARCHIVE}{suffix}", headers=reader).status_code == 422
     empty = response_data(client.get(f"{ARCHIVE}/2026/03", headers=reader))
-    assert empty == {"items": [], "month_facets": facets}
+    assert empty == {"items": [], "month_facets": facets, "year_plates": {}}
 
 
 def test_archive_requires_a_session_and_counts_only_reader_visible_posts(app, client, author, reader):
@@ -1301,7 +1422,68 @@ def test_archive_requires_a_session_and_counts_only_reader_visible_posts(app, cl
     item, = response_data(client.get(ARCHIVE, headers=reader))["items"]
     assert item["location"] == "作者知道的地点" and item["mood"] == "平静"
     response_data(client.patch(edit, headers=author, json={"visibility": "private"}))
-    assert response_data(client.get(ARCHIVE, headers=reader)) == {"items": [], "month_facets": []}
+    assert response_data(client.get(ARCHIVE, headers=reader)) == {"items": [], "month_facets": [], "year_plates": {}}
+
+
+def test_archive_real_photo_plates_and_category_respect_privacy_and_filters(app, client, author, reader):
+    cat = response_data(client.post(CATEGORIES, headers=author, json={"name": "散步", "slug": "walks"}), 201)
+    real_cover, _ = upload_jpeg(client, author, filename="window-sea.jpg")
+    illustration, _ = upload_jpeg(client, author, filename="ink-cover.jpg")
+    notebook_fig, _ = upload_jpeg(client, author, filename="notebook-image-1.png")
+    note_photo, _ = upload_jpeg(client, author, filename="river-dusk.jpg")
+    private_photo, _ = upload_jpeg(client, author, filename="secret-photo.jpg")
+
+    response_data(client.patch(f"{UPLOADS}/manage/media/{illustration['id']}", headers=author,
+                               json={"is_illustration": True}))
+
+    article_real = create_article(
+        client, author, "real-photo-article",
+        cover_media_id=real_cover["id"], category_id=cat["id"], location="临江",
+    )
+    response_data(client.patch(f"{POSTS}/{article_real['id']}", headers=author, json={"show_location": True}))
+
+    article_non_photo = create_article(
+        client, author, "illus-and-diagram-article",
+        cover_media_id=illustration["id"],
+        body=f"插画封面加图表。\n\n[[ym-media:{notebook_fig['id']}]]",
+        attach_image_ids=[notebook_fig["id"]],
+    )
+
+    draft_note = response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note",
+        "title": "河边暮色",
+        "body": "拍了一张暮色。",
+        "occurred_at": "2026-10-12T10:00:00+08:00",
+        "attach_image_ids": [note_photo["id"]],
+        "location": "不公开地点",
+    }), 201)
+    published_note = response_data(client.post(f"{POSTS}/{draft_note['id']}/publish", headers=author, json={}))
+
+    private_article = create_article(
+        client, author, "private-photo-article",
+        cover_media_id=private_photo["id"],
+    )
+    response_data(client.patch(f"{POSTS}/{private_article['id']}", headers=author, json={"visibility": "private"}))
+
+    with app.app_context():
+        db.session.get(Post, article_real["id"]).published_at = datetime(2026, 11, 20, 8, 0, tzinfo=timezone.utc)
+        db.session.get(Post, article_non_photo["id"]).published_at = datetime(2026, 11, 10, 8, 0, tzinfo=timezone.utc)
+        db.session.get(Post, private_article["id"]).published_at = datetime(2025, 6, 1, 8, 0, tzinfo=timezone.utc)
+        db.session.commit()
+
+    data = response_data(client.get(ARCHIVE, headers=reader))
+    by_id = {item["id"]: item for item in data["items"]}
+    assert by_id[article_real["id"]]["photo"]["public_id"] == real_cover["public_id"]
+    assert by_id[article_real["id"]]["category"]["name"] == "散步"
+    assert by_id[article_non_photo["id"]]["photo"] is None
+    assert by_id[published_note["id"]]["photo"]["public_id"] == note_photo["public_id"]
+    assert private_article["id"] not in by_id
+
+    plates_2026 = data["year_plates"]["2026"]
+    assert [p["entry_id"] for p in plates_2026] == [article_real["id"], published_note["id"]]
+    assert plates_2026[0]["location"] == "临江"
+    assert "location" not in plates_2026[1]
+    assert "2025" not in data["year_plates"]
 
 
 def test_reader_taxonomy_agrees_across_index_detail_and_pages(app, client, author, reader):
@@ -1346,6 +1528,10 @@ def test_reader_taxonomy_agrees_across_index_detail_and_pages(app, client, autho
 
     categories = response_data(client.get(CATEGORIES, headers=reader))
     assert [(item["slug"], item["visible_post_count"]) for item in categories] == [("options", 2)]
+    recent = categories[0]["recent_posts"]
+    assert [item["id"] for item in recent] == [second["id"], first["id"]]
+    assert recent[0]["url"] == "/posts/tagged-current"
+    assert all(set(item) == {"id", "title", "url", "published_at"} for item in recent)
     tags = response_data(client.get(TAGS, headers=reader))
     assert [(item["slug"], item["visible_post_count"]) for item in tags] == [("research-notes", 3)]
     assert response_data(client.get(CATEGORIES, headers=author)) == categories
@@ -1389,6 +1575,73 @@ def test_reader_taxonomy_agrees_across_index_detail_and_pages(app, client, autho
         }))
         assert response_data(client.get(prefix, headers=reader)) == []
         assert client.get(path, headers=reader).status_code == 404
+
+
+def test_category_index_lists_three_newest_readable_articles(client, author, reader):
+    category = response_data(client.post(CATEGORIES, headers=author, json={
+        "name": "深度学习", "slug": "deep-learning",
+    }), 201)
+    other = response_data(client.post(CATEGORIES, headers=author, json={"name": "短篇小说", "slug": "fiction"}), 201)
+    ids = [create_article(client, author, f"dl-{n}", category_id=category["id"])["id"] for n in range(4)]
+    create_article(client, author, "dl-draft", published=False, category_id=category["id"])
+    create_article(client, author, "dl-private", visibility="private", category_id=category["id"])
+    story = create_article(client, author, "story", category_id=other["id"])
+
+    entries = {item["slug"]: item for item in response_data(client.get(CATEGORIES, headers=reader))}
+    assert entries["deep-learning"]["visible_post_count"] == 4
+    assert [item["id"] for item in entries["deep-learning"]["recent_posts"]] == ids[::-1][:3]
+    assert [item["id"] for item in entries["fiction"]["recent_posts"]] == [story["id"]]
+
+
+def test_category_index_uses_one_real_photo_from_a_listed_article(client, author, reader):
+    tech = response_data(client.post(CATEGORIES, headers=author, json={"name": "笔记", "slug": "tech"}), 201)
+    fiction = response_data(client.post(CATEGORIES, headers=author, json={"name": "小说", "slug": "fiction"}), 201)
+    old_photo, _ = upload_jpeg(client, author, filename="old-cover.jpg")
+    illustration, _ = upload_jpeg(client, author, filename="ink-cover.jpg")
+    diagram, _ = upload_jpeg(client, author, filename="notebook-image-1.png")
+    unused, _ = upload_jpeg(client, author, filename="bound-only.jpg")
+    body_photo, _ = upload_jpeg(client, author, filename="river.jpg")
+    cover, _ = upload_jpeg(client, author, filename="window.jpg")
+    second_photo, _ = upload_jpeg(client, author, filename="steps.jpg")
+    draft_photo, _ = upload_jpeg(client, author, filename="draft.jpg")
+    response_data(client.patch(f"{UPLOADS}/manage/media/{illustration['id']}", headers=author,
+                               json={"is_illustration": True}))
+
+    create_article(client, author, "older-entry", category_id=tech["id"], cover_media_id=old_photo["id"])
+    create_article(client, author, "binding-only", category_id=tech["id"], attach_image_ids=[unused["id"]])
+    create_article(client, author, "ink-cover", category_id=tech["id"], cover_media_id=illustration["id"])
+    create_article(client, author, "diagram", category_id=tech["id"], cover_media_id=diagram["id"])
+    older_story = create_article(
+        client, author, "older-story", category_id=fiction["id"],
+        body=f"散步。\n\n[[ym-media:{body_photo['id']}]]", attach_image_ids=[body_photo["id"]],
+    )
+    newest_story = create_article(
+        client, author, "newest-story", category_id=fiction["id"], cover_media_id=cover["id"],
+        body=f"雨停了。\n\n[[ym-media:{second_photo['id']}]]", attach_image_ids=[second_photo["id"]],
+    )
+    create_article(client, author, "new-draft", published=False,
+                   category_id=fiction["id"], cover_media_id=draft_photo["id"])
+
+    def index_photos(headers):
+        entries = response_data(client.get(CATEGORIES, headers=headers))
+        return [post for category in entries for post in category["recent_posts"] if "photo" in post]
+
+    selected, = index_photos(reader)
+    assert selected["id"] == newest_story["id"]
+    assert selected["photo"]["public_id"] == cover["public_id"]
+    photo_path = selected["photo"]["thumbnail_path"]
+    assert client.get(photo_path).status_code == 401
+    assert client.get(photo_path, headers=reader).mimetype == "image/webp"
+
+    response_data(client.patch(f"{POSTS}/{newest_story['id']}", headers=author, json={"visibility": "private"}))
+    assert client.get(photo_path, headers=reader).status_code == 404
+    fallback, = index_photos(reader)
+    assert fallback["id"] == older_story["id"]
+    assert fallback["photo"]["public_id"] == body_photo["public_id"]
+    assert index_photos(author) == [fallback]
+
+    response_data(client.patch(f"{POSTS}/{older_story['id']}", headers=author, json={"visibility": "private"}))
+    assert index_photos(reader) == []
 
 
 def test_author_saves_publishes_and_edits_taxonomy(app, client, author, reader):
@@ -1737,3 +1990,489 @@ def test_post_continuations_lifecycle_and_reader_privacy(client, author, reader)
     response_data(client.delete(f"{POSTS}/{private_first['id']}", headers=author))
     after_delete = response_data(article_detail(client, "nlp-draft-2", reader))
     assert after_delete["continuation"]["source"] == {"state": "unavailable"}
+
+
+def test_latest_articles_supports_category_filter_series_short_and_notebook_cover(client, author, reader):
+    # 未登录访问 /posts/latest 拒绝
+    assert client.get(LATEST).status_code == 401
+
+    cat_dl = response_data(client.post(CATEGORIES, headers=author, json={"name": "深度学习", "slug": "deep-learning"}), 201)
+    cat_fic = response_data(client.post(CATEGORIES, headers=author, json={"name": "短篇小说", "slug": "fiction"}), 201)
+    cat_off = response_data(client.post(CATEGORIES, headers=author, json={"name": "已停用", "slug": "retired"}), 201)
+    response_data(client.patch(
+        f"{CATEGORIES}/{cat_off['id']}",
+        headers=author,
+        json={"is_active": False, "reason": "测试停用分类不返回"},
+    ))
+
+    # 1. 短文（无封面、单段短句）
+    short_post = create_article(
+        client, author, "rain-stopped",
+        title="雨停了",
+        body="关灯以后，还能听见楼下有人在收伞。",
+    )
+
+    # 2. Notebook 图表作为封面 → is_notebook_diagram = True
+    notebook_fig, _ = upload_jpeg(client, author, filename="notebook-image-2.png")
+    part1 = create_article(
+        client, author, "att-1",
+        published=False,
+        title="多头注意力",
+        body="多头注意力把同一组输入投射到多个子空间。\n\n第二段展开说明。",
+        category_id=cat_dl["id"],
+    )
+    ink_cover, _ = upload_jpeg(client, author, filename="multi-head-cover.jpg")
+    bind_to_post(client, author, ink_cover, part1)
+    response_data(client.patch(
+        f"{UPLOADS}/manage/media/{ink_cover['id']}",
+        headers=author,
+        json={"is_illustration": True},
+    ))
+    part1 = response_data(client.patch(
+        f"{POSTS}/{part1['id']}",
+        headers=author,
+        json={"expected_version": part1["edit_version"], "cover_media_id": ink_cover["id"]},
+    ))
+    part1 = response_data(client.post(f"{POSTS}/{part1['id']}/publish", headers=author, json={}))
+
+    part2 = create_article(
+        client, author, "att-2",
+        published=False,
+        title="Bahdanau 注意力",
+        body="引入注意力机制的 Seq2Seq 模型。\n\n详细推导如下。",
+        category_id=cat_dl["id"],
+    )
+    bind_to_post(client, author, notebook_fig, part2)
+    part2 = response_data(client.patch(
+        f"{POSTS}/{part2['id']}",
+        headers=author,
+        json={"expected_version": part2["edit_version"], "cover_media_id": notebook_fig["id"]},
+    ))
+    part2 = response_data(client.post(f"{POSTS}/{part2['id']}/publish", headers=author, json={}))
+    response_data(client.post(
+        f"{POSTS}/{part2['id']}/continuation-links",
+        headers=author,
+        json={"target_post_id": part1["id"]},
+    ))
+
+    # 挂一篇未发草稿在连载末尾，验证不泄露进 series
+    draft_tail = create_article(
+        client, author, "att-draft-3",
+        published=False,
+        title="未发草稿第三篇",
+        body="草稿内容不应出现在读者接口里。",
+        category_id=cat_dl["id"],
+    )
+    response_data(client.post(
+        f"{POSTS}/{draft_tail['id']}/continuation-links",
+        headers=author,
+        json={"target_post_id": part2["id"]},
+    ))
+
+    # 3. 另一分类长文（带短摘要但正文长 → is_short 必须为 False）
+    novel = create_article(
+        client, author, "midnight-rain",
+        title="雨停在零点之后",
+        summary="一句短摘要。",
+        body="这是一篇超过八十字的长篇小说开头，绝对不应该因为作者写了短摘要就被当成一句话换气短文来排版展示。" * 3,
+        category_id=cat_fic["id"],
+    )
+
+    # 4. 私密文章不计入 total / all_total
+    create_article(
+        client, author, "secret-diary",
+        title="私密记录",
+        body="只有作者看得见。",
+        visibility="private",
+        category_id=cat_fic["id"],
+    )
+
+    # 全量读取：按 page_size=2 分页，验证 meta.total / all_total，以及即使 part1 在下一页，part2 也带完整 2 篇 series
+    page1_resp = client.get(f"{LATEST}?page_size=2", headers=reader)
+    page1 = response_data(page1_resp)
+    meta1 = page1_resp.get_json()["meta"]
+    assert meta1["total"] == 4
+    assert meta1["all_total"] == 4
+    assert meta1["next_cursor"] is not None
+    assert [item["slug"] for item in page1] == ["midnight-rain", "att-2"]
+
+    novel_item, part2_item = page1
+    assert novel_item["is_short"] is False
+    assert novel_item["series"] is None
+    assert part2_item["cover_media"]["is_notebook_diagram"] is True
+    assert part2_item["cover_media"]["is_illustration"] is False
+    assert part2_item["series"]["id"] == part1["id"]
+    assert [m["slug"] for m in part2_item["series"]["members"]] == ["att-1", "att-2"]
+    assert part2_item["series"]["members"][0]["cover_media"]["is_illustration"] is True
+    assert part2_item["series"]["members"][0]["cover_media"]["is_notebook_diagram"] is False
+    assert part2_item["series"]["members"][1]["cover_media"]["is_notebook_diagram"] is True
+
+    page2_resp = client.get(f"{LATEST}?page_size=2&cursor={meta1['next_cursor']}", headers=reader)
+    page2 = response_data(page2_resp)
+    assert [item["slug"] for item in page2] == ["att-1", "rain-stopped"]
+    assert page2[1]["id"] == short_post["id"]
+    assert page2[1]["is_short"] is True
+
+    # 分类筛选与游标域隔离
+    dl_resp = client.get(f"{LATEST}?category=deep-learning&page_size=1", headers=reader)
+    dl_page1 = response_data(dl_resp)
+    dl_meta = dl_resp.get_json()["meta"]
+    assert dl_meta["total"] == 2
+    assert dl_meta["all_total"] == 4
+    assert [item["slug"] for item in dl_page1] == ["att-2"]
+    # 把全量游标传给分类筛选应报 422
+    assert client.get(
+        f"{LATEST}?category=deep-learning&cursor={meta1['next_cursor']}",
+        headers=reader,
+    ).status_code == 422
+
+    # 停用或不存在的分类返回空列表且保留 all_total
+    retired_resp = client.get(f"{LATEST}?category=retired", headers=reader)
+    assert response_data(retired_resp) == []
+    assert retired_resp.get_json()["meta"]["total"] == 0
+    assert retired_resp.get_json()["meta"]["all_total"] == 4
+
+
+def test_featured_articles_follow_pin_order_and_fill_from_each_latest_list(client, author, reader):
+    category_ids = []
+    for slug in ("one", "two"):
+        category = response_data(client.post(
+            CATEGORIES, headers=author, json={"name": slug, "slug": slug},
+        ), 201)
+        category_ids.append(category["id"])
+    posts = [
+        create_article(client, author, f"essay-{index}", category_id=category_ids[index % 2])
+        for index in range(6)
+    ]
+    pin_path = f"{POSTS}/me/article-pins"
+
+    def set_pin(index, method=client.put, status=200):
+        return response_data(method(f"{pin_path}/{posts[index]['id']}", headers=author), status)
+
+    def featured(*indices, pinned=0, category="", cursor=None):
+        params = {"include_featured": 1, "page_size": 1}
+        if category:
+            params["category"] = category
+        if cursor:
+            params["cursor"] = cursor
+        response = client.get(LATEST, headers=reader, query_string=params)
+        data = response_data(response)
+        meta = response.get_json()["meta"]
+        items = meta["featured_articles"]
+        assert [item["id"] for item in items] == [posts[index]["id"] for index in indices]
+        assert [item["is_pinned"] for item in items] == [index < pinned for index in range(len(items))]
+        assert [item["url"] for item in items] == [f"/posts/essay-{index}" for index in indices]
+        return data, meta
+
+    data, meta = featured(5, 4, 3)
+    assert data[0]["id"] == posts[5]["id"]
+    assert response_data(client.get(pin_path, headers=author)) == []
+    assert set_pin(0) == [{"id": posts[0]["id"], "title": "essay-0"}]
+    data, _ = featured(0, 5, 4, pinned=1, cursor=meta["next_cursor"])
+    assert data[0]["id"] == posts[4]["id"]
+    set_pin(2)
+    set_pin(1)
+    assert [item["id"] for item in set_pin(0)] == [posts[index]["id"] for index in (0, 2, 1)]
+    full = client.put(f"{pin_path}/{posts[3]['id']}", headers=author)
+    assert full.status_code == 409
+    assert full.get_json()["error"]["code"] == "ARTICLE_PIN_LIMIT"
+
+    featured(0, 2, 1, pinned=3)
+    featured(0, 2, 4, pinned=2, category="one")
+    featured(1, 5, 3, pinned=1, category="two")
+    featured(category="unknown")
+    latest, = response_data(client.get(f"{LATEST}?page_size=1", headers=reader))
+    assert latest["id"] == posts[5]["id"]
+
+    set_pin(2, client.delete)
+    set_pin(2, client.delete)
+    featured(0, 1, 5, pinned=2)
+    set_pin(4)
+    featured(0, 1, 4, pinned=3)
+    original = response_data(client.get(f"{POSTS}/me/{posts[0]['id']}", headers=author))
+    assert original["edit_version"] == posts[0]["edit_version"]
+    assert original["updated_at"] == posts[0]["updated_at"]
+
+
+def test_article_pins_require_author_and_clear_when_articles_leave_publication(client, author, reader):
+    pin_path = f"{POSTS}/me/article-pins"
+    public = [
+        create_article(client, author, slug, location="不公开的地点")
+        for slug in ("pinned-private", "pinned-archive", "pinned-delete")
+    ]
+    draft = create_article(client, author, "draft-pin", published=False)
+    private = create_article(client, author, "private-pin", visibility="private")
+    note = response_data(client.post(POSTS, headers=author, json={"post_type": "note", "body": "一则随记"}), 201)
+    response_data(client.post(f"{POSTS}/{note['id']}/publish", headers=author, json={}))
+
+    first_path = f"{pin_path}/{public[0]['id']}"
+    assert client.get(f"{LATEST}?include_featured=1").status_code == 401
+    for method, path in ((client.get, pin_path), (client.put, first_path), (client.delete, first_path)):
+        assert method(path).status_code == 401
+        assert method(path, headers=reader).status_code == 403
+    for invalid in (draft, private, note):
+        assert client.put(f"{pin_path}/{invalid['id']}", headers=author).status_code == 422
+    for post in public:
+        response_data(client.put(f"{pin_path}/{post['id']}", headers=author))
+
+    first = client.get(f"{LATEST}?include_featured=1", headers=reader).get_json()["meta"]["featured_articles"][0]
+    assert "location" not in first
+
+    response_data(client.patch(f"{POSTS}/{public[0]['id']}", headers=author, json={"visibility": "private"}))
+    response_data(client.post(f"{POSTS}/{public[1]['id']}/archive", headers=author))
+    response_data(client.delete(f"{POSTS}/{public[2]['id']}", headers=author))
+    assert response_data(client.get(pin_path, headers=author)) == []
+    latest = client.get(f"{LATEST}?include_featured=1", headers=reader).get_json()
+    assert latest["meta"]["featured_articles"] == []
+    assert latest["data"] == []
+
+    response_data(client.patch(f"{POSTS}/{public[0]['id']}", headers=author, json={"visibility": "public"}))
+    latest = client.get(f"{LATEST}?include_featured=1", headers=reader).get_json()
+    republished, = latest["meta"]["featured_articles"]
+    assert republished["id"] == public[0]["id"]
+    assert republished["is_pinned"] is False
+    response_data(client.put(first_path, headers=author))
+
+
+def test_latest_articles_real_photo_fallback_and_cover_plates(client, author, reader):
+    # 插画与 Notebook 图表不进入 photo 与 meta.cover_plates；正文实拍进入 photo 与 cover_plates 且遵守地点隐私。
+    body_photo, _ = upload_jpeg(client, author, filename="lake-snow.jpg", size=(1200, 800))
+    ink_cover, _ = upload_jpeg(client, author, filename="ink-cover.jpg", size=(1210, 800))
+    hidden_photo, _ = upload_jpeg(client, author, filename="hidden-loc.jpg", size=(1220, 800))
+    private_photo, _ = upload_jpeg(client, author, filename="private-only.jpg", size=(1230, 800))
+
+    post_with_body_photo = create_article(
+        client, author, "essay-body-photo",
+        published=False,
+        title="湖岸冬枝",
+        body=f"雪落湖岸。\n\n[[ym-media:{body_photo['id']}]]",
+        location="西湖断桥",
+        show_location=True,
+    )
+    bind_to_post(client, author, body_photo, post_with_body_photo)
+    bind_to_post(client, author, ink_cover, post_with_body_photo)
+    response_data(client.patch(
+        f"{UPLOADS}/manage/media/{ink_cover['id']}",
+        headers=author,
+        json={"is_illustration": True},
+    ))
+    post_with_body_photo = response_data(client.patch(
+        f"{POSTS}/{post_with_body_photo['id']}",
+        headers=author,
+        json={"expected_version": post_with_body_photo["edit_version"], "cover_media_id": ink_cover["id"]},
+    ))
+    response_data(client.post(f"{POSTS}/{post_with_body_photo['id']}/publish", headers=author, json={}))
+
+    post_hidden_loc = create_article(
+        client, author, "essay-hidden-loc",
+        published=False,
+        title="未公开地点实拍",
+        body=f"窗外有风。\n\n[[ym-media:{hidden_photo['id']}]]",
+        location="不应泄露的地址",
+        show_location=False,
+    )
+    bind_to_post(client, author, hidden_photo, post_hidden_loc)
+    response_data(client.post(f"{POSTS}/{post_hidden_loc['id']}/publish", headers=author, json={}))
+
+    private_post = create_article(
+        client, author, "private-photo-post",
+        published=False,
+        title="仅自己实拍",
+        body=f"私密照片。\n\n[[ym-media:{private_photo['id']}]]",
+        visibility="private",
+    )
+    bind_to_post(client, author, private_photo, private_post)
+    response_data(client.post(f"{POSTS}/{private_post['id']}/publish", headers=author, json={}))
+
+    resp = client.get(f"{LATEST}?page_size=10&include_featured=1", headers=reader)
+    items = response_data(resp)
+    meta = resp.get_json()["meta"]
+    by_slug = {item["slug"]: item for item in items}
+
+    # 虽封面为旧版插画，但 photo 自动回退到正文真实实拍，绝不返回插画
+    assert by_slug["essay-body-photo"]["cover_media"]["is_illustration"] is True
+    assert by_slug["essay-body-photo"]["photo"]["id"] == body_photo["id"]
+    assert by_slug["essay-hidden-loc"]["photo"]["id"] == hidden_photo["id"]
+    assert [item["photo"]["id"] for item in meta["featured_articles"]] == [hidden_photo["id"], body_photo["id"]]
+
+    plates = meta["cover_plates"]
+    plate_media_ids = [p["id"] for p in plates]
+    assert body_photo["id"] in plate_media_ids
+    assert hidden_photo["id"] in plate_media_ids
+    assert ink_cover["id"] not in plate_media_ids
+    assert private_photo["id"] not in plate_media_ids
+
+    by_plate_id = {p["id"]: p for p in plates}
+    assert by_plate_id[body_photo["id"]].get("location") == "西湖断桥"
+    assert "location" not in by_plate_id[hidden_photo["id"]]
+
+
+def test_taxonomy_detail_real_photo_plate_respects_filters_and_privacy(client, author, reader):
+    tech = response_data(client.post(CATEGORIES, headers=author, json={"name": "深度学习", "slug": "deep-learning"}), 201)
+    fiction = response_data(client.post(CATEGORIES, headers=author, json={"name": "短篇小说", "slug": "fiction"}), 201)
+
+    diagram, _ = upload_jpeg(client, author, filename="notebook-image-1.png", size=(1000, 700))
+    illustration, _ = upload_jpeg(client, author, filename="ink-art.jpg", size=(1200, 800))
+    unused, _ = upload_jpeg(client, author, filename="unused-bound.jpg", size=(1200, 800))
+    body_photo, _ = upload_jpeg(client, author, filename="river-body.jpg", size=(1200, 800))
+    cover_photo, _ = upload_jpeg(client, author, filename="window-cover.jpg", size=(1200, 800))
+    note_photo, _ = upload_jpeg(client, author, filename="stairwell-note.jpg", size=(900, 1200))
+    private_photo, _ = upload_jpeg(client, author, filename="private-shot.jpg", size=(1200, 800))
+
+    response_data(client.patch(
+        f"{UPLOADS}/manage/media/{illustration['id']}",
+        headers=author,
+        json={"is_illustration": True},
+    ))
+
+    # 纯技术分类只含 Notebook 图表、插画与未入正文图：详情返回 plate=None
+    create_article(client, author, "dl-diagram", category_id=tech["id"], cover_media_id=diagram["id"], tag_names=["纯技术"])
+    create_article(client, author, "dl-ink", category_id=tech["id"], cover_media_id=illustration["id"])
+    create_article(client, author, "dl-unused", category_id=tech["id"], attach_image_ids=[unused["id"]])
+
+    tech_detail = response_data(client.get(f"{CATEGORIES}/slug/deep-learning", headers=reader))
+    assert tech_detail["plate"] is None
+    assert client.get(f"{CATEGORIES}/slug/deep-learning").status_code == 401
+
+    # 分类与标签详情挑选最新可读实拍（封面优先于正文，排除仅自己与草稿）
+    older = create_article(
+        client, author, "older-rain",
+        category_id=fiction["id"],
+        body=f"雨声。\n\n[[ym-media:{body_photo['id']}]]",
+        attach_image_ids=[body_photo["id"]],
+        tag_names=["雨夜"],
+    )
+    newest = create_article(
+        client, author, "newest-rain",
+        category_id=fiction["id"],
+        cover_media_id=cover_photo["id"],
+        tag_names=["雨夜"],
+    )
+    create_article(
+        client, author, "private-rain",
+        category_id=fiction["id"],
+        cover_media_id=private_photo["id"],
+        visibility="private",
+        tag_names=["雨夜"],
+    )
+
+    fiction_detail = response_data(client.get(f"{CATEGORIES}/slug/fiction", headers=reader))
+    assert fiction_detail["plate"]["post_id"] == newest["id"]
+    assert fiction_detail["plate"]["url"] == "/posts/newest-rain"
+    assert fiction_detail["plate"]["photo"]["public_id"] == cover_photo["public_id"]
+    plate_thumb = fiction_detail["plate"]["photo"]["thumbnail_path"]
+    assert client.get(plate_thumb).status_code == 401
+    assert client.get(plate_thumb, headers=reader).mimetype == "image/webp"
+
+    # 发布一条带实拍的新随记并打上「雨夜」标签：标签详情优先取最新实拍，且按 post_type 筛选时保持稳定
+    note_draft = response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note",
+        "title": "雨停后的楼梯间",
+        "body": "光线透亮起来。",
+        "attach_image_ids": [note_photo["id"]],
+        "tag_names": ["雨夜"],
+    }), 201)
+    note = response_data(client.post(f"{POSTS}/{note_draft['id']}/publish", headers=author, json={}))
+
+    tag_slug = response_data(client.get(TAGS, headers=reader))
+    rain_slug = next(item["slug"] for item in tag_slug if item["name"] == "雨夜")
+    pure_tech_slug = next(item["slug"] for item in tag_slug if item["name"] == "纯技术")
+
+    assert client.get(f"{TAGS}/{rain_slug}").status_code == 401
+    assert response_data(client.get(f"{TAGS}/{pure_tech_slug}", headers=reader))["plate"] is None
+
+    rain_all = response_data(client.get(f"{TAGS}/{rain_slug}", headers=reader))
+    assert rain_all["plate"]["post_id"] == note["id"]
+    assert rain_all["plate"]["post_type"] == "note"
+    assert rain_all["plate"]["url"] == f"/notes/{note['id']}"
+    assert rain_all["plate"]["photo"]["public_id"] == note_photo["public_id"]
+
+    # 按文章筛选时，左栏主题图版保持稳定不闪烁
+    rain_articles = response_data(client.get(f"{TAGS}/{rain_slug}?post_type=article", headers=reader))
+    assert rain_articles["plate"]["photo"]["public_id"] == note_photo["public_id"]
+
+    # 将最新分类文章改为仅自己后，分类详情自动回退到较早的正文实拍
+    response_data(client.patch(f"{POSTS}/{newest['id']}", headers=author, json={"visibility": "private"}))
+    fallback = response_data(client.get(f"{CATEGORIES}/slug/fiction", headers=reader))
+    assert fallback["plate"]["post_id"] == older["id"]
+    assert fallback["plate"]["photo"]["public_id"] == body_photo["public_id"]
+
+
+def test_continuation_source_preview_metadata_and_photo_filters(client, author, reader):
+    dl = response_data(client.post(CATEGORIES, headers=author, json={"name": "深度学习", "slug": "dl-notes"}), 201)
+    retired = response_data(client.post(CATEGORIES, headers=author, json={"name": "旧分类", "slug": "old-cat"}), 201)
+
+    diagram, _ = upload_jpeg(client, author, filename="notebook-image-1.png", size=(1000, 700))
+    illustration, _ = upload_jpeg(client, author, filename="ink-cover.jpg", size=(1200, 800))
+    unused, _ = upload_jpeg(client, author, filename="unused-source.jpg", size=(1200, 800))
+    real_photo, _ = upload_jpeg(client, author, filename="river-source.jpg", size=(1200, 800))
+    response_data(client.patch(
+        f"{UPLOADS}/manage/media/{illustration['id']}",
+        headers=author,
+        json={"is_illustration": True},
+    ))
+
+    # 原帖只有插画封面、Notebook 图表和未入正文图时，source.photo 为 None，仍提供分类与阅读时长
+    tech_source = create_article(
+        client, author, "transformer-notes",
+        title="Transformer",
+        body=f"多头自注意力把输入拆成几组并行子空间。\n\n[[ym-media:{diagram['id']}]]",
+        category_id=dl["id"],
+        cover_media_id=illustration["id"],
+        attach_image_ids=[diagram["id"], unused["id"]],
+    )
+    follow_tech = create_article(
+        client, author, "transformer-reflection",
+        title="随想",
+        body="至此算是把动手学深度学习过了一遍。",
+    )
+    response_data(client.post(
+        f"{POSTS}/{follow_tech['id']}/continuation-links",
+        headers=author,
+        json={"target_post_id": tech_source["id"]},
+    ))
+
+    tech_detail = response_data(article_detail(client, "transformer-reflection", reader))
+    source_info = tech_detail["continuation"]["source"]
+    assert source_info["state"] == "available"
+    assert source_info["title"] == "Transformer"
+    assert source_info["category"] == {"id": dl["id"], "name": "深度学习", "slug": "dl-notes"}
+    assert source_info["reading_minutes"] >= 1
+    assert source_info["photo"] is None
+
+    # 原帖带正文实拍且分类随后停用时，source.photo 返回可读实拍图，停用分类不泄露
+    photo_source = create_article(
+        client, author, "river-walk-source",
+        title="沿河走了一趟",
+        body=f"傍晚的河风很轻。\n\n[[ym-media:{real_photo['id']}]]",
+        category_id=retired["id"],
+        attach_image_ids=[real_photo["id"]],
+    )
+    response_data(client.patch(
+        f"{CATEGORIES}/{retired['id']}",
+        headers=author,
+        json={"is_active": False, "reason": "停用分类不在原帖预览暴露"},
+    ))
+    follow_photo = create_article(
+        client, author, "river-walk-follow",
+        title="第二天再去看河",
+        body="水色和昨天完全不一样。",
+    )
+    response_data(client.post(
+        f"{POSTS}/{follow_photo['id']}/continuation-links",
+        headers=author,
+        json={"target_post_id": photo_source["id"]},
+    ))
+
+    photo_detail = response_data(article_detail(client, "river-walk-follow", reader))
+    photo_source_info = photo_detail["continuation"]["source"]
+    assert photo_source_info["category"] is None
+    assert photo_source_info["photo"]["public_id"] == real_photo["public_id"]
+    thumb_path = photo_source_info["photo"]["thumbnail_path"]
+    assert client.get(thumb_path).status_code == 401
+    assert client.get(thumb_path, headers=reader).mimetype == "image/webp"
+
+    # 软删原帖后只返回 unavailable，不泄露任何扩展字段
+    response_data(client.delete(f"{POSTS}/{photo_source['id']}", headers=author))
+    missing_detail = response_data(article_detail(client, "river-walk-follow", reader))
+    assert missing_detail["continuation"]["source"] == {"state": "unavailable"}

@@ -1,8 +1,7 @@
 /* ==========================================================================
-   paper.css：Paper Story 的通用组件，全站共用（D-020、D-027）
-   来自 paper-story-ui 的 theme.css：排版、章节头、页头、药丸与小按钮、首屏锁排、
-   贴纸、切换钮、文章卡、弹窗、显现动效。token 在 tokens.css 里随浅色 / 深色变化；
-   叙事页（.story）另有一份固定浅色的 token，滚动剧场与夜章在 story.css。
+   paper.css：Paper Story 通用排版与外壳基元，全站共用（D-020、D-027）
+   仅保留各页实际使用的容器、标题/正文排印、发丝线页眉、页头字标导航与显现动效；
+   token 在 tokens.css 里随浅色 / 深色变化，木刻交互控件统一在 ink-cut.css。
    ========================================================================== */
 
 /* ---------- 0. 版心与读屏 ---------- */
@@ -18,91 +17,27 @@
   clip: rect(0 0 0 0); white-space: nowrap;
 }
 
-/* ---------- 2. Typography ---------- */
-/* 规则：字越大，字距越紧；无衬线扛全部层级，衬线只在“换气处”出现 */
-.ps-display {            /* 首屏巨字 */
-  font-size: clamp(3.3rem, 9.2vw, 8.3rem);
-  font-weight: 600;
-  line-height: 0.92;
-  letter-spacing: -0.048em;
-}
-.ps-monument {           /* 收尾 CTA 巨字 */
-  font-size: clamp(3.5rem, 9.8vw, 9rem);
-  font-weight: 600;
-  line-height: 0.9;
-  letter-spacing: -0.048em;
-}
-.ps-page-title {         /* 二级页（Blog/列表）巨字 */
-  font-size: clamp(3.2rem, 8.6vw, 7.6rem);
-  font-weight: 600;
-  line-height: 0.94;
-  letter-spacing: -0.046em;
-}
-.ps-article-title {
-  font-size: clamp(2.1rem, 4.4vw, 3.5rem);
-  font-weight: 600;
-  line-height: 1.08;
-  letter-spacing: -0.038em;
-}
-.ps-quote {              /* 被逐词点亮的居中信念句 */
-  font-size: clamp(1.65rem, 3.25vw, 2.95rem);
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.034em;
-  max-width: 680px;
-  text-align: center;
-}
+/* ---------- 1. Typography ---------- */
 .ps-h2 {
   font-size: clamp(1.85rem, 3.3vw, 2.9rem);
   font-weight: 600;
   line-height: 1.12;
   letter-spacing: -0.036em;
 }
-.ps-h2-pair {            /* 两行标题：第一行墨色，第二行灰 */
-  font-size: clamp(1.55rem, 2.5vw, 2.25rem);
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
-}
-.ps-h2-pair > span { display: block; color: var(--ps-text-muted); font-weight: 500; }
 .ps-h3 {
   font-size: clamp(1.18rem, 1.5vw, 1.42rem);
   font-weight: 600;
   letter-spacing: -0.025em;
 }
-.ps-serif-bridge {       /* 衬线过渡段：一口长气 */
-  font-family: var(--ps-font-serif);
-  font-weight: 400;
-  font-size: clamp(2.05rem, 4.3vw, 3.85rem);
-  line-height: 1.14;
-  letter-spacing: -0.015em;
-  max-width: 1060px;
-}
-.ps-serif-lead {         /* 文章导语 */
-  font-family: var(--ps-font-serif);
-  font-size: clamp(1.5rem, 2.3vw, 1.95rem);
-  line-height: 1.32;
-}
-.ps-lede {               /* 大正文：宣言段落 */
-  font-size: clamp(1.08rem, 1.55vw, 1.38rem);
-  line-height: 1.48;
-  letter-spacing: -0.02em;
-  max-width: 650px;
-}
 .ps-body { font-size: 0.96rem; line-height: 1.5; color: var(--ps-text-body); max-width: 480px; }
-.ps-prose p { font-size: 1.06rem; line-height: 1.72; color: var(--ps-text-body); margin-bottom: 24px; }
-.ps-eyebrow {            /* 段落小标：不大写、不加字距，只靠字重和灰度 */
+.ps-eyebrow {
   font-size: 0.92rem;
   font-weight: 500;
   letter-spacing: -0.01em;
 }
-.ps-caption-kicker { font-size: 0.85rem; font-weight: 500; color: var(--ps-text-muted); margin-bottom: 8px; }
-.ps-caption { font-size: clamp(0.98rem, 1.15vw, 1.1rem); line-height: 1.46; letter-spacing: -0.015em; }
 .ps-muted { color: var(--ps-text-muted); }
-.ps-dim { color: var(--ps-text-on-ink-muted); }   /* 夜章里一句话中的“压低”词组 */
 
-/* ---------- 3. Day / Night chapters ---------- */
-.ps-day { background: var(--ps-paper); color: var(--ps-text); }
+/* ---------- 2. Night chapter & section rule head ---------- */
 .ps-night {
   position: relative;
   background: var(--ps-ink);
@@ -111,18 +46,18 @@
 }
 .ps-night .ps-muted { color: var(--ps-text-on-ink-muted); }
 
-.ps-rule-head {          /* 发丝线 + 小标 + 右侧控件：每个章节的“页眉” */
+.ps-rule-head {
   border-top: 1px solid var(--ps-hairline);
   padding-top: 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;            /* 窄屏时控件换到下一行，小标不被挤成四行 */
+  flex-wrap: wrap;
   gap: 10px 16px;
 }
 .ps-night .ps-rule-head { border-top-color: var(--ps-hairline-on-ink); }
 
-/* ---------- 4. Header（会收起的边角导航） ---------- */
+/* ---------- 3. Header（会收起的边角导航） ---------- */
 .ps-header {
   position: fixed;
   inset: 0 0 auto 0;
@@ -150,11 +85,14 @@
   flex-direction: column;
   font-family: var(--ps-font-serif);
   font-size: clamp(1.08rem, 1.35vw, 1.28rem);
-  line-height: .86;
+  line-height: 1;
+  gap: 3px;
   letter-spacing: -.01em;
   padding: 2px 0;
   transition: opacity .25s ease;
 }
+.ps-logo > span:first-child { font-size: 1.32em; letter-spacing: .04em; }
+.ps-logo > span:not(:first-child) { font-size: .74em; opacity: .78; }
 .ps-logo:hover { opacity: .72; }
 .ps-header a { text-decoration: none; }
 
@@ -164,7 +102,7 @@
   font-size: .9rem;
   font-weight: 500;
   letter-spacing: -.015em;
-  padding: 10px 4px;      /* 视觉小、点击区 ≥ 40px */
+  padding: 10px 4px;
   margin: -6px -4px;
   opacity: .72;
   background: none;
@@ -182,299 +120,20 @@
   background: currentColor;
 }
 
-/* ---------- 5. Buttons & pills ---------- */
-.ps-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 40px;
-  padding: 7px 8px 7px 18px;
-  border-radius: var(--ps-radius-pill);
-  border: 1px solid color-mix(in srgb, var(--ps-text) 8%, transparent);
-  background: var(--ps-ink);
-  color: var(--ps-paper);
-  font-size: .86rem;
-  font-weight: 500;
-  letter-spacing: -.015em;
-  text-decoration: none;
-  cursor: pointer;
-  box-shadow: var(--ps-shadow-pill);
-  transition: background-color .35s var(--ps-ease-out), color .35s var(--ps-ease-out), transform .45s var(--ps-ease-out), opacity .32s ease;
-}
-.ps-pill:hover:not(:disabled) { transform: translateY(-1px) scale(1.03); }
-.ps-pill:active:not(:disabled) { transform: translateY(0) scale(.97); }
-.ps-pill:disabled { opacity: .55; cursor: default; transform: none; box-shadow: none; }
-.ps-pill .ps-arrow,
-.ps-arrow {
-  width: 26px; height: 26px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--ps-paper);
-  color: var(--ps-ink);
-  font-size: .85rem;
-  transition: transform .25s ease, background-color .35s var(--ps-ease-out), color .35s var(--ps-ease-out);
-}
-.ps-pill:hover .ps-arrow { transform: translateX(2px); }
-.ps-pill--light { background: var(--ps-paper); color: var(--ps-ink); box-shadow: 0 10px 30px rgba(0, 0, 0, .4); border-color: rgba(245, 243, 235, .28); }
-.ps-pill--light .ps-arrow { background: var(--ps-ink); color: var(--ps-paper); }
-
-.ps-chip {               /* 次级小按钮：描边药丸 */
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 5px 13px;
-  border-radius: var(--ps-radius-pill);
-  border: 1px solid var(--ps-hairline);
-  background: transparent;
-  font-size: .8rem;
-  font-weight: 500;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color .2s ease, color .2s ease, transform .2s var(--ps-ease-spring);
-}
-.ps-chip:hover:not(:disabled) { background: var(--ps-ink); color: var(--ps-paper); }
-.ps-chip:active:not(:disabled) { transform: scale(.96); }
-.ps-chip:disabled { opacity: .52; cursor: default; }
-.ps-night .ps-chip { border-color: rgba(245, 243, 235, .28); background: rgba(20, 20, 20, .72); }
-.ps-night .ps-chip:hover:not(:disabled) { background: var(--ps-paper); color: var(--ps-ink); }
-
-.ps-round {              /* 52px 墨色圆钮（胶囊右端） */
-  width: 52px; height: 52px; flex-shrink: 0;
-  border-radius: 50%;
-  border: 0;
-  background: var(--ps-ink);
-  color: var(--ps-paper);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.15rem;
-  cursor: pointer;
-  transition: transform .25s var(--ps-ease-spring);
-}
-.ps-capsule-trigger:hover .ps-round, .ps-round:hover:not(:disabled) { transform: scale(1.06) translateX(2px); }
-.ps-round:active:not(:disabled) { transform: scale(.94); }
-.ps-round:disabled { cursor: default; transform: none; opacity: .6; }
-
-.ps-glass-tag {          /* 照片角标：深色毛玻璃小药丸 */
-  position: absolute;
-  left: 14px; bottom: 14px;
-  padding: 5px 11px;
-  border-radius: var(--ps-radius-pill);
-  background: rgba(20, 20, 20, .7);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  color: var(--ps-paper);
-  font-size: .73rem;
-  font-weight: 500;
-  letter-spacing: -.01em;
-  transition: opacity .25s ease;
-}
-
-/* 悬浮主 CTA：整站唯一常驻的东西。过深色区反相，到收尾 CTA 时“停靠”消失 */
-.ps-float {
-  position: fixed;
-  top: 18px;
-  left: 50%;
-  z-index: 76;
-  transform: translate3d(-50%, 0, 0);
-}
-.ps-float:hover { transform: translate3d(-50%, -1px, 0) scale(1.03); }
-.ps-float:active { transform: translate3d(-50%, 0, 0) scale(.97); }
-.ps-float.is-inverted { background: var(--ps-paper); color: var(--ps-ink); border-color: rgba(245, 243, 235, .28); box-shadow: 0 10px 30px rgba(0, 0, 0, .4); }
-.ps-float.is-inverted .ps-arrow { background: var(--ps-ink); color: var(--ps-paper); }
-.ps-float.is-docked { opacity: 0; pointer-events: none; transform: translate3d(-50%, 28px, 0) scale(.86); }
-
-/* 切换钮：叙事页的“那天 / 后来”，会员页的筛选 */
-.ps-tabs {
-  display: inline-flex;
-  gap: 6px;
-  padding: 3px;
-  border-radius: var(--ps-radius-pill);
-  background: color-mix(in srgb, var(--ps-text) 5.5%, transparent);
-}
-.ps-tab {
-  border: 0;
-  background: transparent;
-  min-height: 30px;
-  padding: 5px 13px;
-  border-radius: var(--ps-radius-pill);
-  font-size: .78rem;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--ps-text-muted);
-  cursor: pointer;
-  transition: background-color .25s ease, color .25s ease;
-}
-.ps-tab[aria-selected="true"] { background: var(--ps-ink); color: var(--ps-paper); }
-
-/* ---------- 6. Hero：瑞士不对称两行锁排 ---------- */
-.ps-hero { padding-block: clamp(86px, 9.4vw, 120px) clamp(48px, 6vw, 84px); }
-.ps-hero-lockup { display: flex; flex-direction: column; gap: clamp(4px, .8vw, 12px); margin-bottom: clamp(22px, 3vw, 36px); }
-.ps-hero-top { display: flex; align-items: center; gap: clamp(16px, 2.4vw, 34px); flex-wrap: wrap; }
-.ps-hero-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; }
-.ps-hero-sub {
-  max-width: 335px;
-  font-size: clamp(.94rem, 1.08vw, 1.05rem);
-  line-height: 1.44;
-  letter-spacing: -.015em;
-  color: var(--ps-text-body);
-  padding-bottom: .35em;
-}
-
-/* 遮罩升起：font-size 必须与里面的巨字一致，em 才按巨字计算（否则 y/g/p 会被裁掉） */
-.ps-line-mask {
-  overflow: hidden;
-  display: flex;
-  justify-content: flex-end;
-  font-size: clamp(3.3rem, 9.2vw, 8.3rem);
-  padding-bottom: .2em;
-  margin-bottom: calc(.08rem - .2em);
-  margin-left: auto;
-}
-.ps-line-mask > * { display: inline-block; white-space: nowrap; }   /* 第二行必须一行排完：≤ 17 个字符 / ≤ 6 个汉字 */
-
-.ps-media {              /* 大图框：圆角 24、暖色占位、极淡远阴影 */
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--ps-radius-xl);
-  aspect-ratio: 16 / 9;
-  background: var(--ps-photo-wait);
-  box-shadow: var(--ps-shadow-photo);
-}
-.ps-media > img { width: 100%; height: 100%; object-fit: cover; }
-.ps-media > img[data-ps-parallax] { transform: scale(1.055); will-change: transform; }
-
-/* ---------- 7. Stickers：唯一的顽皮 ---------- */
-.ps-sticker {
-  display: inline-flex;
-  width: var(--ps-sticker-w, clamp(74px, 8.6vw, 130px));
-  transform: rotate(var(--ps-tilt, -8deg)) translateY(var(--ps-lift, 6px));
-  filter: var(--ps-sticker-drop);
-  transition: transform .48s var(--ps-ease-spring);
-}
-.ps-sticker > svg { width: 100%; height: auto; }
-.ps-sticker:hover { transform: rotate(calc(var(--ps-tilt, -8deg) * .25)) translateY(2px) scale(1.06); }
-
-/* 骑在昼/夜分界线上的贴纸（放在 .ps-night 的第一个子元素） */
-.ps-sticker--boundary {
-  position: absolute;
-  top: 0;
-  right: clamp(28px, 9vw, 148px);
-  z-index: 12;
-  --ps-sticker-w: clamp(82px, 8.8vw, 126px);
-  transform: translateY(-52%) rotate(var(--ps-tilt, 8deg));
-  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, .28));
-  transition: transform .55s var(--ps-ease-spring);
-}
-.ps-sticker--boundary:hover { transform: translateY(-52%) rotate(calc(var(--ps-tilt, 8deg) * 3)) scale(1.07); }
-
-/* ---------- 13. Footer / Article / Feature card / Modal ---------- */
-.ps-footer {
-  border-top: 1px solid var(--ps-hairline);
-  padding: 20px 0 30px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  font-size: .85rem;
-  color: var(--ps-text-muted);
-}
-.ps-footer a { text-decoration: none; }
-.ps-footer a, .ps-footer button { padding: 10px 2px; background: none; border: 0; cursor: pointer; color: inherit; transition: color .2s ease; }
-.ps-footer a:hover, .ps-footer button:hover { color: var(--ps-text); }
-.ps-footer a:hover { text-decoration: underline; text-underline-offset: .24em; }
-
-.ps-feature-card {       /* 用 <a> 写：键盘可达、可新标签打开 */
-  display: grid;
-  grid-template-columns: 7fr 5fr;
-  gap: clamp(24px, 4vw, 48px);
-  align-items: center;
-  padding: clamp(18px, 2.4vw, 28px);
-  border-radius: var(--ps-radius-xl);
-  border: 1px solid var(--ps-hairline);
-  background: var(--ps-paper-veil);
-  transition: transform .38s var(--ps-ease-out), box-shadow .38s ease;
-}
-.ps-feature-card:hover { transform: translateY(-3px); box-shadow: 0 22px 46px rgba(20, 20, 20, .08); }
-.ps-feature-card .ps-media { box-shadow: none; border-radius: var(--ps-radius-lg); }
-.ps-feature-card:hover .ps-media > img { transform: scale(1.03); }
-.ps-feature-card .ps-media > img { transition: transform .6s var(--ps-ease-out); }
-
-.ps-article { padding-block: clamp(96px, 11vw, 140px) clamp(80px, 10vw, 132px); }
-.ps-narrow { max-width: 720px; margin: 0 auto; }
-
-.ps-modal { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(20, 20, 20, .48); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.ps-modal.is-open { display: flex; }
-.ps-modal-card { width: min(520px, 100%); max-height: 86vh; overflow-y: auto; background: var(--ps-paper); color: var(--ps-ink); border-radius: var(--ps-radius-xl); border: 1px solid var(--ps-hairline); padding: 28px; box-shadow: 0 28px 70px rgba(0, 0, 0, .25); }
-
-/* ---------- 14. Motion states ---------- */
+/* ---------- 4. Motion states（日常页 22px 显现与首屏淡入） ---------- */
 .ps-reveal { opacity: 0; transform: translate3d(0, 22px, 0); transition: opacity var(--ps-dur-reveal) var(--ps-ease-out), transform var(--ps-dur-reveal) var(--ps-ease-out); }
 .ps-reveal.is-in { opacity: 1; transform: none; }
 
-/* 首屏入场：遮罩里的巨字从下方升起（125% 保证完全藏在加了底部留白的遮罩外） */
-.ps-rise { transform: translateY(125%); opacity: 0; transition: transform var(--ps-dur-hero) var(--ps-ease-out), opacity .7s ease; }
 .ps-fade-up { opacity: 0; transform: translateY(14px); transition: opacity .85s ease .28s, transform .85s var(--ps-ease-out) .28s; }
-:is(.story, .paper).is-ready .ps-rise, :is(.story, .paper).is-ready .ps-fade-up { transform: none; opacity: 1; }
-/* 保险：JS 没跑（脚本被慢样式表阻塞、报错、被禁用）时，3 秒后首屏照样显示 */
+.paper.is-ready .ps-fade-up { transform: none; opacity: 1; }
 @keyframes ps-failsafe { to { transform: none; opacity: 1; } }
-.ps-rise, .ps-fade-up { animation: ps-failsafe 0s 3s forwards; }
+.ps-fade-up { animation: ps-failsafe 0s 3s forwards; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ps-reveal, .ps-rise, .ps-fade-up { opacity: 1; transform: none; transition: none; }
-  .ps-snap { opacity: 1; }
-  .ps-word { color: var(--ps-text); }
-  .ps-sticker, .ps-film, .ps-capsule, .ps-pill, .ps-arrow, .ps-chip, .ps-round { transition: none; transform: none; }
+  .ps-reveal, .ps-fade-up { opacity: 1; transform: none; transition: none; animation: none; }
 }
 
-/* ---------- 15. Responsive（通用部分） ---------- */
-@media (max-width: 960px) {
-  .ps-hero-bottom { flex-direction: column-reverse; align-items: stretch; gap: 16px; }
-  .ps-hero-sub { padding-bottom: 0; }
-  /* 纵向排列时 margin-left:auto 会让遮罩按内容撑宽、把整页撑出横向滚动：限宽并允许折行 */
-  .ps-line-mask { max-width: 100%; }
-  .ps-line-mask > * { white-space: normal; text-align: right; }
-  .ps-feature-card { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 680px) {
-  /* 手机上悬浮 CTA 移到底部，并给页面底部留出它的位置，避免压住正文 */
-  .ps-float { top: auto; bottom: 18px; }
-  .ps-float.is-docked { transform: translate3d(-50%, 28px, 0) scale(.86); }
-  :is(.story, .paper):has(.ps-float) { padding-bottom: 84px; }
-}
-
-/* ---------- 16. 映墨补充：中文排版与贴纸 ---------- */
-/* 中文按短语断行：在标点处换行，不把“照片”拆成“照 / 片”；一行放不下时才强制断开 */
-/* 只给叙事页：日常页的正文按普通中文排版逐字断行，三行截断才不会截得太早 */
-.story:lang(zh) { word-break: keep-all; overflow-wrap: break-word; }
-:is(.story, .paper):lang(zh) :is(p, h1, h2, h3) { text-wrap: pretty; }
-
-/* 中文方块字收太紧会粘连：巨字 -0.02em、行高 1.08（paper-story-ui typography.md §7） */
-:lang(zh) .ps-display, :lang(zh) .ps-monument, :lang(zh) .ps-page-title { letter-spacing: -0.02em; line-height: 1.08; }
-:lang(zh) .ps-article-title { letter-spacing: -0.02em; line-height: 1.16; }
-:lang(zh) .ps-quote { letter-spacing: -0.01em; line-height: 1.32; max-width: 15em; }
-:lang(zh) .ps-h2, :lang(zh) .ps-h2-pair, :lang(zh) .ps-h3 { letter-spacing: -0.015em; }
-:lang(zh) .ps-serif-bridge { letter-spacing: 0; line-height: 1.3; max-width: 22em; }
-:lang(zh) .ps-lede, :lang(zh) .ps-caption, :lang(zh) .ps-hero-sub { letter-spacing: .01em; line-height: 1.7; }
-:lang(zh) .ps-body, :lang(zh) .ps-person-bio, :lang(zh) .ps-trio-card p { letter-spacing: .02em; line-height: 1.75; }
-
-/* 字标：“映墨”用宋体，下面两行小字 */
-.ps-logo { line-height: 1; gap: 3px; }
-.ps-logo > span:first-child { font-size: 1.32em; letter-spacing: .04em; }
-.ps-logo > span:not(:first-child) { font-size: .74em; opacity: .78; }
-
-/* 首屏贴纸是 ui/Primitives 的 CameraSticker；横版，比竖版贴纸宽一些 */
-.ps-hero-top .sticker { width: clamp(92px, 10.4vw, 156px); }
-
-/* 分界线贴纸是 ui/Primitives 的 InkDropSticker：一半在纸上，一半在夜里 */
-.ps-night > .sticker.ps-sticker--boundary {
-  width: var(--ps-sticker-w);
-  transform: translateY(-52%) rotate(var(--sticker-tilt, 8deg));
-  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, .28));
-  transition: transform .55s var(--ps-ease-spring);
-}
-.ps-night > .sticker.ps-sticker--boundary:hover { transform: translateY(-52%) rotate(calc(var(--sticker-tilt, 8deg) * 3)) scale(1.07); }
-@media (prefers-reduced-motion: reduce) { .ps-night > .sticker.ps-sticker--boundary { transition: none; } }
+/* ---------- 5. 中文排版微调 ---------- */
+.paper:lang(zh) :is(p, h1, h2, h3) { text-wrap: pretty; }
+:lang(zh) .ps-h2, :lang(zh) .ps-h3 { letter-spacing: -0.015em; }
+:lang(zh) .ps-body { letter-spacing: .02em; line-height: 1.75; }

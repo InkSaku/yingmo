@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   hexToRgb, inkColor, inkLife, inkWidth, notePath, noteWidth, seededRandom,
@@ -6,7 +6,7 @@ import {
 import { NibSticker } from './Primitives.jsx'
 
 // 首屏钢笔（D-043）：笔尖贴纸是笔架。点一下拿起钢笔，按住写字，墨会慢慢干；
-// 点 data-pen-note 的词，钢笔自己去圈、去划。拿着笔到页尾画板，画板照常用这支笔画。
+// 点 data-pen-note 的词，钢笔自己去圈、去划。
 // 触屏和键盘没有「拿着」这回事：按笔架后钢笔自己在「再写清楚」下面划一道再回去。
 
 const TIP = { x: 24, y: 211 } // 钢笔图里笔尖的位置
@@ -17,21 +17,34 @@ const REDUCED = '(prefers-reduced-motion: reduce)'
 const matches = (query) => typeof window !== 'undefined' && window.matchMedia?.(query).matches
 
 function PenDrawing() {
+  const roughId = useId()
+  const stippleId = useId()
   return (
     <svg viewBox="0 0 48 214" aria-hidden="true" focusable="false">
       <defs>
-        <filter id="hero-pen-rough" x="-20%" y="-5%" width="140%" height="110%">
+        <filter id={roughId} x="-20%" y="-5%" width="140%" height="110%">
           <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n" />
           <feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" />
         </filter>
+        <pattern id={stippleId} width="4" height="4" patternUnits="userSpaceOnUse">
+          <circle cx="1.2" cy="1.2" r=".65" fill="rgba(245,243,235,.26)" />
+          <circle cx="3.2" cy="3.0" r=".45" fill="rgba(245,243,235,.18)" />
+        </pattern>
       </defs>
-      <g filter="url(#hero-pen-rough)">
+      <g className="hero-pen-halo" fill="none" stroke="#FAF8F0" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M12 14Q12 3 24 3Q36 3 36 14V136H12Z" />
+        <path d="M30 10H40Q42 10 42 13V70Q42 76 37 76" />
+        <rect x="10.5" y="124" width="27" height="10" rx="2" />
+        <path d="M12 136H36L32 164H16Z" />
+        <path d="M16 164H32L31 182Q28 196 24 211Q20 196 17 182Z" />
+      </g>
+      <g filter={`url(#${roughId})`}>
         <path d="M12 14Q12 3 24 3Q36 3 36 14V136H12Z" fill="#181817" stroke="#141414" strokeWidth="2.4" strokeLinejoin="round" />
-        <path d="M12 14Q12 3 24 3Q36 3 36 14V136H12Z" fill="url(#ps-stipple)" />
+        <path d="M12 14Q12 3 24 3Q36 3 36 14V136H12Z" fill={`url(#${stippleId})`} />
         <path d="M17 18V120" stroke="#FAF8F0" strokeWidth="2.2" strokeLinecap="round" opacity=".85" />
         <path d="M30 10H40Q42 10 42 13V70Q42 76 37 76" fill="#FAF8F0" stroke="#141414" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
         {/* 全图唯一的亮蓝：笔杆上的一道环 */}
-        <rect x="10.5" y="124" width="27" height="10" rx="2" fill="#2968D8" stroke="#141414" strokeWidth="2.2" />
+        <rect x="10.5" y="124" width="27" height="10" rx="2" fill="#0085FC" stroke="#141414" strokeWidth="2.2" />
         <path d="M12 136H36L32 164H16Z" fill="#FAF8F0" stroke="#141414" strokeWidth="2.4" strokeLinejoin="round" />
         <path d="M16.5 145H31.5M17.5 153H30.5" stroke="#141414" strokeWidth="1.8" strokeLinecap="round" />
         <path d="M16 164H32L31 182Q28 196 24 211Q20 196 17 182Z" fill="#FAF8F0" stroke="#141414" strokeWidth="2.4" strokeLinejoin="round" />
@@ -338,15 +351,14 @@ export function HeroPen({ heroRef, variant = 'sticker' }) {
       <button
         ref={nibRef}
         type="button"
-        className={variant === 'compact' ? 'hero-pen-rest hero-pen-rest--compact' : 'hero-pen-rest'}
+        className={`hero-pen-rest hero-pen-rest--${variant}`}
         aria-pressed={held}
+        aria-keyshortcuts={held ? 'Escape' : undefined}
         aria-label={held ? '放回钢笔' : '拿起钢笔，在首屏写几笔'}
+        title={held ? '放回钢笔（Esc）' : '拿起钢笔，在首屏写几笔'}
         onClick={(event) => engineRef.current?.toggle(event)}
       >
         <NibSticker />
-        {variant === 'compact' && (
-          <span className="hero-pen-rest-label">{held ? '放回钢笔 (Esc)' : '提笔在页边批注'}</span>
-        )}
       </button>
       {hero && createPortal(
         <>
@@ -362,7 +374,7 @@ export function HeroPen({ heroRef, variant = 'sticker' }) {
             {hint ? '按住纸面写字 · 点标题词自动批注 · Esc 放回钢笔' : ''}
           </p>
         </>,
-        hero.closest('.story') ?? document.body,
+        hero.closest('.home-page') ?? document.body,
       )}
     </>
   )

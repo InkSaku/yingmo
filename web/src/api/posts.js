@@ -1,8 +1,10 @@
 import { api } from './client.js'
 
-export function getLatestPosts({ cursor, pageSize, signal }) {
+export function getLatestPosts({ cursor, pageSize, category, includeFeatured = false, signal }) {
   const query = new URLSearchParams({ page_size: String(pageSize) })
   if (cursor) query.set('cursor', cursor)
+  if (category) query.set('category', category)
+  if (includeFeatured) query.set('include_featured', '1')
   return api.get(`/posts/latest?${query}`, { signal })
 }
 

@@ -12,6 +12,7 @@ const ROTATION = {
   right: null,
   left: 'rotate(180 16 16)',
   down: 'rotate(90 16 16)',
+  up: 'rotate(-90 16 16)',
   'up-right': 'translate(16 16) rotate(-45) scale(1.06) translate(-16 -16)',
 }
 

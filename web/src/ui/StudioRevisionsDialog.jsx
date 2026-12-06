@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPostRevisionDetail, getPostRevisions, restorePostRevision } from '../api/studio.js'
 import { renderMarkdown } from '../content/MarkdownContent.jsx'
 import { clockTime, dateLabel } from '../data/feedFormat.js'
 import { revisionChangedLabels, revisionReasonLabel } from '../data/revisions.js'
 import { StudioImage } from '../media/StudioImage.jsx'
 import { Dialog } from './ExtraControls.jsx'
-import { InkArrow } from './InkArrow.jsx'
 import { State } from './Primitives.jsx'
+import { StudioEditorMark } from './StudioEditorMark.jsx'
 
 function RevisionSnapshotBody({ snapshot }) {
   const plain = snapshot.content_format === 'plain'
@@ -44,7 +44,7 @@ function RevisionSnapshotBody({ snapshot }) {
       {notePhotos.length > 0 && (
         <ul className="studio-revision-photos" aria-label="该版本的随记配图">
           {notePhotos.map((photo) => (
-            <li key={photo.id}>
+            <li key={photo.id} className="lp-print-frame">
               <StudioImage media={photo} thumbnail />
             </li>
           ))}
@@ -58,14 +58,20 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
   const [page, setPage] = useState(1)
   const [listState, setListState] = useState({ items: [], pagination: null, loading: false, error: '' })
   const [selectedId, setSelectedId] = useState(null)
-  const [detailState, setDetailState] = useState({ data: null, loading: false, error: '' })
+  const [detailResult, setDetailResult] = useState(null)
+  const [detailAttempt, setDetailAttempt] = useState(0)
   const [confirming, setConfirming] = useState(false)
   const [restoring, setRestoring] = useState(false)
   const [restoreError, setRestoreError] = useState('')
   const [warnings, setWarnings] = useState([])
   const [reloadKey, setReloadKey] = useState(0)
+  const previewRef = useRef(null)
 
   const postId = post?.id ?? null
+  const detailRequest = useMemo(() => (open && postId && selectedId ? { postId, selectedId, detailAttempt } : null),
+    [open, postId, selectedId, detailAttempt])
+  const detail = detailResult?.request === detailRequest ? detailResult : null
+  const detailLoading = Boolean(detailRequest && !detail)
 
   useEffect(() => {
     if (!open || !postId) return undefined
@@ -94,29 +100,33 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
   }, [open, postId, page, reloadKey])
 
   useEffect(() => {
-    if (!open || !postId || !selectedId) return undefined
+    if (!detailRequest) return undefined
     const controller = new AbortController()
     let active = true
     Promise.resolve().then(() => {
       if (!active) return
-      setDetailState((prev) => ({ ...prev, loading: true, error: '' }))
       setConfirming(false)
       setRestoreError('')
     })
-    getPostRevisionDetail(postId, selectedId, controller.signal)
+    getPostRevisionDetail(detailRequest.postId, detailRequest.selectedId, controller.signal)
       .then(({ data }) => {
         if (!active || controller.signal.aborted) return
-        setDetailState({ data, loading: false, error: '' })
+        setDetailResult({ request: detailRequest, data, error: '' })
       })
       .catch((error) => {
         if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
-        setDetailState({ data: null, loading: false, error: error.message || '无法读取该版本详情。' })
+        setDetailResult({ request: detailRequest, data: null, error: error.message || '无法读取该版本详情。' })
       })
     return () => {
       active = false
       controller.abort()
     }
-  }, [open, postId, selectedId])
+  }, [detailRequest])
+
+  function retryDetail() {
+    previewRef.current?.focus({ preventScroll: true })
+    setDetailAttempt((attempt) => attempt + 1)
+  }
 
   function handleClose() {
     if (restoring) return
@@ -128,7 +138,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
   }
 
   async function handleRestore() {
-    if (!post || !selectedId || restoring || !online) return
+    if (!post || !detail?.data || restoring || !online) return
     setRestoring(true)
     setRestoreError('')
     setWarnings([])
@@ -149,7 +159,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
     }
   }
 
-  const snapshot = detailState.data?.snapshot
+  const snapshot = detail?.data?.snapshot
   const pagination = listState.pagination
 
   return (
@@ -158,6 +168,8 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
       dismissible={!restoring}
       onClose={handleClose}
       title="修订历史"
+      icon={<span className="studio-dialog-plate"><StudioEditorMark name="clock" size={15} /></span>}
+      closeIcon={<StudioEditorMark name="close" size={15} />}
       className="studio-dialog studio-revisions-dialog"
     >
       {post && (
@@ -165,7 +177,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
           <span className="studio-revisions-current-title">
             当前稿：{post.title?.trim() || (post.post_type === 'note' ? '无标题随记' : '无标题文章')}
           </span>
-          <span className="wood-stamp-tag">编辑版本 #{post.edit_version}</span>
+          <span className="lp-stamp">编辑版本 #{post.edit_version}</span>
         </div>
       )}
 
@@ -184,7 +196,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
       {listState.error && (
         <div className="studio-manage-status">
           <State kind="error">{listState.error}</State>
-          <button type="button" className="wood-tool-btn wood-save-btn" onClick={() => setReloadKey((v) => v + 1)}>
+          <button type="button" className="lp-btn is-sm" onClick={() => setReloadKey((v) => v + 1)}>
             重试
           </button>
         </div>
@@ -226,32 +238,41 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
             </ul>
 
             {pagination && pagination.total_pages > 1 && (
-              <div className="studio-revisions-pager">
+              <nav className="studio-revisions-pager" aria-label="历史版本分页">
                 <button
                   type="button"
-                  className="wood-mini-btn"
+                  className="lp-btn is-sm"
                   disabled={!pagination.has_previous || listState.loading}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                 >
-                  上一页
+                  <StudioEditorMark name="left" size={13} />
+                  <span>上一页</span>
                 </button>
-                <span className="ps-muted">{pagination.page} / {pagination.total_pages}</span>
+                <span className="studio-revisions-page-count">{pagination.page} / {pagination.total_pages}</span>
                 <button
                   type="button"
-                  className="wood-mini-btn"
+                  className="lp-btn is-sm"
                   disabled={!pagination.has_next || listState.loading}
                   onClick={() => setPage((p) => p + 1)}
                 >
-                  下一页
+                  <span>下一页</span>
+                  <StudioEditorMark name="right" size={13} />
                 </button>
-              </div>
+              </nav>
             )}
           </div>
 
-          <section className="studio-revisions-preview" aria-label="历史快照预览">
-            {detailState.loading && <p className="ps-muted" role="status">正在加载快照…</p>}
-            {detailState.error && <State kind="error">{detailState.error}</State>}
-            {!detailState.loading && !detailState.error && snapshot && (
+          <section ref={previewRef} tabIndex={-1} className="studio-revisions-preview" aria-label="历史快照预览">
+            {detailLoading && <p className="ps-muted" role="status">正在加载快照…</p>}
+            {detail?.error && (
+              <div className="studio-manage-status">
+                <State kind="error">{detail.error}</State>
+                <button type="button" className="lp-btn is-sm" disabled={!online} onClick={retryDetail}>
+                  重试读取快照
+                </button>
+              </div>
+            )}
+            {snapshot && (
               <>
                 <header className="studio-revision-meta">
                   <h3>{snapshot.title || (snapshot.post_type === 'note' ? '无标题随记' : '无标题文章')}</h3>
@@ -297,12 +318,12 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
                   {!confirming ? (
                     <button
                       type="button"
-                      className="wood-cta"
+                      className="lp-cta"
                       disabled={restoring || !online}
                       onClick={() => setConfirming(true)}
                     >
-                      <span>恢复到版本 #{detailState.data.source_edit_version}</span>
-                      <span className="wood-cta-arrow" aria-hidden="true"><InkArrow size={15} /></span>
+                      <span>恢复到版本 #{detail.data.source_edit_version}</span>
+                      <StudioEditorMark name="right" size={14} />
                     </button>
                   ) : (
                     <div className="studio-revision-confirm">
@@ -312,7 +333,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
                       <div className="studio-revision-confirm-btns">
                         <button
                           type="button"
-                          className="wood-tool-btn wood-save-btn"
+                          className="lp-btn"
                           disabled={restoring}
                           onClick={() => setConfirming(false)}
                         >
@@ -320,7 +341,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
                         </button>
                         <button
                           type="button"
-                          className="wood-cta"
+                          className="lp-cta"
                           disabled={restoring || !online}
                           onClick={() => void handleRestore()}
                         >

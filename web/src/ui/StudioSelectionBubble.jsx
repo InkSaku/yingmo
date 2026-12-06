@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { measureTextareaRange } from '../content/markdownEditing.js'
-import { StudioInkMark } from './StudioInkMarks.jsx'
+import { StudioEditorMark } from './StudioEditorMark.jsx'
 
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)'
 
@@ -117,7 +117,7 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => onFormat(action)}
       >
-        <StudioInkMark name={action} size={23} />
+        <StudioEditorMark name={action} />
       </button>
     )
   }

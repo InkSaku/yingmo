@@ -1,14 +1,16 @@
 /*
- * 映墨关于页专属 WebGL 2 圆柱卷角模切贴纸引擎：
- * - Meijster 精确 2D 欧氏距离场（EDT）+ 内洞填充，自动生成暖白模切贴纸轮廓与斜角法线；
- * - 透明预乘 WebGL 2 渲染（textureLod LOD=0 消除折叠线 mipmap 接缝），直接落于暖纸 / 炭黑夜纸；
- * - 背面双面防镜像拉丝暖银箔 + 斜排「映墨 · yingmo」水印；
- * - 支持头像 / 墨滴 / 笔尖 / 相机 4 枚贴纸与 5 种光学质感；
+ * 映墨关于页专属 WebGL 2 扉页贴印相纸 / 藏书票圆柱卷角引擎（第三代 Monograph UI）：
+ * - 解析矩形 SDF 生成 0px 直角 300gsm 实体相纸 / 素黑布面藏书票（零圆角塑料白边）；
+ * - 透明预乘 WebGL 2 渲染（textureLod LOD=0 消除折叠线 mipmap 接缝），直接落于暖白书纸 / 炭黑夜纸；
+ * - 背面双面防镜像拉丝暖银棉纸 + 斜排清瘦宋体「映墨 · Yingmo.」水印；
+ * - 3 枚画册票面（作者像 / 素黑布面纯排印藏书票 / 实拍印样）与 3 种单色纸面（素纸 / 网点 / 银盐黑白）；
  * - 按需渲染休眠（静止自动停帧 0% GPU）、离屏暂停、Canvas 2D 与减少动态兜底、完整资源回收。
  */
 
 const TEX_SIZE = 1024
-const EDT_SIZE = 512
+const META_SIZE = 512
+const HALF_EXTENT = 0.365
+const BASE_TEASE = 0.048
 
 const VERT_SRC = `#version 300 es
   precision highp float;
@@ -35,9 +37,8 @@ const FRAG_SRC = `#version 300 es
   uniform float uCurlRadius;
   uniform float uPeelActive;
   uniform int uMode;
-  uniform float uTime;
   uniform float uDark;
-  uniform float uIsPhoto;
+  uniform float uIsDarkFace;
 
   uniform sampler2D uFrontTex;
   uniform sampler2D uMetaTex;
@@ -49,20 +50,6 @@ const FRAG_SRC = `#version 300 es
     p = fract(p * vec2(234.34, 435.345));
     p += dot(p, p + 34.23);
     return fract(p.x * p.y);
-  }
-
-  vec3 hash23(vec2 p) {
-    vec3 q = vec3(
-      dot(p, vec2(127.1, 311.7)),
-      dot(p, vec2(269.5, 183.3)),
-      dot(p, vec2(419.2, 371.9))
-    );
-    return fract(sin(q) * 43758.5453);
-  }
-
-  vec3 prismSpectrum(float t) {
-    vec3 c = 0.5 + 0.5 * cos(6.2831853 * (t + vec3(0.00, 0.33, 0.67)));
-    return mix(vec3(dot(c, vec3(0.333))), c, 1.25);
   }
 
   float sampleAlpha(vec2 uv) {
@@ -87,143 +74,103 @@ const FRAG_SRC = `#version 300 es
   vec3 shadeFront(vec2 uv, vec2 pScreen, vec3 N, float curlShade) {
     vec4 baseSample = textureLod(uFrontTex, uv, 0.0);
     vec4 meta = textureLod(uMetaTex, uv, 0.0);
-    float inkMask = meta.g;
+    float imageMask = meta.g;
     vec2 bevelGrad = (meta.ba - 0.5) * 2.0;
-    vec3 N2 = normalize(vec3(N.xy + bevelGrad * 0.24, N.z));
+    vec3 N2 = normalize(vec3(N.xy + bevelGrad * 0.16, N.z));
     vec3 baseCol = baseSample.rgb;
 
+    if (uDark > 0.5 && uIsDarkFace < 0.5) {
+      baseCol *= mix(0.945, 0.975, imageMask);
+    }
+
     vec3 L = normalize(vec3(
-      uPointer.x * 1.55 - pScreen.x * 0.65,
-      uPointer.y * 1.55 - pScreen.y * 0.65,
-      0.78
+      uPointer.x * 1.45 - pScreen.x * 0.55,
+      uPointer.y * 1.45 - pScreen.y * 0.55,
+      0.84
     ));
     vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
     float ndoth = max(dot(N2, H), 0.0);
     float ndotl = max(dot(N2, L), 0.0);
 
-    vec2 sweepAxis = normalize(vec2(0.76, 0.65));
-    float sweepDist = dot(pScreen - uPointer * 0.72, sweepAxis) + (N2.x + N2.y) * 0.28;
-    float glossBand = exp(-sweepDist * sweepDist * 22.0);
-    float wideSheen = exp(-sweepDist * sweepDist * 4.8);
+    vec2 sweepAxis = normalize(vec2(0.74, 0.67));
+    float sweepDist = dot(pScreen - uPointer * 0.70, sweepAxis) + (N2.x + N2.y) * 0.24;
+    float glossBand = exp(-sweepDist * sweepDist * 19.0);
+    float wideSheen = exp(-sweepDist * sweepDist * 4.4);
 
-    vec3 col = baseCol * mix(0.95, 1.03, ndotl);
+    float paperGrain = (hash21(floor(uv * 540.0)) - 0.5) * 0.018;
+    vec3 col = baseCol * mix(0.96, 1.03, ndotl) + paperGrain;
 
     if (uMode == 1) {
-      float spec = pow(ndoth, 56.0) * 0.40 + glossBand * 0.24 + wideSheen * 0.06;
-      col += vec3(1.0) * spec;
+      float spec = pow(ndoth, 42.0) * 0.16 + glossBand * 0.13 + wideSheen * 0.045;
+      col += vec3(0.99, 0.985, 0.965) * spec * mix(1.0, 0.55, uIsDarkFace);
     } else if (uMode == 2) {
-      vec3 sparkleTint = vec3(0.0);
-      for (int layer = 0; layer < 2; layer++) {
-        float scale = (layer == 0) ? 86.0 : 142.0;
-        vec2 grid = uv * scale;
-        vec2 cell = floor(grid);
-        vec2 f = fract(grid) - 0.5;
-        vec3 rnd = hash23(cell + float(layer) * 19.7);
-        float d = length(f - (rnd.xy - 0.5) * 0.56);
-        vec2 tilt = (hash23(cell + 7.3).xy - 0.5) * 1.45;
-        vec3 flakeN = normalize(N2 + vec3(tilt, 0.0));
-        float glint = pow(max(dot(flakeN, H), 0.0), 38.0);
-        float spot = smoothstep(0.28, 0.04, d) * glint;
-        vec3 tint = mix(vec3(1.0, 0.99, 0.96), prismSpectrum(rnd.z + sweepDist * 0.8), 0.42);
-        sparkleTint += tint * spot;
-      }
-      col += sparkleTint * mix(1.45, 0.95, uIsPhoto) + vec3(1.0) * (pow(ndoth, 44.0) * 0.20 + glossBand * 0.14);
-    } else if (uMode == 3) {
-      float grating = dot(uv - 0.5, vec2(2.85, 2.05))
-                    - dot(uPointer, vec2(2.35, 1.95))
-                    + (N2.x * 1.85 - N2.y * 1.55)
-                    + length(pScreen - uPointer * 0.55) * 1.75;
-      vec3 holo = prismSpectrum(grating);
-      float ptrProx = exp(-dot(pScreen - uPointer * 0.68, pScreen - uPointer * 0.68) * 5.2);
-      float foilStrength = clamp(wideSheen * 0.72 + pow(ndoth, 5.0) * 0.55 + ptrProx * 0.35, 0.0, 1.0);
-      float inkBoost = mix(0.32, mix(0.68, 0.36, uIsPhoto), inkMask);
-      col = mix(col, col * 0.78 + holo * 0.82, foilStrength * inkBoost);
-      col += holo * glossBand * 0.22 + vec3(1.0) * pow(ndoth, 64.0) * 0.26;
-    } else if (uMode == 4) {
-      vec2 delta = pScreen - uPointer * 0.52;
-      float dist = length(delta) + 1e-4;
-      float phase = dist * 52.0 - uTime * 2.6;
-      float env = exp(-dist * 2.6);
-      float wave = sin(phase) * env;
-      float dWave = cos(phase) * env;
-      vec2 dir = delta / dist;
-      vec3 ripN = normalize(N2 + vec3(dir * dWave * 0.36, 0.0));
-      vec2 refrOff = dir * wave * 0.0038;
-      vec3 refrCol = vec3(
-        textureLod(uFrontTex, clamp(uv + refrOff * 1.25, 0.0, 1.0), 0.0).r,
-        textureLod(uFrontTex, clamp(uv + refrOff, 0.0, 1.0), 0.0).g,
-        textureLod(uFrontTex, clamp(uv + refrOff * 0.75, 0.0, 1.0), 0.0).b
-      );
-      float ripSpec = pow(max(dot(ripN, H), 0.0), 28.0);
-      float caustic = smoothstep(0.2, 0.95, 0.5 + 0.5 * dWave) * env;
-      vec3 pearl = mix(vec3(0.92, 0.96, 1.0), vec3(1.0, 0.93, 0.98), 0.5 + 0.5 * sin(dist * 24.0));
-      col = refrCol * mix(0.94, 1.04, max(dot(ripN, L), 0.0));
-      col += pearl * (ripSpec * 0.48 + caustic * 0.20) + vec3(1.0) * glossBand * 0.14;
-    } else {
-      // 5 版画网点：对彩色头像保真且仅在扫光区浮现精致印刷网点；对粗墨徽标呈现深沉版画网点
       float angle = 0.78539816;
       mat2 rot = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
-      vec2 hGrid = rot * ((uv - 0.5) * mix(68.0, 76.0, uIsPhoto));
+      vec2 hGrid = rot * ((uv - 0.5) * 82.0);
       vec2 cell = fract(hGrid) - 0.5;
       float dotDist = length(cell);
       float aa = 0.055;
-      if (inkMask > 0.06) {
-        float lightAmt = clamp(wideSheen * 0.72 + pow(ndoth, 6.0) * 0.45, 0.0, 1.0);
-        if (uIsPhoto > 0.5) {
-          // 彩色头像：主色清晰通透，高光扫过处泛起柔和的日系胶印网点光泽
-          float shineRad = clamp(lightAmt * 0.36, 0.0, 0.36);
-          float shineDot = (1.0 - smoothstep(shineRad - aa, shineRad + aa, dotDist)) * step(0.06, shineRad);
-          col = baseCol * mix(0.97, 1.03, ndotl);
-          col += vec3(0.99, 0.98, 0.95) * (shineDot * 0.20 + glossBand * 0.16);
-        } else {
-          float targetRad = mix(0.56, 0.42, lightAmt);
-          float dotMask = 1.0 - smoothstep(targetRad - aa, targetRad + aa, dotDist);
-          vec3 richInk = clamp(baseCol * 1.04, 0.0, 1.0);
-          vec3 paperGap = mix(richInk, vec3(0.46, 0.44, 0.41), 0.38);
-          col = mix(paperGap, richInk, mix(0.92, dotMask, 0.72));
-          float shineRad = clamp(lightAmt * 0.34, 0.0, 0.34);
-          float shineDot = (1.0 - smoothstep(shineRad - aa, shineRad + aa, dotDist)) * step(0.05, shineRad);
-          col += vec3(0.96, 0.95, 0.91) * shineDot * 0.24;
-        }
+      float lightAmt = clamp(wideSheen * 0.72 + pow(ndoth, 6.0) * 0.42, 0.0, 1.0);
+      if (imageMask > 0.08) {
+        float shineRad = clamp(lightAmt * 0.34, 0.0, 0.34);
+        float shineDot = (1.0 - smoothstep(shineRad - aa, shineRad + aa, dotDist)) * step(0.05, shineRad);
+        float inkDots = 1.0 - smoothstep(0.28 - aa, 0.28 + aa, dotDist);
+        col = mix(col, col * 0.94, inkDots * 0.22);
+        col += vec3(0.99, 0.98, 0.95) * (shineDot * 0.18 + glossBand * 0.11);
       } else {
-        float borderShine = clamp(wideSheen * 0.48 + pow(ndoth, 10.0) * 0.36, 0.0, 1.0);
-        float sRad = borderShine * 0.28;
+        float sRad = clamp(lightAmt * 0.24, 0.0, 0.24);
         float sDot = (1.0 - smoothstep(sRad - aa, sRad + aa, dotDist)) * step(0.04, sRad);
-        col -= vec3(0.06, 0.055, 0.048) * sDot * (1.0 - glossBand * 0.5);
-        col += vec3(1.0) * glossBand * 0.18;
+        col -= vec3(0.045, 0.042, 0.036) * sDot * (1.0 - uIsDarkFace);
+        col += vec3(0.99, 0.98, 0.95) * glossBand * 0.12;
       }
+    } else {
+      if (imageMask > 0.08 && uIsDarkFace < 0.5) {
+        float luma = dot(baseCol, vec3(0.299, 0.587, 0.114));
+        float sCurve = mix(luma, smoothstep(0.03, 0.97, luma), 0.58);
+        float filmGrain = (hash21(floor(uv * 680.0) + 11.3) - 0.5) * 0.036;
+        float gVal = clamp(sCurve + filmGrain, 0.0, 1.0);
+        vec3 darkTone = vec3(0.075, 0.072, 0.068);
+        vec3 midTone = vec3(0.46, 0.448, 0.425);
+        vec3 hiTone = vec3(0.955, 0.942, 0.912);
+        vec3 silverCol = (gVal < 0.5)
+          ? mix(darkTone, midTone, gVal * 2.0)
+          : mix(midTone, hiTone, (gVal - 0.5) * 2.0);
+        col = mix(col, silverCol * mix(0.96, 1.04, ndotl), imageMask);
+      }
+      float spec = pow(ndoth, 52.0) * 0.22 + glossBand * 0.16 + wideSheen * 0.05;
+      col += vec3(0.98, 0.975, 0.95) * spec * mix(1.0, 0.6, uIsDarkFace);
     }
 
     float cutRim = clamp(dot(bevelGrad, normalize(vec2(-0.6, -0.8))), 0.0, 1.0);
-    col += vec3(1.0) * cutRim * 0.10;
+    col += vec3(0.98, 0.97, 0.94) * cutRim * 0.08;
     return clamp(col * curlShade, 0.0, 1.0);
   }
 
   vec3 shadeBack(vec2 uvMat, vec3 N, float cylCurve, vec4 meta) {
     vec2 backUv = vec2(1.0 - uvMat.x, uvMat.y);
     float wm = textureLod(uBackTex, backUv, 0.0).a;
-    vec3 L1 = normalize(vec3(uPointer.x * 1.1 - 0.35, uPointer.y * 1.1 - 0.45, 0.85));
+    vec3 L1 = normalize(vec3(uPointer.x * 1.05 - 0.35, uPointer.y * 1.05 - 0.45, 0.86));
     vec3 L2 = normalize(vec3(0.45, 0.52, 0.72));
     vec3 H1 = normalize(L1 + vec3(0.0, 0.0, 1.0));
     vec3 H2 = normalize(L2 + vec3(0.0, 0.0, 1.0));
 
-    float brush = sin((backUv.x * 420.0 + backUv.y * 180.0)) * 0.012
-                + (hash21(floor(backUv * 720.0)) - 0.5) * 0.016;
+    float brush = sin((backUv.x * 420.0 + backUv.y * 180.0)) * 0.010
+                + (hash21(floor(backUv * 720.0)) - 0.5) * 0.015;
     float diff1 = max(dot(N, L1), 0.0);
     float diff2 = max(dot(N, L2), 0.0);
-    float specRoll = pow(max(dot(N, H1), 0.0), 26.0) * 0.48
-                   + pow(max(dot(N, H2), 0.0), 14.0) * 0.20;
+    float specRoll = pow(max(dot(N, H1), 0.0), 24.0) * 0.36
+                   + pow(max(dot(N, H2), 0.0), 14.0) * 0.16;
 
-    vec3 silverBase = vec3(0.84, 0.835, 0.822) + brush;
-    vec3 metal = silverBase * (0.76 + 0.24 * diff1 + 0.14 * diff2);
-    metal += vec3(0.99, 0.985, 0.97) * (pow(cylCurve, 1.6) * 0.22 + specRoll);
+    vec3 backBase = vec3(0.865, 0.855, 0.832) + brush;
+    vec3 paperBack = backBase * (0.78 + 0.22 * diff1 + 0.12 * diff2);
+    paperBack += vec3(0.99, 0.985, 0.968) * (pow(cylCurve, 1.6) * 0.20 + specRoll);
 
-    vec3 watermarkInk = metal * 0.72 - vec3(0.04);
-    metal = mix(metal, watermarkInk, wm * 0.58);
+    vec3 watermarkInk = paperBack * 0.74 - vec3(0.035);
+    paperBack = mix(paperBack, watermarkInk, wm * 0.52);
 
     vec2 bevelGrad = (meta.ba - 0.5) * 2.0;
-    metal = mix(metal, vec3(0.97, 0.96, 0.93), clamp(length(bevelGrad) * 0.52, 0.0, 0.42));
-    return clamp(metal, 0.0, 1.0);
+    paperBack = mix(paperBack, vec3(0.96, 0.95, 0.92), clamp(length(bevelGrad) * 0.45, 0.0, 0.35));
+    return clamp(paperBack, 0.0, 1.0);
   }
 
   void main() {
@@ -243,14 +190,14 @@ const FRAG_SRC = `#version 300 es
 
     const vec2 taps[9] = vec2[9](
       vec2(0.0, 0.0),
-      vec2(-0.012, -0.012), vec2(0.012, -0.012),
-      vec2(-0.012,  0.012), vec2(0.012,  0.012),
-      vec2(-0.017,  0.0),   vec2(0.017,  0.0),
-      vec2(0.0,    -0.017), vec2(0.0,    0.017)
+      vec2(-0.011, -0.011), vec2(0.011, -0.011),
+      vec2(-0.011,  0.011), vec2(0.011,  0.011),
+      vec2(-0.016,  0.0),   vec2(0.016,  0.0),
+      vec2(0.0,    -0.016), vec2(0.0,    0.016)
     );
 
     float baseShadow = 0.0;
-    vec2 shadowOff = vec2(-uTilt.x * 0.06, 0.015 - uTilt.y * 0.06);
+    vec2 shadowOff = vec2(-uTilt.x * 0.045, 0.014 - uTilt.y * 0.045);
     for (int i = 0; i < 9; i++) {
       vec2 ps = p - shadowOff + taps[i];
       if (!peeling || dot(ps, n) <= L + r * 0.45) {
@@ -258,7 +205,7 @@ const FRAG_SRC = `#version 300 es
       }
     }
     baseShadow /= 9.0;
-    float shAlpha = baseShadow * mix(0.145, 0.42, uDark);
+    float shAlpha = baseShadow * mix(0.13, 0.42, uDark);
     acc = over(vec4(0.0, 0.0, 0.0, shAlpha), acc);
 
     if (!peeling || s <= L) {
@@ -273,19 +220,19 @@ const FRAG_SRC = `#version 300 es
     }
 
     if (peeling) {
-      vec2 flapLightOff = vec2(0.012, 0.026) * (0.45 + 6.5 * r);
+      vec2 flapLightOff = vec2(0.011, 0.024) * (0.45 + 6.2 * r);
       float flapShadow = 0.0;
       for (int i = 0; i < 9; i++) {
-        vec2 ps = p - flapLightOff + taps[i] * (0.8 + 9.0 * r);
+        vec2 ps = p - flapLightOff + taps[i] * (0.75 + 8.4 * r);
         flapShadow += evalUpperCoverage(ps, n, tVec, L, r);
       }
       flapShadow /= 9.0;
-      float fshA = flapShadow * mix(0.24, 0.48, uDark);
+      float fshA = flapShadow * mix(0.22, 0.46, uDark);
       acc = over(vec4(0.0, 0.0, 0.0, fshA), acc);
 
       float nearCrease = exp(-pow((s - (L + r * 0.15)) / (r * 0.95 + 0.01), 2.0));
       float hasRollHere = evalUpperCoverage((L + r * 0.45) * n + t * tVec, n, tVec, L, r);
-      acc = over(vec4(0.0, 0.0, 0.0, nearCrease * hasRollHere * 0.12), acc);
+      acc = over(vec4(0.0, 0.0, 0.0, nearCrease * hasRollHere * 0.11), acc);
 
       if (s <= L) {
         float s0Top = 2.0 * L + PI * r - s;
@@ -339,235 +286,48 @@ const FRAG_SRC = `#version 300 es
   }
 `
 
-function computeEDT(binaryMask, w, h) {
-  const INF = 1e9
-  const g = new Float32Array(w * h)
-  for (let x = 0; x < w; x++) {
-    g[x] = binaryMask[x] ? 0 : INF
-    for (let y = 1; y < h; y++) {
-      const idx = y * w + x
-      g[idx] = binaryMask[idx] ? 0 : 1 + g[idx - w]
-    }
-    for (let y = h - 2; y >= 0; y--) {
-      const idx = y * w + x
-      if (g[idx + w] < g[idx]) g[idx] = 1 + g[idx + w]
-    }
-  }
-  const dist = new Float32Array(w * h)
-  const s = new Int32Array(w)
-  const t = new Int32Array(w)
-  for (let y = 0; y < h; y++) {
-    const rowOff = y * w
-    let q = 0
-    s[0] = 0
-    t[0] = 0
-    for (let u = 1; u < w; u++) {
-      while (q >= 0) {
-        const su = s[q]
-        const tq = t[q]
-        const gu = g[rowOff + u]
-        const gs = g[rowOff + su]
-        if ((tq - su) * (tq - su) + gs * gs <= (tq - u) * (tq - u) + gu * gu) break
-        q--
-      }
-      if (q < 0) {
-        q = 0
-        s[0] = u
-      } else {
-        const su = s[q]
-        const gu = g[rowOff + u]
-        const gs = g[rowOff + su]
-        const sep = Math.floor((u * u - su * su + gu * gu - gs * gs) / (2 * (u - su))) + 1
-        if (sep < w) {
-          q++
-          s[q] = u
-          t[q] = Math.max(0, sep)
-        }
-      }
-    }
-    for (let u = w - 1; u >= 0; u--) {
-      const su = s[q]
-      const gs = g[rowOff + su]
-      dist[rowOff + u] = Math.sqrt((u - su) * (u - su) + gs * gs)
-      if (u === t[q]) q--
-    }
-  }
-  return dist
+function sdBox(px, py, hx, hy) {
+  const dx = Math.abs(px) - hx
+  const dy = Math.abs(py) - hy
+  const outDist = Math.hypot(Math.max(dx, 0), Math.max(dy, 0))
+  const inDist = Math.min(Math.max(dx, dy), 0)
+  return outDist + inDist
 }
 
-function fillInteriorHoles(solidMask, w, h) {
-  const visited = new Uint8Array(w * h)
-  const queue = new Int32Array(w * h)
-  let head = 0
-  let tail = 0
-  function push(idx) {
-    if (!visited[idx] && !solidMask[idx]) {
-      visited[idx] = 1
-      queue[tail++] = idx
-    }
-  }
-  for (let x = 0; x < w; x++) {
-    push(x)
-    push((h - 1) * w + x)
-  }
-  for (let y = 0; y < h; y++) {
-    push(y * w)
-    push(y * w + (w - 1))
-  }
-  while (head < tail) {
-    const cur = queue[head++]
-    const cx = cur % w
-    const cy = (cur - cx) / w
-    if (cx > 0) push(cur - 1)
-    if (cx < w - 1) push(cur + 1)
-    if (cy > 0) push(cur - w)
-    if (cy < h - 1) push(cur + w)
-  }
-  const filled = new Uint8Array(w * h)
-  for (let i = 0; i < w * h; i++) filled[i] = visited[i] ? 0 : 1
-  return filled
-}
-
-function roundedRectPath(ctx, x, y, w, h, r) {
-  ctx.beginPath()
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, w, h, r)
-    return
-  }
-  const rr = Math.min(r, w * 0.5, h * 0.5)
-  ctx.moveTo(x + rr, y)
-  ctx.arcTo(x + w, y, x + w, y + h, rr)
-  ctx.arcTo(x + w, y + h, x, y + h, rr)
-  ctx.arcTo(x, y + h, x, y, rr)
-  ctx.arcTo(x, y, x + w, y, rr)
-  ctx.closePath()
-}
-
-function drawArtwork(ctx, size, kind, avatarImg) {
-  ctx.clearRect(0, 0, size, size)
-  ctx.save()
-
-  if (kind === 'avatar' && avatarImg) {
-    const box = Math.round(size * 0.58)
-    const offset = Math.round((size - box) * 0.5)
-    const radius = Math.round(box * 0.16)
-    const iw = avatarImg.naturalWidth || avatarImg.width || 1
-    const ih = avatarImg.naturalHeight || avatarImg.height || 1
-    const side = Math.min(iw, ih)
-    const sx = Math.round((iw - side) * 0.5)
-    const sy = Math.round((ih - side) * 0.5)
-
-    roundedRectPath(ctx, offset, offset, box, box, radius)
-    ctx.clip()
-    ctx.drawImage(avatarImg, sx, sy, side, side, offset, offset, box, box)
-
-    // 极细内墨边，让彩图与暖白模切贴纸边过渡利落
-    ctx.restore()
-    ctx.save()
-    roundedRectPath(ctx, offset, offset, box, box, radius)
-    ctx.strokeStyle = 'rgba(20, 20, 20, 0.78)'
-    ctx.lineWidth = Math.max(2, size * 0.0042)
-    ctx.stroke()
-    ctx.restore()
-    return
-  }
-
-  if (kind === 'nib') {
-    const scale = (size * 0.62) / 124
-    ctx.translate((size - 118 * scale) * 0.5, (size - 124 * scale) * 0.5)
-    ctx.scale(scale, scale)
-    const body = new Path2D('M59 13C50 24 32 43 22 59L33 86V108Q33 113 40 113H78Q85 113 85 108V86L96 59C86 43 68 24 59 13Z')
-    ctx.fillStyle = '#181817'
-    ctx.fill(body)
-    ctx.strokeStyle = '#FAF8F0'
-    ctx.lineWidth = 3
-    ctx.lineCap = 'round'
-    ctx.stroke(new Path2D('M59 15V58M35 59C39 51 45 44 50 39M42 92H76M42 98H76M46 104H72'))
-    ctx.fillStyle = '#FAF8F0'
-    ctx.beginPath()
-    ctx.arc(59, 60, 8, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#0085FC'
-    ctx.beginPath()
-    ctx.arc(77, 79, 4.6, 0, Math.PI * 2)
-    ctx.fill()
-  } else if (kind === 'camera') {
-    const scale = (size * 0.64) / 152
-    ctx.translate((size - 152 * scale) * 0.5, (size - 112 * scale) * 0.5)
-    ctx.scale(scale, scale)
-    ctx.fillStyle = '#141414'
-    roundedRectPath(ctx, 101, 14, 16, 12, 4)
-    ctx.fill()
-    ctx.fillStyle = '#FAF8F0'
-    ctx.strokeStyle = '#141414'
-    ctx.lineWidth = 2.6
-    roundedRectPath(ctx, 24, 17, 22, 9, 4)
-    ctx.fill()
-    ctx.stroke()
-    ctx.fillStyle = '#181817'
-    roundedRectPath(ctx, 14, 26, 124, 74, 16)
-    ctx.fill()
-    ctx.fillStyle = '#FAF8F0'
-    roundedRectPath(ctx, 98, 35, 28, 15, 4.5)
-    ctx.fill()
-    ctx.strokeStyle = '#141414'
-    ctx.lineWidth = 2.2
-    ctx.lineCap = 'round'
-    ctx.stroke(new Path2D('M103 40H112'))
-    ctx.fillStyle = '#FAF8F0'
-    roundedRectPath(ctx, 24, 36, 13, 9, 3)
-    ctx.fill()
-    ctx.fillStyle = '#FAF8F0'
-    ctx.strokeStyle = '#141414'
-    ctx.lineWidth = 2.8
-    ctx.beginPath()
-    ctx.arc(66, 66, 27, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.stroke()
-    ctx.fillStyle = '#181817'
-    ctx.beginPath()
-    ctx.arc(66, 66, 20.5, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#FAF8F0'
-    ctx.beginPath()
-    ctx.arc(66, 66, 14, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#141414'
-    ctx.beginPath()
-    ctx.arc(66, 66, 10, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#0085FC'
-    ctx.beginPath()
-    ctx.arc(61.5, 61.5, 3.6, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#DF3E2D'
-    ctx.beginPath()
-    ctx.arc(119, 66, 4, 0, Math.PI * 2)
-    ctx.fill()
+function drawCoverImage(ctx, img, dx, dy, dw, dh) {
+  const iw = img.naturalWidth || img.width || 1
+  const ih = img.naturalHeight || img.height || 1
+  const targetRatio = dw / dh
+  const imgRatio = iw / ih
+  let sx = 0
+  let sy = 0
+  let sw = iw
+  let sh = ih
+  if (imgRatio > targetRatio) {
+    sw = ih * targetRatio
+    sx = (iw - sw) * 0.5
   } else {
-    // 默认 ink 墨滴
-    const scale = (size * 0.62) / 124
-    ctx.translate((size - 100 * scale) * 0.5, (size - 124 * scale) * 0.5)
-    ctx.scale(scale, scale)
-    const body = new Path2D('M50 14C56 23 69 40 78 55C86 69 89 79 88 88C87 104 71 114 50 114C29 114 13 104 12 88C11 79 14 69 22 55C31 40 44 23 50 14Z')
-    ctx.fillStyle = '#181817'
-    ctx.fill(body)
-    ctx.strokeStyle = '#141414'
-    ctx.lineWidth = 3.2
-    ctx.stroke(body)
-    ctx.strokeStyle = '#FAF8F0'
-    ctx.lineWidth = 4.5
-    ctx.lineCap = 'round'
-    ctx.stroke(new Path2D('M29 85C29 74 34 63 41 55'))
-    ctx.fillStyle = '#0085FC'
-    ctx.beginPath()
-    ctx.arc(63, 93, 6.2, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = '#FAF8F0'
-    ctx.lineWidth = 2
-    ctx.stroke()
+    sh = iw / targetRatio
+    sy = (ih - sh) * 0.5
   }
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh)
+}
 
+function drawFleuron(ctx, cx, cy, scale, color) {
+  ctx.save()
+  ctx.fillStyle = color
+  const pts = [
+    [0, -5],
+    [-5, 0],
+    [5, 0],
+    [0, 5],
+    [0, 0],
+  ]
+  for (const [px, py] of pts) {
+    ctx.beginPath()
+    ctx.arc(cx + px * scale, cy + py * scale, 1.25 * scale, 0, Math.PI * 2)
+    ctx.fill()
+  }
   ctx.restore()
 }
 
@@ -581,32 +341,38 @@ function applyAdhesiveCurve(rawDepth, maxPeel) {
 }
 
 export function createPeelStickerEngine(canvas, {
-  initialSticker = 'avatar',
-  initialMode = 5,
+  initialFace = 'avatar',
+  initialMode = 1,
   initialDark = false,
   reducedMotion = false,
   avatarImg = null,
+  plateImg = null,
+  plateLabel = '窗外的海',
+  plateDate = '',
   onPeelProgress = null,
   onPinnedChange = null,
 } = {}) {
   const state = {
-    sticker: initialSticker,
+    face: initialFace,
     mode: initialMode,
     isDark: initialDark,
     reducedMotion,
     avatarImg,
+    plateImg,
+    plateLabel,
+    plateDate,
     visible: true,
     destroyed: false,
 
-    width: 340,
-    height: 320,
+    width: 360,
+    height: 360,
     dpr: Math.min(window.devicePixelRatio || 1, 2),
-    stickerSize: 310,
+    stickerSize: 338,
 
-    pointerX: 0.18,
-    pointerY: -0.15,
-    targetPointerX: 0.18,
-    targetPointerY: -0.15,
+    pointerX: 0.16,
+    pointerY: -0.14,
+    targetPointerX: 0.16,
+    targetPointerY: -0.14,
     tiltX: 0,
     tiltY: 0,
     targetTiltX: 0,
@@ -617,9 +383,9 @@ export function createPeelStickerEngine(canvas, {
     targetNormalX: 0.72,
     targetNormalY: -0.69,
 
-    peelDepth: reducedMotion ? 0 : 0.056,
+    peelDepth: reducedMotion ? 0 : BASE_TEASE,
     peelVelocity: 0,
-    targetPeelDepth: reducedMotion ? 0 : 0.056,
+    targetPeelDepth: reducedMotion ? 0 : BASE_TEASE,
     initialTease: !reducedMotion,
     isDragging: false,
     isPinned: false,
@@ -634,6 +400,7 @@ export function createPeelStickerEngine(canvas, {
     dragAnchorX: 0.3,
     dragAnchorY: -0.3,
     dragPointerId: null,
+    touchPending: null,
 
     perimeterLut: new Float32Array(360),
     rafId: 0,
@@ -647,20 +414,39 @@ export function createPeelStickerEngine(canvas, {
   state.targetNormalX = state.peelNormalX
   state.targetNormalY = state.peelNormalY
 
+  for (let deg = 0; deg < 360; deg++) {
+    const rad = deg * Math.PI / 180
+    const cx = Math.abs(Math.cos(rad))
+    const sy = Math.abs(Math.sin(rad))
+    const tx = cx > 1e-5 ? HALF_EXTENT / cx : 1e9
+    const ty = sy > 1e-5 ? HALF_EXTENT / sy : 1e9
+    state.perimeterLut[deg] = Math.min(tx, ty)
+  }
+
   const frontCanvas = document.createElement('canvas')
   frontCanvas.width = TEX_SIZE
   frontCanvas.height = TEX_SIZE
   const frontCtx = frontCanvas.getContext('2d')
 
+  const front2dCanvas = document.createElement('canvas')
+  front2dCanvas.width = TEX_SIZE
+  front2dCanvas.height = TEX_SIZE
+  const front2dCtx = front2dCanvas.getContext('2d')
+
   const metaCanvas = document.createElement('canvas')
-  metaCanvas.width = EDT_SIZE
-  metaCanvas.height = EDT_SIZE
+  metaCanvas.width = META_SIZE
+  metaCanvas.height = META_SIZE
   const metaCtx = metaCanvas.getContext('2d')
 
   const backCanvas = document.createElement('canvas')
   backCanvas.width = TEX_SIZE
   backCanvas.height = TEX_SIZE
   const backCtx = backCanvas.getContext('2d')
+
+  const silverBackCanvas = document.createElement('canvas')
+  silverBackCanvas.width = TEX_SIZE
+  silverBackCanvas.height = TEX_SIZE
+  const silverBackCtx = silverBackCanvas.getContext('2d')
 
   function buildBackWatermark() {
     backCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE)
@@ -669,14 +455,14 @@ export function createPeelStickerEngine(canvas, {
     backCtx.rotate(-26 * Math.PI / 180)
     backCtx.textAlign = 'center'
     backCtx.textBaseline = 'middle'
-    backCtx.fillStyle = '#ffffff'
-    backCtx.font = '600 26px "Songti SC", "Noto Serif SC", Georgia, serif'
-    const stepX = 216
-    const stepY = 74
+    backCtx.fillStyle = '#2a2824'
+    backCtx.font = '300 24px "Noto Serif SC", "Songti SC", Georgia, serif'
+    const stepX = 228
+    const stepY = 76
     for (let row = -12; row <= 12; row++) {
       const ox = (row % 2 !== 0) ? stepX * 0.5 : 0
       for (let col = -6; col <= 6; col++) {
-        backCtx.fillText('映墨 · yingmo', col * stepX + ox, row * stepY)
+        backCtx.fillText('映墨 · Yingmo.', col * stepX + ox, row * stepY)
       }
     }
     backCtx.restore()
@@ -731,8 +517,8 @@ export function createPeelStickerEngine(canvas, {
 
     for (const key of [
       'uResolution', 'uStickerSize', 'uPointer', 'uTilt', 'uPeelNormal',
-      'uFoldPos', 'uCurlRadius', 'uPeelActive', 'uMode', 'uTime', 'uDark',
-      'uIsPhoto', 'uFrontTex', 'uMetaTex', 'uBackTex',
+      'uFoldPos', 'uCurlRadius', 'uPeelActive', 'uMode', 'uDark', 'uIsDarkFace',
+      'uFrontTex', 'uMetaTex', 'uBackTex',
     ]) {
       uniforms[key] = gl.getUniformLocation(glProgram, key)
     }
@@ -765,103 +551,201 @@ export function createPeelStickerEngine(canvas, {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, backCanvas)
   }
 
-  function buildStickerAssets() {
-    const kind = state.sticker === 'avatar' && !state.avatarImg ? 'ink' : state.sticker
-    const artSmall = document.createElement('canvas')
-    artSmall.width = EDT_SIZE
-    artSmall.height = EDT_SIZE
-    const sCtx = artSmall.getContext('2d')
-    drawArtwork(sCtx, EDT_SIZE, kind, state.avatarImg)
+  function getPhotoBounds() {
+    const left = (0.5 - HALF_EXTENT) * TEX_SIZE
+    const top = (0.5 - HALF_EXTENT) * TEX_SIZE
+    const side = HALF_EXTENT * 2 * TEX_SIZE
 
-    const smallData = sCtx.getImageData(0, 0, EDT_SIZE, EDT_SIZE).data
-    const inkMask = new Uint8Array(EDT_SIZE * EDT_SIZE)
-    for (let i = 0; i < EDT_SIZE * EDT_SIZE; i++) {
-      inkMask[i] = smallData[i * 4 + 3] > 32 ? 1 : 0
+    if (state.face === 'exlibris') {
+      return { card: { left, top, w: side, h: side }, photo: { x: left, y: top, w: 0, h: 0 } }
     }
-
-    const distFromInk = computeEDT(inkMask, EDT_SIZE, EDT_SIZE)
-    const borderRadius = kind === 'avatar' ? 22 : 26
-    const rawCut = new Uint8Array(EDT_SIZE * EDT_SIZE)
-    for (let i = 0; i < EDT_SIZE * EDT_SIZE; i++) {
-      rawCut[i] = distFromInk[i] <= borderRadius ? 1 : 0
-    }
-    const solidMask = fillInteriorHoles(rawCut, EDT_SIZE, EDT_SIZE)
-    const invMask = new Uint8Array(EDT_SIZE * EDT_SIZE)
-    for (let i = 0; i < EDT_SIZE * EDT_SIZE; i++) invMask[i] = solidMask[i] ? 0 : 1
-
-    const distOut = computeEDT(solidMask, EDT_SIZE, EDT_SIZE)
-    const distIn = computeEDT(invMask, EDT_SIZE, EDT_SIZE)
-    const sdf = new Float32Array(EDT_SIZE * EDT_SIZE)
-    for (let i = 0; i < EDT_SIZE * EDT_SIZE; i++) {
-      sdf[i] = solidMask[i] ? -(distIn[i] - 0.5) : (distOut[i] - 0.5)
-    }
-
-    const half = EDT_SIZE * 0.5
-    state.perimeterLut.fill(0.32)
-    for (let deg = 0; deg < 360; deg++) {
-      const rad = deg * Math.PI / 180
-      const cx = Math.cos(rad)
-      const cy = Math.sin(rad)
-      let maxR = 0.14
-      for (let rPx = EDT_SIZE * 0.48; rPx >= 10; rPx -= 1) {
-        const sx = Math.round(half + cx * rPx)
-        const sy = Math.round(half + cy * rPx)
-        if (sx >= 0 && sx < EDT_SIZE && sy >= 0 && sy < EDT_SIZE && sdf[sy * EDT_SIZE + sx] <= 0) {
-          maxR = rPx / EDT_SIZE
-          break
-        }
+    if (state.face === 'plate') {
+      const pad = side * 0.068
+      const bottomExtra = side * 0.056
+      return {
+        card: { left, top, w: side, h: side },
+        photo: { x: left + pad, y: top + pad, w: side - pad * 2, h: side - pad * 2 - bottomExtra },
       }
-      state.perimeterLut[deg] = maxR
+    }
+    const pad = side * 0.062
+    return {
+      card: { left, top, w: side, h: side },
+      photo: { x: left + pad, y: top + pad, w: side - pad * 2, h: side - pad * 2 },
+    }
+  }
+
+  function drawFrontCard() {
+    const { card, photo } = getPhotoBounds()
+    frontCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE)
+    frontCtx.save()
+
+    if (state.face === 'exlibris') {
+      frontCtx.fillStyle = '#0c0b09'
+      frontCtx.fillRect(card.left, card.top, card.w, card.h)
+
+      const inset = card.w * 0.055
+      frontCtx.strokeStyle = 'rgba(245, 241, 232, 0.16)'
+      frontCtx.lineWidth = 2
+      frontCtx.strokeRect(card.left + inset, card.top + inset, card.w - inset * 2, card.h - inset * 2)
+
+      frontCtx.fillStyle = 'rgba(245, 241, 232, 0.52)'
+      frontCtx.font = '400 20px ui-monospace, "SF Mono", Consolas, monospace'
+      frontCtx.textAlign = 'center'
+      frontCtx.textBaseline = 'middle'
+      frontCtx.fillText('EX LIBRIS  ·  NO. 01', card.left + card.w * 0.5, card.top + card.h * 0.16)
+
+      frontCtx.fillStyle = '#f5f1e8'
+      frontCtx.font = '200 132px "Noto Serif SC", "Songti SC", Georgia, serif'
+      frontCtx.fillText('映墨', card.left + card.w * 0.5, card.top + card.h * 0.45)
+
+      frontCtx.fillStyle = 'rgba(245, 241, 232, 0.68)'
+      frontCtx.font = 'italic 400 44px "Instrument Serif", Georgia, serif'
+      frontCtx.fillText('Yingmo.', card.left + card.w * 0.5, card.top + card.h * 0.60)
+
+      frontCtx.strokeStyle = 'rgba(245, 241, 232, 0.20)'
+      frontCtx.lineWidth = 1.5
+      frontCtx.beginPath()
+      frontCtx.moveTo(card.left + card.w * 0.41, card.top + card.h * 0.70)
+      frontCtx.lineTo(card.left + card.w * 0.59, card.top + card.h * 0.70)
+      frontCtx.stroke()
+
+      drawFleuron(frontCtx, card.left + card.w * 0.5, card.top + card.h * 0.79, 2.2, 'rgba(245, 241, 232, 0.72)')
+      frontCtx.fillStyle = 'rgba(245, 241, 232, 0.46)'
+      frontCtx.font = '400 18px ui-monospace, "SF Mono", Consolas, monospace'
+      frontCtx.fillText('UTC+8  ·  写文章，拍照片', card.left + card.w * 0.5, card.top + card.h * 0.875)
+      frontCtx.restore()
+      return
     }
 
-    const metaImg = metaCtx.createImageData(EDT_SIZE, EDT_SIZE)
+    frontCtx.fillStyle = '#faf8f2'
+    frontCtx.fillRect(card.left, card.top, card.w, card.h)
+
+    frontCtx.strokeStyle = 'rgba(18, 18, 16, 0.08)'
+    frontCtx.lineWidth = 2
+    frontCtx.strokeRect(card.left + 1, card.top + 1, card.w - 2, card.h - 2)
+
+    const img = state.face === 'plate' ? state.plateImg : state.avatarImg
+    if (img) {
+      frontCtx.save()
+      frontCtx.beginPath()
+      frontCtx.rect(photo.x, photo.y, photo.w, photo.h)
+      frontCtx.clip()
+      drawCoverImage(frontCtx, img, photo.x, photo.y, photo.w, photo.h)
+      frontCtx.restore()
+    } else {
+      frontCtx.fillStyle = '#e8e4da'
+      frontCtx.fillRect(photo.x, photo.y, photo.w, photo.h)
+    }
+
+    frontCtx.strokeStyle = 'rgba(18, 18, 16, 0.11)'
+    frontCtx.lineWidth = 1.5
+    frontCtx.strokeRect(photo.x, photo.y, photo.w, photo.h)
+
+    if (state.face === 'plate') {
+      const capY = photo.y + photo.h + (card.top + card.h - (photo.y + photo.h)) * 0.54
+      frontCtx.fillStyle = '#5d5950'
+      frontCtx.font = '400 18px ui-monospace, "SF Mono", Consolas, monospace'
+      frontCtx.textAlign = 'left'
+      frontCtx.textBaseline = 'middle'
+      frontCtx.fillText(state.plateLabel || '窗外的海', photo.x, capY)
+      if (state.plateDate) {
+        frontCtx.textAlign = 'right'
+        frontCtx.fillStyle = '#736e64'
+        frontCtx.fillText(state.plateDate, photo.x + photo.w, capY)
+      }
+    }
+
+    frontCtx.restore()
+  }
+
+  function buildMetaTexture() {
+    const { photo } = getPhotoBounds()
+    const px0 = photo.x / TEX_SIZE
+    const py0 = photo.y / TEX_SIZE
+    const px1 = (photo.x + photo.w) / TEX_SIZE
+    const py1 = (photo.y + photo.h) / TEX_SIZE
+
+    const metaImg = metaCtx.createImageData(META_SIZE, META_SIZE)
     const md = metaImg.data
-    for (let y = 0; y < EDT_SIZE; y++) {
-      for (let x = 0; x < EDT_SIZE; x++) {
-        const idx = y * EDT_SIZE + x
-        const d = sdf[idx]
-        const alpha = Math.max(0, Math.min(1, 0.5 - d * 0.75))
-        const inkAlpha = smallData[idx * 4 + 3] / 255
-        const xm = Math.max(0, x - 1)
-        const xp = Math.min(EDT_SIZE - 1, x + 1)
-        const ym = Math.max(0, y - 1)
-        const yp = Math.min(EDT_SIZE - 1, y + 1)
-        const gx = (sdf[y * EDT_SIZE + xp] - sdf[y * EDT_SIZE + xm]) * 0.5
-        const gy = (sdf[yp * EDT_SIZE + x] - sdf[ym * EDT_SIZE + x]) * 0.5
-        const edgeWeight = Math.exp(-Math.pow((d + 1.4) / 2.2, 2))
-        md[idx * 4 + 0] = Math.round(alpha * 255)
-        md[idx * 4 + 1] = Math.round(inkAlpha * 255)
-        md[idx * 4 + 2] = Math.round((0.5 + 0.5 * gx * edgeWeight) * 255)
-        md[idx * 4 + 3] = Math.round((0.5 + 0.5 * gy * edgeWeight) * 255)
+    const eps = 1 / META_SIZE
+
+    for (let y = 0; y < META_SIZE; y++) {
+      const v = (y + 0.5) / META_SIZE
+      const py = v - 0.5
+      for (let x = 0; x < META_SIZE; x++) {
+        const u = (x + 0.5) / META_SIZE
+        const px = u - 0.5
+        const d = sdBox(px, py, HALF_EXTENT, HALF_EXTENT)
+        const alpha = Math.max(0, Math.min(1, 0.5 - (d * META_SIZE) * 0.85))
+        const inPhoto = (photo.w > 0 && u >= px0 && u <= px1 && v >= py0 && v <= py1) ? 1 : 0
+
+        const dx = (sdBox(px + eps, py, HALF_EXTENT, HALF_EXTENT) - sdBox(px - eps, py, HALF_EXTENT, HALF_EXTENT)) * 0.5 * META_SIZE
+        const dy = (sdBox(px, py + eps, HALF_EXTENT, HALF_EXTENT) - sdBox(px, py - eps, HALF_EXTENT, HALF_EXTENT)) * 0.5 * META_SIZE
+        const edgeW = Math.exp(-Math.pow((d * META_SIZE + 1.2) / 1.8, 2))
+
+        const idx = (y * META_SIZE + x) * 4
+        md[idx + 0] = Math.round(alpha * 255)
+        md[idx + 1] = inPhoto ? 255 : 0
+        md[idx + 2] = Math.round((0.5 + 0.5 * dx * edgeW) * 255)
+        md[idx + 3] = Math.round((0.5 + 0.5 * dy * edgeW) * 255)
       }
     }
     metaCtx.putImageData(metaImg, 0, 0)
+  }
 
-    frontCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE)
-    const vinylTemp = document.createElement('canvas')
-    vinylTemp.width = EDT_SIZE
-    vinylTemp.height = EDT_SIZE
-    const vCtx = vinylTemp.getContext('2d')
-    const vImg = vCtx.createImageData(EDT_SIZE, EDT_SIZE)
-    for (let i = 0; i < EDT_SIZE * EDT_SIZE; i++) {
-      const d = sdf[i]
-      const rim = Math.exp(-Math.pow((d + 1.1) / 1.15, 2))
-      vImg.data[i * 4 + 0] = Math.round(250 - rim * 68)
-      vImg.data[i * 4 + 1] = Math.round(248 - rim * 68)
-      vImg.data[i * 4 + 2] = Math.round(240 - rim * 66)
-      vImg.data[i * 4 + 3] = md[i * 4 + 0]
+  function rebuild2dFront() {
+    front2dCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE)
+    front2dCtx.save()
+    front2dCtx.drawImage(frontCanvas, 0, 0)
+    if (state.mode === 2) {
+      front2dCtx.globalCompositeOperation = 'source-atop'
+      const grad = front2dCtx.createLinearGradient(0, 0, TEX_SIZE, TEX_SIZE)
+      grad.addColorStop(0, 'rgba(255,255,255,0.14)')
+      grad.addColorStop(0.5, 'rgba(255,255,255,0.02)')
+      grad.addColorStop(1, 'rgba(18,18,16,0.06)')
+      front2dCtx.fillStyle = grad
+      front2dCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE)
+    } else if (state.mode === 3 && state.face !== 'exlibris') {
+      const { photo } = getPhotoBounds()
+      if (photo.w > 0 && photo.h > 0) {
+        try {
+          const imgData = front2dCtx.getImageData(Math.round(photo.x), Math.round(photo.y), Math.round(photo.w), Math.round(photo.h))
+          const d = imgData.data
+          for (let i = 0; i < d.length; i += 4) {
+            const g = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114
+            d[i] = Math.min(255, g * 1.01)
+            d[i + 1] = g
+            d[i + 2] = Math.max(0, g * 0.96)
+          }
+          front2dCtx.putImageData(imgData, Math.round(photo.x), Math.round(photo.y))
+        } catch { /* ignore */ }
+      }
     }
-    vCtx.putImageData(vImg, 0, 0)
-    frontCtx.imageSmoothingEnabled = true
-    frontCtx.imageSmoothingQuality = 'high'
-    frontCtx.drawImage(vinylTemp, 0, 0, TEX_SIZE, TEX_SIZE)
+    front2dCtx.restore()
+  }
 
-    const artFull = document.createElement('canvas')
-    artFull.width = TEX_SIZE
-    artFull.height = TEX_SIZE
-    drawArtwork(artFull.getContext('2d'), TEX_SIZE, kind, state.avatarImg)
-    frontCtx.drawImage(artFull, 0, 0)
+  function buildSilverBack2d() {
+    const { card } = getPhotoBounds()
+    silverBackCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE)
+    silverBackCtx.save()
+    const grad = silverBackCtx.createLinearGradient(card.left, card.top, card.left + card.w, card.top + card.h)
+    grad.addColorStop(0, '#ddd9cf')
+    grad.addColorStop(0.35, '#efece2')
+    grad.addColorStop(0.68, '#cfcabe')
+    grad.addColorStop(1, '#e8e4da')
+    silverBackCtx.fillStyle = grad
+    silverBackCtx.fillRect(card.left, card.top, card.w, card.h)
+    silverBackCtx.globalCompositeOperation = 'source-atop'
+    silverBackCtx.globalAlpha = 0.24
+    silverBackCtx.drawImage(backCanvas, 0, 0)
+    silverBackCtx.restore()
+  }
 
+  function buildAssets() {
+    drawFrontCard()
+    buildMetaTexture()
+    buildSilverBack2d()
+    rebuild2dFront()
     uploadTextures()
     wake()
   }
@@ -869,7 +753,7 @@ export function createPeelStickerEngine(canvas, {
   function getPerimeterRadius(nx, ny) {
     let deg = Math.round(Math.atan2(ny, nx) * 180 / Math.PI)
     deg = ((deg % 360) + 360) % 360
-    return state.perimeterLut[deg] || 0.32
+    return state.perimeterLut[deg] || HALF_EXTENT
   }
 
   function toLocal(clientX, clientY) {
@@ -880,18 +764,79 @@ export function createPeelStickerEngine(canvas, {
     }
   }
 
-  function render2dFallback() {
+  function render2dFallback(foldPos, peelActive) {
     if (!ctx2d) return
     ctx2d.save()
     ctx2d.clearRect(0, 0, canvas.width, canvas.height)
     ctx2d.scale(state.dpr, state.dpr)
     const sz = state.stickerSize
-    const ox = (state.width - sz) * 0.5
-    const oy = (state.height - sz) * 0.5
-    ctx2d.shadowColor = state.isDark ? 'rgba(0,0,0,0.45)' : 'rgba(20,20,20,0.16)'
-    ctx2d.shadowBlur = 16
+    const cx = state.width * 0.5
+    const cy = state.height * 0.5
+    const ox = cx - sz * 0.5
+    const oy = cy - sz * 0.5
+
+    if (!peelActive) {
+      ctx2d.shadowColor = state.isDark ? 'rgba(0,0,0,0.48)' : 'rgba(18,18,16,0.14)'
+      ctx2d.shadowBlur = 18
+      ctx2d.shadowOffsetY = 6
+      ctx2d.drawImage(front2dCanvas, ox, oy, sz, sz)
+      ctx2d.restore()
+      return
+    }
+
+    const angle = Math.atan2(state.peelNormalY, state.peelNormalX)
+    const foldX = foldPos * sz
+    const span = Math.hypot(state.width, state.height)
+
+    ctx2d.save()
+    ctx2d.translate(cx, cy)
+    ctx2d.rotate(angle)
+    ctx2d.beginPath()
+    ctx2d.rect(-span, -span, foldX + span, span * 2)
+    ctx2d.clip()
+    ctx2d.rotate(-angle)
+    ctx2d.translate(-cx, -cy)
+    ctx2d.shadowColor = state.isDark ? 'rgba(0,0,0,0.48)' : 'rgba(18,18,16,0.14)'
+    ctx2d.shadowBlur = 18
     ctx2d.shadowOffsetY = 6
-    ctx2d.drawImage(frontCanvas, ox, oy, sz, sz)
+    ctx2d.drawImage(front2dCanvas, ox, oy, sz, sz)
+    ctx2d.restore()
+
+    ctx2d.save()
+    ctx2d.translate(cx, cy)
+    ctx2d.rotate(angle)
+    ctx2d.beginPath()
+    ctx2d.rect(-span, -span, foldX + span, span * 2)
+    ctx2d.clip()
+    ctx2d.translate(foldX, 0)
+    ctx2d.scale(-1, 1)
+    ctx2d.translate(-foldX, 0)
+    ctx2d.beginPath()
+    ctx2d.rect(foldX, -span, span, span * 2)
+    ctx2d.clip()
+    ctx2d.rotate(-angle)
+    ctx2d.translate(-cx, -cy)
+    ctx2d.shadowColor = state.isDark ? 'rgba(0,0,0,0.56)' : 'rgba(18,18,16,0.22)'
+    ctx2d.shadowBlur = 16
+    ctx2d.shadowOffsetY = 5
+    ctx2d.drawImage(silverBackCanvas, ox, oy, sz, sz)
+    ctx2d.restore()
+
+    ctx2d.save()
+    ctx2d.translate(cx, cy)
+    ctx2d.rotate(angle)
+    ctx2d.beginPath()
+    ctx2d.rect(foldX - 18, -span, 18, span * 2)
+    ctx2d.clip()
+    ctx2d.globalCompositeOperation = 'source-atop'
+    const creaseGrad = ctx2d.createLinearGradient(foldX - 18, 0, foldX, 0)
+    creaseGrad.addColorStop(0, 'rgba(18,18,16,0)')
+    creaseGrad.addColorStop(0.55, 'rgba(255,253,245,0.24)')
+    creaseGrad.addColorStop(1, 'rgba(18,18,16,0.14)')
+    ctx2d.fillStyle = creaseGrad
+    ctx2d.fillRect(foldX - 18, -span, 18, span * 2)
+    ctx2d.restore()
+
     ctx2d.restore()
   }
 
@@ -919,7 +864,7 @@ export function createPeelStickerEngine(canvas, {
 
     let desired = state.targetPeelDepth
     if (state.initialTease && !state.isDragging && !state.isPinned && !state.reducedMotion) {
-      desired = 0.056 + 0.008 * Math.sin(elapsed * 2.0)
+      desired = BASE_TEASE + 0.005 * Math.sin(elapsed * 1.8)
     }
 
     if (state.reducedMotion) {
@@ -949,7 +894,7 @@ export function createPeelStickerEngine(canvas, {
     const foldPos = perim - (0.5 * depth + 0.5 * Math.PI * curlRadius)
 
     if (onPeelProgress) {
-      const reveal = Math.max(0, Math.min(1, (depth - 0.10) / 0.22))
+      const reveal = Math.max(0, Math.min(1, (depth - 0.12) / 0.24))
       if (Math.abs(reveal - state.lastReportedReveal) > 0.008) {
         state.lastReportedReveal = reveal
         onPeelProgress(reveal)
@@ -972,9 +917,8 @@ export function createPeelStickerEngine(canvas, {
       gl.uniform1f(uniforms.uCurlRadius, curlRadius)
       gl.uniform1f(uniforms.uPeelActive, peelActive)
       gl.uniform1i(uniforms.uMode, state.mode)
-      gl.uniform1f(uniforms.uTime, elapsed)
       gl.uniform1f(uniforms.uDark, state.isDark ? 1.0 : 0.0)
-      gl.uniform1f(uniforms.uIsPhoto, state.sticker === 'avatar' && state.avatarImg ? 1.0 : 0.0)
+      gl.uniform1f(uniforms.uIsDarkFace, state.face === 'exlibris' ? 1.0 : 0.0)
 
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, texFront)
@@ -988,7 +932,7 @@ export function createPeelStickerEngine(canvas, {
 
       gl.drawArrays(gl.TRIANGLES, 0, 6)
     } else {
-      render2dFallback()
+      render2dFallback(foldPos, peelActive)
     }
 
     if (!state.visible) {
@@ -999,7 +943,6 @@ export function createPeelStickerEngine(canvas, {
     const settled = state.reducedMotion || (
       !state.isDragging
       && !state.initialTease
-      && state.mode !== 4
       && Math.abs(state.peelDepth - desired) < 0.0005
       && Math.abs(state.peelVelocity) < 0.002
       && Math.abs(state.pointerX - state.targetPointerX) < 0.001
@@ -1028,12 +971,58 @@ export function createPeelStickerEngine(canvas, {
     }
   }
 
+  function beginDrag(pointerId, p, r, nx, ny, perim) {
+    state.isDragging = true
+    if (state.isPinned) {
+      state.isPinned = false
+      onPinnedChange?.(false)
+    }
+    state.initialTease = false
+    state.dragPointerId = pointerId
+    state.grabDownX = p.x
+    state.grabDownY = p.y
+    state.grabStartDepth = Math.max(0.02, state.peelDepth)
+    if (r > 0.08) {
+      state.grabInitNx = nx
+      state.grabInitNy = ny
+      state.dragAnchorX = nx * perim
+      state.dragAnchorY = ny * perim
+      state.targetNormalX = nx
+      state.targetNormalY = ny
+      state.grabDirectionLocked = true
+    } else {
+      state.grabDirectionLocked = false
+    }
+    state.targetPeelDepth = state.grabStartDepth
+    canvas.style.cursor = 'grabbing'
+    try { canvas.setPointerCapture(pointerId) } catch { /* ignore */ }
+    wake()
+  }
+
   function handlePointerMove(e) {
+    if (state.touchPending && e.pointerId === state.touchPending.pointerId) {
+      const dx = Math.abs(e.clientX - state.touchPending.clientX)
+      const dy = Math.abs(e.clientY - state.touchPending.clientY)
+      if (dy > 8 && dy > dx * 1.15) {
+        state.touchPending = null
+        return
+      }
+      if (dx > 8 && dx >= dy) {
+        const pending = state.touchPending
+        state.touchPending = null
+        beginDrag(e.pointerId, pending.local, pending.r, pending.nx, pending.ny, pending.perim)
+      } else {
+        return
+      }
+    }
+
+    if (e.pointerType === 'touch' && !state.isDragging) return
+
     const p = toLocal(e.clientX, e.clientY)
     state.targetPointerX = Math.max(-0.85, Math.min(0.85, p.x))
     state.targetPointerY = Math.max(-0.85, Math.min(0.85, p.y))
-    state.targetTiltX = Math.max(-0.45, Math.min(0.45, p.x)) * 0.14
-    state.targetTiltY = Math.max(-0.45, Math.min(0.45, p.y)) * 0.14
+    state.targetTiltX = Math.max(-0.45, Math.min(0.45, p.x)) * 0.11
+    state.targetTiltY = Math.max(-0.45, Math.min(0.45, p.y)) * 0.11
     wake()
 
     if (state.isDragging && e.pointerId === state.dragPointerId) {
@@ -1062,7 +1051,7 @@ export function createPeelStickerEngine(canvas, {
         state.targetNormalY = ny
         const perim = getPerimeterRadius(nx, ny)
         const perimOpp = getPerimeterRadius(-nx, -ny)
-        const maxPeel = Math.max(0.22, 2.0 * (perim + perimOpp - 0.052 - 0.5 * Math.PI * 0.056))
+        const maxPeel = Math.max(0.24, 2.0 * (perim + perimOpp - 0.052 - 0.5 * Math.PI * 0.056))
         const deltaAlongN = (state.grabDownX - p.x) * nx + (state.grabDownY - p.y) * ny
         const exactTipDepth = perim - (p.x * nx + p.y * ny)
         const converge = Math.min(1, pullDist / 0.14)
@@ -1082,10 +1071,10 @@ export function createPeelStickerEngine(canvas, {
       if (r <= perim + 0.09) {
         state.initialTease = false
         canvas.style.cursor = 'grab'
-        if (distToEdge < 0.09 && r >= perim - 0.10) {
+        if (distToEdge < 0.095 && r >= perim - 0.10) {
           state.targetNormalX = nx
           state.targetNormalY = ny
-          const t = 1 - distToEdge / 0.09
+          const t = 1 - distToEdge / 0.095
           state.targetPeelDepth = 0.062 * t * t * (3 - 2 * t)
         } else {
           state.targetPeelDepth = 0
@@ -1104,32 +1093,22 @@ export function createPeelStickerEngine(canvas, {
     const nx = r > 0.005 ? p.x / r : 0.72
     const ny = r > 0.005 ? p.y / r : -0.69
     const perim = getPerimeterRadius(nx, ny)
-    if (r <= perim + 0.16) {
-      state.isDragging = true
-      if (state.isPinned) {
-        state.isPinned = false
-        onPinnedChange?.(false)
+    const hitSlack = e.pointerType === 'touch' ? 0.06 : 0.16
+    if (r <= perim + hitSlack) {
+      if (e.pointerType === 'touch') {
+        state.touchPending = {
+          pointerId: e.pointerId,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          local: p,
+          r,
+          nx,
+          ny,
+          perim,
+        }
+        return
       }
-      state.initialTease = false
-      state.dragPointerId = e.pointerId
-      state.grabDownX = p.x
-      state.grabDownY = p.y
-      state.grabStartDepth = Math.max(0.02, state.peelDepth)
-      if (r > 0.08) {
-        state.grabInitNx = nx
-        state.grabInitNy = ny
-        state.dragAnchorX = nx * perim
-        state.dragAnchorY = ny * perim
-        state.targetNormalX = nx
-        state.targetNormalY = ny
-        state.grabDirectionLocked = true
-      } else {
-        state.grabDirectionLocked = false
-      }
-      state.targetPeelDepth = state.grabStartDepth
-      canvas.style.cursor = 'grabbing'
-      try { canvas.setPointerCapture(e.pointerId) } catch { /* ignore */ }
-      wake()
+      beginDrag(e.pointerId, p, r, nx, ny, perim)
     }
   }
 
@@ -1153,8 +1132,8 @@ export function createPeelStickerEngine(canvas, {
       state.targetNormalY = ny / len
       const perim = getPerimeterRadius(state.targetNormalX, state.targetNormalY)
       const perimOpp = getPerimeterRadius(-state.targetNormalX, -state.targetNormalY)
-      const maxPeel = Math.max(0.26, 2.0 * (perim + perimOpp - 0.052 - 0.5 * Math.PI * 0.056))
-      state.pinnedDepth = Math.min(maxPeel * 0.92, Math.max(perim * 2.15, maxPeel * 0.86))
+      const maxPeel = Math.max(0.28, 2.0 * (perim + perimOpp - 0.052 - 0.5 * Math.PI * 0.056))
+      state.pinnedDepth = Math.min(maxPeel * 0.86, Math.max(perim * 2.06, maxPeel * 0.82))
       state.targetPeelDepth = state.pinnedDepth
     } else {
       state.targetPeelDepth = 0
@@ -1165,6 +1144,18 @@ export function createPeelStickerEngine(canvas, {
   }
 
   function endDrag(e) {
+    if (state.touchPending && e.pointerId === state.touchPending.pointerId) {
+      const pending = state.touchPending
+      state.touchPending = null
+      if (e.type === 'pointerup') {
+        const moved = Math.hypot(e.clientX - pending.clientX, e.clientY - pending.clientY)
+        if (moved < 10) {
+          if (pending.r > 0.14) togglePinned(pending.nx, pending.ny)
+          else togglePinned()
+        }
+      }
+      return
+    }
     if (state.isDragging && (state.dragPointerId === null || e.pointerId === state.dragPointerId)) {
       state.isDragging = false
       state.dragPointerId = null
@@ -1190,7 +1181,7 @@ export function createPeelStickerEngine(canvas, {
   canvas.addEventListener('pointerleave', handlePointerLeave)
 
   buildBackWatermark()
-  buildStickerAssets()
+  buildAssets()
 
   return {
     hasWebGL: hasGL,
@@ -1203,15 +1194,17 @@ export function createPeelStickerEngine(canvas, {
       state.stickerSize = Math.min(state.width, state.height) * 0.94
       wake()
     },
-    setSticker(next) {
-      state.sticker = next
+    setFace(next) {
+      state.face = next
       state.isPinned = false
       state.initialTease = !state.reducedMotion
-      state.targetPeelDepth = state.reducedMotion ? 0 : 0.058
-      buildStickerAssets()
+      state.targetPeelDepth = state.reducedMotion ? 0 : BASE_TEASE
+      onPinnedChange?.(false)
+      buildAssets()
     },
     setMode(next) {
       state.mode = next
+      if (!hasGL) rebuild2dFront()
       wake()
     },
     setDark(next) {
@@ -1220,11 +1213,21 @@ export function createPeelStickerEngine(canvas, {
     },
     setAvatarImage(img) {
       state.avatarImg = img
-      if (state.sticker === 'avatar') buildStickerAssets()
+      if (state.face === 'avatar') buildAssets()
+    },
+    setPlateAsset({ img, label, dateText }) {
+      state.plateImg = img
+      state.plateLabel = label || '窗外的海'
+      state.plateDate = dateText || ''
+      if (state.face === 'plate') buildAssets()
     },
     setVisible(vis) {
       state.visible = Boolean(vis)
       if (state.visible) wake()
+    },
+    rebuildFonts() {
+      buildBackWatermark()
+      buildAssets()
     },
     togglePinned() {
       return togglePinned()

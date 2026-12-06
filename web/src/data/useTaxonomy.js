@@ -16,58 +16,51 @@ const EMPTY_PAGINATION = {
   has_next: false,
   has_previous: false,
 }
+const EMPTY_ITEMS = []
 
 export function useTaxonomyIndex(kind) {
-  const [state, setState] = useState({ items: [], loading: true, error: null })
+  const [state, setState] = useState(null)
   const [attempt, setAttempt] = useState(0)
+  const requestKey = JSON.stringify([kind, attempt])
 
   const retry = useCallback(() => setAttempt((v) => v + 1), [])
 
   useEffect(() => {
     const controller = new AbortController()
     let active = true
-    Promise.resolve().then(() => {
-      if (active) setState((prev) => ({ ...prev, loading: true, error: null }))
-    })
     const fetcher = kind === 'tags' ? getTags : getCategories
     fetcher(controller.signal)
       .then(({ data }) => {
         if (!active || controller.signal.aborted) return
-        setState({ items: data ?? [], loading: false, error: null })
+        setState({ requestKey, items: data ?? EMPTY_ITEMS })
       })
       .catch((error) => {
         if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
-        setState({ items: [], loading: false, error })
+        setState({ requestKey, error })
       })
     return () => {
       active = false
       controller.abort()
     }
-  }, [kind, attempt])
+  }, [kind, requestKey])
 
-  return { ...state, retry }
+  const result = state?.requestKey === requestKey ? state : null
+  return { items: result?.items ?? EMPTY_ITEMS, loading: !result, error: result?.error ?? null, retry }
 }
 
 export function useTaxonomyDetail(kind, slug, { page = 1, postType = '', enabled = true } = {}) {
-  const [state, setState] = useState({
-    subject: null,
-    posts: [],
-    visiblePostCount: 0,
-    pagination: EMPTY_PAGINATION,
-    loading: enabled,
-    error: null,
-  })
+  const [state, setState] = useState(null)
   const [attempt, setAttempt] = useState(0)
+  const subjectKey = JSON.stringify([kind, slug])
+  const requestKey = JSON.stringify([subjectKey, page, postType, attempt])
+  const canLoad = enabled && Boolean(slug)
 
   const retry = useCallback(() => setAttempt((v) => v + 1), [])
 
   useEffect(() => {
-    if (!enabled || !slug) return undefined
+    if (!canLoad) return undefined
     const controller = new AbortController()
     let active = true
-    Promise.resolve().then(() => {
-      if (active) setState((prev) => ({ ...prev, loading: true, error: null }))
-    })
     const req = kind === 'tags'
       ? getTagDetail(slug, { page, pageSize: TAXONOMY_PAGE_SIZE, postType, signal: controller.signal })
       : getCategoryDetail(slug, { page, pageSize: TAXONOMY_PAGE_SIZE, signal: controller.signal })
@@ -76,32 +69,47 @@ export function useTaxonomyDetail(kind, slug, { page = 1, postType = '', enabled
       .then(({ data, meta }) => {
         if (!active || controller.signal.aborted) return
         setState({
+          subjectKey,
+          requestKey,
           subject: kind === 'tags' ? data?.tag ?? null : data?.category ?? null,
-          posts: data?.posts ?? [],
+          plate: data?.plate ?? null,
+          posts: data?.posts ?? EMPTY_ITEMS,
           visiblePostCount: data?.visible_post_count ?? 0,
           pagination: meta?.pagination ?? { ...EMPTY_PAGINATION, page },
-          loading: false,
-          error: null,
         })
       })
       .catch((error) => {
         if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
-        setState({
-          subject: null,
-          posts: [],
-          visiblePostCount: 0,
-          pagination: EMPTY_PAGINATION,
-          loading: false,
-          error,
+        setState((prev) => {
+          const knownSubject = error.status !== 404 && prev?.subjectKey === subjectKey ? prev : null
+          return {
+            subjectKey,
+            requestKey,
+            subject: knownSubject?.subject,
+            plate: knownSubject?.plate ?? null,
+            visiblePostCount: knownSubject?.visiblePostCount,
+            error,
+          }
         })
       })
     return () => {
       active = false
       controller.abort()
     }
-  }, [kind, slug, page, postType, enabled, attempt])
+  }, [kind, slug, page, postType, canLoad, requestKey, subjectKey])
 
-  return { ...state, retry }
+  const knownSubject = state?.subjectKey === subjectKey ? state : null
+  const result = canLoad && state?.requestKey === requestKey ? state : null
+  return {
+    subject: knownSubject?.subject ?? null,
+    plate: knownSubject?.plate ?? null,
+    visiblePostCount: knownSubject?.visiblePostCount ?? 0,
+    posts: result?.posts ?? EMPTY_ITEMS,
+    pagination: result?.pagination ?? EMPTY_PAGINATION,
+    loading: canLoad && !result,
+    error: result?.error ?? null,
+    retry,
+  }
 }
 
 export function useCategoryOptions(enabled = true) {

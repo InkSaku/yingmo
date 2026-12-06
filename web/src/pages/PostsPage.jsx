@@ -1,160 +1,383 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import '@fontsource/noto-serif-sc/200.css'
+import '@fontsource/noto-serif-sc/300.css'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
-import { restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
-import { groupByMonth } from '../data/feedFormat.js'
-import { useLatest } from '../data/useLatest.js'
-import { useNotes } from '../data/useNotes.js'
-import { useReveal, useSettle } from '../motion/usePaperMotion.js'
-import { RecentNotes } from '../ui/NoteEntries.jsx'
-import { PaginationButton } from '../ui/PaginationButton.jsx'
-import { FeaturedPostCard, PostEntry } from '../ui/PostEntry.jsx'
-import { InkDropSticker, State } from '../ui/Primitives.jsx'
-import { SiteFooter } from '../ui/SiteFooter.jsx'
+import { readingListLinkState, restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
+import { buildPostsAnthology, realPhotoOf } from '../data/postsStream.js'
+import { useImage } from '../data/useImage.js'
+import { POSTS_INITIAL_SIZE, useLatest } from '../data/useLatest.js'
+import { useTaxonomyIndex } from '../data/useTaxonomy.js'
+import { publicImagePath } from '../media/PublicImage.jsx'
+import {
+  PostsBand,
+  PostsCinemaCover,
+  PostsColophon,
+  PostsDiptych,
+  PostsEpigraph,
+  PostsFeaturePlate,
+  PostsFolioState,
+  PostsVolume,
+} from '../ui/PostEntry.jsx'
+import { buildFallbackVariantMap, pickFallbackVariant } from '../ui/PostsCoverArt.jsx'
 import '../styles/posts.css'
 
-/**
- * Pair consecutive archive posts into alternating 7/5 and 5/7 Swiss columns,
- * promoting a trailing odd item into a full 12-column spread.
- */
-function buildSpreadItems(items) {
-  const layout = []
-  for (let i = 0; i < items.length; i += 2) {
-    const row = i / 2
-    if (i === items.length - 1) {
-      layout.push({ post: items[i], span: 12, position: 'solo' })
-    } else {
-      const [leftSpan, rightSpan] = row % 2 === 0 ? [7, 5] : [5, 7]
-      layout.push({ post: items[i], span: leftSpan, position: 'left' })
-      layout.push({ post: items[i + 1], span: rightSpan, position: 'right' })
-    }
-  }
-  return layout
-}
+const EMPTY_FEATURED = []
 
 export default function PostsPage() {
   const root = useRef(null)
-  const list = useRef(null)
+  const cover = useRef(null)
+  const folio = useRef(null)
   const title = useRef(null)
+  const [pastCover, setPastCover] = useState(false)
+  const [scrolledCover, setScrolledCover] = useState(false)
+  const [brokenPhotoUrl, setBrokenPhotoUrl] = useState(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeCategory = (searchParams.get('category') || '').trim().toLowerCase()
+
   const [returnPosition] = useState(() => window.history.state?.yingmoPosts)
-  const restorePending = useRef(Boolean(returnPosition))
-  const latest = useLatest(returnPosition?.count ?? 7)
-  const notes = useNotes(3)
-  const { posts, loading, error } = latest
+  const restoreMatches = Boolean(returnPosition && (returnPosition.category || '') === activeCategory)
+  const [selectedFeaturedId, setSelectedFeaturedId] = useState(
+    () => restoreMatches ? returnPosition.featuredPostId : null,
+  )
+  const restorePending = useRef(restoreMatches)
+  const initialCount = restoreMatches && Number(returnPosition.count) > 0
+    ? Number(returnPosition.count)
+    : POSTS_INITIAL_SIZE
 
-  useSettle(root)
-  useReveal(root)
+  const latest = useLatest(initialCount, activeCategory)
+  const categories = useTaxonomyIndex('categories')
+  const { posts, meta, loading, error } = latest
+  const linkState = readingListLinkState('/posts')
+
+  const [cachedAllTotal, setCachedAllTotal] = useState(null)
+  const allTotal = meta?.all_total ?? cachedAllTotal
+  if (meta?.all_total != null && meta.all_total !== cachedAllTotal) {
+    setCachedAllTotal(meta.all_total)
+  }
+
+  const featured = meta?.featured_articles ?? EMPTY_FEATURED
+  const [lead] = featured
+  const activeFeatured = featured.find((post) => post.id === selectedFeaturedId) ?? lead
+  const fallbackVariantMap = useMemo(
+    () => buildFallbackVariantMap(featured, (item) => Boolean(realPhotoOf(item))),
+    [featured],
+  )
+  const activePhoto = realPhotoOf(activeFeatured)
+  const activePhotoPath = publicImagePath(activePhoto)
+  const activePhotoLoaded = useImage(activePhotoPath)
+  const activePhotoUnavailable = !activePhotoPath
+    || activePhotoLoaded?.failed === true
+    || (Boolean(activePhotoLoaded?.url) && brokenPhotoUrl === activePhotoLoaded.url)
+  const activeFallbackVariant = (activeFeatured && fallbackVariantMap.get(activeFeatured.id))
+    || pickFallbackVariant(activeFeatured)
+  const activeCoverSurface = activePhotoUnavailable ? activeFallbackVariant : 'photo'
+  const { blocks, leadSeriesMembers } = useMemo(
+    () => buildPostsAnthology(featured, posts, activeCategory, meta?.cover_plates),
+    [featured, posts, activeCategory, meta?.cover_plates],
+  )
+  const featuredInLeadSeries = leadSeriesMembers.some((member) => member.id === activeFeatured?.id)
+
+  const activeCategories = useMemo(
+    () => categories.items.filter((item) => item?.slug && item?.name && Number(item.visible_post_count) > 0),
+    [categories.items],
+  )
+  const activeCategoryObj = activeCategories.find((item) => item.slug === activeCategory) ?? null
+  const activeCategoryName = activeCategoryObj?.name || activeCategory
+
+  const totalCount = meta?.total ?? (loading ? null : posts.length)
+  const initialError = Boolean(error) && posts.length === 0
+  const hasCinemaCover = Boolean(lead)
 
   useLayoutEffect(() => {
-    if (!returnPosition) window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [returnPosition])
+    if (!hasCinemaCover) {
+      setPastCover(false)
+      setScrolledCover(false)
+      return undefined
+    }
+    const element = cover.current
+    const header = root.current?.querySelector('.site-header')
+    if (!element || !header) return undefined
+    let frame = 0
+
+    function update() {
+      frame = 0
+      const nextPast = element.getBoundingClientRect().bottom <= header.offsetHeight + 1
+      setPastCover(nextPast)
+      setScrolledCover(!nextPast && window.scrollY > 24)
+    }
+    function schedule() {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    observer?.observe(element)
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    update()
+
+    return () => {
+      observer?.disconnect()
+      window.cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [hasCinemaCover])
 
   useLayoutEffect(() => {
-    if (!restorePending.current || loading || error || notes.loading) return
+    if (!restoreMatches) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [restoreMatches, activeCategory])
+
+  useLayoutEffect(() => {
+    if (!restorePending.current || loading || error) return
     restorePending.current = false
-    const entry = root.current?.querySelector(`[data-post-id="${returnPosition.postId}"]`)
+    const titleSelector = `[data-post-id="${returnPosition.postId}"]`
+    const actionSelector = `[data-open-post-id="${returnPosition.postId}"]`
+    const source = returnPosition.fromCover ? cover.current : folio.current
+    const selector = returnPosition.fromAction ? actionSelector : titleSelector
+    const entry = source?.querySelector(selector) ?? root.current?.querySelector(titleSelector)
     if (entry) restoreReadingPosition(entry, returnPosition.offset)
     else title.current?.focus({ preventScroll: true })
-  }, [returnPosition, loading, error, notes.loading])
+  }, [returnPosition, loading, error])
 
   function rememberPost(event) {
     const entry = event.currentTarget
+    const postId = entry.dataset.postId || entry.dataset.openPostId
+    if (!postId) return
     saveReadingPosition(event, 'yingmoPosts', {
-      postId: entry.dataset.postId,
+      postId,
       offset: entry.getBoundingClientRect().top,
       count: posts.length,
+      category: activeCategory,
+      featuredPostId: activeFeatured?.id,
+      fromCover: Boolean(cover.current?.contains(entry)),
+      fromAction: Boolean(entry.dataset.openPostId),
     })
   }
 
-  const [featured, ...archive] = posts
-  const monthGroups = groupByMonth(archive)
+  function selectCategory(slug) {
+    if (slug === activeCategory) return
+    restorePending.current = false
+    setSelectedFeaturedId(null)
+    const next = new URLSearchParams(searchParams)
+    if (slug) next.set('category', slug)
+    else next.delete('category')
+    setSearchParams(next, { replace: true })
+  }
+
+  function scrollToFolio() {
+    const target = folio.current
+    if (!target) return
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 64)
+    window.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' })
+  }
+
+  let endNote = ''
+  if (!latest.hasMore && !loading && !error && activeCategory && lead && blocks.length === 0) {
+    endNote = totalCount === 1
+      ? `${activeCategoryName}目前只有这一篇`
+      : `${activeCategoryName}的 ${totalCount} 篇都在上面了`
+  }
+
+  const hasMoreContent = latest.hasMore || blocks.length > 0 || leadSeriesMembers.length >= 2
 
   return (
-    <div className="paper" ref={root}>
-      <Header navigation />
-      <main className="ps-container posts-page" id="main" tabIndex={-1}>
-        <header className="posts-hero">
-          <h1 ref={title} tabIndex={-1} className="ps-page-title posts-hero-title">
-            <span className="posts-title-top">
+    <div
+      className="posts-shell"
+      data-has-cover={hasCinemaCover ? 'true' : 'false'}
+      data-cover-surface={hasCinemaCover ? activeCoverSurface : undefined}
+      ref={root}
+    >
+      <Header
+        navigation
+        variant={hasCinemaCover ? 'cinema' : 'paper'}
+        scrolled={hasCinemaCover ? scrolledCover : false}
+        pastCover={hasCinemaCover ? pastCover : false}
+      />
+
+      <main className="posts-main" id="main" tabIndex={-1}>
+        {hasCinemaCover && (
+          <PostsCinemaCover
+            article={activeFeatured}
+            articles={featured}
+            photoLoaded={activePhotoLoaded}
+            coverSurface={activeCoverSurface}
+            onPhotoError={setBrokenPhotoUrl}
+            onSelect={setSelectedFeaturedId}
+            totalCount={totalCount}
+            hasMoreContent={hasMoreContent}
+            onOpen={rememberPost}
+            linkState={linkState}
+            onBrowseBack={scrollToFolio}
+            coverRef={cover}
+          />
+        )}
+
+        <div className="posts-folio-sheet" id="posts-folio" ref={folio}>
+          <header className="posts-ruler">
+            <h1 ref={title} tabIndex={-1} className="posts-ruler-title">
               <span>文章</span>
-              <InkDropSticker className="posts-sticker" tilt="7.5deg" />
-            </span>
-            <span className="ps-line-mask posts-title-mask">
-              <span className="posts-title-bottom ps-rise">最近写完的</span>
-            </span>
-          </h1>
-          <div className="posts-intro-bar">
-            <p>拆过的原理、踩过的坑，和静下心写清楚的过程。</p>
-            <nav className="posts-intro-links" aria-label="按主题查找">
-              <Link to="/categories">按分类</Link>
-              <span aria-hidden="true">·</span>
-              <Link to="/tags">按标签</Link>
-              <span aria-hidden="true">·</span>
-              <Link to="/archive">按年月 →</Link>
-            </nav>
-          </div>
-        </header>
+              {totalCount != null && <sup className="posts-sup posts-sup--title">{totalCount}</sup>}
+            </h1>
 
-        <div className="posts-content" ref={list}>
-          {featured && (
-            <section className="posts-featured-section" aria-label="最新一篇">
-              <FeaturedPostCard post={featured} onOpen={rememberPost} />
-            </section>
-          )}
-
-          <RecentNotes page={notes} />
-
-          {monthGroups.length > 0 && (
-            <section className="posts-archive-section" aria-labelledby="posts-archive-heading">
-              <div className="ps-rule-head posts-archive-head">
-                <h2 className="ps-eyebrow" id="posts-archive-heading">往期文章</h2>
-              </div>
-              <div className="posts-archive-months">
-                {monthGroups.map((group) => (
-                  <section className="posts-month-group" key={group.key} aria-label={group.label}>
-                    <div className="posts-month-head">
-                      <p className="posts-month-label">{group.label}</p>
-                      <span className="posts-month-rule" aria-hidden="true" />
-                    </div>
-                    <div className="posts-spread">
-                      {buildSpreadItems(group.items).map(({ post, span, position }) => (
-                        <PostEntry
-                          key={post.id}
-                          post={post}
-                          span={span}
-                          position={position}
-                          groupedByMonth
-                          onOpen={rememberPost}
-                        />
-                      ))}
-                    </div>
-                  </section>
+            {activeCategories.length > 0 && (
+              <div className="posts-tabs" role="group" aria-label="按分类筛选">
+                <button
+                  type="button"
+                  className="posts-tab"
+                  aria-pressed={activeCategory === ''}
+                  onClick={() => selectCategory('')}
+                >
+                  <span>全部</span>
+                  {allTotal != null && <sup className="posts-sup">{allTotal}</sup>}
+                </button>
+                {activeCategories.map((cat) => (
+                  <button
+                    key={cat.id ?? cat.slug}
+                    type="button"
+                    className="posts-tab"
+                    aria-pressed={activeCategory === cat.slug}
+                    onClick={() => selectCategory(cat.slug)}
+                  >
+                    <span>{cat.name}</span>
+                    <sup className="posts-sup">{cat.visible_post_count}</sup>
+                  </button>
                 ))}
               </div>
-            </section>
+            )}
+          </header>
+
+          {loading && !error && posts.length === 0 && (
+            <p className="posts-loading" role="status">正在加载…</p>
           )}
 
-          {loading && !posts.length && (
-            <p className="ps-body ps-muted posts-status" role="status">正在翻找文章…</p>
-          )}
           {!loading && !error && posts.length === 0 && (
-            <div className="posts-status"><State>还没有写完的文章。</State></div>
-          )}
-          {error && (
-            <div className="posts-status"><State kind="error">文章加载失败。{error.message}</State></div>
+            <PostsFolioState
+              code=""
+              codeLang="en"
+              title={activeCategory ? `「${activeCategoryName}」下还没有文章` : '还没有文章'}
+              description={activeCategory
+                ? '这个分类下还没写。'
+                : '写好了会放在这里。'}
+              actions={activeCategory ? (
+                <>
+                  <button
+                    type="button"
+                    className="posts-btn-solid"
+                    onClick={() => selectCategory('')}
+                  >
+                    回到全部文章
+                  </button>
+                  <Link className="posts-text-link" to="/archive">
+                    去归档 →
+                  </Link>
+                </>
+              ) : (
+                <Link className="posts-text-link" to="/archive">
+                  去归档 →
+                </Link>
+              )}
+            />
           )}
 
-          <PaginationButton
+          {initialError && (
+            <PostsFolioState
+              tone="error"
+              code=""
+              codeLang="en"
+              title="文章列表没加载出来"
+              description="网络好像断了，稍后再试。"
+              hint={error.message || ''}
+              actions={(
+                <button
+                  type="button"
+                  className="posts-btn-solid"
+                  aria-disabled={loading}
+                  onClick={latest.loadNextPage}
+                >
+                  {loading ? '正在重试…' : '重试加载'}
+                </button>
+              )}
+            />
+          )}
+
+          {lead && leadSeriesMembers.length >= 2 && (
+            <PostsVolume
+              members={leadSeriesMembers}
+              currentPostId={activeFeatured.id}
+              heading={featuredInLeadSeries ? '同一系列' : null}
+              onOpen={rememberPost}
+              linkState={linkState}
+            />
+          )}
+
+          {blocks.length > 0 && (
+            <div className="posts-anthology" aria-label="往期文章">
+              {blocks.map((block) => {
+                if (block.kind === 'volume') {
+                  return (
+                    <PostsVolume
+                      key={block.key}
+                      members={block.members}
+                      onOpen={rememberPost}
+                      linkState={linkState}
+                    />
+                  )
+                }
+                if (block.kind === 'epigraph') {
+                  return (
+                    <PostsEpigraph
+                      key={block.key}
+                      post={block.post}
+                      onOpen={rememberPost}
+                      linkState={linkState}
+                    />
+                  )
+                }
+                if (block.kind === 'feature-plate') {
+                  return (
+                    <PostsFeaturePlate
+                      key={block.key}
+                      entry={block.entry}
+                      onOpen={rememberPost}
+                      linkState={linkState}
+                    />
+                  )
+                }
+                if (block.kind === 'diptych') {
+                  return (
+                    <PostsDiptych
+                      key={block.key}
+                      first={block.first}
+                      second={block.second}
+                      onOpen={rememberPost}
+                      linkState={linkState}
+                    />
+                  )
+                }
+                return (
+                  <PostsBand
+                    key={block.key}
+                    entries={block.entries}
+                    asidePlate={block.asidePlate}
+                    onOpen={rememberPost}
+                    linkState={linkState}
+                  />
+                )
+              })}
+            </div>
+          )}
+
+          <PostsColophon
             page={latest}
-            count={posts.length}
-            areaRef={list}
-            entrySelector="[data-post-id]"
+            loadedCount={posts.length}
+            totalCount={totalCount}
+            areaRef={folio}
             titleRef={title}
-            className="posts-more"
+            endNote={endNote}
           />
         </div>
-
-        <SiteFooter />
       </main>
     </div>
   )
