@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ARCHIVE_PAGE_SIZE, getArchive } from '../api/archive.js'
+import { cacheGeneration, peekCached, sameContent, writeCached } from './readerCache.js'
 
 const EMPTY_ITEMS = []
 const EMPTY_PLATES = {}
@@ -95,6 +96,10 @@ export function useArchive({ year = null, month = null, page = 1, enabled = true
   const [state, setState] = useState({ facets: EMPTY_ITEMS, yearPlates: EMPTY_PLATES })
   const [attempt, setAttempt] = useState(0)
   const requestKey = JSON.stringify([year, month, page, attempt])
+  // 看过的范围先用上次的内容排出来，同时到后台取最新的；读者点了重试就只认新取回的（D-112）。
+  const cacheKey = `archive:${JSON.stringify([year, month, page])}`
+  const fresh = enabled && state.requestKey === requestKey ? state : null
+  const cached = enabled && !fresh && attempt === 0 ? peekCached(cacheKey) : undefined
 
   const retry = useCallback(() => {
     setAttempt((value) => value + 1)
@@ -103,35 +108,42 @@ export function useArchive({ year = null, month = null, page = 1, enabled = true
   useEffect(() => {
     if (!enabled) return undefined
     const controller = new AbortController()
+    const generation = cacheGeneration()
+    const shown = attempt === 0 ? peekCached(cacheKey) : undefined
     let active = true
 
     getArchive({ year, month, page, pageSize: ARCHIVE_PAGE_SIZE, signal: controller.signal })
       .then(({ data, meta }) => {
         if (!active || controller.signal.aborted) return
-        setState({
-          requestKey,
+        const loaded = {
           items: data?.items ?? EMPTY_ITEMS,
           facets: data?.month_facets ?? EMPTY_ITEMS,
           yearPlates: data?.year_plates ?? EMPTY_PLATES,
           pagination: meta?.pagination ?? { ...EMPTY_PAGINATION, page },
-          error: null,
-        })
+        }
+        writeCached(cacheKey, loaded, generation)
+        // 内容没变就沿用已经排好的那份，版面不重排。
+        setState({ requestKey, ...(shown && sameContent(shown, loaded) ? shown : loaded), error: null })
       })
       .catch((error) => {
         if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
-        setState((prev) => ({ requestKey, facets: prev.facets, yearPlates: prev.yearPlates, error }))
+        // 后台刷新失败时继续显示上次的内容。
+        if (shown) setState({ requestKey, ...shown, error: null })
+        else setState((prev) => ({ requestKey, facets: prev.facets, yearPlates: prev.yearPlates, error }))
       })
 
     return () => {
       active = false
       controller.abort()
     }
-  }, [year, month, page, enabled, requestKey])
+  }, [year, month, page, attempt, enabled, requestKey, cacheKey])
 
   // 月份索引与年度图版覆盖整个归档，正文和页码只属于发起请求时的范围。
-  const result = enabled && state.requestKey === requestKey ? state : null
+  const result = fresh ?? cached ?? null
   const items = result?.items ?? EMPTY_ITEMS
-  const summary = useMemo(() => summarizeArchiveFacets(state.facets), [state.facets])
+  const facets = state.facets === EMPTY_ITEMS && cached ? cached.facets : state.facets
+  const yearPlates = state.yearPlates === EMPTY_PLATES && cached ? cached.yearPlates : state.yearPlates
+  const summary = useMemo(() => summarizeArchiveFacets(facets), [facets])
   const groups = useMemo(() => groupArchiveItems(items), [items])
   const yearGroups = useMemo(() => groupArchiveByYear(items), [items])
 
@@ -140,7 +152,7 @@ export function useArchive({ year = null, month = null, page = 1, enabled = true
     items,
     groups,
     yearGroups,
-    yearPlates: state.yearPlates,
+    yearPlates,
     pagination: result?.pagination ?? EMPTY_PAGINATION,
     loading: enabled && !result,
     error: result?.error ?? null,

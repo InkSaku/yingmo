@@ -6,7 +6,7 @@ const PAGE_SIZE = 48
 
 export function useAlbum(initialSize) {
   const first = Number.isSafeInteger(initialSize) ? Math.max(PAGE_SIZE, initialSize) : PAGE_SIZE
-  return useCursorPages(getAlbumPhotos, PAGE_SIZE, first)
+  return useCursorPages(getAlbumPhotos, PAGE_SIZE, first, { cacheKey: 'album' })
 }
 
 export function useAlbumPreview() {

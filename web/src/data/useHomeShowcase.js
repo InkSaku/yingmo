@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { getAlbumPhotos } from '../api/album.js'
 import { getLatestPosts } from '../api/posts.js'
 import { cleanPlainExcerpt, dotDateLabel, photoSourceTitle } from './feedFormat.js'
+import { cacheGeneration, peekCached, sameContent, writeCached } from './readerCache.js'
 
 export function formatHomeDate(value, now = new Date()) {
   const date = dotDateLabel(value)
@@ -37,8 +38,14 @@ const EMPTY_STATE = {
   error: null,
 }
 
-function useShowcaseSection(enabled, getPage, pageSize) {
-  const [state, setState] = useState(EMPTY_STATE)
+function cachedState(enabled, cacheKey) {
+  const items = enabled ? peekCached(cacheKey) : undefined
+  return items ? { items, loading: false, error: null } : EMPTY_STATE
+}
+
+// 回到首页时先显示上次的「最近写的」和「照片」，同时在后台取最新的（D-112）。
+function useShowcaseSection(enabled, getPage, pageSize, cacheKey) {
+  const [state, setState] = useState(() => cachedState(enabled, cacheKey))
   const [reloadTick, setReloadTick] = useState(0)
 
   const reload = useCallback(() => {
@@ -52,24 +59,34 @@ function useShowcaseSection(enabled, getPage, pageSize) {
     }
 
     const controller = new AbortController()
-    setState((prev) => ({ ...prev, loading: true }))
+    const generation = cacheGeneration()
+    const cached = reloadTick === 0 ? peekCached(cacheKey) : undefined
+    setState((prev) => (cached ? (prev.items === cached ? prev : { items: cached, loading: false, error: null }) : { ...prev, loading: true }))
     getPage({ pageSize, signal: controller.signal })
       .then(({ data }) => {
         if (!Array.isArray(data)) throw new Error('返回的列表无法读取。')
-        if (!controller.signal.aborted) setState({ items: data, loading: false, error: null })
+        if (controller.signal.aborted) return
+        writeCached(cacheKey, data, generation)
+        // 内容没变就沿用已经排好的那份，图片和版面都不动。
+        setState((prev) => {
+          if (prev.error || !sameContent(prev.items, data)) return { items: data, loading: false, error: null }
+          return prev.loading ? { ...prev, loading: false } : prev
+        })
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setState({ items: [], loading: false, error })
+        if (controller.signal.aborted) return
+        // 后台刷新失败时继续显示上次的内容。
+        setState((prev) => (cached ? { items: prev.items, loading: false, error: null } : { items: [], loading: false, error }))
       })
 
     return () => controller.abort()
-  }, [enabled, getPage, pageSize, reloadTick])
+  }, [enabled, getPage, pageSize, cacheKey, reloadTick])
 
   return { ...state, reload }
 }
 
 export function useHomeShowcase(enabled) {
-  const latest = useShowcaseSection(enabled, getLatestPosts, 1)
-  const album = useShowcaseSection(enabled, getAlbumPhotos, 5)
+  const latest = useShowcaseSection(enabled, getLatestPosts, 1, 'home:latest')
+  const album = useShowcaseSection(enabled, getAlbumPhotos, 5, 'home:album')
   return { latest, album }
 }
