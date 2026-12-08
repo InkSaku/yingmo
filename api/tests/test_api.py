@@ -507,6 +507,25 @@ def test_mermaid_renderer_styles_are_isolated_from_the_reading_document(app, cli
     assert "style-src 'unsafe-inline'" not in document.headers["Content-Security-Policy"]
 
 
+def test_author_fragment_anchors_survive_preview_and_published_rendering(client, author, reader):
+    body = (
+        '[解码器](#s07)\n\n<a id="s07" style="color:red"></a>\n\n'
+        '## 7. 解码器 {#ym-h-decoder}\n\n'
+        '<a id="invalid id">普通文字</a>\n'
+    )
+    preview = response_data(client.post(f"{POSTS}/preview", headers=author, json={"body": body}))
+    create_article(client, author, "fragment-test", body=body)
+    article = response_data(article_detail(client, "fragment-test", reader))
+
+    assert article["rendered_html"] == preview["rendered_html"]
+    html = article["rendered_html"]
+    assert '<a href="#s07">解码器</a>' in html
+    assert '<a id="s07"></a>' in html
+    assert 'id="invalid id"' not in html and 'style=' not in html
+    assert 'id="7-解码器"' in html and 'class="heading-anchor-alias"' in html
+    assert article["outline"] == [{"id": "ym-h-decoder", "level": 2, "label": "7. 解码器"}]
+
+
 def test_share_images_use_the_reader_display_and_crop_the_center(app, client, author, reader):
     # Three colored bands distinguish a centered square crop from stretching or edge cropping.
     image = Image.new("RGB", (800, 450), "red")

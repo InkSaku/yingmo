@@ -10,24 +10,31 @@ import '../styles/content.css'
 
 // 属性按后端 common/markdown.py 的安全 HTML 契约映射。
 const ATTRIBUTES = {
-  a: ['href', 'title', 'class'], blockquote: [], br: [], code: ['class'], del: [], div: ['class'], em: [],
+  a: ['href', 'title', 'class', 'id'], blockquote: [], br: [], code: ['class'], del: [], div: ['class'], em: [],
   h1: ['id'], h2: ['id'], h3: ['id'], h4: ['id'], h5: ['id'], h6: ['id'], hr: [], img: [],
   li: ['id', 'class'], ol: ['start'], p: [], pre: [], span: ['class', 'id'], strong: [], sup: ['id'],
   table: [], tbody: [], td: [], th: [], thead: [], tr: [], ul: [],
 }
 const TABLE_STRUCTURE = new Set(['table', 'thead', 'tbody', 'tr'])
+const HEADINGS = 'h1, h2, h3, h4, h5, h6'
 const EMPTY_MEDIA = []
 
-function FragmentLink({ href, ...props }) {
+function FragmentLink({ href, routeFragments, ...props }) {
   const { pathname, search, state } = useLocation()
-  if (!state?.readingList) return <a href={href} {...props} />
+  if (href === '#' || (!routeFragments && !state?.readingList)) return <a href={href} {...props} />
   return <Link to={{ pathname, search, hash: href }} state={state} {...props} />
 }
 
-function renderLink({ key, href, ...props }, children) {
-  if (href?.startsWith('#')) return <FragmentLink key={key} href={href} {...props}>{children}</FragmentLink>
+function renderLink({ key, href, ...props }, children, routeFragments) {
+  const fragment = hash => (
+    <FragmentLink key={key} href={hash} routeFragments={routeFragments} {...props}>{children}</FragmentLink>
+  )
+  if (href?.startsWith('#')) return fragment(href)
 
-  if (!href) return <Fragment key={key}>{children}</Fragment>
+  if (!href) {
+    if (props.id) return <a key={key} tabIndex={-1} {...props}>{children}</a>
+    return <Fragment key={key}>{children}</Fragment>
+  }
   let url
   try {
     url = new URL(href, window.location.href)
@@ -41,7 +48,7 @@ function renderLink({ key, href, ...props }, children) {
     return <a key={key} href={href} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>
   }
   if (url.hash && url.pathname === window.location.pathname && url.search === window.location.search) {
-    return <FragmentLink key={key} href={url.hash} {...props}>{children}</FragmentLink>
+    return fragment(url.hash)
   }
   if (url.pathname.startsWith('/posts/') || /^\/notes(?:\/\d+)?\/?$/.test(url.pathname)) {
     return <Link key={key} to={`${url.pathname}${url.search}${url.hash}`} {...props}>{children}</Link>
@@ -135,7 +142,7 @@ function renderNode(node, key, context, parentTag) {
     if (node.hasAttribute(name)) props[name === 'class' ? 'className' : name] = node.getAttribute(name)
   }
   const children = node.hasChildNodes() ? renderChildren(node, key, context) : undefined
-  if (tag === 'a') return renderLink(props, children)
+  if (tag === 'a') return renderLink(props, children, context.routeFragments)
   if (tag === 'table') {
     return (
       <div key={key} className="content-table" tabIndex={0} role="region" aria-label="表格"
@@ -160,6 +167,20 @@ function renderNode(node, key, context, parentTag) {
 }
 
 const headingText = (text) => text.normalize('NFC').replace(/\s+/g, ' ').trim()
+
+function attachHeadingAnchors(root) {
+  for (const anchor of root.querySelectorAll('p > a[id]:only-child:not([href])')) {
+    const paragraph = anchor.parentElement
+    const heading = paragraph.nextElementSibling
+    if (anchor.hasChildNodes() || paragraph.textContent.trim() || !heading?.matches(HEADINGS)) continue
+    // Attach a standalone Markdown anchor to its heading so both links focus the heading.
+    if (anchor.id !== heading.id && !heading.querySelector(`#${CSS.escape(anchor.id)}`)) {
+      anchor.classList.add('heading-anchor-alias')
+      heading.prepend(anchor)
+    }
+    paragraph.remove()
+  }
+}
 
 function photoStop(article, figures) {
   const first = figures[0].props['data-article-plate']
@@ -221,6 +242,7 @@ function renderChildren(parent, prefix, context, repeatedTitle = null) {
 
 export function renderMarkdown({
   html, media = EMPTY_MEDIA, title, cover, imageComponent, articleLayout, promoteLead, paperCode = articleLayout, diagramRenderer,
+  routeFragments,
 }) {
   const photos = new Map()
   if (!imageComponent && publicImagePath(cover)) photos.set(cover.id, { media: cover })
@@ -230,6 +252,7 @@ export function renderMarkdown({
   // 模板的内容保持离线，直到 React 渲染允许的节点。
   const template = document.createElement('template')
   template.innerHTML = html
+  attachHeadingAnchors(template.content)
   if (cover) {
     const coverId = Number(cover.id)
     for (const image of template.content.querySelectorAll('img[data-media-id]')) {
@@ -255,7 +278,7 @@ export function renderMarkdown({
     makeStops: !template.content.querySelector('h2[id], h3[id], h4[id]'),
   } : null
   const renderDiagram = diagramRenderer?.(template.content.querySelectorAll('pre > code[class="language-mermaid" i]').length)
-  const context = { mediaById, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0 }
+  const context = { mediaById, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0, routeFragments }
   const first = template.content.firstElementChild
   const repeatedTitle = title && first?.localName === 'h1' && headingText(first.textContent) === headingText(title) ? first : null
   let lead = null

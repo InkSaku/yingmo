@@ -695,6 +695,7 @@ ALLOWED_TAGS = {
     "th", "thead", "tr", "ul",
 }
 FOOTNOTE_ID_RE = re.compile(r"^(?:fn|fnref\d*):[-\w.]+$")
+FRAGMENT_ID_RE = re.compile(r"[-\w]+")
 CODE_CLASS_RE = re.compile(r"^language-[-\w+.]+$")
 
 
@@ -702,6 +703,8 @@ def allowed_attribute(tag, name, value):
     if tag == "a":
         if name in {"href", "title"}:
             return True
+        if name == "id":
+            return FRAGMENT_ID_RE.fullmatch(value) is not None
         return name == "class" and value in {"footnote-ref", "footnote-backref"}
     if tag == "img":
         return name in {"src", "alt", "title", "data-media-id"}
@@ -715,7 +718,7 @@ def allowed_attribute(tag, name, value):
         return name == "data-math"
     if tag == "span":
         if name == "id":
-            return re.fullmatch(r"[-\w]+", value) is not None
+            return FRAGMENT_ID_RE.fullmatch(value) is not None
         if name == "class":
             return value in {"math-inline", "heading-anchor-alias"}
         return name == "data-math"

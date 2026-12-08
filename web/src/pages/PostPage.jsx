@@ -18,6 +18,22 @@ import '../styles/article.css'
 const FRONT_ID = 'article/front'
 const END_ID = 'article/end'
 
+function keepAnchorInView(article, anchor) {
+  if (typeof ResizeObserver === 'undefined') return
+  const events = ['pointerdown', 'wheel', 'keydown']
+  const observer = new ResizeObserver(() => anchor.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  function stop() {
+    observer.disconnect()
+    for (const event of events) window.removeEventListener(event, stop, true)
+  }
+
+  // Images and diagrams can change the height above a deep link. Give scroll
+  // control back as soon as the reader interacts with the page.
+  for (const event of events) window.addEventListener(event, stop, { capture: true, passive: true })
+  observer.observe(article)
+  return stop
+}
+
 function ArticleBack({ onReturn }) {
   return (
     <Link className="article-back" to="/posts" onClick={onReturn}>
@@ -90,7 +106,7 @@ function Article({ post, title, articleRef, onReturn }) {
   const { content, lead, photos, coverPlate, plateCount, photoStops } = useMemo(
     () => renderMarkdown({
       html: post.rendered_html, media: post.bound_media, title, cover,
-      articleLayout: true, promoteLead: !summary,
+      articleLayout: true, promoteLead: !summary, routeFragments: true,
     }),
     [post.rendered_html, post.bound_media, title, cover, summary],
   )
@@ -237,7 +253,8 @@ export default function PostPage() {
 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const smooth = sameArticle && previous.hash !== hash && !reduce
-    if (visitReadingAnchor(articleRef.current, hash, smooth ? 'smooth' : 'instant')) return
+    const anchor = visitReadingAnchor(articleRef.current, hash, smooth ? 'smooth' : 'instant')
+    if (anchor) return sameArticle ? undefined : keepAnchorInView(articleRef.current, anchor)
     if (previous?.slug !== slug || (previous?.hash && !hash)) {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }

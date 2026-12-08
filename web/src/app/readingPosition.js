@@ -60,14 +60,14 @@ export function useFocusAfterPending(loading, targetRef) {
 }
 
 export function visitReadingAnchor(content, hash, behavior = 'instant') {
-  if (!content || !hash) return false
+  if (!content || !hash) return null
   let id
-  try { id = decodeURIComponent(hash.slice(1)) } catch { return false }
+  try { id = decodeURIComponent(hash.slice(1)) } catch { return null }
   const target = Array.from(content.querySelectorAll('[id]')).find((element) => element.id === id)
-  if (!target) return false
+  if (!target) return null
 
   const heading = target.closest('h1, h2, h3, h4, h5, h6') || target
   heading.focus({ preventScroll: true })
   heading.scrollIntoView({ block: 'start', behavior })
-  return true
+  return heading
 }
