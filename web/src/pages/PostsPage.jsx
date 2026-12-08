@@ -12,6 +12,7 @@ import { publicImagePath } from '../media/PublicImage.jsx'
 import {
   PostsBand,
   PostsCinemaCover,
+  PostsCinemaPlaceholder,
   PostsColophon,
   PostsDiptych,
   PostsEpigraph,
@@ -76,7 +77,6 @@ export default function PostsPage() {
     () => buildPostsAnthology(featured, posts, activeCategory, meta?.cover_plates),
     [featured, posts, activeCategory, meta?.cover_plates],
   )
-  const featuredInLeadSeries = leadSeriesMembers.some((member) => member.id === activeFeatured?.id)
 
   const activeCategories = useMemo(
     () => categories.items.filter((item) => item?.slug && item?.name && Number(item.visible_post_count) > 0),
@@ -88,9 +88,12 @@ export default function PostsPage() {
   const totalCount = meta?.total ?? (loading ? null : posts.length)
   const initialError = Boolean(error) && posts.length === 0
   const hasCinemaCover = Boolean(lead)
+  // 首屏（含切换分类）还没拿到数据时，大屏位置先空着等，书眉也先按大屏态排。
+  const awaitingCover = loading && !error && !meta
+  const showCover = hasCinemaCover || awaitingCover
 
   useLayoutEffect(() => {
-    if (!hasCinemaCover) {
+    if (!showCover) {
       setPastCover(false)
       setScrolledCover(false)
       return undefined
@@ -122,7 +125,7 @@ export default function PostsPage() {
       window.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
     }
-  }, [hasCinemaCover])
+  }, [showCover, hasCinemaCover])
 
   useLayoutEffect(() => {
     if (!restoreMatches) window.scrollTo({ top: 0, behavior: 'instant' })
@@ -185,18 +188,19 @@ export default function PostsPage() {
   return (
     <div
       className="posts-shell"
-      data-has-cover={hasCinemaCover ? 'true' : 'false'}
+      data-has-cover={showCover ? 'true' : 'false'}
       data-cover-surface={hasCinemaCover ? activeCoverSurface : undefined}
       ref={root}
     >
       <Header
         navigation
-        variant={hasCinemaCover ? 'cinema' : 'paper'}
-        scrolled={hasCinemaCover ? scrolledCover : false}
-        pastCover={hasCinemaCover ? pastCover : false}
+        variant={showCover ? 'cinema' : 'paper'}
+        scrolled={showCover ? scrolledCover : false}
+        pastCover={showCover ? pastCover : false}
       />
 
       <main className="posts-main" id="main" tabIndex={-1}>
+        {!hasCinemaCover && awaitingCover && <PostsCinemaPlaceholder coverRef={cover} />}
         {hasCinemaCover && (
           <PostsCinemaCover
             article={activeFeatured}
@@ -306,7 +310,6 @@ export default function PostsPage() {
             <PostsVolume
               members={leadSeriesMembers}
               currentPostId={activeFeatured.id}
-              heading={featuredInLeadSeries ? '同一系列' : null}
               onOpen={rememberPost}
               linkState={linkState}
             />

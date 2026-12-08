@@ -51,6 +51,20 @@
   color: var(--posts-on-photo);
 }
 
+/* 石板、橄榄、陶土品牌封面上，浅色模式的书眉小字统一纯白：82% 与 #F5F1E8 都不够 4.5:1（D-108）。 */
+.posts-shell:is([data-cover-surface="slate"], [data-cover-surface="olive"], [data-cover-surface="clay"]) .site-header--cinema:not(.is-past-cover) {
+  --hdr-ink: light-dark(#faf9f5, var(--mono-on-photo));
+  --hdr-muted: light-dark(#faf9f5, var(--mono-on-photo));
+}
+
+.posts-shell:is([data-cover-surface="slate"], [data-cover-surface="olive"], [data-cover-surface="clay"]) .site-header--cinema:not(.is-past-cover) :is(.site-brand-en, .site-nav-link, .site-tool-btn) {
+  color: light-dark(#faf9f5, rgb(245 241 232 / 82%));
+}
+
+.posts-shell:is([data-cover-surface="slate"], [data-cover-surface="olive"], [data-cover-surface="clay"]) .site-header--cinema:not(.is-past-cover) .site-nav-link[aria-current="page"] {
+  color: light-dark(#faf9f5, var(--posts-on-photo));
+}
+
 .posts-shell .site-header--cinema.is-scrolled:not(.is-past-cover) {
   background: rgb(14 13 11 / 82%);
   -webkit-backdrop-filter: blur(12px);
@@ -60,17 +74,17 @@
 
 /* 无实拍彩色品牌封面滚动时使用同色毛玻璃，避免黑条硬切 */
 .posts-shell[data-cover-surface="slate"] .site-header--cinema.is-scrolled:not(.is-past-cover) {
-  background: color-mix(in srgb, light-dark(#5d7e9a, #2e4050) 90%, transparent);
+  background: color-mix(in srgb, light-dark(#56748e, #2e4050) 90%, transparent);
   border-block-end-color: rgb(250 249 245 / 16%);
 }
 
 .posts-shell[data-cover-surface="olive"] .site-header--cinema.is-scrolled:not(.is-past-cover) {
-  background: color-mix(in srgb, light-dark(#6a7e53, #32412a) 90%, transparent);
+  background: color-mix(in srgb, light-dark(#64764e, #32412a) 90%, transparent);
   border-block-end-color: rgb(250 249 245 / 16%);
 }
 
 .posts-shell[data-cover-surface="clay"] .site-header--cinema.is-scrolled:not(.is-past-cover) {
-  background: color-mix(in srgb, light-dark(#be664a, #543126) 90%, transparent);
+  background: color-mix(in srgb, light-dark(#a95b42, #543126) 90%, transparent);
   border-block-end-color: rgb(250 249 245 / 16%);
 }
 
@@ -302,6 +316,7 @@
 }
 
 /* 无实拍四色融合品牌封面（D-105）：纯平 Anthropic 三阶色底，零暗角遮罩 */
+/* 浅色模式下石板、橄榄、陶土压暗一档，封面小字统一纯白，才够 4.5:1（D-108）。 */
 .posts-cinema[data-brand-cover="true"] {
   background: var(--cover-bg);
   --cover-shadow: none;
@@ -310,39 +325,39 @@
 }
 
 .posts-cinema[data-surface="slate"] {
-  --cover-bg: light-dark(#5d7e9a, #2e4050);
+  --cover-bg: light-dark(#56748e, #2e4050);
   --cov-ink: light-dark(#171715, #0f1419);
   --cov-cutout: light-dark(#faf9f5, #efece3);
   --cov-wave: light-dark(#d6e3ee, #506b82);
   --cover-fg: light-dark(#faf9f5, #f2efe6);
-  --cover-fg-soft: light-dark(rgb(250 249 245 / 92%), rgb(242 239 230 / 88%));
-  --cover-fg-faint: light-dark(rgb(250 249 245 / 80%), rgb(242 239 230 / 72%));
+  --cover-fg-soft: light-dark(#faf9f5, rgb(242 239 230 / 88%));
+  --cover-fg-faint: light-dark(#faf9f5, rgb(242 239 230 / 72%));
   --cover-slash: light-dark(rgb(250 249 245 / 46%), rgb(242 239 230 / 42%));
   --cover-btn-bg: light-dark(#faf9f5, #f2efe6);
   --cover-btn-fg: #141413;
 }
 
 .posts-cinema[data-surface="olive"] {
-  --cover-bg: light-dark(#6a7e53, #32412a);
+  --cover-bg: light-dark(#64764e, #32412a);
   --cov-ink: light-dark(#171715, #0e120c);
   --cov-cutout: light-dark(#faf9f5, #efece3);
   --cov-wave: light-dark(#d6e1cc, #55694b);
   --cover-fg: light-dark(#faf9f5, #f2efe6);
-  --cover-fg-soft: light-dark(rgb(250 249 245 / 92%), rgb(242 239 230 / 88%));
-  --cover-fg-faint: light-dark(rgb(250 249 245 / 80%), rgb(242 239 230 / 72%));
+  --cover-fg-soft: light-dark(#faf9f5, rgb(242 239 230 / 88%));
+  --cover-fg-faint: light-dark(#faf9f5, rgb(242 239 230 / 72%));
   --cover-slash: light-dark(rgb(250 249 245 / 46%), rgb(242 239 230 / 42%));
   --cover-btn-bg: light-dark(#faf9f5, #f2efe6);
   --cover-btn-fg: #141413;
 }
 
 .posts-cinema[data-surface="clay"] {
-  --cover-bg: light-dark(#be664a, #543126);
+  --cover-bg: light-dark(#a95b42, #543126);
   --cov-ink: light-dark(#171715, #130b09);
   --cov-cutout: light-dark(#faf9f5, #efeae0);
   --cov-wave: light-dark(#f0cec3, #7d5042);
   --cover-fg: light-dark(#faf9f5, #f2efe6);
-  --cover-fg-soft: light-dark(rgb(250 249 245 / 92%), rgb(242 239 230 / 88%));
-  --cover-fg-faint: light-dark(rgb(250 249 245 / 80%), rgb(242 239 230 / 72%));
+  --cover-fg-soft: light-dark(#faf9f5, rgb(242 239 230 / 88%));
+  --cover-fg-faint: light-dark(#faf9f5, rgb(242 239 230 / 72%));
   --cover-slash: light-dark(rgb(250 249 245 / 46%), rgb(242 239 230 / 42%));
   --cover-btn-bg: light-dark(#faf9f5, #f2efe6);
   --cover-btn-fg: #141413;
@@ -801,7 +816,8 @@
   white-space: nowrap;
 }
 
-.posts-volume-toc a[aria-current="page"] .posts-toc-name {
+/* 大屏正在展示的那一篇在系列目录里稍稍加重。 */
+.posts-volume-toc a[data-featured] .posts-toc-name {
   font-weight: 400;
 }
 

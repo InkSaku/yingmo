@@ -131,6 +131,11 @@ function CinemaCoverPlate({ photoPath, photoLoaded, coverSurface, onPhotoError }
   )
 }
 
+// 列表首屏数据回来之前先占住大屏的位置，免得下方目录在数据到达后被整块推下去。
+export function PostsCinemaPlaceholder({ coverRef }) {
+  return <section className="posts-cinema posts-cinema--waiting" ref={coverRef} aria-hidden="true" />
+}
+
 export function PostsCinemaCover({
   article,
   articles,
@@ -271,7 +276,6 @@ export function PostsCinemaCover({
 export function PostsVolume({
   members,
   currentPostId = null,
-  heading = null,
   onOpen,
   linkState,
 }) {
@@ -281,7 +285,7 @@ export function PostsVolume({
   const categoryName = volumeCategoryName(members)
   const totalMinutes = volumeTotalMinutes(members)
   const countStr = String(members.length).padStart(2, '0')
-  const titleText = heading || volumeTitle(members.length)
+  const titleText = volumeTitle(members.length)
 
   return (
     <section className="posts-volume" aria-labelledby={titleId}>
@@ -313,7 +317,7 @@ export function PostsVolume({
               <li key={member.id}>
                 <Link
                   to={member.url}
-                  aria-current={isCurrent ? 'page' : undefined}
+                  data-featured={isCurrent || undefined}
                   data-post-id={isCurrent ? undefined : member.id}
                   data-open-post-id={isCurrent ? member.id : undefined}
                   onClick={onOpen}
@@ -328,7 +332,7 @@ export function PostsVolume({
                     <span className="posts-toc-dots" aria-hidden="true" />
                   </span>
                   <span className="posts-toc-min">
-                    {isCurrent ? (minutes ? `本篇 · ${minutes}` : '本篇') : minutes}
+                    {isCurrent ? (minutes ? `上面这篇 · ${minutes}` : '上面这篇') : minutes}
                   </span>
                 </Link>
               </li>
