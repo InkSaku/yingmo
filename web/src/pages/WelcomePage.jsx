@@ -5,18 +5,31 @@ import '@fontsource/noto-serif-sc/300.css'
 import { Header } from '../app/Shell.jsx'
 import { useAuth } from '../app/auth/use-auth.js'
 import { postTime } from '../data/feedFormat.js'
+import { homeIndexRows, useHomeContents } from '../data/useHomeContents.js'
 import { formatHomeDate, homeExcerptLead, homeTitleIsLong, useHomeShowcase } from '../data/useHomeShowcase.js'
 import { PublicImage, publicImagePath } from '../media/PublicImage.jsx'
 import { HomeCover } from '../ui/HomeCover.jsx'
+import { HomeIndex } from '../ui/HomeIndex.jsx'
 import '../styles/home.css'
 
-function InviteToRead() {
+// 访客内页：目次之后是版权页，写明怎么读，再给登录和注册（D-109）。
+function GuestImprint() {
   return (
-    <section className="home-first-page home-invite" aria-labelledby="home-invite-title">
-      <h2 id="home-invite-title">登录后可以看全文</h2>
-      <div className="home-reading-actions">
-        <Link className="home-action" to="/login">登录阅读 <span aria-hidden="true">→</span></Link>
-        <Link className="home-text-link" to="/register">用邮箱注册</Link>
+    <section className="home-imprint" aria-label="版权页">
+      <div className="home-wrap home-imprint-grid">
+        <p className="home-imprint-name">映墨 <i lang="en">Yingmo.</i></p>
+        <div>
+          <dl className="home-imprint-list">
+            <div><dt>收录</dt><dd>文章、随记与照片</dd></div>
+            <div><dt>阅读</dt><dd>登录后阅读全文，照片看原比例正片</dd></div>
+            <div><dt>注册</dt><dd>用邮箱注册，确认邮件后设置用户名和密码</dd></div>
+            <div><dt>编年</dt><dd>按北京时间</dd></div>
+          </dl>
+          <div className="home-reading-actions home-imprint-actions">
+            <Link className="home-action" to="/login">登录阅读 <span aria-hidden="true">→</span></Link>
+            <Link className="home-text-link" to="/register">用邮箱注册</Link>
+          </div>
+        </div>
       </div>
     </section>
   )
@@ -114,7 +127,9 @@ export default function WelcomePage() {
   const page = useRef(null)
   const cover = useRef(null)
   const [pastCover, setPastCover] = useState(false)
+  const [scrolledCover, setScrolledCover] = useState(false)
   const { latest, album } = useHomeShowcase(signedIn)
+  const guestIndex = useHomeContents(status === 'guest')
   const photos = signedIn ? album.items.filter(publicImagePath) : []
 
   useLayoutEffect(() => {
@@ -125,7 +140,10 @@ export default function WelcomePage() {
 
     function update() {
       frame = 0
-      setPastCover(element.getBoundingClientRect().bottom <= header.offsetHeight + 1)
+      const past = element.getBoundingClientRect().bottom <= header.offsetHeight + 1
+      setPastCover(past)
+      // 封面里往下滚，书眉先加暗纱，大字「映墨」不再从站名底下穿过（D-109）。
+      setScrolledCover(!past && window.scrollY > 24)
     }
 
     function schedule() {
@@ -163,20 +181,23 @@ export default function WelcomePage() {
 
   return (
     <div className="home-page" data-reader={signedIn || undefined} ref={page}>
-      <Header variant="cinema" navigation pastCover={pastCover} />
+      <Header variant="cinema" navigation pastCover={pastCover} scrolled={scrolledCover} />
       <main id="top" tabIndex={-1}>
         <section className="home-cover" ref={cover} aria-label="映墨封面">
           <HomeCover key={signedIn ? user?.id ?? 'reader' : 'guest'} signedIn={signedIn} photos={photos.slice(3, 5)} />
         </section>
         <div className="home-inner" id="inner" tabIndex={-1}>
-          <div className="home-wrap">
-            {signedIn ? (
-              <>
-                <LatestPost latest={latest} />
-                <PhotoPrints photos={photos.slice(0, 3)} album={album} />
-              </>
-            ) : <InviteToRead />}
-          </div>
+          {signedIn ? (
+            <div className="home-wrap">
+              <LatestPost latest={latest} />
+              <PhotoPrints photos={photos.slice(0, 3)} album={album} />
+            </div>
+          ) : (
+            <>
+              <HomeIndex rows={homeIndexRows(guestIndex.contents)} busy={guestIndex.loading} />
+              <GuestImprint />
+            </>
+          )}
         </div>
       </main>
       <footer className="home-wrap">

@@ -385,6 +385,7 @@ def test_home_share_and_reader_shell_keep_the_vite_build(app, client, author, tm
     assert home.status_code == 200
     home_head = DocumentHead(home)
     assert home_head.title == "映墨"
+    assert "preload" not in home_head.links
     assert home_head.values("og:type") == ["website"]
     assert home_head.values("og:url") == [f"{site}/"]
     assert home_head.links["canonical"] == f"{site}/"
@@ -402,6 +403,13 @@ def test_home_share_and_reader_shell_keep_the_vite_build(app, client, author, tm
         '<script type="module" src="/assets/index-qa.js"></script></head><body><div id="root"></div></body></html>',
         encoding="utf-8",
     )
+    (dist / ".vite").mkdir()
+    (dist / ".vite" / "manifest.json").write_text(
+        '{"src/assets/home/window-sea.webp": {"file": "assets/window-sea-qa.webp", "src": "src/assets/home/window-sea.webp"}}',
+        encoding="utf-8",
+    )
+    assert DocumentHead(client.get("/")).links["preload"] == "/assets/window-sea-qa.webp"
+    assert "preload" not in DocumentHead(client.get("/posts")).links
     title = '标题 <一> & "引号"'
     description = '摘要 <img src="x"> & "引号"'
     create_article(client, author, "share-html", title=title, summary=description)
@@ -2516,3 +2524,41 @@ def test_continuation_source_preview_metadata_and_photo_filters(client, author, 
     response_data(client.delete(f"{POSTS}/{photo_source['id']}", headers=author))
     missing_detail = response_data(article_detail(client, "river-walk-follow", reader))
     assert missing_detail["continuation"]["source"] == {"state": "unavailable"}
+
+
+def test_home_contents_gives_guests_counts_and_dates_only(app, client, author):
+    contents_path = f"{API}/home/contents"
+    assert response_data(client.get(contents_path)) == {
+        "articles": {"count": 0, "latest_at": None},
+        "notes": {"count": 0, "latest_at": None},
+        "photos": {"count": 0},
+        "archive": {"first_at": None},
+    }
+
+    photo, _ = upload_jpeg(client, author)
+    illustration, _ = upload_jpeg(client, author)
+    response_data(client.patch(f"{UPLOADS}/manage/media/{illustration['id']}", headers=author,
+                               json={"is_illustration": True}))
+    early = create_article(client, author, "home-early", cover_media_id=photo["id"])["id"]
+    late = create_article(client, author, "home-late", title="访客首页不该出现的标题")["id"]
+    create_article(client, author, "home-draft", published=False)
+    create_article(client, author, "home-private", visibility="private")
+    note_draft = response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note", "body": "河边", "occurred_at": "2026-03-01T09:00:00+08:00",
+        "attach_image_ids": [illustration["id"]],
+    }), 201)
+    response_data(client.post(f"{POSTS}/{note_draft['id']}/publish", headers=author, json={}))
+    with app.app_context():
+        for post_id, timestamp in {early: "2026-01-02T00:00:00Z", late: "2026-04-05T00:00:00Z"}.items():
+            db.session.get(Post, post_id).published_at = datetime.fromisoformat(timestamp)
+        db.session.commit()
+
+    response = client.get(contents_path)
+    assert response_data(response) == {
+        "articles": {"count": 2, "latest_at": "2026-04-05T00:00:00Z"},
+        "notes": {"count": 1, "latest_at": "2026-03-01T01:00:00Z"},
+        "photos": {"count": 1},
+        "archive": {"first_at": "2026-01-02T00:00:00Z"},
+    }
+    body = response.get_data(as_text=True)
+    assert "访客首页不该出现的标题" not in body and "home-late" not in body

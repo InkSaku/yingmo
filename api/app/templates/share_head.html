@@ -1,4 +1,7 @@
 <title>{{ title }}</title>
+{% if preload_image %}
+<link rel="preload" as="image" type="image/webp" href="{{ preload_image }}" fetchpriority="high">
+{% endif %}
 {% if share %}
 <meta name="description" content="{{ share.description }}">
 <link rel="canonical" href="{{ share.url }}">

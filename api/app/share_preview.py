@@ -1,4 +1,6 @@
+import json
 import re
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from secrets import token_urlsafe
@@ -20,6 +22,7 @@ bp = Blueprint("share_preview", __name__)
 
 WEB_ROOT = BASE_DIR.parent / "web"
 HOME_PHOTO = WEB_ROOT / "src/assets/home/window-sea.webp"
+HOME_PHOTO_SOURCE = "src/assets/home/window-sea.webp"
 HOME_DESCRIPTION = "文章、随记和照片。"
 HOME_PHOTO_ALT = "从窗里看出去是海，深色窗帘垂在上方"
 SHARE_IMAGE_SIZE = {"wide": (1200, 675), "square": (600, 600)}
@@ -44,14 +47,35 @@ def _home_share_images():
     return images
 
 
+@lru_cache(maxsize=4)
+def _manifest_files(path, _mtime_ns):
+    try:
+        manifest = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {source: entry["file"] for source, entry in manifest.items()
+            if isinstance(entry, dict) and isinstance(entry.get("file"), str)}
+
+
+def _built_asset(source):
+    # 生产构建里的带哈希文件名；开发态没有清单时返回 None。
+    path = Path(current_app.config["WEB_DIST_DIR"]) / ".vite" / "manifest.json"
+    try:
+        mtime_ns = path.stat().st_mtime_ns
+    except OSError:
+        return None
+    file = _manifest_files(str(path), mtime_ns).get(source)
+    return f"/{file}" if file else None
+
+
 def _no_store(response):
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
 
-def _document(title, *, share=None, status=200):
+def _document(title, *, share=None, status=200, preload_image=None):
     dist = Path(current_app.config["WEB_DIST_DIR"])
-    head = render_template("share_head.html", title=title, share=share)
+    head = render_template("share_head.html", title=title, share=share, preload_image=preload_image)
     try:
         index = (dist / "index.html").read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -79,7 +103,7 @@ def home_page():
     return _document("映墨", share={
         "title": "映墨", "description": HOME_DESCRIPTION, "url": _site_url("/"),
         "type": "website", "images": _home_share_images(),
-    })
+    }, preload_image=_built_asset(HOME_PHOTO_SOURCE))
 
 
 @bp.get("/home", strict_slashes=False)

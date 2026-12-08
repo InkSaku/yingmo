@@ -22,6 +22,8 @@ def app(tmp_path):
             "UPLOAD_ROOT": tmp_path / "media",
             "MAIL_BACKEND": "console",
             "SITE_URL": "http://127.0.0.1:5173",
+            # 本机续火花 worker 在跑时会占住默认运行锁，测试改用临时目录里的锁。
+            "SPARK_WORKER_LOCK": str(tmp_path / "spark-worker.lock"),
         },
     )
     migrations = Path(__file__).resolve().parents[1] / "migrations"
