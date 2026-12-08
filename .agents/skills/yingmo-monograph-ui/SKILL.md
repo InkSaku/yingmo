@@ -9,7 +9,7 @@ description: >-
   全出血实拍暗房重量与零框零线纸面留白的对冲、三态轻量化书眉（paper / cinema / split）、无图纯排印体面兜底与光学级微动效。
   锁住视觉语言与风格 DNA，不预先锁死单页具体布局。写作后台 /studio 与续火花 /tools/spark 豁免，维持现有工具界面。
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
   display_name: "映墨暗房画册"
 ---
 
