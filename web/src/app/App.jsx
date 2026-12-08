@@ -4,6 +4,7 @@ import { AuthProvider } from './auth/AuthProvider.jsx'
 import { MailLinkRoute } from './auth/MailLinkRoute.jsx'
 import { loadAlbumPage, loadArchivePage, loadNotePage, loadNotesPage, loadPostPage, loadPostsPage, preloadReaderPages } from './pageLoaders.js'
 import { useAuth } from './auth/use-auth.js'
+import { watchReaderLinks } from './linkPrefetch.js'
 import { LoginAccess, ReaderAccess, SessionRecoveryFocus, StudioAccess } from './auth/RouteGuards.jsx'
 import { Header } from './Shell.jsx'
 import { LoginPage } from '../pages/LoginPage.jsx'
@@ -36,10 +37,11 @@ const accountTitles = {
   '/forgot-password': '找回密码', '/reset-password': '设置新密码',
 }
 
-// 读者登录后在后台依次取好常用页面的代码；退出登录就停下。
-function ReaderPagePreload() {
+// 读者登录后在后台依次取好常用页面的代码（D-113），并在读者停在文章或随记链接上时先取好内容（D-114）；退出登录就停下。
+function ReaderPrefetch() {
   const { status } = useAuth()
   useEffect(() => (status === 'authenticated' ? preloadReaderPages() : undefined), [status])
+  useEffect(() => (status === 'authenticated' ? watchReaderLinks() : undefined), [status])
   return null
 }
 
@@ -101,7 +103,7 @@ export function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         <SessionRecoveryFocus />
-        <ReaderPagePreload />
+        <ReaderPrefetch />
       </Suspense>
     </AuthProvider>
   )

@@ -1,8 +1,22 @@
 import { useEffect, useReducer, useState } from 'react'
 import { getPostBySlug } from '../api/posts.js'
 import { cacheGeneration, peekCached, sameContent, writeCached } from './readerCache.js'
+import { claimPrefetch, prefetchInto } from './readerPrefetch.js'
 
 const cacheKey = (slug) => `post:${slug}`
+
+function loadPost(slug, signal) {
+  const generation = cacheGeneration()
+  return getPostBySlug(slug, { signal }).then(({ data }) => {
+    writeCached(cacheKey(slug), data, generation)
+    if (data?.slug && data.slug !== slug) writeCached(cacheKey(data.slug), data, generation)
+    return data
+  })
+}
+
+export function prefetchPost(slug) {
+  return prefetchInto(cacheKey(slug), (signal) => loadPost(slug, signal))
+}
 
 export function usePost(slug) {
   const [settled, setSettled] = useState(null)
@@ -16,12 +30,16 @@ export function usePost(slug) {
   useEffect(() => {
     if (fresh) return
     const controller = new AbortController()
-    const generation = cacheGeneration()
+    const claim = attempt === 0 ? claimPrefetch(cacheKey(slug)) : null
+    // 刚在链接上预取回来的那份不再重取（D-114）。
+    const primed = claim?.fresh ? peekCached(cacheKey(slug)) : undefined
+    if (primed) {
+      setSettled({ slug, attempt, post: primed })
+      return undefined
+    }
 
-    getPostBySlug(slug, { signal: controller.signal }).then(({ data }) => {
+    ;(claim?.pending ?? loadPost(slug, controller.signal)).then((data) => {
       if (controller.signal.aborted) return
-      writeCached(cacheKey(slug), data, generation)
-      if (data?.slug && data.slug !== slug) writeCached(cacheKey(data.slug), data, generation)
       // 内容没变就沿用已经排好的那份，正文不重排，阅读位置不动。
       setSettled({ slug, attempt, post: cached && sameContent(cached, data) ? cached : data })
     }, (error) => {

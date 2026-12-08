@@ -1,8 +1,21 @@
 import { useEffect, useReducer, useState } from 'react'
 import { getNote } from '../api/notes.js'
 import { cacheGeneration, peekCached, sameContent, writeCached } from './readerCache.js'
+import { claimPrefetch, prefetchInto } from './readerPrefetch.js'
 
 const cacheKey = (id) => `note:${id}`
+
+function loadNote(id, signal) {
+  const generation = cacheGeneration()
+  return getNote(id, signal).then(({ data }) => {
+    writeCached(cacheKey(id), data, generation)
+    return data
+  })
+}
+
+export function prefetchNote(id) {
+  return prefetchInto(cacheKey(id), (signal) => loadNote(id, signal))
+}
 
 export function useNote(id) {
   const [settled, setSettled] = useState(null)
@@ -15,10 +28,16 @@ export function useNote(id) {
   useEffect(() => {
     if (!id || fresh) return
     const controller = new AbortController()
-    const generation = cacheGeneration()
-    getNote(id, controller.signal).then(({ data }) => {
+    const claim = attempt === 0 ? claimPrefetch(cacheKey(id)) : null
+    // 刚在链接上预取回来的那份不再重取（D-114）。
+    const primed = claim?.fresh ? peekCached(cacheKey(id)) : undefined
+    if (primed) {
+      setSettled({ id, attempt, note: primed })
+      return undefined
+    }
+
+    ;(claim?.pending ?? loadNote(id, controller.signal)).then((data) => {
       if (controller.signal.aborted) return
-      writeCached(cacheKey(id), data, generation)
       setSettled({ id, attempt, note: cached && sameContent(cached, data) ? cached : data })
     }, (error) => {
       if (controller.signal.aborted) return
