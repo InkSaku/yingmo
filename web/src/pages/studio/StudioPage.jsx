@@ -188,9 +188,16 @@ function StudioPageInner({ notes }) {
     }
   }
 
-  const activeTotal = !loading && typeof page.meta?.total === 'number' ? page.meta.total : null
+  // 网址没指定分组、又一篇草稿都没有时，默认看已发布，免得一进后台先撞上空列表。
+  const noDraftsByDefault = !selected && group === 'draft' && !debouncedQuery
+    && !loading && !error && items.length === 0
+  useEffect(() => {
+    if (noDraftsByDefault) void navigate(`${base}?group=published`, { replace: true })
+  }, [noDraftsByDefault, base, navigate])
+
+  const activeTotal = !loading && !noDraftsByDefault && typeof page.meta?.total === 'number' ? page.meta.total : null
   const isSearching = Boolean(debouncedQuery)
-  const isEmpty = !loading && !error && items.length === 0
+  const isEmpty = !loading && !error && items.length === 0 && !noDraftsByDefault
 
   return (
     <main className="ps-container studio-page" id="main" tabIndex={-1}>
@@ -241,7 +248,7 @@ function StudioPageInner({ notes }) {
               <Link
                 key={key}
                 className="lp-seg-btn"
-                to={key === 'draft' ? base : `${base}?group=${key}`}
+                to={`${base}?group=${key}`}
                 aria-current={active ? 'page' : undefined}
               >
                 <span>{groupLabel}</span>
@@ -284,7 +291,7 @@ function StudioPageInner({ notes }) {
       <section ref={areaRef} aria-label={groups[group].label} aria-busy={loading}>
         <p className="ps-sr-only" role="status">{notice}</p>
         {starter.error && <div className="studio-list-state"><State kind="error">{starter.error}</State></div>}
-        {loading && !error && !items.length && <StudioListSkeleton />}
+        {(loading || noDraftsByDefault) && !error && !items.length && <StudioListSkeleton />}
         {initialError && (
           <div className="studio-list-state">
             <StudioEmptyState
@@ -336,7 +343,7 @@ function StudioPageInner({ notes }) {
                   <span>看看已发布的{label}</span>
                 </Link>
               ) : (
-                <Link className="lp-btn" to={base}>
+                <Link className="lp-btn" to={`${base}?group=draft`}>
                   <StudioEditorMark name="archive" size={14} />
                   <span>去草稿箱看看</span>
                 </Link>
