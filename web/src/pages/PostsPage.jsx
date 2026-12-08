@@ -1,8 +1,7 @@
 import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { loadPostPage, preloadWhenIdle } from '../app/pageLoaders.js'
 import { Header } from '../app/Shell.jsx'
 import { readingListLinkState, restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
 import { buildPostsAnthology, realPhotoOf } from '../data/postsStream.js'
@@ -129,8 +128,6 @@ export default function PostsPage() {
       window.removeEventListener('resize', schedule)
     }
   }, [showCover, hasCinemaCover])
-
-  useEffect(() => preloadWhenIdle(loadPostPage), [])
 
   // 新分类的文章换上来时回到大屏，读者先看到这一类最新的几篇。
   const shownBefore = useRef(null)
