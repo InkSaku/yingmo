@@ -84,7 +84,8 @@ def _document(title, *, share=None, status=200, preload_image=None):
                                 dev_url=share["url"] if share else _site_url(request.full_path.rstrip("?") if status == 200 else "/"))
     else:
         g.share_page_nonce = token_urlsafe(18)
-        index = index.replace("__YINGMO_THEME_NONCE__", g.share_page_nonce, 1)
+        # 主题脚本与冷打开显影页（D-115）的内联样式共用同一个 nonce。
+        index = index.replace("__YINGMO_THEME_NONCE__", g.share_page_nonce)
         index, replaced = TITLE_TAG.subn(lambda _: head, index, count=1)
         if not replaced:
             index = index.replace("</head>", f"{head}\n</head>", 1)

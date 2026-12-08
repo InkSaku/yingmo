@@ -124,7 +124,8 @@ def _register_request_hooks(app):
             image_sources += " data:"
             # Vite inlines small KaTeX fonts. KaTeX attaches layout styles to the math elements.
             document_policy = (
-                f"; script-src 'self' 'nonce-{nonce}'; font-src 'self' data:; style-src-attr 'unsafe-inline'"
+                f"; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; font-src 'self' data:; "
+                "style-src-attr 'unsafe-inline'"
             )
         response.headers.setdefault("Content-Security-Policy", (
             f"default-src 'self'; img-src {image_sources}; media-src 'self' blob:; "

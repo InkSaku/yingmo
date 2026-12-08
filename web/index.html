@@ -11,15 +11,90 @@
     <link rel="icon" href="/mark.svg" type="image/svg+xml" />
     <link rel="manifest" href="/app.webmanifest" />
     <link rel="apple-touch-icon" href="/assets/pwa/yingmo-reflection-180.png" sizes="180x180" />
+    <style nonce="__YINGMO_THEME_NONCE__">
+      /* 冷打开显影页（D-115）：主脚本到达前先铺纸色、浮出映墨标记，页面主区出现后淡出，页面显影。 */
+      .boot { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: #fbfaf6; color: #121210; transition: opacity .22s cubic-bezier(.22, 1, .36, 1); }
+      :root[data-theme="dark"] .boot { background: #141413; color: #f2efe6; }
+      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .boot { background: #141413; color: #f2efe6; } }
+      .boot.is-leaving { opacity: 0; }
+      .boot-mark { display: flex; flex-direction: column; align-items: center; gap: 16px; opacity: 0; animation: boot-in .45s cubic-bezier(.22, 1, .36, 1) .18s forwards; }
+      .boot svg { display: block; inline-size: 86px; block-size: 86px; overflow: visible; }
+      .boot-ink { opacity: .88; }
+      .boot-orb, .boot-wave-1, .boot-wave-2 { transform-box: fill-box; transform-origin: center; }
+      .boot-orb { opacity: .42; animation: boot-breathe 3.2s cubic-bezier(.16, 1, .3, 1) infinite; }
+      .boot-wave-1 { opacity: .34; animation: boot-shimmer 3.2s cubic-bezier(.16, 1, .3, 1) .48s infinite; }
+      .boot-wave-2 { opacity: .26; animation: boot-shimmer 3.2s cubic-bezier(.16, 1, .3, 1) .96s infinite; }
+      .boot-rule { position: relative; display: block; inline-size: 42px; block-size: 1px; background: color-mix(in srgb, currentColor 20%, transparent); overflow: hidden; }
+      .boot-rule::after { content: ""; position: absolute; inset: 0; background: currentColor; transform-origin: left; animation: boot-scan 2.6s cubic-bezier(.22, 1, .36, 1) infinite; }
+      .boot-note { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .boot-develop #root { opacity: 0; filter: blur(4px); }
+      .boot-flat #root { filter: none; }
+      .boot-developing #root { transition: opacity .42s cubic-bezier(.16, 1, .3, 1), filter .42s cubic-bezier(.16, 1, .3, 1); }
+      @keyframes boot-in { to { opacity: 1; } }
+      @keyframes boot-breathe { 0%, 100% { opacity: .26; transform: scale(.985); } 46% { opacity: .58; transform: scale(1.015); } }
+      @keyframes boot-shimmer { 0%, 100% { opacity: .2; transform: scaleX(.975); } 46% { opacity: .52; transform: scaleX(1.035); } }
+      @keyframes boot-scan { 0% { transform: scaleX(0); opacity: .22; } 48% { transform: scaleX(1); opacity: .76; } 100% { transform: scaleX(0); transform-origin: right; opacity: .22; } }
+      @media (max-width: 720px) { .boot svg { inline-size: 72px; block-size: 72px; } }
+      @media (prefers-reduced-motion: reduce) {
+        .boot { transition: none; }
+        .boot-mark { animation-duration: 0s; }
+        .boot-orb, .boot-wave-1, .boot-wave-2, .boot-rule::after { animation: none; }
+        .boot-develop #root { filter: none; }
+        .boot-developing #root { transition: none; }
+      }
+    </style>
     <script nonce="__YINGMO_THEME_NONCE__">
       try {
         const theme = localStorage.getItem('yingmo-theme');
         if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
       } catch { /* The media query still follows the system. */ }
+
+      // 冷打开显影页（D-115）：等到真正的页面主区出现再揭开。确认登录时的「稍等」页和页面代码下载的空档都盖在下面。
+      (() => {
+        const root = document.documentElement;
+        root.classList.add('boot-develop');
+        let done = false;
+        let failSafe = 0;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          observer.disconnect();
+          clearTimeout(failSafe);
+          const boot = document.getElementById('boot');
+          boot?.classList.add('is-leaving');
+          // 已经滚动过（比如刷新后回到原处）就只淡入不模糊，免得模糊期间吸顶的书眉错位。
+          if (scrollY > 0) root.classList.add('boot-flat');
+          root.classList.add('boot-developing');
+          void getComputedStyle(document.getElementById('root') ?? root).opacity;
+          root.classList.remove('boot-develop');
+          setTimeout(() => {
+            boot?.remove();
+            root.classList.remove('boot-developing', 'boot-flat');
+          }, 480);
+        };
+        const observer = new MutationObserver(() => {
+          const main = document.querySelector('#root main');
+          if (main && !main.classList.contains('status-loading-main')) finish();
+        });
+        observer.observe(root, { childList: true, subtree: true });
+        // 主脚本或样式表取不到时不一直盖着；20 秒还没有页面也揭开。
+        addEventListener('error', (event) => {
+          if (event.target instanceof HTMLScriptElement || event.target instanceof HTMLLinkElement) finish();
+        }, true);
+        failSafe = setTimeout(finish, 20000);
+      })();
     </script>
   </head>
   <body>
     <div id="root"></div>
+    <div class="boot" id="boot" role="status">
+      <div class="boot-mark" aria-hidden="true">
+        <!-- yingmo:boot-mark -->
+        <span class="boot-rule"></span>
+      </div>
+      <span class="boot-note">正在打开映墨…</span>
+    </div>
+    <!-- yingmo:boot-styles -->
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

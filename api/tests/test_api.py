@@ -399,7 +399,8 @@ def test_home_share_and_reader_shell_keep_the_vite_build(app, client, author, tm
     assets.mkdir(parents=True)
     (assets / "index-qa.js").write_text("export {}", encoding="utf-8")
     (dist / "index.html").write_text(
-        '<html><head><title>初始标题</title><script nonce="__YINGMO_THEME_NONCE__">/* theme */</script>'
+        '<html><head><title>初始标题</title><style nonce="__YINGMO_THEME_NONCE__">/* boot */</style>'
+        '<script nonce="__YINGMO_THEME_NONCE__">/* theme */</script>'
         '<script type="module" src="/assets/index-qa.js"></script></head><body><div id="root"></div></body></html>',
         encoding="utf-8",
     )
@@ -426,7 +427,11 @@ def test_home_share_and_reader_shell_keep_the_vite_build(app, client, author, tm
     assert b'<img src="x">' not in response.data
     nonce = head.scripts[0]["nonce"]
     assert nonce != "__YINGMO_THEME_NONCE__"
-    assert f"'nonce-{nonce}'" in response.headers["Content-Security-Policy"]
+    assert f"script-src 'self' 'nonce-{nonce}'" in response.headers["Content-Security-Policy"]
+    # 冷打开显影页的内联样式与主题脚本共用同一个 nonce（D-115）。
+    assert f"style-src 'self' 'nonce-{nonce}'" in response.headers["Content-Security-Policy"]
+    assert f'<style nonce="{nonce}">' in response.get_data(as_text=True)
+    assert "__YINGMO_THEME_NONCE__" not in response.get_data(as_text=True)
     assert head.scripts[1]["src"] == "/assets/index-qa.js"
     asset = client.get("/assets/index-qa.js")
     assert asset.data == b"export {}"
