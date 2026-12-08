@@ -4,10 +4,11 @@ import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
 import { Header } from '../app/Shell.jsx'
 import { useAuth } from '../app/auth/use-auth.js'
-import { postTime } from '../data/feedFormat.js'
 import { homeIndexRows, useHomeContents } from '../data/useHomeContents.js'
-import { formatHomeDate, homeExcerptLead, homeTitleIsLong, useHomeShowcase } from '../data/useHomeShowcase.js'
-import { PublicImage, publicImagePath } from '../media/PublicImage.jsx'
+import { photoCaption } from '../data/albumLayout.js'
+import { photoSourceTitle, postTime } from '../data/feedFormat.js'
+import { formatHomeDate, homeExcerptLead, homePhotoSource, homeTitleIsLong, useHomeShowcase } from '../data/useHomeShowcase.js'
+import { PublicImage, publicImageAspectRatio, publicImagePath } from '../media/PublicImage.jsx'
 import { HomeCover } from '../ui/HomeCover.jsx'
 import { HomeIndex } from '../ui/HomeIndex.jsx'
 import '../styles/home.css'
@@ -91,30 +92,48 @@ function LatestPost({ latest }) {
   )
 }
 
+// 照片：最新一张按原比例做主图，页边写日期、图名与出处，其余照片缩成印样接在「相册」前（D-111）。
 function PhotoPrints({ photos, album }) {
+  const [lead, ...rest] = photos
+  const ratio = lead ? publicImageAspectRatio(lead) ?? 3 / 2 : null
+  const caption = lead ? photoCaption(lead) : ''
+  const date = lead?.created_at
+
   return (
     <section className="home-photos" aria-labelledby="home-photos-title" aria-busy={album.loading}>
-      <header className="home-photos-head">
-        <h2 id="home-photos-title">照片</h2>
-        <Link className="home-text-link" to="/album">相册 <span aria-hidden="true">→</span></Link>
-      </header>
-      {photos.length > 0 ? (
-        <div className="home-photos-grid">
-          {photos.map((photo) => (
-            <figure key={photo.id}>
-              <PublicImage media={photo} className="home-print-image" style={{ aspectRatio: 'var(--home-print-ratio)' }} />
-              {photo.caption && <figcaption>{photo.caption}</figcaption>}
-            </figure>
-          ))}
-        </div>
-      ) : album.error ? (
-        <>
-          <p className="home-state home-state--error" role="alert">照片暂时打不开。</p>
-          <RetryButton resource={album} />
-        </>
-      ) : (
-        <p className="home-state" role="status">{album.loading ? '正在加载照片…' : '还没放照片。'}</p>
-      )}
+      <h2 id="home-photos-title" className="home-photos-label">照片</h2>
+      <div className="home-photos-plate" data-portrait={ratio !== null && ratio < 1 ? true : undefined}>
+        {lead ? (
+          <PublicImage
+            media={lead}
+            alt={caption || photoSourceTitle(lead.post)}
+            className="home-print-image"
+            style={{ '--home-photo-ratio': ratio }}
+          />
+        ) : album.error ? (
+          <>
+            <p className="home-state home-state--error" role="alert">照片暂时打不开。</p>
+            <RetryButton resource={album} />
+          </>
+        ) : (
+          <p className="home-state" role="status">{album.loading ? '正在加载照片…' : '还没放照片。'}</p>
+        )}
+      </div>
+      <div className="home-photos-foot">
+        {date && <time className="home-photos-date" dateTime={date}>{formatHomeDate(date)}</time>}
+        {caption && <p className="home-photos-title">{caption}</p>}
+        {lead?.post?.url && (
+          <p className="home-photos-source"><Link to={lead.post.url}>{homePhotoSource(lead.post)}</Link></p>
+        )}
+        <Link className="home-photos-more" to="/album">
+          {rest.length > 0 && (
+            <span className="home-photos-sheet" aria-hidden="true">
+              {rest.map((photo) => <PublicImage key={photo.id} media={photo} alt="" className="home-photos-print" thumbnailOnly />)}
+            </span>
+          )}
+          <span className="home-text-link">相册 <span aria-hidden="true">→</span></span>
+        </Link>
+      </div>
     </section>
   )
 }

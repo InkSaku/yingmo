@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getAlbumPhotos } from '../api/album.js'
 import { getLatestPosts } from '../api/posts.js'
-import { cleanPlainExcerpt, dotDateLabel } from './feedFormat.js'
+import { cleanPlainExcerpt, dotDateLabel, photoSourceTitle } from './feedFormat.js'
 
 export function formatHomeDate(value, now = new Date()) {
   const date = dotDateLabel(value)
@@ -23,6 +23,12 @@ export function homeTitleIsLong(title) {
   let width = 0
   for (const char of String(title || '')) width += /[\u2E80-\uFFFF]/.test(char) ? 1 : 0.55
   return width > 14
+}
+
+// 首页照片的出处：有标题写书名号，没有标题沿用相册的叫法（某日的随记、没有标题的文章）。
+export function homePhotoSource(post) {
+  if (!post) return ''
+  return post.title ? `出自《${post.title}》` : `出自${photoSourceTitle(post)}`
 }
 
 const EMPTY_STATE = {
