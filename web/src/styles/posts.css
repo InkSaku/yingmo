@@ -629,6 +629,16 @@
   padding-block-start: calc(54px + clamp(42px, 5.2vw, 72px));
 }
 
+/* 换分类时上一组文章先退淡；新文章很快到时不闪。 */
+.posts-folio-sheet > :not(.posts-ruler) {
+  transition: opacity .24s var(--mono-ease-paper);
+}
+
+.posts-folio-sheet[data-switching] > :not(.posts-ruler) {
+  opacity: .42;
+  transition-delay: .16s;
+}
+
 /* 单行刊头与分类标尺（首屏底部暖纸带自然露出） */
 .posts-ruler {
   display: flex;

@@ -1,7 +1,8 @@
 import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { loadPostPage, preloadWhenIdle } from '../app/pageLoaders.js'
 import { Header } from '../app/Shell.jsx'
 import { readingListLinkState, restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
 import { buildPostsAnthology, realPhotoOf } from '../data/postsStream.js'
@@ -48,7 +49,9 @@ export default function PostsPage() {
 
   const latest = useLatest(initialCount, activeCategory)
   const categories = useTaxonomyIndex('categories')
-  const { posts, meta, loading, error } = latest
+  const { posts, meta, loading, error, shownCategory } = latest
+  // 点了新分类、文章还没到时，页签先换，大屏和下方文章留着上一组，到了再一起换。
+  const switching = shownCategory !== activeCategory
   const linkState = readingListLinkState('/posts')
 
   const [cachedAllTotal, setCachedAllTotal] = useState(null)
@@ -74,16 +77,16 @@ export default function PostsPage() {
     || pickFallbackVariant(activeFeatured)
   const activeCoverSurface = activePhotoUnavailable ? activeFallbackVariant : 'photo'
   const { blocks, leadSeriesMembers } = useMemo(
-    () => buildPostsAnthology(featured, posts, activeCategory, meta?.cover_plates),
-    [featured, posts, activeCategory, meta?.cover_plates],
+    () => buildPostsAnthology(featured, posts, shownCategory, meta?.cover_plates),
+    [featured, posts, shownCategory, meta?.cover_plates],
   )
 
   const activeCategories = useMemo(
     () => categories.items.filter((item) => item?.slug && item?.name && Number(item.visible_post_count) > 0),
     [categories.items],
   )
-  const activeCategoryObj = activeCategories.find((item) => item.slug === activeCategory) ?? null
-  const activeCategoryName = activeCategoryObj?.name || activeCategory
+  const shownCategoryObj = activeCategories.find((item) => item.slug === shownCategory) ?? null
+  const shownCategoryName = shownCategoryObj?.name || shownCategory
 
   const totalCount = meta?.total ?? (loading ? null : posts.length)
   const initialError = Boolean(error) && posts.length === 0
@@ -127,9 +130,16 @@ export default function PostsPage() {
     }
   }, [showCover, hasCinemaCover])
 
+  useEffect(() => preloadWhenIdle(loadPostPage), [])
+
+  // 新分类的文章换上来时回到大屏，读者先看到这一类最新的几篇。
+  const shownBefore = useRef(null)
   useLayoutEffect(() => {
-    if (!restoreMatches) window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [restoreMatches, activeCategory])
+    if (shownBefore.current === shownCategory) return
+    const first = shownBefore.current === null
+    shownBefore.current = shownCategory
+    if (!first || !restoreMatches) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [restoreMatches, shownCategory])
 
   useLayoutEffect(() => {
     if (!restorePending.current || loading || error) return
@@ -151,7 +161,7 @@ export default function PostsPage() {
       postId,
       offset: entry.getBoundingClientRect().top,
       count: posts.length,
-      category: activeCategory,
+      category: shownCategory,
       featuredPostId: activeFeatured?.id,
       fromCover: Boolean(cover.current?.contains(entry)),
       fromAction: Boolean(entry.dataset.openPostId),
@@ -177,10 +187,10 @@ export default function PostsPage() {
   }
 
   let endNote = ''
-  if (!latest.hasMore && !loading && !error && activeCategory && lead && blocks.length === 0) {
+  if (!latest.hasMore && !loading && !error && shownCategory && lead && blocks.length === 0) {
     endNote = totalCount === 1
-      ? `${activeCategoryName}目前只有这一篇`
-      : `${activeCategoryName}的 ${totalCount} 篇都在上面了`
+      ? `${shownCategoryName}目前只有这一篇`
+      : `${shownCategoryName}的 ${totalCount} 篇都在上面了`
   }
 
   const hasMoreContent = latest.hasMore || blocks.length > 0 || leadSeriesMembers.length >= 2
@@ -218,7 +228,13 @@ export default function PostsPage() {
           />
         )}
 
-        <div className="posts-folio-sheet" id="posts-folio" ref={folio}>
+        <div
+          className="posts-folio-sheet"
+          id="posts-folio"
+          ref={folio}
+          aria-busy={switching || undefined}
+          data-switching={switching || undefined}
+        >
           <header className="posts-ruler">
             <h1 ref={title} tabIndex={-1} className="posts-ruler-title">
               <span>文章</span>
@@ -260,11 +276,11 @@ export default function PostsPage() {
             <PostsFolioState
               code=""
               codeLang="en"
-              title={activeCategory ? `「${activeCategoryName}」下还没有文章` : '还没有文章'}
-              description={activeCategory
+              title={shownCategory ? `「${shownCategoryName}」下还没有文章` : '还没有文章'}
+              description={shownCategory
                 ? '这个分类下还没写。'
                 : '写好了会放在这里。'}
-              actions={activeCategory ? (
+              actions={shownCategory ? (
                 <>
                   <button
                     type="button"

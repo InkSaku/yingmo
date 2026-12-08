@@ -1,24 +1,38 @@
 import { useEffect, useReducer, useState } from 'react'
 import { getPostBySlug } from '../api/posts.js'
+import { cacheGeneration, peekCached, sameContent, writeCached } from './readerCache.js'
+
+const cacheKey = (slug) => `post:${slug}`
 
 export function usePost(slug) {
   const [settled, setSettled] = useState(null)
   const [attempt, retry] = useReducer((value) => value + 1, 0)
-  const result = settled?.attempt === attempt && (settled.slug === slug || settled.post?.slug === slug)
+  const fresh = settled?.attempt === attempt && (settled.slug === slug || settled.post?.slug === slug)
     ? settled : null
+  // 读过的文章先用上次的内容排出来，同时到后台取最新的；读者点了重试就只认新取回的。
+  const cached = !fresh && attempt === 0 ? peekCached(cacheKey(slug)) : undefined
+  const result = fresh ?? (cached ? { post: cached } : null)
 
   useEffect(() => {
-    if (result) return
+    if (fresh) return
     const controller = new AbortController()
+    const generation = cacheGeneration()
 
     getPostBySlug(slug, { signal: controller.signal }).then(({ data }) => {
-      if (!controller.signal.aborted) setSettled({ slug, attempt, post: data })
+      if (controller.signal.aborted) return
+      writeCached(cacheKey(slug), data, generation)
+      if (data?.slug && data.slug !== slug) writeCached(cacheKey(data.slug), data, generation)
+      // 内容没变就沿用已经排好的那份，正文不重排，阅读位置不动。
+      setSettled({ slug, attempt, post: cached && sameContent(cached, data) ? cached : data })
     }, (error) => {
-      if (!controller.signal.aborted) setSettled({ slug, attempt, error })
+      if (controller.signal.aborted) return
+      // 已有内容时，只有文章确实不在了才换成报错；断网等情况继续显示读过的那份。
+      if (cached && error?.status !== 404) setSettled({ slug, attempt, post: cached })
+      else setSettled({ slug, attempt, error })
     })
 
     return () => controller.abort()
-  }, [slug, attempt, result])
+  }, [slug, attempt, fresh, cached])
 
   return { post: result?.post, error: result?.error, loading: !result, retry }
 }

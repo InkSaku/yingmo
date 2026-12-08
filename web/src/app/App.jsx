@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { MailLinkRoute } from './auth/MailLinkRoute.jsx'
+import { loadPostPage } from './pageLoaders.js'
 import { LoginAccess, ReaderAccess, SessionRecoveryFocus, StudioAccess } from './auth/RouteGuards.jsx'
 import { Header } from './Shell.jsx'
 import { LoginPage } from '../pages/LoginPage.jsx'
@@ -10,7 +11,7 @@ import { NotFoundPage } from '../pages/NotFoundPage.jsx'
 const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
 const WelcomePage = lazy(() => import('../pages/WelcomePage.jsx'))
 const PostsPage = lazy(() => import('../pages/PostsPage.jsx'))
-const PostPage = lazy(() => import('../pages/PostPage.jsx'))
+const PostPage = lazy(loadPostPage)
 const AlbumPage = lazy(() => import('../pages/AlbumPage.jsx'))
 const NotesPage = lazy(() => import('../pages/NotesPage.jsx'))
 const NotePage = lazy(() => import('../pages/NotePage.jsx'))
