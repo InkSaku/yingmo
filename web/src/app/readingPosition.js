@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
-function isPlainLinkClick(event) {
+export function isPlainLinkClick(event) {
   return !event.defaultPrevented && event.button === 0
     && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 }
@@ -59,14 +59,19 @@ export function useFocusAfterPending(loading, targetRef) {
   }
 }
 
-export function visitReadingAnchor(content, hash, behavior = 'instant') {
+export function findReadingAnchor(content, hash) {
   if (!content || !hash) return null
   let id
   try { id = decodeURIComponent(hash.slice(1)) } catch { return null }
   const target = Array.from(content.querySelectorAll('[id]')).find((element) => element.id === id)
   if (!target) return null
 
-  const heading = target.closest('h1, h2, h3, h4, h5, h6') || target
+  return target.closest('h1, h2, h3, h4, h5, h6') || target
+}
+
+export function visitReadingAnchor(content, hash, behavior = 'instant') {
+  const heading = findReadingAnchor(content, hash)
+  if (!heading) return null
   heading.focus({ preventScroll: true })
   heading.scrollIntoView({ block: 'start', behavior })
   return heading

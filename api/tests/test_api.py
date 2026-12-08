@@ -509,7 +509,10 @@ def test_mermaid_renderer_styles_are_isolated_from_the_reading_document(app, cli
 
 def test_author_fragment_anchors_survive_preview_and_published_rendering(client, author, reader):
     body = (
-        '[解码器](#s07)\n\n<a id="s07" style="color:red"></a>\n\n'
+        '[解码器](#s07)\n\n'
+        '[完整章节网址](https://example.test/posts/fragment-test#s07)\n\n'
+        '[公式 $Q$](<https://example.test/a(b)/$x$#s07> "章节")\n\n'
+        '<a id="s07" style="color:red"></a>\n\n'
         '## 7. 解码器 {#ym-h-decoder}\n\n'
         '<a id="invalid id">普通文字</a>\n'
     )
@@ -520,6 +523,9 @@ def test_author_fragment_anchors_survive_preview_and_published_rendering(client,
     assert article["rendered_html"] == preview["rendered_html"]
     html = article["rendered_html"]
     assert '<a href="#s07">解码器</a>' in html
+    assert '<a href="https://example.test/posts/fragment-test#s07">完整章节网址</a>' in html
+    assert '<a href="https://example.test/a(b)/$x$#s07" title="章节">' in html
+    assert '<span class="math-inline" data-math="Q">Q</span></a>' in html
     assert '<a id="s07"></a>' in html
     assert 'id="invalid id"' not in html and 'style=' not in html
     assert 'id="7-解码器"' in html and 'class="heading-anchor-alias"' in html

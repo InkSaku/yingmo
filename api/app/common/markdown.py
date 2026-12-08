@@ -7,7 +7,7 @@ import bleach
 import markdown
 from markdown.extensions import Extension
 from markdown.extensions.toc import slugify_unicode
-from markdown.inlinepatterns import HTML_RE, HtmlInlineProcessor, InlineProcessor
+from markdown.inlinepatterns import HTML_RE, HtmlInlineProcessor, InlineProcessor, LinkInlineProcessor
 from markdown.preprocessors import Preprocessor
 from markdown.treeprocessors import Treeprocessor
 from markdown.util import AtomicString
@@ -207,6 +207,14 @@ class MathInlineProcessor(InlineProcessor):
         # pair unmatched currency dollars across already stashed formulas.
         element.text = AtomicString(expression)
         return element, match.start(0), match.end(0)
+
+
+class HttpLinkInlineProcessor(LinkInlineProcessor):
+    def handleMatch(self, match, data):
+        link, start, end = super().handleMatch(match, data)
+        if link is None or not link.get("href", "").lower().startswith(("http://", "https://")):
+            return None, None, None
+        return link, start, end
 
 
 class LiteralUrlInlineProcessor(InlineProcessor):
@@ -518,6 +526,9 @@ class MathExtension(Extension):
         )
         md.inlinePatterns.register(MathInlineProcessor(PAREN_MATH_RE.pattern), "ym_latex_inline_math", 185)
         md.inlinePatterns.register(MathInlineProcessor(INLINE_MATH_RE.pattern), "ym_math_inline", 182)
+        # Parse explicit HTTP links before their destinations are treated as
+        # raw HTML, bare URLs or inline math.
+        md.inlinePatterns.register(HttpLinkInlineProcessor(r"(?<![!\\])\[", md), "ym_http_link", 189.5)
         # Dollars in HTML attributes belong to the tag, rather than a formula.
         md.inlinePatterns.register(HtmlInlineProcessor(HTML_RE, md), "ym_math_safe_html", 189)
         md.inlinePatterns.register(

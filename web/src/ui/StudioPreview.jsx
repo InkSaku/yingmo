@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { findReadingAnchor, isPlainLinkClick } from '../app/readingPosition.js'
 import { ArticlePhotoCaption, renderMarkdown } from '../content/MarkdownContent.jsx'
 import { applyLayout, diagramBlocks } from '../content/studioDiagramBlocks.js'
 import { StudioDiagram } from './StudioDiagram.jsx'
@@ -46,6 +47,34 @@ export function StudioPreview({ edit, form, post, media, cover, online, stats, i
   const place = form.show_location ? [form.location.trim(), post?.mood].filter(Boolean).join(' · ') : ''
   const dayText = post?.published_at ? dateLabel(post.published_at) : (post?.updated_at ? dateLabel(post.updated_at) : '')
   const kicker = [dayText, category, place].filter(Boolean).join(' · ')
+
+  function jumpWithinPreview(event) {
+    if (!isPlainLinkClick(event)) return
+    const prose = event.currentTarget
+    const link = event.target.closest?.('a[href]')
+    if (!link || !prose.contains(link)) return
+
+    let hash = link.getAttribute('href')
+    if (!hash.startsWith('#')) {
+      if (!link.hash || link.host.replace(/^www\./, '') !== window.location.host.replace(/^www\./, '')) return
+      const path = link.pathname.replace(/\/$/, '')
+      const isCurrentArticle = [post?.slug, form.slug.trim().toLowerCase()]
+        .some((slug) => slug && path === `/posts/${slug}`)
+      if (!isCurrentArticle) return
+      hash = link.hash
+    }
+
+    event.preventDefault()
+    const target = hash === '#' ? headingRef.current : findReadingAnchor(prose, hash)
+    const pane = prose.closest('.canvas-proof-col')
+    if (!target || !pane) return
+    const bar = pane.closest('.article-editor')?.querySelector('.canvas-bar')
+    const visibleTop = Math.max(bar?.getBoundingClientRect().bottom ?? 0,
+      isNarrow ? 0 : pane.getBoundingClientRect().top)
+    target.focus({ preventScroll: true })
+    const scroller = isNarrow ? window : pane
+    scroller.scrollBy({ top: target.getBoundingClientRect().top - visibleTop - 16, behavior: 'instant' })
+  }
 
   return (
     <div className="canvas-proof" ref={proofRef}>
@@ -114,7 +143,8 @@ export function StudioPreview({ edit, form, post, media, cover, online, stats, i
           )}
           {hasText && (plain
             ? <p className="studio-preview-plain" data-studio-preview-source>{source}</p>
-            : <div className="markdown-content article-prose studio-preview-prose" data-studio-preview-source>{content}</div>)}
+            : <div className="markdown-content article-prose studio-preview-prose" data-studio-preview-source
+              onClickCapture={jumpWithinPreview}>{content}</div>)}
           <ContinuationSource post={post} preview />
           <footer className="studio-preview-colophon" aria-hidden="true">
             <span>映墨 · 预览</span>
