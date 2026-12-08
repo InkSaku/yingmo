@@ -60,13 +60,17 @@ const RULES = [
   },
   {
     id: 'NO_STUDIO_IN_PUBLIC',
-    label: '/studio 入口仅在已登录作者的账号区显示',
+    label: '/studio 入口仅在已登录作者的账号区显示（随记空状态例外见 D-107）',
     test: (line, { file, lines, index }) => {
       if (!/\b(to|href)\s*=\s*["'`]\/studio\b/.test(line)) return false
-      if (!file.endsWith('/web/src/app/Shell.jsx')) return true
       const linkStart = lines.slice(Math.max(0, index - 3), index + 1).join('\n')
-      const authorLink = /\{isAuthor && \(\s*<Link\s+className="site-sheet-link site-sheet-studio"\s+to="\/studio"\s*$/.test(linkStart)
-      return !authorLink
+      if (file.endsWith('/web/src/app/Shell.jsx')) {
+        return !/\{isAuthor && \(\s*<Link\s+className="site-sheet-link site-sheet-studio"\s+to="\/studio"\s*$/.test(linkStart)
+      }
+      if (file.endsWith('/web/src/pages/NotesPage.jsx')) {
+        return !/\{isAuthor && \(\s*<Link className="note-solid-action" to="\/studio\/notes\/new">\s*$/.test(linkStart)
+      }
+      return true
     },
   },
 ]

@@ -1,5 +1,7 @@
 import '@fontsource/noto-serif-sc/300.css'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../app/auth/use-auth.js'
 import { Header } from '../app/Shell.jsx'
 import { readingListLinkState, restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
 import { groupByDay } from '../data/feedFormat.js'
@@ -18,6 +20,8 @@ export default function NotesPage() {
   const page = useNotes(position?.count)
   const { items, error, loading } = page
   const linkState = readingListLinkState('/notes')
+  const { status, user } = useAuth()
+  const isAuthor = status === 'authenticated' && user?.role === 'system_admin'
 
   useLayoutEffect(() => {
     if (!position) window.scrollTo({ top: 0, behavior: 'instant' })
@@ -71,7 +75,16 @@ export default function NotesPage() {
         <span className="ps-sr-only" role="status">{countSummary}</span>
         <div className="notes-spreads" ref={list} aria-busy={loading}>
           {loading && !error && !items.length && <p className="notes-loading" role="status">正在加载…</p>}
-          {!loading && !items.length && !error && <NoteFolioState />}
+          {!loading && !items.length && !error && (
+            <NoteFolioState>
+              {/* 只有作者看得到的写作入口，是 D-081「后台入口统一放在索引里」的例外（D-107）。 */}
+              {isAuthor && (
+                <Link className="note-solid-action" to="/studio/notes/new">
+                  写一条随记 <span aria-hidden="true">→</span>
+                </Link>
+              )}
+            </NoteFolioState>
+          )}
           {initialError && <NoteFolioState kind="error" loading={loading} onRetry={retryList} />}
           {days.map((day) => <NoteDay key={day.key} day={day} onOpen={rememberNote} linkState={linkState} />)}
           {items.length > 0 && (
