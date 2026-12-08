@@ -508,6 +508,7 @@
   4. **无障碍与完整状态**：保留 URL `?year=&month=&page=` 同步、键盘焦点与原文后退定位恢复、减弱动态降级及主题化选区高亮；非法参数 / 加载失败 / 越页 / 空年 / 全站尚无公开内容均采用符合 D-075 规范的纯排印版记兜底（`ArchiveFolioState` + 菱形五点书花，彻底移除旧插画 `EmptySpread`），空年左页炭黑书封同步标示 `/— <year>`。
 - **后端 `/api/v1/archive` 补强**：`api/app/archive/routes.py` 复用 `public_album_images()`（沿用 D-071 实拍口径，排除 `is_illustration=true` 与 `notebook-image-%`）为每条归档条目附带 `category`（启用分类）与 `photo`（优先封面图、否则最早正文/随记实拍图），并在响应 `data` 新增 `year_plates`（各可读年份最多 2 张不同篇目的实拍图版，遵守 D-032 `show_location` 隐私边界与 D-040 读者鉴权），不改 `serialize_public_post_entry` 公共契约。
 - **理由**：维护者认为旧版 `/archive` 的三栏/侧栏灰条与粗重页头在首页、文章、随记与相册先后升级后相形见绌；调研 `bestdesignsonx.com` 后选定 `@KoiGeorgi` 书籍总目录跨页与 `@tinycompco` 打字机纸面编年日志作为第三代美学标杆，并经单文件交互原型 `qa-output/archive-prototype/v3.html` 与三方案顶栏对比确认后正式落地，后续页面迭代将逐步向此套书页与摄影对开审美对齐。此条更新 D-050、D-057、D-063、D-066 与 D-069 中公开顶栏与 `/archive` 的界面与接口设计。
+- 书眉的站名、导航、工具钮和「索引」纸签统一用 `--mono-serif`（Noto Serif SC）。原先只有 `cinema` 书眉这样设，纸面和对开书眉在 macOS 上落到系统的 Songti SC，同一条导航在首页和随记里字形不同（2026-12-08）。
 
 ### D-075 确立第三代全站公开视觉语言（Yingmo Monograph UI）：旧风格彻底退场、锁风格不锁版面（2026-12-02）
 

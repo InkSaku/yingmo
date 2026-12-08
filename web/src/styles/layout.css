@@ -109,12 +109,9 @@
 }
 
 .site-header--cinema :is(.site-brand, .site-brand-en, .site-nav-link, .site-tool-btn) {
-  font-family: var(--mono-serif);
   transition-timing-function: var(--mono-ease-paper);
 }
 
-.site-header--cinema .site-brand-en { font-family: var(--ps-font-serif); }
-.site-header--cinema .site-brand-cn { font-family: var(--mono-serif); }
 .site-header--cinema .site-tool-btn { min-inline-size: 40px; min-block-size: 40px; }
 
 /* 对开画册通顶书眉（/archive 等全出血左图右纸页面） */
@@ -198,7 +195,7 @@
 }
 
 .site-brand-cn {
-  font-family: var(--ps-font-reading-serif);
+  font-family: var(--mono-serif);
   font-size: 1.05rem;
   font-weight: 400;
   line-height: 1.1;
@@ -255,7 +252,7 @@
   align-items: center;
   min-block-size: 40px;
   padding: 4px 0;
-  font-family: var(--ps-font-reading-serif);
+  font-family: var(--mono-serif);
   font-size: .85rem;
   font-weight: 400;
   letter-spacing: .06em;
@@ -304,7 +301,7 @@
   padding: 4px 2px;
   border: 0;
   background: none;
-  font-family: var(--ps-font-reading-serif);
+  font-family: var(--mono-serif);
   font-size: .82rem;
   font-weight: 400;
   letter-spacing: .04em;
@@ -351,7 +348,7 @@
   align-items: center;
   min-block-size: 36px;
   padding: 4px 2px 4px 6px;
-  font-family: var(--ps-font-reading-serif);
+  font-family: var(--mono-serif);
   font-size: .84rem;
   font-weight: 400;
   letter-spacing: .06em;
@@ -437,7 +434,7 @@
   align-items: baseline;
   justify-content: space-between;
   padding: 7px 0;
-  font-family: var(--ps-font-reading-serif);
+  font-family: var(--mono-serif);
   font-size: .88rem;
   font-weight: 400;
   color: var(--ps-text-body);
@@ -475,7 +472,7 @@
   grid-template-columns: 1fr auto;
   align-items: center;
   column-gap: 10px;
-  font-family: var(--ps-font-reading-serif);
+  font-family: var(--mono-serif);
   font-size: .76rem;
   color: var(--ps-text-muted);
 }
@@ -497,7 +494,7 @@
   border: 0;
   background: none;
   text-align: end;
-  font-family: var(--ps-font-reading-serif);
+  font-family: var(--mono-serif);
   font-size: .76rem;
   color: var(--ps-text-muted);
   cursor: pointer;

@@ -306,6 +306,7 @@ B4 在隔离演示库用 Chrome 走通注册、重发邮件、用名称和邮箱
 - [x] 后端 `/api/v1/archive` 补强（`api/app/archive/routes.py`、`tests/test_api.py`）：复用 `public_album_images()`（排除插画与 Notebook 图表，严守 D-040 与 D-032 `show_location`）为条目附带 `category` 与 `photo`、为响应附带各可读年份最多 2 张不同篇目的 `year_plates`；60 项后端 `pytest` 全部通过（含新增归档实拍与隐私边界测试）。
 - [x] 全站轻量化公开书眉落地（`Shell.jsx`、`layout.css`、`usePaperMotion.js`、`WelcomePage.jsx`、`home.css`、`posts.css`）：`paper` 默认单行 54px 书眉 + `split` 双半屏通顶书眉 + `索引 ···` 书签纸签（7 处去处、主题状态与二次确认退出）；手机单行不换行，首页夜章 `.on-ink` 与 `/studio` 木刻顶栏互不干扰。
 - [x] `/archive` 重建为 V3 对开画册总目录（`ArchivePage.jsx`、`archive.css`、`useArchive.js`、`main.jsx`、`base.css`）：双槽暗房柔焦实拍封面（无图或空年退为炭黑纯排印书封，空年标示 `/— <year>`）、光学书脊折痕、清瘦中文日次与 34% 柔化斜杠编号、可交互行间实拍方图、打字机随记短注块、滚动跨卷同步与卷次刻度针、书末版记分页，以及按 D-075 彻底移除旧插画的纯排印版记空境/报错/越页/非法参数兜底（`ArchiveFolioState` + 菱形五点书花）。`audit-monograph.mjs` 0 违例、`npm run check`（0 警告、首屏 `227.53 KiB` / 异步 `136.16 KiB` gzip）通过；隔离 SQLite 实机 2× 截图覆盖 `/archive` 全状态（含空年浅/深/390px 与模拟 503 加载失败）、减弱动态、键盘 `Esc` 闭环、401 权限边界及 `/` `/posts` `/album` `/categories` `/studio` 回归，零报错零横向溢出，见 [D-074 验收截图](../qa-output/d074-archive/)。
+- [x] 三种书眉的文字统一用 Noto Serif SC（`layout.css`）。已在 1440 深色、760 与 390 浅色核对 `/`、`/posts`、`/posts/:slug`、`/notes`、`/about`、`/album`、`/archive`、`/search`：字体一致、单行不换行、无横向溢出，颜色与改前相同。[深色书眉核查](../qa-output/dark-header/)
 
 ## 首页暗房扉页（D-076）
 
