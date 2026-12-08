@@ -88,6 +88,31 @@ function useDismissOnOutsidePress(ref) {
   }, [ref])
 }
 
+// 排版浮层打开后，读者已经往下读了一屏还没关，就自己收起，免得一直压着正文。
+function useDismissAfterScroll(ref) {
+  useEffect(() => {
+    const details = ref.current
+    if (!details) return undefined
+    let openedAt = null
+    function track() {
+      openedAt = details.open ? window.scrollY : null
+    }
+    function dismiss() {
+      if (openedAt === null || !details.open) return
+      if (Math.abs(window.scrollY - openedAt) < window.innerHeight) return
+      const hadFocus = details.contains(document.activeElement)
+      details.open = false
+      if (hadFocus) details.querySelector('summary')?.focus({ preventScroll: true })
+    }
+    details.addEventListener('toggle', track)
+    window.addEventListener('scroll', dismiss, { passive: true })
+    return () => {
+      details.removeEventListener('toggle', track)
+      window.removeEventListener('scroll', dismiss)
+    }
+  }, [ref])
+}
+
 export function useWideReadingLayout() {
   return useSyncExternalStore(watchWidth, isWideReadingLayout)
 }
@@ -187,6 +212,7 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
   const { pathname, search, state, key } = useLocation()
   const outlineId = useId()
   const mobile = useRef(null)
+  const rail = useRef(null)
   const progress = useRef(null)
   const [pinned, setPinned] = useState(false)
   useDismissOnOutsidePress(mobile)
@@ -206,6 +232,24 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
   }, [post.outline, frontId, endId, photoStops])
   const { index: current, percent } = useArticlePosition(items, articleRef, textRef, progress)
   const remaining = Math.max(1, Math.ceil(post.reading_minutes * (100 - percent) / 100))
+
+  // 长目录超出侧栏时，让当前刻度跟着正文留在侧栏视野里；读者正在侧栏里翻看时不抢。
+  useEffect(() => {
+    const aside = rail.current
+    if (!wide || !aside || aside.scrollHeight <= aside.clientHeight + 1) return
+    if (aside.matches(':hover') || aside.contains(document.activeElement)) return
+    const active = aside.querySelector('.article-outline-links [aria-current="location"]')
+    if (!active) return
+    const bounds = aside.getBoundingClientRect()
+    const { top, bottom } = active.getBoundingClientRect()
+    const margin = Math.min(96, bounds.height * 0.2)
+    if (top >= bounds.top + margin && bottom <= bounds.bottom - margin) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    aside.scrollTo({
+      top: Math.max(0, aside.scrollTop + top - bounds.top - bounds.height * 0.4),
+      behavior: reduced ? 'auto' : 'smooth',
+    })
+  }, [current, wide])
 
   function revealCurrent(event) {
     if (!event.currentTarget.open) return
@@ -248,7 +292,7 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
     <>
       <div className="article-progress" ref={progress} aria-hidden="true" />
       {wide ? (
-        <aside className="article-left-rail" aria-label="文章导览">
+        <aside className="article-left-rail" aria-label="文章导览" ref={rail}>
           {backLink}
           <div
             className="article-outline"
@@ -299,6 +343,7 @@ export function ArticleReadingSettings({ size, font, setSize, setFont }) {
   const fontGroup = useId()
   const sizeGroup = useId()
   useDismissOnOutsidePress(panel)
+  useDismissAfterScroll(panel)
 
   return (
     <details className="article-typeset" ref={panel} onKeyDown={closeOnEscape}>

@@ -453,9 +453,21 @@
     max-block-size: calc(100dvh - 98px);
     padding: 2px 8px 7px 3px;
     overflow-y: auto;
-    scrollbar-width: thin;
+    /* 目录平时只露刻度，侧栏随当前刻度自动滚动，不再露出原生滚动条。 */
+    scrollbar-width: none;
   }
+  .article-left-rail::-webkit-scrollbar { display: none; }
   .article-left-rail > .article-back { margin-block-end: 2px; }
+  /* 长目录随当前刻度滚动时，「返回文章」和「目录」开关钉在侧栏顶部。 */
+  .article-left-rail > .article-back,
+  .article-left-rail .article-outline-toggle {
+    position: sticky;
+    z-index: 1;
+    background: var(--mono-paper);
+  }
+  .article-left-rail > .article-back { display: flex; inset-block-start: 0; }
+  .article-left-rail .article-outline-toggle { inline-size: 100%; inset-block-start: 42px; }
+  .article-left-rail:not(:has(> .article-back)) .article-outline-toggle { inset-block-start: 0; }
   .article-reading .article-title { font-size: clamp(2.55rem, 4.5vw, 3.75rem); }
   .article-reading .article-prose .article-numbered-section { grid-template-columns: minmax(0, 1fr); }
   .article-reading .article-prose .article-section-no { position: absolute; inset: .3em calc(100% + 17px) auto auto; }
