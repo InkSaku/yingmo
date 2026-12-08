@@ -217,6 +217,16 @@
   line-height: 1.2;
   letter-spacing: .02em;
   text-wrap: balance;
+  overflow-wrap: break-word;
+  /* 长标题按行收束，最多两行，不在词中间硬切。 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.archive-cover-display.is-cn[data-long] {
+  font-size: clamp(1.6rem, 2.45vw, 2.3rem);
 }
 
 .archive-cover-colophon {
@@ -227,11 +237,12 @@
   padding-inline-start: clamp(0px, 4vw, 58px);
 }
 
+/* 封面上的小字用 400，300 在 12px 上笔画发虚。 */
 .archive-cover-excerpt {
   margin: 0;
   font-family: var(--arch-serif);
   font-size: .78rem;
-  font-weight: 300;
+  font-weight: 400;
   line-height: 1.7;
   color: rgb(247 243 234 / 88%);
   display: -webkit-box;
@@ -245,9 +256,21 @@
   margin: 0;
   font-family: var(--arch-serif);
   font-size: .73rem;
-  font-weight: 300;
+  font-weight: 400;
   line-height: 1.72;
   color: rgb(245 241 232 / 76%);
+}
+
+.archive-cover-meta-line {
+  display: block;
+  overflow-wrap: break-word;
+}
+
+.archive-cover-meta-line:first-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .archive-cover-stamp {

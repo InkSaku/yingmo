@@ -86,11 +86,13 @@ function chineseDate(month, day) {
   return `${m}${d}` || '时间未记录'
 }
 
-function shortenText(text, maxChars) {
-  const clean = (text || '').trim()
-  if (!clean) return ''
-  return clean.length > maxChars ? `${clean.slice(0, maxChars)}…` : clean
+// 版记上的标题不按字数截断（会把英文词拦腰切开），交给 CSS 按行收束。
+function plainTitle(text) {
+  return (text || '').trim()
 }
+
+// 超过这个字数的标题在左页大字里降一档字号，配合两行收束。
+const LONG_COVER_TITLE = 18
 
 function archiveHref({ year = null, month = null, page = 1 } = {}) {
   const params = new URLSearchParams()
@@ -237,7 +239,7 @@ function ArchiveInsetPlate({ plate, year, onOpen, onPreview }) {
   const loaded = useImage(photoPath)
   const src = loaded?.path === photoPath ? loaded.url : null
   const dateTag = plate.month && plate.day ? `${pad2(plate.month)}.${pad2(plate.day)}` : ''
-  const tagText = [dateTag, plate.location || shortenText(plate.title, 10)].filter(Boolean).join(' · ')
+  const tagText = [dateTag, plate.location || plainTitle(plate.title)].filter(Boolean).join(' · ')
 
   return (
     <Link
@@ -496,7 +498,7 @@ export default function ArchivePage() {
         const hm = entry.post_type === 'note' ? clockTime(time) : ''
         const titleInfo = entryDisplayTitle(entry, time)
         const excerpt = entryExcerpt(entry, titleInfo) || cleanPlainExcerpt(entry.content_excerpt) || titleInfo.text
-        const shortTitle = entry.title ? shortenText(entry.title, 18) : (entry.post_type === 'note' ? '随记' : '没有标题的文章')
+        const shortTitle = plainTitle(entry.title) || (entry.post_type === 'note' ? '随记' : '没有标题的文章')
         const subMeta = [
           entry.category?.name,
           entry.show_location ? entry.location : '',
@@ -521,7 +523,7 @@ export default function ArchivePage() {
           photoPath: plateImagePath(plate) || plateImagePath(volumeCoverPlate) || null,
           photoAlt: plate.photo?.alt_text || plate.title || `${baseYear}年的照片`,
           issue: plate.month && plate.day ? `${pad2(plate.month)}/${pad2(plate.day)}` : (yearInfo?.issueCode || '—'),
-          display: shortenText(plate.title, 18) || '照片',
+          display: plainTitle(plate.title) || '照片',
           isCn: true,
           excerpt: plate.location ? `摄于 ${plate.location}` : '',
           metaLine1: plate.location || '照片',
@@ -539,7 +541,7 @@ export default function ArchivePage() {
         : `这一年写了 ${yearInfo.total} 篇。`
 
       const plateLabel = volumeCoverPlate
-        ? (volumeCoverPlate.location || shortenText(volumeCoverPlate.title, 10) || `${baseYear} 年`)
+        ? (volumeCoverPlate.location || plainTitle(volumeCoverPlate.title) || `${baseYear} 年`)
         : `${baseYear} 年`
 
       const countLine = query.year === baseYear && query.month !== null
@@ -712,7 +714,10 @@ export default function ArchivePage() {
           <div className="archive-cover-bottom">
             <div className="archive-cover-lockup">
               <span className="archive-cover-issue">{coverModel.issue}</span>
-              <div className={`archive-cover-display${coverModel.isCn ? ' is-cn' : ''}`}>
+              <div
+                className={`archive-cover-display${coverModel.isCn ? ' is-cn' : ''}`}
+                data-long={coverModel.isCn && coverModel.display.length > LONG_COVER_TITLE ? 'true' : undefined}
+              >
                 {coverModel.display}
               </div>
             </div>
@@ -720,13 +725,8 @@ export default function ArchivePage() {
             <div className="archive-cover-colophon">
               <p className="archive-cover-excerpt">{coverModel.excerpt}</p>
               <p className="archive-cover-meta">
-                <span>{coverModel.metaLine1}</span>
-                {coverModel.metaLine2 && (
-                  <>
-                    <br />
-                    <span>{coverModel.metaLine2}</span>
-                  </>
-                )}
+                <span className="archive-cover-meta-line">{coverModel.metaLine1}</span>
+                {coverModel.metaLine2 && <span className="archive-cover-meta-line">{coverModel.metaLine2}</span>}
               </p>
               <span className="archive-cover-stamp">{coverModel.stamp}</span>
             </div>
