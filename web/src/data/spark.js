@@ -318,6 +318,17 @@ export function contactNamesForDay(contact, localDay) {
   return names
 }
 
+// 今天的每日发送还没到点时返回发送时刻（如 21:00），供界面把「未发送」写成「今天 21:00 发送」。
+// 只改显示：到点后后端把 next_run_at 推到明天，届时仍没送达的好友才显示「未发送」。
+export function scheduledSendClockToday(data, now = Date.now()) {
+  const cfg = data?.config || {}
+  if (!cfg.auto_run_enabled || BROKEN_SESSION_STATUSES.has(data.session_status)) return ''
+  if (!data.validation_ready || !(data.selected_count > 0)) return ''
+  const next = parseDate(data.next_run_at)
+  if (!next || next.getTime() <= now || !data.local_day || beijingIsoDate(next) !== data.local_day) return ''
+  return clockFmt.format(next)
+}
+
 /**
  * 严格依据后端返回的 contacts[].delivered_today 与当日 send 任务事件区分：
  * - delivered: 仅 contacts[].delivered_today === true（后端确认送达）
@@ -328,6 +339,7 @@ export function contactNamesForDay(contact, localDay) {
 export function deriveDeliveryState(data) {
   const empty = {
     contactStatusMap: new Map(),
+    pendingLabel: DELIVERY_LABELS.pending,
     namedUncertainItems: [],
     taskLevelUncertainJobsToday: [],
     historicalUncertainJobs: [],
@@ -428,15 +440,17 @@ export function deriveDeliveryState(data) {
   const hasTaskLevelUncertainToday = taskLevelUncertainJobsToday.length > 0
   const hasAnyUncertainToday = namedUncertainItems.length > 0 || hasTaskLevelUncertainToday
 
+  const sendClock = scheduledSendClockToday(data)
+  const pendingLabel = sendClock ? `今天 ${sendClock} 发送` : DELIVERY_LABELS.pending
   const parts = []
   if (hasTaskLevelUncertainToday) {
     if (pending > 0 && (data.pending_send?.length || 0) > 0) {
-      parts.push(`${data.pending_send.length} 位未发送`)
+      parts.push(`${data.pending_send.length} 位${pendingLabel}`)
     }
     if (uncertainNamed > 0) parts.push(`${uncertainNamed} 位待核对`)
     parts.push(`${taskLevelUncertainJobsToday.length} 条任务待核对`)
   } else {
-    if (pending > 0) parts.push(`${pending} 位未发送`)
+    if (pending > 0) parts.push(`${pending} 位${pendingLabel}`)
     if (uncertainNamed > 0) parts.push(`${uncertainNamed} 位待核对`)
   }
 
@@ -450,6 +464,7 @@ export function deriveDeliveryState(data) {
 
   return {
     contactStatusMap,
+    pendingLabel,
     namedUncertainItems,
     taskLevelUncertainJobsToday,
     historicalUncertainJobs,

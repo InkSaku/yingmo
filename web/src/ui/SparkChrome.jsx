@@ -20,12 +20,12 @@ export function SparkStatusDot({ label, tone = 'ink', plain = false }) {
   )
 }
 
-export function SparkDeliveryStamp({ result }) {
+export function SparkDeliveryStamp({ result, pendingLabel = DELIVERY_LABELS.pending }) {
   const tone = result === 'delivered' ? 'ok' : result === 'unknown' ? 'warn' : 'muted'
-  const text = DELIVERY_LABELS[result] || DELIVERY_LABELS.pending
   if (result === 'pending') {
-    return <span className="sp-delivery-word" data-tone="muted">{text}</span>
+    return <span className="sp-delivery-word" data-tone="muted">{pendingLabel}</span>
   }
+  const text = DELIVERY_LABELS[result] || DELIVERY_LABELS.pending
   return (
     <span className="sp-delivery-word" data-tone={tone}>
       <span className="sp-dot" aria-hidden="true" />

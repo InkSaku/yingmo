@@ -465,7 +465,7 @@ export function SparkFriendsPanel({
                         <span>天</span>
                       </span>
                     )}
-                    {checked && <SparkDeliveryStamp result={result} />}
+                    {checked && <SparkDeliveryStamp result={result} pendingLabel={delivery.pendingLabel} />}
                   </span>
                 </label>
               </li>
