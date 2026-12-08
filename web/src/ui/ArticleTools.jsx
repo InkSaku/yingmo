@@ -4,6 +4,8 @@ import { continuationLabel } from '../data/continuations.js'
 import { READING_FONTS, READING_SIZES } from '../data/useReadingSettings.js'
 
 const wideQuery = '(min-width: 981px)'
+// 读者自己接手滚动的信号，与深链定位让出控制的时机一致。
+const READER_TAKEOVER_EVENTS = ['pointerdown', 'wheel', 'keydown', 'touchstart']
 
 export function isWideReadingLayout() {
   return window.matchMedia(wideQuery).matches
@@ -89,17 +91,18 @@ function useDismissOnOutsidePress(ref) {
 }
 
 // 排版浮层打开后，读者已经往下读了一屏还没关，就自己收起，免得一直压着正文。
+// 返回浮层打开时的滚动位置，换字号把正文放回原处后由调用方改记新位置。
 function useDismissAfterScroll(ref) {
+  const openedAt = useRef(null)
   useEffect(() => {
     const details = ref.current
     if (!details) return undefined
-    let openedAt = null
     function track() {
-      openedAt = details.open ? window.scrollY : null
+      openedAt.current = details.open ? window.scrollY : null
     }
     function dismiss() {
-      if (openedAt === null || !details.open) return
-      if (Math.abs(window.scrollY - openedAt) < window.innerHeight) return
+      if (openedAt.current === null || !details.open) return
+      if (Math.abs(window.scrollY - openedAt.current) < window.innerHeight) return
       const hadFocus = details.contains(document.activeElement)
       details.open = false
       if (hadFocus) details.querySelector('summary')?.focus({ preventScroll: true })
@@ -111,6 +114,52 @@ function useDismissAfterScroll(ref) {
       window.removeEventListener('scroll', dismiss)
     }
   }, [ref])
+  return openedAt
+}
+
+const READING_BLOCKS = 'h1, h2, h3, h4, h5, h6, p, li, dt, dd, blockquote, pre, figure, table, tr, hr, .katex-display'
+// 在书眉下只露出不到一行的段落尾巴不算正在读的内容，以它下面的一段为准。
+const READING_SLIVER = 24
+
+// 记下书眉下方正在读的那一段；读到段落中间时，同时记下读到了几成。
+function readingAnchor(column, header) {
+  if (!column || window.scrollY <= 0) return null
+  const line = Math.max(0, header?.getBoundingClientRect().bottom ?? 0)
+  let best = null
+  for (const element of column.querySelectorAll(READING_BLOCKS)) {
+    if (best && !best.element.contains(element)) break
+    const { top, bottom, height } = element.getBoundingClientRect()
+    if (height > 0 && bottom > line + READING_SLIVER) best = { element, top, height }
+  }
+  if (!best) return null
+  const y = Math.max(line, best.top)
+  return { element: best.element, y, within: (y - best.top) / best.height }
+}
+
+function returnToAnchor(anchor) {
+  if (!anchor.element.isConnected) return false
+  const { top, height } = anchor.element.getBoundingClientRect()
+  const shift = top + anchor.within * height - anchor.y
+  if (Math.abs(shift) >= 1) window.scrollBy({ top: shift, behavior: 'instant' })
+  return true
+}
+
+// 换字号或字体后正文整段重排，把正在读的那一段放回原来的高度。
+// 字体文件、公式和图表随后还可能再改变高度，读者接手滚动之前继续对齐。
+function holdReadingAnchor(anchor, column, onShift) {
+  if (!returnToAnchor(anchor)) return undefined
+  onShift()
+  if (typeof ResizeObserver === 'undefined') return undefined
+  const observer = new ResizeObserver(() => {
+    if (returnToAnchor(anchor)) onShift()
+  })
+  function stop() {
+    observer.disconnect()
+    for (const event of READER_TAKEOVER_EVENTS) window.removeEventListener(event, stop, true)
+  }
+  for (const event of READER_TAKEOVER_EVENTS) window.addEventListener(event, stop, { capture: true, passive: true })
+  observer.observe(column)
+  return stop
 }
 
 export function useWideReadingLayout() {
@@ -158,7 +207,14 @@ function ArticleSeries({ post, collapsible }) {
   )
 }
 
-function useArticlePosition(items, articleRef, textRef, barRef) {
+function outlineIndexOf(items, hash) {
+  if (!hash) return -1
+  let id
+  try { id = decodeURIComponent(hash.slice(1)) } catch { return -1 }
+  return items.findIndex((item) => item.id === id)
+}
+
+function useArticlePosition(items, articleRef, textRef, barRef, jumpKey, jumpHash) {
   const [position, setPosition] = useState({ index: 0, percent: 0 })
 
   useEffect(() => {
@@ -169,6 +225,20 @@ function useArticlePosition(items, articleRef, textRef, barRef) {
 
     const anchors = new Map(Array.from(article.querySelectorAll('[id]'), (element) => [element.id, element]))
     const targets = items.map(({ id }) => anchors.get(id))
+    // 跳到某一节后，标题停在页顶，紧随其后的小节也落进判定区，高亮会滑到下一项。
+    // 读者自己滚动之前，高亮留在跳到的那一项；标题整段离开视口时也交还给滚动判定。
+    let pinned = outlineIndexOf(items, jumpHash)
+    let pinSeen = false
+    function release() {
+      pinned = -1
+      for (const event of READER_TAKEOVER_EVENTS) window.removeEventListener(event, release, true)
+    }
+    if (pinned >= 0) {
+      for (const event of READER_TAKEOVER_EVENTS) {
+        window.addEventListener(event, release, { capture: true, passive: true })
+      }
+    }
+
     let frame = 0
     function update() {
       frame = 0
@@ -180,6 +250,13 @@ function useArticlePosition(items, articleRef, textRef, barRef) {
         if (target && target.getBoundingClientRect().top <= threshold) current = index
       }
       if (atBottom) current = items.length - 1
+      if (pinned >= 0) {
+        const bounds = targets[pinned]?.getBoundingClientRect()
+        const visible = Boolean(bounds) && bounds.top < height && bounds.bottom > 0
+        if (visible) pinSeen = true
+        if (!bounds || (pinSeen && !visible)) release()
+        else current = pinned
+      }
 
       const rect = text.getBoundingClientRect()
       const total = Math.max(1, rect.height - height * 0.55)
@@ -198,18 +275,19 @@ function useArticlePosition(items, articleRef, textRef, barRef) {
     window.addEventListener('resize', schedule)
     schedule()
     return () => {
+      release()
       cancelAnimationFrame(frame)
       observer?.disconnect()
       window.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
     }
-  }, [items, articleRef, textRef, barRef])
+  }, [items, articleRef, textRef, barRef, jumpKey, jumpHash])
 
   return position
 }
 
 export function ArticleContents({ post, wide, frontId, endId, photoStops, articleRef, textRef, backLink }) {
-  const { pathname, search, state, key } = useLocation()
+  const { pathname, search, hash, state, key } = useLocation()
   const outlineId = useId()
   const mobile = useRef(null)
   const rail = useRef(null)
@@ -230,7 +308,7 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
       { id: endId, label: '结尾', level: 2 },
     ]
   }, [post.outline, frontId, endId, photoStops])
-  const { index: current, percent } = useArticlePosition(items, articleRef, textRef, progress)
+  const { index: current, percent } = useArticlePosition(items, articleRef, textRef, progress, key, hash)
   const remaining = Math.max(1, Math.ceil(post.reading_minutes * (100 - percent) / 100))
 
   // 长目录超出侧栏时，让当前刻度跟着正文留在侧栏视野里；读者正在侧栏里翻看时不抢。
@@ -338,12 +416,28 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
   )
 }
 
-export function ArticleReadingSettings({ size, font, setSize, setFont }) {
+export function ArticleReadingSettings({ size, font, setSize, setFont, articleRef }) {
   const panel = useRef(null)
+  const anchor = useRef(null)
   const fontGroup = useId()
   const sizeGroup = useId()
   useDismissOnOutsidePress(panel)
-  useDismissAfterScroll(panel)
+  const openedAt = useDismissAfterScroll(panel)
+
+  function keepReadingPlace(update, value) {
+    anchor.current = readingAnchor(articleRef?.current, panel.current?.closest('.site-header'))
+    update(value)
+  }
+
+  useLayoutEffect(() => {
+    const saved = anchor.current
+    anchor.current = null
+    if (!saved || !articleRef?.current) return undefined
+    // 正文移回原处不算读者往下读，排版浮层照常开着。
+    return holdReadingAnchor(saved, articleRef.current, () => {
+      if (openedAt.current !== null) openedAt.current = window.scrollY
+    })
+  }, [size, font, articleRef, openedAt])
 
   return (
     <details className="article-typeset" ref={panel} onKeyDown={closeOnEscape}>
@@ -362,7 +456,7 @@ export function ArticleReadingSettings({ size, font, setSize, setFont }) {
                 value={value}
                 checked={font === value}
                 className="ps-sr-only"
-                onChange={() => setFont(value)}
+                onChange={() => keepReadingPlace(setFont, value)}
               />
               <span>{label}</span>
             </label>
@@ -379,7 +473,7 @@ export function ArticleReadingSettings({ size, font, setSize, setFont }) {
                 value={value}
                 checked={size === value}
                 className="ps-sr-only"
-                onChange={() => setSize(value)}
+                onChange={() => keepReadingPlace(setSize, value)}
               />
               <span>{label}</span>
             </label>

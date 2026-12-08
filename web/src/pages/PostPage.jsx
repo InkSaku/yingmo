@@ -121,7 +121,7 @@ function Article({ post, title, articleRef, onReturn }) {
 
   return (
     <div className="article-reading">
-      <Header navigation><ArticleReadingSettings {...settings} /></Header>
+      <Header navigation><ArticleReadingSettings {...settings} articleRef={articleRef} /></Header>
       <main className="article-shell" id="main" tabIndex={-1}>
         <PhotoGallery as="article" className="article-page" photos={photos} lightboxVariant="article">
           <div className="article-stage">
