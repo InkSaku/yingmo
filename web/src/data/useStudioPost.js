@@ -8,6 +8,7 @@ import {
 } from '../api/studio.js'
 import {
   AUTOSAVE_DELAY, hasInvalidDraftSlug, hasStudioPostChanges, pendingImages, studioPostChanges, studioPostForm,
+  studioSaveFailure,
 } from './studioDraft.js'
 import { readOfflineDraft, removeOfflineDraft, writeOfflineDraft } from './offlineStudioDraft.js'
 
@@ -51,6 +52,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
   const mounted = useRef(false)
   const flight = useRef(null)
   const readingConflict = useRef(false)
+  const retries = useRef(0)
   const mediaSeq = useRef(0)
   const freshMedia = useRef(new Map())
   const [loadError, setLoadError] = useState(null)
@@ -240,8 +242,9 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     }
     const submitted = current.current
     if ((!mounted.current && !options.leaving) || submitted.conflict || flight.current) return false
+    const draft = !submitted.post || submitted.post.status === 'draft'
     if (!navigator.onLine) {
-      setSaveError({ code: 'NETWORK_ERROR', message: '恢复网络后可以继续保存。' })
+      setSaveError(studioSaveFailure(null, { draft, publishing: mode === 'publish', offline: true }))
       return false
     }
 
@@ -303,18 +306,32 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
             }
           } catch { /* Keep the local copy and let the author retry loading the server version. */ }
           show({ ...current.current, conflict: true, conflictServer: latestServer })
-        } else if (mounted.current) setSaveError(error)
+        } else if (mounted.current) {
+          setSaveError(studioSaveFailure(error, { draft: !post || post.status === 'draft', publishing: mode === 'publish' }))
+        }
         return false
       }
     })()
     flight.current = task
     try {
-      return await task
+      const saved = await task
+      if (saved) retries.current = 0
+      return saved
     } finally {
       flight.current = null
       if (mounted.current) setSaving(false)
     }
   }, [acknowledge, mergeFreshMedia, onPostAssigned, remember, session, show])
+
+  // 草稿暂时存不上时，隔 5、10、20、40、60 秒再试；作者接着打字也会重试，存上后从头计。
+  useEffect(() => {
+    if (!saveError?.retry || !online || model.conflict) return
+    const timer = setTimeout(() => {
+      retries.current += 1
+      setSaveError((error) => (error === saveError ? null : error))
+    }, Math.min(60_000, 5_000 * 2 ** retries.current))
+    return () => clearTimeout(timer)
+  }, [saveError, online, model.conflict])
 
   // 离开编辑页时，草稿里还没来得及自动保存的改动立即补存；已发布的文章只在作者点保存时上线。
   const saveRef = useRef(save)

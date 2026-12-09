@@ -110,7 +110,8 @@ async function send(path, { body, headers: customHeaders, redirect = "error", re
   const payload = await response.json().catch(() => null);
   const requestId = payload?.request_id ?? headerRequestId;
   if (!response.ok || payload?.ok === false) {
-    throw new ApiError(payload?.error?.message || `请求失败（${response.status}）。`, {
+    const fallback = response.status >= 500 ? '服务器暂时没有响应，请稍后再试。' : `请求失败（${response.status}）。`
+    throw new ApiError(payload?.error?.message || fallback, {
       status: response.status,
       code: payload?.error?.code || "HTTP_ERROR",
       details: payload?.error?.details ?? null,

@@ -81,6 +81,27 @@ export function hasStudioPostChanges(post, form, uploads, options) {
   return Object.keys(studioPostChanges(post, form, uploads, options)).length > 0
 }
 
+/** 暂时连不上：断网、服务器没有响应或忙不过来。过一会儿再存多半就好。 */
+export function isTransientSaveError(error) {
+  return error?.code === 'NETWORK_ERROR' || error?.status >= 500 || error?.status === 408 || error?.status === 429
+}
+
+/**
+ * 保存失败时给作者看的话。暂时连不上时说清改动在哪、接下来会怎样：
+ * 草稿会自己补存（retry）；已发布的文章只在作者再点保存时上线。其余错误照服务器原话。
+ */
+export function studioSaveFailure(error, { draft, publishing = false, offline = false }) {
+  if (!offline && !isTransientSaveError(error)) return error
+  const retry = draft && !publishing
+  const reason = offline ? '现在没有网络' : '暂时连不上服务器'
+  const message = publishing
+    ? `${reason}，这一篇还没有发布。改动已存在这台电脑上，稍后再试一次。`
+    : retry
+      ? `${reason}。改动已存在这台电脑上，连上后会自动补存。`
+      : `${reason}，修改还没有保存到线上，已存在这台电脑上。稍后再保存一次。`
+  return { code: offline ? 'NETWORK_ERROR' : error.code, status: error?.status ?? 0, message, retry }
+}
+
 export function studioSaveTone(studio) {
   if (studio.conflict || studio.saveError || (!studio.localAvailable && studio.dirty)) return 'error'
   if (studio.saving) return 'saving'
