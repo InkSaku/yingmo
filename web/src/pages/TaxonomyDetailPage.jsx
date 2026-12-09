@@ -3,8 +3,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
 import {
+  readingListLinkState,
   restoreReadingPosition,
   saveReadingPosition,
+  scrollToTop,
   useFocusAfterPending,
   useReadingListReturn,
 } from '../app/readingPosition.js'
@@ -17,6 +19,7 @@ import { useTaxonomyDetail } from '../data/useTaxonomy.js'
 import { publicImagePath } from '../media/PublicImage.jsx'
 import { entryDisplayTitle, entryExcerpt } from '../ui/BrowseEntry.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
+import { useArrival } from '../ui/useArrival.js'
 import '../styles/taxonomy.css'
 
 const POST_TYPE_FILTERS = [
@@ -95,7 +98,7 @@ function buildPageSlots(current, total) {
   return slots
 }
 
-function SubjectPlate({ plate, className = '', onOpen }) {
+function SubjectPlate({ plate, className = '', onOpen, linkState }) {
   const photo = plate?.photo
   const path = photo ? (photo.thumbnail_path || publicImagePath(photo)) : null
   const image = useImage(path)
@@ -120,6 +123,7 @@ function SubjectPlate({ plate, className = '', onOpen }) {
     >
       <Link
         to={plate.url}
+        state={linkState}
         aria-label={`查看《${caption}》`}
         data-entry-id={plate.post_id}
         data-kind={plate.post_type}
@@ -194,7 +198,7 @@ function TaxonomyFolioState({
   )
 }
 
-function TaxonomyEntryRow({ entry, indexNumber, showKind, singleMode, onOpen }) {
+function TaxonomyEntryRow({ entry, indexNumber, showKind, singleMode, onOpen, linkState }) {
   const time = postTime(entry)
   const isNote = entry.post_type === 'note'
   const titleInfo = entryDisplayTitle(entry, time)
@@ -211,6 +215,7 @@ function TaxonomyEntryRow({ entry, indexNumber, showKind, singleMode, onOpen }) 
     <Link
       className="taxonomy-row"
       to={entry.url}
+      state={linkState}
       aria-label={`${isNote ? '随记' : '文章'} ${titleInfo.text} · ${dateText}`}
       data-entry-id={entry.id}
       data-kind={entry.post_type}
@@ -349,10 +354,10 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
   const { slug } = useParams()
   const { pathname, search, state } = useLocation()
   const [searchParams] = useSearchParams()
-  const returnToTags = useReadingListReturn('/tags')
-  const returnToIndex = isTags ? returnToTags : undefined
   const indexPath = isTags ? '/tags' : '/categories'
-  const tagListOrigin = isTags && state?.readingList ? { readingList: state.readingList } : undefined
+  const returnToIndex = useReadingListReturn(indexPath)
+  const indexOrigin = state?.readingList?.path === indexPath ? { readingList: state.readingList } : undefined
+  const entryLinkState = readingListLinkState(pathname, search)
   const listRef = useRef(null)
   const titleRef = useRef(null)
 
@@ -382,6 +387,8 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
   })
   const { subject, plate, posts, visiblePostCount, pagination, loading, error, retry } = detail
   const rememberFocus = useFocusAfterPending(loading, titleRef)
+  const waiting = loading && !posts.length
+  const arrived = useArrival(waiting)
   const missing = parsed.valid && error?.status === 404
 
   useEffect(() => {
@@ -427,8 +434,7 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
   }
 
   function backToTop() {
-    titleRef.current?.focus({ preventScroll: true })
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    scrollToTop(titleRef.current)
   }
 
   if (missing) {
@@ -485,7 +491,7 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
   return (
     <div className="taxonomy-shell">
       <Header navigation />
-      <main className="taxonomy-page" id="main" tabIndex={-1}>
+      <main className="taxonomy-page" id="main" tabIndex={-1} aria-busy={waiting || undefined}>
         <TaxonomyCrumbs isTags={isTags} indexPath={indexPath} onReturnIndex={returnToIndex} />
 
         {!parsed.valid ? (
@@ -500,7 +506,7 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
             description={parsed.reason}
             actions={(
               <>
-                <Link className="taxonomy-btn-solid" to={detailHref(kind, slug)} state={tagListOrigin} onClick={rememberFocus}>
+                <Link className="taxonomy-btn-solid" to={detailHref(kind, slug)} state={indexOrigin} onClick={rememberFocus}>
                   回到第 1 页
                 </Link>
                 <Link className="taxonomy-link" to={indexPath} onClick={returnToIndex}>
@@ -577,11 +583,12 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
                   plate={plate}
                   className="taxonomy-plate--desktop"
                   onOpen={rememberEntry}
+                  linkState={entryLinkState}
                 />
               )}
             </aside>
 
-            <section className="taxonomy-main" ref={listRef} aria-busy={loading} aria-label={`${headingText}内容列表`}>
+            <section className="taxonomy-main" ref={listRef} aria-busy={loading} data-arrival={arrived || undefined} aria-label={`${headingText}内容列表`}>
               {isTags && subject && !error && (
                 <div className="taxonomy-filter-bar">
                   <nav className="taxonomy-filter-tabs" aria-label="按内容类型筛选">
@@ -590,7 +597,7 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
                         key={filter.value || 'all'}
                         className="taxonomy-filter-tab"
                         to={detailHref(kind, slug, { postType: filter.value })}
-                        state={tagListOrigin}
+                        state={indexOrigin}
                         aria-current={parsed.postType === filter.value ? 'page' : undefined}
                       >
                         {filter.label}
@@ -650,7 +657,7 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
                       <Link
                         className="taxonomy-btn-solid"
                         to={detailHref(kind, slug, { postType: parsed.postType, page: 1 })}
-                        state={tagListOrigin}
+                        state={indexOrigin}
                         onClick={rememberFocus}
                       >
                         回到第 1 页
@@ -673,7 +680,7 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
                       <Link
                         className="taxonomy-btn-solid"
                         to={detailHref(kind, slug)}
-                        state={tagListOrigin}
+                        state={indexOrigin}
                         onClick={rememberFocus}
                       >
                         查看全部 {visiblePostCount} 条
@@ -697,6 +704,7 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
                           showKind={showKindInMeta}
                           singleMode={posts.length === 1}
                           onOpen={rememberEntry}
+                          linkState={entryLinkState}
                         />
                       </li>
                     ))}
@@ -707,7 +715,7 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
                     kind={kind}
                     slug={slug}
                     postType={parsed.postType}
-                    linkState={tagListOrigin}
+                    linkState={indexOrigin}
                     onKeyboardPage={rememberFocus}
                   />
 
@@ -717,6 +725,7 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
                       plate={plate}
                       className="taxonomy-plate--mobile"
                       onOpen={rememberEntry}
+                      linkState={entryLinkState}
                     />
                   )}
                 </>

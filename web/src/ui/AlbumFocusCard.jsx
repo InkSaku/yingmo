@@ -8,7 +8,7 @@ import { PublicImage, publicImageAspectRatio } from '../media/PublicImage.jsx'
 import { attachAlbumWheel } from '../motion/albumWheel.js'
 import { AlbumFrameCount, AlbumStepButton } from './AlbumControls.jsx'
 
-export function AlbumFocusCard({ items, index, loop, onIndexChange, onClosed, onOpenSource }) {
+export function AlbumFocusCard({ items, index, loop, onIndexChange, onClosed, onOpenSource, sourceLinkState }) {
   const openLightbox = usePhotoGalleryOpen()
   const dialogRef = useRef(null)
   const closeRef = useRef(null)
@@ -104,7 +104,12 @@ export function AlbumFocusCard({ items, index, loop, onIndexChange, onClosed, on
               <h2 className="album-focus-title" data-long={title.length > 42 || undefined}>{title}</h2>
               {caption && <p className="album-focus-caption">{caption}</p>}
               {photo.post?.url && (
-                <Link className="album-focus-read" to={photo.post.url} onClick={(event) => onOpenSource(event, photo.id)}>
+                <Link
+                  className="album-focus-read"
+                  to={photo.post.url}
+                  state={sourceLinkState}
+                  onClick={(event) => onOpenSource(event, photo.id)}
+                >
                   读原文 →
                 </Link>
               )}

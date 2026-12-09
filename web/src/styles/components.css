@@ -97,6 +97,25 @@
 .public-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .public-image__img { opacity: 0; transition: opacity .26s var(--ps-ease-out); }
 .public-image__img[data-ready="true"] { opacity: 1; }
+/* 展示图到达前垫着的缩略图：轻微放大并柔化，展示图淡入完再撤掉（D-117）。 */
+.public-image > .public-image__backdrop { filter: blur(6px); transform: scale(1.04); }
+.public-image:has(> .public-image__img[data-ready="true"]) > .public-image__backdrop { opacity: 0; transition: opacity 0s .3s; }
+
+/* 内容在路上（D-117）：骨架 0.18 秒后才浮出，免得网络快时闪一下；色块与呼吸沿用归档页。
+   内容到了，等过的部分用 wait-develop 显影。 */
+.wait-skel { opacity: 0; animation: wait-skel-in .3s var(--mono-ease-paper) .18s forwards; }
+.wait-skel i {
+  display: block;
+  background: var(--mono-hairline);
+  animation: wait-skel-pulse 1.4s var(--mono-ease-paper) infinite alternate;
+}
+@keyframes wait-skel-in { to { opacity: 1; } }
+@keyframes wait-skel-pulse { from { opacity: .52; } to { opacity: .24; } }
+@keyframes wait-develop { from { opacity: 0; filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .wait-skel { animation-duration: 0s; }
+  .wait-skel i { animation: none; opacity: .4; }
+}
 .public-image__error {
   position: absolute;
   inset: 6px;

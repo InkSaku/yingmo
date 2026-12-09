@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useHeaderChrome } from '../motion/usePaperMotion.js'
 import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
+import { clearReadingPosition, isPlainLinkClick, scrollToTop } from './readingPosition.js'
 import { useAuth } from './auth/use-auth.js'
 
 const themeKey = 'yingmo-theme'
@@ -293,7 +294,21 @@ function HeaderContent({
       >
         <div className="site-header-lead">
           {cinema && isHome
-            ? <a className="site-brand" href="#top" aria-label="映墨首页">{brandMarkup}</a>
+            ? (
+              <a
+                className="site-brand"
+                href="/"
+                aria-label="映墨首页"
+                onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return
+                  event.preventDefault()
+                  clearReadingPosition('yingmoHome')
+                  scrollToTop(document.getElementById('top'))
+                }}
+              >
+                {brandMarkup}
+              </a>
+            )
             : <Link className="site-brand" to="/" aria-label="映墨首页">{brandMarkup}</Link>}
           {leftExtra}
         </div>

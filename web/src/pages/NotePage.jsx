@@ -2,7 +2,7 @@ import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { useFocusAfterPending, useReadingListReturn, visitReadingAnchor } from '../app/readingPosition.js'
+import { useFocusAfterPending, useReadingReturn, visitReadingAnchor } from '../app/readingPosition.js'
 import { Header } from '../app/Shell.jsx'
 import { renderMarkdown } from '../content/MarkdownContent.jsx'
 import { clockTime, dateLabel, postTime } from '../data/feedFormat.js'
@@ -14,19 +14,73 @@ import { NoteColophon, NoteFolioState } from '../ui/NoteFolio.jsx'
 import { TaxonomyStrip } from '../ui/TaxonomyStrip.jsx'
 import '../styles/notes.css'
 
-function NoteReturn({ onClick }) {
+function NoteReturn({ back }) {
   return (
-    <Link className="note-text-action" to="/notes" onClick={onClick}>
-      <span aria-hidden="true">←</span> 返回随记
+    <Link className="note-text-action" to={back.to} onClick={back.onClick}>
+      <span aria-hidden="true">←</span> {back.label}
     </Link>
   )
 }
 
-function NoteContent({ note, onReturn, contentRef, titleRef }) {
-  const [photoIndex, setPhotoIndex] = useState(0)
+function NoteFront({ note, back, titleRef }) {
   const timestamp = postTime(note)
   const clock = clockTime(timestamp)
   const place = postPlaceLabel(note)
+  const dateStamp = timestamp && (
+    <time dateTime={timestamp}>{dateLabel(timestamp)}{clock && <span className="note-clock">{clock}</span>}</time>
+  )
+  return (
+    <header className="note-detail-front">
+      <NoteReturn back={back} />
+      {note.title ? (
+        <>
+          <div className="note-detail-meta">{dateStamp}{place && <span>{place}</span>}</div>
+          <h1 ref={titleRef} className="note-detail-title" tabIndex={-1}
+            data-long={isLongTitle(note.title) || undefined}>{note.title}</h1>
+        </>
+      ) : (
+        <div className="note-detail-meta">
+          <h1 ref={titleRef} className="note-detail-date" tabIndex={-1}>{dateStamp || '随记'}</h1>
+          {place && <span>{place}</span>}
+        </div>
+      )}
+    </header>
+  )
+}
+
+// 正文在路上（D-117）：列表里有这一条时，日期、地点和标题先排在原位；没有时 0.18 秒后浮出骨架。
+function NoteWaiting({ preview, back }) {
+  const photos = !preview || preview.visual_count > 0 || Boolean(preview.display_media)
+  return (
+    <div className="notes-reading">
+      <Header navigation />
+      <main className="note-page" id="main" tabIndex={-1} aria-busy="true" data-waiting={preview ? 'preview' : 'skeleton'}>
+        <p className="ps-sr-only" role="status">正在加载随记…</p>
+        <div className="note-content">
+          {preview ? <NoteFront note={preview} back={back} /> : (
+            <header className="note-detail-front">
+              <NoteReturn back={back} />
+              <div className="wait-skel note-skel" aria-hidden="true">
+                <div className="note-detail-meta"><i /></div>
+                <div className="note-detail-title"><i /></div>
+              </div>
+            </header>
+          )}
+          <div className="note-detail-body">
+            <div className="wait-skel note-skel" aria-hidden="true">
+              <div className="note-copy note-skel-lines"><i /><i /><i /><i /></div>
+              {photos && <i className="note-skel-photo" />}
+            </div>
+          </div>
+        </div>
+        <NoteColophon><NoteReturn back={back} /></NoteColophon>
+      </main>
+    </div>
+  )
+}
+
+function NoteContent({ note, back, contentRef, titleRef, arrival }) {
+  const [photoIndex, setPhotoIndex] = useState(0)
   const gallery = note.gallery_media
   const { content, photos } = useMemo(() => {
     const markdown = renderMarkdown({ html: note.rendered_html, media: note.bound_media, title: note.title, paperCode: true })
@@ -38,31 +92,13 @@ function NoteContent({ note, onReturn, contentRef, titleRef }) {
     if (index >= 0) setPhotoIndex(index)
   }
 
-  const dateStamp = timestamp && (
-    <time dateTime={timestamp}>{dateLabel(timestamp)}{clock && <span className="note-clock">{clock}</span>}</time>
-  )
-
   return (
     <div className="notes-reading">
       <Header navigation />
-      <main className="note-page" id="main" tabIndex={-1}>
+      <main className="note-page" id="main" tabIndex={-1} data-arrival={arrival}>
         <PhotoGallery as="article" className="note-content" photos={photos} lightboxVariant="article"
           onClosePhoto={selectLightboxPhoto}>
-          <header className="note-detail-front">
-            <NoteReturn onClick={onReturn} />
-            {note.title ? (
-              <>
-                <div className="note-detail-meta">{dateStamp}{place && <span>{place}</span>}</div>
-                <h1 ref={titleRef} className="note-detail-title" tabIndex={-1}
-                  data-long={isLongTitle(note.title) || undefined}>{note.title}</h1>
-              </>
-            ) : (
-              <div className="note-detail-meta">
-                <h1 ref={titleRef} className="note-detail-date" tabIndex={-1}>{dateStamp || '随记'}</h1>
-                {place && <span>{place}</span>}
-              </div>
-            )}
-          </header>
+          <NoteFront note={note} back={back} titleRef={titleRef} />
 
           <div className="note-detail-body" ref={contentRef}>
             {note.rendered_html ? <div className="markdown-content note-copy">{content}</div> : (
@@ -80,7 +116,7 @@ function NoteContent({ note, onReturn, contentRef, titleRef }) {
           </div>
           <TaxonomyStrip tags={note.tags} className="note-taxonomy" label="本条随记的标签" />
         </PhotoGallery>
-        <NoteColophon><NoteReturn onClick={onReturn} /></NoteColophon>
+        <NoteColophon><NoteReturn back={back} /></NoteColophon>
       </main>
     </div>
   )
@@ -89,22 +125,27 @@ function NoteContent({ note, onReturn, contentRef, titleRef }) {
 export default function NotePage() {
   const { id } = useParams()
   const { hash, key } = useLocation()
-  const returnToNotes = useReadingListReturn('/notes')
+  const back = useReadingReturn('/notes', '随记')
   const contentRef = useRef(null)
   const titleRef = useRef(null)
   const validId = /^\d+$/.test(id) && Number.isSafeInteger(Number(id)) && Number(id) > 0
-  const { note, error, loading, retry } = useNote(validId ? id : null)
+  const { note, error, loading, retry, preview } = useNote(validId ? id : null)
   const missing = !validId || error?.status === 404
   const rememberRetryFocus = useFocusAfterPending(loading, titleRef)
+  // 等过的随记，正文到了要显影；卷首先排出来的，卷首不再动（D-117）。
+  const [waited, setWaited] = useState(null)
+  if (loading && waited?.id !== id) setWaited({ id, preview: Boolean(preview) })
+  else if (!loading && waited && waited.id !== id) setWaited(null)
 
   function retryNote(event) {
     rememberRetryFocus(event)
     retry()
   }
 
+  const shownTitle = note?.title || preview?.title
   useEffect(() => {
-    document.title = `${missing ? '页面不存在' : note?.title || '随记'} · 映墨`
-  }, [missing, note])
+    document.title = `${missing ? '页面不存在' : shownTitle || '随记'} · 映墨`
+  }, [missing, shownTitle])
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [id])
@@ -113,22 +154,20 @@ export default function NotePage() {
   }, [hash, key, note])
 
   if (note) {
-    return <NoteContent key={note.id} note={note} onReturn={returnToNotes} contentRef={contentRef} titleRef={titleRef} />
+    const arrival = waited?.id === id ? (waited.preview ? 'front' : 'all') : undefined
+    return <NoteContent key={note.id} note={note} back={back} contentRef={contentRef} titleRef={titleRef} arrival={arrival} />
   }
+  if (loading) return <NoteWaiting key={id} preview={preview} back={back} />
   return (
     <div className="notes-reading">
       <Header navigation />
       <main className="note-page" id="main" tabIndex={-1}>
         <div className="note-content">
-          {loading ? (
-            <p className="notes-loading" role="status">正在加载…</p>
-          ) : (
-            <NoteFolioState kind={missing ? 'missing' : 'error'} heading="h1" onRetry={missing ? undefined : retryNote}>
-              <NoteReturn onClick={returnToNotes} />
-            </NoteFolioState>
-          )}
+          <NoteFolioState kind={missing ? 'missing' : 'error'} heading="h1" onRetry={missing ? undefined : retryNote}>
+            <NoteReturn back={back} />
+          </NoteFolioState>
         </div>
-        <NoteColophon><NoteReturn onClick={returnToNotes} /></NoteColophon>
+        <NoteColophon><NoteReturn back={back} /></NoteColophon>
       </main>
     </div>
   )

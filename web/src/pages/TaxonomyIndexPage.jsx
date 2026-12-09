@@ -2,7 +2,7 @@ import '@fontsource/noto-serif-sc/300.css'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
-import { restoreReadingPosition, saveReadingPosition, useFocusAfterPending } from '../app/readingPosition.js'
+import { readingListLinkState, restoreReadingPosition, saveReadingPosition, scrollToTop, useFocusAfterPending } from '../app/readingPosition.js'
 import { isLongTitle } from '../data/postsStream.js'
 import { categoryNameIsLong, formatTocDate } from '../data/taxonomy.js'
 import { useImage } from '../data/useImage.js'
@@ -10,9 +10,10 @@ import { useTaxonomyIndex } from '../data/useTaxonomy.js'
 import { publicImagePath } from '../media/PublicImage.jsx'
 import { BrowseIndexTabs } from '../ui/BrowseIndexTabs.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
+import { useArrival } from '../ui/useArrival.js'
 import '../styles/categories.css'
 
-function ChapterPhoto({ post, onOpen }) {
+function ChapterPhoto({ post, onOpen, linkState }) {
   const { photo } = post
   const path = photo.thumbnail_path || publicImagePath(photo)
   const image = useImage(path)
@@ -24,7 +25,7 @@ function ChapterPhoto({ post, onOpen }) {
   const title = post.title || '没有标题的文章'
   return (
     <figure className="category-index-plate" data-ready={ready || undefined}>
-      <Link to={post.url} aria-label={`阅读《${title}》`} data-category-entry={`post-${post.id}`} onClick={onOpen}>
+      <Link to={post.url} state={linkState} aria-label={`阅读《${title}》`} data-category-entry={`post-${post.id}`} onClick={onOpen}>
         <img
           src={url}
           alt={photo.alt_text || ''}
@@ -40,7 +41,7 @@ function ChapterPhoto({ post, onOpen }) {
   )
 }
 
-function CategoryChapter({ category, index, onOpen }) {
+function CategoryChapter({ category, index, onOpen, linkState }) {
   const path = `/categories/${encodeURIComponent(category.slug)}`
   const count = Number(category.visible_post_count) || 0
   const recent = category.recent_posts ?? []
@@ -53,7 +54,7 @@ function CategoryChapter({ category, index, onOpen }) {
       <section className="category-index-chapter-copy" aria-labelledby={titleId}>
         <header className="category-index-chapter-head">
           <h2 id={titleId} className="category-index-name" data-long={categoryNameIsLong(category.name) || undefined}>
-            <Link to={path} data-category-entry={`category-${category.id}`} onClick={onOpen}>{category.name}</Link>
+            <Link to={path} state={linkState} data-category-entry={`category-${category.id}`} onClick={onOpen}>{category.name}</Link>
           </h2>
           <span className="category-index-count">{count} 篇</span>
         </header>
@@ -65,7 +66,7 @@ function CategoryChapter({ category, index, onOpen }) {
               const date = formatTocDate(post.published_at)
               return (
                 <li key={post.id}>
-                  <Link className="category-index-article" to={post.url} data-category-entry={`post-${post.id}`} onClick={onOpen}>
+                  <Link className="category-index-article" to={post.url} state={linkState} data-category-entry={`post-${post.id}`} onClick={onOpen}>
                     <span className="category-index-article-title" data-long={isLongTitle(title) || undefined}>{title}</span>
                     {date && <time className="category-index-date" dateTime={post.published_at}>{date}</time>}
                   </Link>
@@ -75,13 +76,13 @@ function CategoryChapter({ category, index, onOpen }) {
           </ul>
         )}
         {count > recent.length && (
-          <Link className="category-index-all" to={path} data-category-entry={`all-${category.id}`} onClick={onOpen}
+          <Link className="category-index-all" to={path} state={linkState} data-category-entry={`all-${category.id}`} onClick={onOpen}
             aria-label={`查看${category.name}的全部 ${count} 篇文章`}>
             全部 {count} 篇 <span aria-hidden="true">→</span>
           </Link>
         )}
       </section>
-      {photoPost && <ChapterPhoto key={photoPost.photo.public_id} post={photoPost} onOpen={onOpen} />}
+      {photoPost && <ChapterPhoto key={photoPost.photo.public_id} post={photoPost} onOpen={onOpen} linkState={linkState} />}
     </li>
   )
 }
@@ -99,12 +100,31 @@ function CategoryIndexState({ error, onRetry }) {
   )
 }
 
+// 分类在路上（D-117）：排出两章的序号、章名和最近几篇的位置。
+function CategoryIndexSkeleton() {
+  return (
+    <div className="wait-skel category-index-chapters category-skel" aria-hidden="true">
+      {[0, 1].map((chapter) => (
+        <div key={chapter} className="category-index-chapter">
+          <i className="category-skel-number" />
+          <div className="category-index-chapter-copy">
+            <div className="category-index-name"><i /></div>
+            <div className="category-index-articles"><i /><i /><i /></div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function CategoryIndexPage() {
   const titleRef = useRef(null)
   const listRef = useRef(null)
   const pendingReturn = useRef(window.history.state?.yingmoCategories)
   const { items, loading, error, retry } = useTaxonomyIndex('categories')
+  const arrived = useArrival(loading)
   const rememberRetry = useFocusAfterPending(loading, titleRef)
+  const linkState = readingListLinkState('/categories')
 
   useLayoutEffect(() => {
     if (!pendingReturn.current) window.scrollTo({ top: 0, behavior: 'instant' })
@@ -133,19 +153,20 @@ export default function CategoryIndexPage() {
   }
 
   function backToTop() {
-    titleRef.current?.focus({ preventScroll: true })
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    scrollToTop(titleRef.current)
   }
 
   return (
     <div className="categories-reading">
       <Header navigation />
-      <main className="category-index" id="main" tabIndex={-1}>
+      <main className="category-index" id="main" tabIndex={-1} aria-busy={loading || undefined}
+        data-arrival={arrived || undefined}>
         <header className="category-index-masthead">
           <h1 ref={titleRef} tabIndex={-1}>分类</h1>
           <BrowseIndexTabs active="categories" className="category-index-tabs" />
         </header>
-        {loading && <p className="category-index-loading" role="status">正在加载…</p>}
+        {loading && <p className="ps-sr-only" role="status">正在加载分类…</p>}
+        {loading && <CategoryIndexSkeleton />}
         {!loading && (error || !items.length) && (
           <CategoryIndexState error={error} onRetry={retryIndex} />
         )}
@@ -153,7 +174,7 @@ export default function CategoryIndexPage() {
           <>
             <ol className="category-index-chapters" ref={listRef} role="list" aria-label="分类目录">
               {items.map((category, index) => (
-                <CategoryChapter key={category.id} category={category} index={index} onOpen={rememberEntry} />
+                <CategoryChapter key={category.id} category={category} index={index} onOpen={rememberEntry} linkState={linkState} />
               ))}
             </ol>
             <footer className="category-index-footer">

@@ -235,7 +235,6 @@
   text-underline-offset: .32em;
 }
 
-.notes-loading { color: var(--mono-muted); font-size: .94rem; }
 
 .note-folio-state {
   display: grid;
@@ -519,4 +518,47 @@
 @media (prefers-reduced-motion: reduce) {
   .note-print img[data-ready="true"], .note-photo-neighbor { transition: none; }
   .note-spread-photo:hover .note-print img { transform: none; }
+}
+
+/* ---------- 正文在路上（D-117）：骨架基础样式见 components.css ---------- */
+/* 日期行是 flex 容器，色块不撑行高；补足一行，标题的色块才落在标题的位置上。 */
+.note-skel .note-detail-meta { min-block-size: 1.65em; align-items: center; }
+.note-skel .note-detail-meta i { inline-size: 9em; block-size: .9em; }
+.note-skel .note-detail-title i { display: inline-block; inline-size: min(62%, 9em); block-size: .66em; vertical-align: middle; background: var(--mono-hairline-strong); }
+.note-skel-lines { padding-block-start: .64em; }
+.note-skel-lines i { block-size: .68em; margin-block: 0 1.27em; }
+.note-skel-lines i:nth-child(2) { inline-size: 94%; }
+.note-skel-lines i:nth-child(3) { inline-size: 86%; }
+.note-skel-lines i:nth-child(4) { inline-size: 42%; }
+.note-skel-photo {
+  inline-size: min(100%, 31rem);
+  aspect-ratio: 4 / 3;
+  margin: clamp(29px, 6vw, 63px) auto 0;
+}
+/* 正文到了：等过的部分显影；先排出的卷首不再动。 */
+.note-page[data-arrival] :is(.note-detail-body, .note-taxonomy, .note-colophon),
+.note-page[data-arrival="all"] .note-detail-front {
+  animation: wait-develop .42s var(--mono-ease-lens) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-page[data-arrival] :is(.note-detail-body, .note-taxonomy, .note-colophon),
+  .note-page[data-arrival="all"] .note-detail-front { animation: none; }
+}
+
+/* 随记列表在路上（D-117） */
+.notes-skel .note-day-date { display: grid; justify-items: start; gap: 11px; }
+.wait-skel .notes-skel-number { inline-size: 1.25em; block-size: .7em; font-size: clamp(3.2rem, 5.4vw, 4.75rem); background: var(--mono-hairline-strong); }
+.notes-skel-detail { inline-size: 6.5em; block-size: .9em; }
+.notes-skel-entry { padding-block-start: .4em; font-size: 1.02rem; }
+.notes-skel-entry i { block-size: .7em; margin-block-end: 1.15em; }
+.notes-skel-entry i:first-child { inline-size: min(42%, 12em); background: var(--mono-hairline-strong); }
+.notes-skel-entry i:nth-child(2) { inline-size: 88%; }
+.notes-skel-entry i:nth-child(3) { inline-size: 64%; }
+.notes-skel-caption { font-size: clamp(1.06rem, 1.6vw, 1.18rem); }
+.notes-skel-caption i:first-child { inline-size: min(78%, 11em); block-size: 1.3em; margin-block-end: 1.4em; }
+.notes-skel-caption i:nth-child(4) { inline-size: 40%; }
+.notes-skel-print { inline-size: min(100%, 20.5rem); aspect-ratio: 3 / 4; }
+.notes-spreads[data-arrival] > :is(.note-day, .note-folio-state) { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .notes-spreads[data-arrival] > :is(.note-day, .note-folio-state) { animation: none; }
 }

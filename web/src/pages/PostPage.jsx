@@ -1,14 +1,15 @@
 import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
-import { useReadingListReturn, visitReadingAnchor } from '../app/readingPosition.js'
+import { scrollToTop, useReadingReturn, visitReadingAnchor } from '../app/readingPosition.js'
 import { Header } from '../app/Shell.jsx'
-import { ArticlePhotoCaption, renderMarkdown } from '../content/MarkdownContent.jsx'
+import { ArticlePhotoCaption, isPhotograph, renderMarkdown } from '../content/MarkdownContent.jsx'
 import { chineseMonthDayLabel } from '../data/feedFormat.js'
 import { usePost } from '../data/usePost.js'
 import { useReadingSettings } from '../data/useReadingSettings.js'
 import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
+import { PublicImage } from '../media/PublicImage.jsx'
 import { ArticleContents, ArticleReadingSettings, isWideReadingLayout, useWideReadingLayout } from '../ui/ArticleTools.jsx'
 import { ContinuationLater, ContinuationSource } from '../ui/ContinuationViews.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
@@ -34,10 +35,10 @@ function keepAnchorInView(article, anchor) {
   return stop
 }
 
-function ArticleBack({ onReturn }) {
+function ArticleBack({ back }) {
   return (
-    <Link className="article-back" to="/posts" onClick={onReturn}>
-      <span aria-hidden="true">←</span><span>返回文章</span>
+    <Link className="article-back" to={back.to} onClick={back.onClick}>
+      <span aria-hidden="true">←</span><span>{back.label}</span>
     </Link>
   )
 }
@@ -49,9 +50,106 @@ function OpeningImage({ cover, plate, total }) {
       data-photo={Boolean(plate) || undefined}
       data-portrait={cover.height > cover.width || undefined}
     >
-      <GalleryPhoto media={cover} eager />
+      <GalleryPhoto media={cover} eager progressive />
       <ArticlePhotoCaption media={cover} plate={plate} total={total} />
     </figure>
+  )
+}
+
+function ArticleMeta({ post }) {
+  const { published_at: publishedAt, reading_minutes: minutes } = post
+  const place = post.show_location ? [post.location, post.mood].filter(Boolean).join(' · ') : ''
+  return (
+    <p className="article-meta">
+      {post.category?.slug && post.category?.name && (
+        <>
+          <Link to={`/categories/${encodeURIComponent(post.category.slug)}`}>{post.category.name}</Link>
+          <span aria-hidden="true">·</span>
+        </>
+      )}
+      <time dateTime={publishedAt}>{chineseMonthDayLabel(publishedAt)}</time>
+      <span aria-hidden="true">·</span>
+      <span className="article-reading-time">
+        {minutes > 0 ? <>约 <span>{minutes}</span> 分钟阅读</> : '少于 1 分钟阅读'}
+      </span>
+      {place && <span aria-hidden="true">·</span>}
+      {place && <span>{place}</span>}
+    </p>
+  )
+}
+
+const SKELETON_LINES = [100, 94, 97, 90, 56, 0, 100, 92, 61]
+
+function SkeletonLines() {
+  return (
+    <div className="article-skel-lines" aria-hidden="true">
+      {SKELETON_LINES.map((width, index) => (width
+        ? <i key={index} style={{ inlineSize: `${width}%` }} />
+        : <span key={index} className="article-skel-gap" />))}
+    </div>
+  )
+}
+
+// 正文在路上（D-117）：从列表点进来时，用列表里那一篇先排出卷首，篇名停在最终的位置；
+// 列表里没有这一篇时，0.18 秒后浮出骨架。返回链接不依赖文章内容，立即排出。
+function ArticleWaiting({ preview, back }) {
+  const settings = useReadingSettings()
+  const wide = useWideReadingLayout()
+  const summary = typeof preview?.summary === 'string' ? preview.summary.trim() : ''
+  const cover = preview?.cover_media
+  return (
+    <div className="article-reading">
+      <Header navigation />
+      <main className="article-shell" id="main" tabIndex={-1} aria-busy="true" data-waiting={preview ? 'preview' : 'skeleton'}>
+        <p className="ps-sr-only" role="status">正在加载文章…</p>
+        <div className="article-page">
+          <div className="article-stage">
+            {wide && <aside className="article-left-rail" aria-label="文章导览"><ArticleBack back={back} /></aside>}
+            <div className="article-column" data-font={settings.font} data-size={settings.size}>
+              {preview ? (
+                <>
+                  <header className="article-front">
+                    {!wide && <ArticleBack back={back} />}
+                    <ArticleMeta post={preview} />
+                    <ArticleTitle title={preview.title || '没有标题的文章'} />
+                    {summary && <p className="article-lead">{summary}</p>}
+                  </header>
+                  <div className="article-flow">
+                    {cover && (
+                      <figure
+                        className="article-cover article-cover-early"
+                        data-photo={isPhotograph(cover) || undefined}
+                        data-portrait={cover.height > cover.width || undefined}
+                      >
+                        <PublicImage media={cover} thumbnailOnly />
+                      </figure>
+                    )}
+                    <div className="wait-skel article-skel"><SkeletonLines /></div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <header className="article-front">
+                    {!wide && <ArticleBack back={back} />}
+                    <div className="wait-skel article-skel" aria-hidden="true">
+                      <div className="article-meta"><i className="article-skel-meta" /></div>
+                      <div className="article-title"><i className="article-skel-title" /></div>
+                      <div className="article-lead"><i className="article-skel-lead" /></div>
+                    </div>
+                  </header>
+                  <div className="article-flow">
+                    <div className="wait-skel article-skel" aria-hidden="true">
+                      <i className="article-skel-plate" />
+                      <SkeletonLines />
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
   )
 }
 
@@ -83,25 +181,28 @@ function ArticleNeighbor({ post, next }) {
 }
 
 function ArticleColophon() {
-  const { pathname, search, state } = useLocation()
+  function backToTop() {
+    scrollToTop(document.getElementById(FRONT_ID))
+  }
+
   return (
     <div className="article-colophon">
       <span>© {new Date().getFullYear()} 映墨</span>
       <div>
-        <Link to={{ pathname, search, hash: `#${encodeURIComponent(FRONT_ID)}` }} state={state}>
+        <button type="button" className="article-top-btn" onClick={backToTop}>
           <span aria-hidden="true">↑</span> 回到顶部
-        </Link>
+        </button>
         <FolioMark />
       </div>
     </div>
   )
 }
 
-function Article({ post, title, articleRef, onReturn }) {
+function Article({ post, title, articleRef, back, arrival }) {
   const textRef = useRef(null)
   const settings = useReadingSettings()
   const wide = useWideReadingLayout()
-  const { published_at: publishedAt, reading_minutes: minutes, cover_media: cover } = post
+  const { cover_media: cover } = post
   const summary = typeof post.summary === 'string' ? post.summary.trim() : ''
   const { content, lead, photos, coverPlate, plateCount, photoStops } = useMemo(
     () => renderMarkdown({
@@ -110,7 +211,6 @@ function Article({ post, title, articleRef, onReturn }) {
     }),
     [post.rendered_html, post.bound_media, title, cover, summary],
   )
-  const place = post.show_location ? [post.location, post.mood].filter(Boolean).join(' · ') : ''
   const hasBodyContent = post.rendered_html !== undefined
     ? (Array.isArray(content)
       ? content.some((node) => node !== null && node !== false && node !== undefined && (typeof node !== 'string' || node.trim() !== ''))
@@ -122,7 +222,7 @@ function Article({ post, title, articleRef, onReturn }) {
   return (
     <div className="article-reading">
       <Header navigation><ArticleReadingSettings {...settings} articleRef={articleRef} /></Header>
-      <main className="article-shell" id="main" tabIndex={-1}>
+      <main className="article-shell" id="main" tabIndex={-1} data-arrival={arrival}>
         <PhotoGallery as="article" className="article-page" photos={photos} lightboxVariant="article">
           <div className="article-stage">
             <ArticleContents
@@ -133,26 +233,12 @@ function Article({ post, title, articleRef, onReturn }) {
               articleRef={articleRef}
               textRef={textRef}
               photoStops={photoStops}
-              backLink={<ArticleBack onReturn={onReturn} />}
+              backLink={<ArticleBack back={back} />}
             />
             <div className="article-column" ref={articleRef} data-font={settings.font} data-size={settings.size}>
               <header className="article-front" id={FRONT_ID} tabIndex={-1}>
-                {!wide && <ArticleBack onReturn={onReturn} />}
-                <p className="article-meta">
-                  {post.category?.slug && post.category?.name && (
-                    <>
-                      <Link to={`/categories/${encodeURIComponent(post.category.slug)}`}>{post.category.name}</Link>
-                      <span aria-hidden="true">·</span>
-                    </>
-                  )}
-                  <time dateTime={publishedAt}>{chineseMonthDayLabel(publishedAt)}</time>
-                  <span aria-hidden="true">·</span>
-                  <span className="article-reading-time">
-                    {minutes > 0 ? <>约 <span>{minutes}</span> 分钟阅读</> : '少于 1 分钟阅读'}
-                  </span>
-                  {place && <span aria-hidden="true">·</span>}
-                  {place && <span>{place}</span>}
-                </p>
+                {!wide && <ArticleBack back={back} />}
+                <ArticleMeta post={post} />
 
                 <ArticleTitle title={title} />
                 {summary ? <p className="article-lead">{summary}</p> : lead && <div className="article-lead">{lead}</div>}
@@ -202,25 +288,23 @@ function Article({ post, title, articleRef, onReturn }) {
   )
 }
 
-function ArticleStatus({ missing, loading, error, retry, onReturn }) {
+function ArticleStatus({ missing, error, retry, back }) {
   return (
     <div className="article-reading">
       <Header navigation />
       <main className="article-shell article-status" id="main" tabIndex={-1}>
-        {loading ? <p role="status">正在加载…</p> : (
-          <div className="article-status-copy">
-            {missing && <p className="article-status-code">404</p>}
-            <h1>{missing ? '没有找到这篇文章' : '文章没加载出来'}</h1>
-            <p role={missing ? undefined : 'alert'}>
-              {missing ? '可能地址写错了，或者这篇还没公开。' : (error?.message || '网络好像断了，稍后再试。')}
-            </p>
-            <div className="article-status-actions">
-              {!missing && <button type="button" onClick={retry}>重试加载</button>}
-              <ArticleBack onReturn={onReturn} />
-            </div>
-            <FolioMark />
+        <div className="article-status-copy">
+          {missing && <p className="article-status-code">404</p>}
+          <h1>{missing ? '没有找到这篇文章' : '文章没加载出来'}</h1>
+          <p role={missing ? undefined : 'alert'}>
+            {missing ? '可能地址写错了，或者这篇还没公开。' : (error?.message || '网络好像断了，稍后再试。')}
+          </p>
+          <div className="article-status-actions">
+            {!missing && <button type="button" onClick={retry}>重试加载</button>}
+            <ArticleBack back={back} />
           </div>
-        )}
+          <FolioMark />
+        </div>
       </main>
     </div>
   )
@@ -229,16 +313,21 @@ function ArticleStatus({ missing, loading, error, retry, onReturn }) {
 export default function PostPage() {
   const { slug } = useParams()
   const { search, hash, key, state } = useLocation()
-  const returnToPosts = useReadingListReturn('/posts')
-  const { post, error, loading, retry } = usePost(slug)
+  const back = useReadingReturn('/posts', '文章')
+  const { post, error, loading, retry, preview } = usePost(slug)
   const articleRef = useRef(null)
   const previousLocation = useRef(null)
   const title = post ? post.title || '没有标题的文章' : ''
   const missing = error?.status === 404
+  const shownTitle = title || (preview ? preview.title || '没有标题的文章' : '')
+  // 记下这一篇是不是等过：等过的，正文到了要显影；卷首先排出来的，卷首不再动（D-117）。
+  const [waited, setWaited] = useState(null)
+  if (loading && waited?.slug !== slug) setWaited({ slug, preview: Boolean(preview) })
+  else if (!loading && waited && waited.slug !== slug && waited.slug !== post?.slug) setWaited(null)
 
   useEffect(() => {
-    document.title = `${missing ? '页面不存在' : (title || '文章')} · 映墨`
-  }, [missing, title])
+    document.title = `${missing ? '页面不存在' : (shownTitle || '文章')} · 映墨`
+  }, [missing, shownTitle])
 
   useLayoutEffect(() => {
     const previous = previousLocation.current
@@ -261,6 +350,10 @@ export default function PostPage() {
   }, [slug, hash, key, post])
 
   if (post && post.slug !== slug) return <Navigate to={{ pathname: post.url, search, hash }} state={state} replace />
-  if (post) return <Article key={post.slug} post={post} title={title} articleRef={articleRef} onReturn={returnToPosts} />
-  return <ArticleStatus missing={missing} loading={loading} error={error} retry={retry} onReturn={returnToPosts} />
+  if (post) {
+    const arrival = waited && (waited.slug === slug || waited.slug === post.slug) ? (waited.preview ? 'front' : 'all') : undefined
+    return <Article key={post.slug} post={post} title={title} articleRef={articleRef} back={back} arrival={arrival} />
+  }
+  if (loading) return <ArticleWaiting key={slug} preview={preview} back={back} />
+  return <ArticleStatus missing={missing} error={error} retry={retry} back={back} />
 }

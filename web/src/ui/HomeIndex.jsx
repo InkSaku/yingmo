@@ -13,7 +13,7 @@ const PLATES = {
   archive: { src: archivePlate, caption: '雨前' },
 }
 
-export function HomeIndex({ rows, busy }) {
+export function HomeIndex({ rows, busy, onOpen }) {
   const [active, setActive] = useState(rows[0].key)
 
   return (
@@ -42,7 +42,13 @@ export function HomeIndex({ rows, busy }) {
           <ol className="home-index-list" aria-busy={busy || undefined}>
             {rows.map((row, index) => (
               <li key={row.key}>
-                <Link to={row.to} onPointerEnter={() => setActive(row.key)} onFocus={() => setActive(row.key)}>
+                <Link
+                  to={row.to}
+                  data-home-entry={`index-${row.key}`}
+                  onClick={onOpen}
+                  onPointerEnter={() => setActive(row.key)}
+                  onFocus={() => setActive(row.key)}
+                >
                   <span className="home-index-no" aria-hidden="true">
                     {String(index + 1).padStart(2, '0')}<span className="home-index-slash">/</span>
                   </span>

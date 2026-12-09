@@ -3,7 +3,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState 
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { MAX_SEARCH_LENGTH } from '../api/search.js'
 import { Header } from '../app/Shell.jsx'
-import { restoreReadingPosition, saveReadingPosition, useFocusAfterPending } from '../app/readingPosition.js'
+import { readingListLinkState, restoreReadingPosition, saveReadingPosition, scrollToTop, useFocusAfterPending } from '../app/readingPosition.js'
 import { chineseMonthDayLabel, postTime } from '../data/feedFormat.js'
 import { parsePositiveInt } from '../data/useArchive.js'
 import { searchQueryLength, useSearchResults, useSearchSuggestions } from '../data/useSearch.js'
@@ -116,7 +116,7 @@ function SearchLensIcon() {
   )
 }
 
-function SearchResultRow({ entry, indexNumber, query, onOpen }) {
+function SearchResultRow({ entry, indexNumber, query, onOpen, linkState }) {
   const time = postTime(entry)
   const isNote = entry.post_type === 'note'
   const titleInfo = entryDisplayTitle(entry, time)
@@ -131,6 +131,7 @@ function SearchResultRow({ entry, indexNumber, query, onOpen }) {
     <Link
       className="search-row"
       to={entry.url}
+      state={linkState}
       aria-label={`${isNote ? '随记' : '文章'} ${titleInfo.text} · ${dateText}`}
       data-entry-id={entry.id}
       data-kind={entry.post_type}
@@ -376,6 +377,7 @@ export default function SearchPage() {
 
   const [savedPosition] = useState(() => window.history.state?.yingmoSearch)
   const pendingReturn = useRef(savedPosition?.search === search ? savedPosition : null)
+  const linkState = readingListLinkState('/search', search)
 
   const results = useSearchResults({
     q: parsed.q,
@@ -525,8 +527,7 @@ export default function SearchPage() {
   }
 
   function backToTop() {
-    titleRef.current?.focus({ preventScroll: true })
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    scrollToTop(titleRef.current)
   }
 
   const outOfRangePage = parsed.valid && Boolean(parsed.q) && !loading && !error && parsed.page > Math.max(1, pagination.total_pages)
@@ -846,6 +847,7 @@ export default function SearchPage() {
                           indexNumber={pageOffset + idx + 1}
                           query={parsed.q}
                           onOpen={rememberEntry}
+                          linkState={linkState}
                         />
                       </li>
                     ))}

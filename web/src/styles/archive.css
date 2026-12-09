@@ -1073,8 +1073,16 @@
 }
 
 .archive-back-top {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--arch-muted);
+  font: inherit;
   text-decoration: none;
+  cursor: pointer;
   transition: color .18s ease;
 }
 
@@ -1181,4 +1189,10 @@
     filter: none !important;
     transform: none !important;
   }
+}
+
+/* 归档到了（D-117）：等过骨架的目录显影，骨架样式不变。 */
+.archive-toc-body[data-arrival] > :not(.archive-skeleton) { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .archive-toc-body[data-arrival] > :not(.archive-skeleton) { animation: none; }
 }

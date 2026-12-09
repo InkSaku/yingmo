@@ -163,12 +163,11 @@
   overflow-wrap: anywhere;
 }
 
-.category-index-loading, .category-index-state {
+.category-index-state {
   margin-block-start: clamp(54px, 6.15vw, 90px);
   margin-inline-start: calc(var(--category-number-width) + 16px);
 }
 
-.category-index-loading { color: var(--mono-muted); font-size: .9rem; }
 .category-index-state { display: grid; justify-items: start; gap: 18px; }
 
 .category-index-state-number {
@@ -250,7 +249,7 @@
 
   .category-index-plate img { object-position: left bottom; }
   .category-index-plate figcaption { text-align: start; }
-  .category-index-loading, .category-index-state { margin-inline-start: calc(var(--category-number-width) + 9px); }
+  .category-index-state { margin-inline-start: calc(var(--category-number-width) + 9px); }
 }
 
 @media (max-width: 520px) {
@@ -261,4 +260,19 @@
   .category-index-description { margin-block-start: 5px; }
   .category-index-articles { margin-block-start: 13px; }
   .category-index-article { column-gap: 12px; }
+}
+
+/* ---------- 分类在路上（D-117）：骨架基础样式见 components.css ---------- */
+.category-skel .category-index-chapter + .category-index-chapter { margin-block-start: clamp(50px, 5.55vw, 80px); }
+.category-skel-number { inline-size: 1.3em; block-size: .75em; margin-block-start: .4em; font-size: clamp(1.5rem, 2.35vw, 2.1rem); }
+.category-skel .category-index-name i { display: inline-block; inline-size: 5.5em; block-size: .7em; vertical-align: middle; background: var(--mono-hairline-strong); }
+.category-skel .category-index-articles i { block-size: .9rem; margin-block: 14px 27px; }
+.category-skel .category-index-articles i:nth-child(1) { inline-size: 72%; }
+.category-skel .category-index-articles i:nth-child(2) { inline-size: 58%; }
+.category-skel .category-index-articles i:nth-child(3) { inline-size: 66%; }
+.category-index[data-arrival] > :is(.category-index-chapters, .category-index-footer, .category-index-state) {
+  animation: wait-develop .42s var(--mono-ease-lens) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .category-index[data-arrival] > :is(.category-index-chapters, .category-index-footer, .category-index-state) { animation: none; }
 }

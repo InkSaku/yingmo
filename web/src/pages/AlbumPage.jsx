@@ -1,7 +1,7 @@
 import '@fontsource/noto-serif-sc/300.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
+import { readingListLinkState, restoreReadingPosition, saveReadingPosition, scrollToTop } from '../app/readingPosition.js'
 import { Header } from '../app/Shell.jsx'
 import { groupAlbumByMonth } from '../data/albumLayout.js'
 import { useAlbum } from '../data/useAlbum.js'
@@ -11,6 +11,7 @@ import { AlbumCleanWall } from '../ui/AlbumCleanWall.jsx'
 import { AlbumFocusCard } from '../ui/AlbumFocusCard.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
 import { PaginationButton } from '../ui/PaginationButton.jsx'
+import { useArrival } from '../ui/useArrival.js'
 import '../styles/album.css'
 
 const VIEW_STORAGE_KEY = 'yingmo-album-view'
@@ -25,8 +26,38 @@ function readInitialView(savedView) {
   return 'arc'
 }
 
+// 照片在路上（D-117）：照着当前的浏览方式，排出三张相纸或两行印样的位置。
+const ALBUM_SKEL_ROWS = [[1.5, .75, 1.33], [1, 1.5, .8]]
+
+function AlbumSkeleton({ view }) {
+  return (
+    <>
+      <p className="ps-sr-only" role="status">正在加载照片…</p>
+      {view === 'grid' ? (
+        <div className="wait-skel album-wall album-wrap album-skel" aria-hidden="true">
+          <i className="album-skel-month" />
+          {ALBUM_SKEL_ROWS.map((row, index) => (
+            <div key={index} className="album-skel-row">
+              {row.map((grow, tile) => <i key={tile} style={{ flexGrow: grow }} />)}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="wait-skel album-turning album-skel" aria-hidden="true">
+          <div className="album-wheel">
+            {[-1, 1, 0].map((offset) => (
+              <i key={offset} className="album-print album-skel-print" data-slot={offset ? 'side' : 'center'}
+                style={{ '--album-ratio': 3 / 2, '--album-offset': offset, '--album-distance': Math.abs(offset) }} />
+            ))}
+          </div>
+          <div className="album-wheel-caption"><i className="album-skel-caption" /></div>
+        </div>
+      )}
+    </>
+  )
+}
+
 function AlbumState({ error, loading, onRetry }) {
-  if (loading && !error) return <p className="album-state album-wrap album-loading" role="status">正在加载照片…</p>
   return (
     <section className="album-state album-wrap">
       <div role={error ? 'alert' : undefined}>
@@ -54,12 +85,15 @@ export default function AlbumPage() {
   const [focusOpen, setFocusOpen] = useState(false)
   const page = useAlbum(returnPosition?.count)
   const { items, error, loading, hasMore, loadNextPage } = page
+  const waiting = loading && !error && items.length === 0
+  const arrived = useArrival(waiting)
 
   const returnIndex = returnPosition ? items.findIndex((item) => String(item.id) === String(returnPosition.photoId)) : -1
   const activeIndex = Math.max(0, Math.min(selected ?? returnIndex, items.length - 1))
   const loop = !hasMore && items.length >= 5
   const photos = useMemo(() => items.map((media) => ({ media, post: media.post })), [items])
   const months = useMemo(() => groupAlbumByMonth(items), [items])
+  const sourceLinkState = readingListLinkState('/album')
 
   useLayoutEffect(() => {
     if (!returnPosition) window.scrollTo({ top: 0, behavior: 'instant' })
@@ -115,6 +149,11 @@ export default function AlbumPage() {
     })
   }
 
+  const syncLightboxPhoto = useCallback((photoId) => {
+    const index = items.findIndex((item) => String(item.id) === String(photoId))
+    if (index >= 0) setSelected(index)
+  }, [items])
+
   const rememberPhoto = useCallback((event, photoId) => {
     const index = items.findIndex((item) => item.id === photoId)
     const anchor = main.current?.querySelector('[data-index="' + index + '"]')
@@ -132,7 +171,8 @@ export default function AlbumPage() {
   return (
     <div className="album-shell">
       <Header navigation />
-      <main ref={main} className="album-page" id="main" tabIndex={-1}>
+      <main ref={main} className="album-page" id="main" tabIndex={-1} aria-busy={waiting || undefined}
+        data-arrival={arrived || undefined}>
         <header className="album-head album-wrap">
           <h1 ref={title} tabIndex={-1} className="album-title">
             相册
@@ -155,7 +195,13 @@ export default function AlbumPage() {
         <div className="album-content">
           {items.length > 0 ? (
             <>
-              <PhotoGallery photos={photos} onOpenSource={rememberPhoto} lightboxVariant="album">
+              <PhotoGallery
+                photos={photos}
+                onOpenSource={rememberPhoto}
+                onClosePhoto={syncLightboxPhoto}
+                sourceLinkState={sourceLinkState}
+                lightboxVariant="album"
+              >
                 {view === 'arc' ? (
                   <AlbumArcStage
                     items={items}
@@ -174,6 +220,7 @@ export default function AlbumPage() {
                     onIndexChange={setSelected}
                     onClosed={closePhoto}
                     onOpenSource={rememberPhoto}
+                    sourceLinkState={sourceLinkState}
                   />
                 )}
               </PhotoGallery>
@@ -190,14 +237,14 @@ export default function AlbumPage() {
                 />
               )}
             </>
-          ) : <AlbumState error={error} loading={loading} onRetry={retryAlbum} />}
+          ) : waiting ? <AlbumSkeleton view={view} /> : <AlbumState error={error} loading={loading} onRetry={retryAlbum} />}
         </div>
 
         <footer className="album-wrap">
           <div className="album-colophon">
             <p>© {new Date().getFullYear()} 映墨</p>
             <span className="album-colophon-tail">
-              <a href="#main">↑ 回到顶部</a>
+              <button type="button" onClick={() => scrollToTop(title.current)}>↑ 回到顶部</button>
               <FolioMark />
             </span>
           </div>

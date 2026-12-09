@@ -49,7 +49,7 @@ function ImageContent({ src, alt, cached, onFail }) {
   )
 }
 
-export function PublicImage({ media, alt, className = '', eager = false, thumbnailOnly = false, style }) {
+export function PublicImage({ media, alt, className = '', eager = false, thumbnailOnly = false, progressive = false, style }) {
   const displayPath = thumbnailOnly ? null : media?.display_path || media?.read_path || null
   const thumbnailPath = media?.thumbnail_path || null
   const adapt = !eager && Boolean(thumbnailPath && displayPath && thumbnailPath !== displayPath)
@@ -91,6 +91,10 @@ export function PublicImage({ media, alt, className = '', eager = false, thumbna
   }, [adapt, pickedPath, near, displayPath, thumbnailPath, media, frame])
 
   const image = useImage(near ? pickedPath : null)
+  // progressive：展示图还没取到、缩略图已经在缓存里时，先把缩略图垫在下面（D-117）。
+  const [backdropPath] = useState(() => (progressive && thumbnailPath && thumbnailPath !== pickedPath
+    && peekImageUrl(thumbnailPath) && !peekImageUrl(pickedPath) ? thumbnailPath : null))
+  const backdrop = useImage(backdropPath)
   const label = alt ?? media?.alt_text ?? ''
   const missingPath = !adapt && !pickedPath
   const failed = missingPath || Boolean(image?.failed) || (Boolean(image?.url) && failedUrl === image.url)
@@ -102,6 +106,9 @@ export function PublicImage({ media, alt, className = '', eager = false, thumbna
       data-failed={failed || undefined}
       style={{ aspectRatio: publicImageAspectRatio(media), ...style }}
     >
+      {backdrop?.url && !failed && (
+        <img className="public-image__backdrop" src={backdrop.url} alt="" aria-hidden="true" decoding="async" />
+      )}
       {failed
         ? <ImageFailure label={label} />
         : image?.url

@@ -3,11 +3,13 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
 import {
+  findReadingAnchor,
+  prefersReducedMotion,
   readingListLinkState,
   restoreReadingPosition,
   saveReadingPosition,
+  scrollToTop,
   useFocusAfterPending,
-  visitReadingAnchor,
 } from '../app/readingPosition.js'
 import { photoCaption } from '../data/albumLayout.js'
 import { groupTagsByInitial, INDEX_LETTERS } from '../data/taxonomy.js'
@@ -17,6 +19,7 @@ import { useTaxonomyIndex } from '../data/useTaxonomy.js'
 import { publicImagePath } from '../media/PublicImage.jsx'
 import { BrowseIndexTabs } from '../ui/BrowseIndexTabs.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
+import { useArrival } from '../ui/useArrival.js'
 import '../styles/tags.css'
 
 function groupId(letter) {
@@ -38,6 +41,7 @@ function TagLetterIndex({ groups, hash }) {
               <Link
                 key={letter}
                 to={anchor}
+                replace
                 aria-current={hash === anchor ? 'location' : undefined}
                 aria-label={letter === '#' ? '跳到其他标签' : `跳到 ${letter} 组`}
               >
@@ -71,10 +75,9 @@ function TagGroups({ groups, hash, listRef }) {
             id={id}
             className="tags-group"
             data-current={hash === '#' + id || undefined}
-            tabIndex={-1}
             aria-labelledby={id + '-title'}
           >
-            <h2 id={id + '-title'} className="tags-group-letter">
+            <h2 id={id + '-title'} className="tags-group-letter" tabIndex={-1}>
               {letter === '#' ? <><span aria-hidden="true">#</span><span className="ps-sr-only">其他标签</span></> : letter}
             </h2>
             <ul>
@@ -117,17 +120,42 @@ function TagPlate({ photo, url, onError }) {
   )
 }
 
+// 标签在路上（D-117）：排出字母索引和两组标签行的位置。
+function TagsSkeleton() {
+  return (
+    <div className="wait-skel tags-spread tags-skel" aria-hidden="true">
+      <div className="tags-letter-index"><i className="tags-skel-index" /></div>
+      <div className="tags-groups">
+        {[3, 2].map((rows, group) => (
+          <div key={group} className="tags-group">
+            <i className="tags-skel-letter" />
+            <div>
+              {Array.from({ length: rows }, (_, row) => (
+                <div key={row} className="tags-skel-row"><i /><i /></div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default function TagsPage() {
   const { hash, key } = useLocation()
   const main = useRef(null)
   const list = useRef(null)
   const title = useRef(null)
+  const [savedPosition] = useState(() => window.history.state?.yingmoTagIndex)
+  const pendingReturn = useRef(savedPosition)
+  const mounted = useRef(false)
   const { items, loading, error, retry } = useTaxonomyIndex('tags')
   const { photo, loading: photoLoading, reload: reloadPhoto } = useAlbumPreview()
   const [failedPhotoUrl, setFailedPhotoUrl] = useState(null)
   const rememberFocus = useFocusAfterPending(loading, title)
   const groups = useMemo(() => groupTagsByInitial(items), [items])
   const ready = !loading && !error && items.length > 0
+  const arrived = useArrival(loading)
   const photoPath = ready ? publicImagePath(photo) : null
   const image = useImage(photoPath)
   const photoUrl = image?.url
@@ -136,19 +164,36 @@ export default function TagsPage() {
 
   useLayoutEffect(() => {
     if (loading || error) return
-    const saved = window.history.state?.yingmoTagIndex
+    const saved = pendingReturn.current
     if (saved) {
+      pendingReturn.current = null
+      mounted.current = true
       const id = CSS.escape(String(saved.tagId))
       const target = list.current?.querySelector(`[data-tag-id="${id}"]`)
       if (target) {
         restoreReadingPosition(target, saved.offset)
         return
       }
+      title.current?.focus({ preventScroll: true })
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      return
     }
-    if (visitReadingAnchor(list.current, hash)) return
+    const isSamePageJump = mounted.current
+    mounted.current = true
+    if (hash) {
+      const section = findReadingAnchor(list.current, hash)
+      if (section) {
+        const heading = section.querySelector('.tags-group-letter') || section
+        heading.focus({ preventScroll: true })
+        section.scrollIntoView({
+          block: 'start',
+          behavior: isSamePageJump && !prefersReducedMotion() ? 'smooth' : 'instant',
+        })
+        return
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'instant' })
     if (hash === '#main') main.current?.focus({ preventScroll: true })
-    else if (saved) title.current?.focus({ preventScroll: true })
   }, [hash, key, loading, error])
 
   function retryIndex(event) {
@@ -160,7 +205,8 @@ export default function TagsPage() {
   return (
     <div className="tags-shell">
       <Header navigation />
-      <main className="tags-page" ref={main} id="main" tabIndex={-1}>
+      <main className="tags-page" ref={main} id="main" tabIndex={-1} aria-busy={loading || undefined}
+        data-arrival={arrived || undefined}>
         <header className="tags-masthead">
           <div className="tags-masthead-title">
             <h1 ref={title} tabIndex={-1}>标签</h1>
@@ -169,7 +215,8 @@ export default function TagsPage() {
           <BrowseIndexTabs active="tags" className="tags-tabs" />
         </header>
 
-        {loading && <p className="tags-state" role="status">正在加载标签…</p>}
+        {loading && <p className="ps-sr-only" role="status">正在加载标签…</p>}
+        {loading && <TagsSkeleton />}
         {!loading && !ready && (
           <section className="tags-state">
             <div role={error ? 'alert' : undefined}>
@@ -195,7 +242,7 @@ export default function TagsPage() {
         <footer className="tags-colophon">
           <p>© {new Date().getFullYear()} 映墨</p>
           <div>
-            <Link to="#main">↑ 回到顶部</Link>
+            <button type="button" onClick={() => scrollToTop(title.current)}>↑ 回到顶部</button>
             <FolioMark />
           </div>
         </footer>

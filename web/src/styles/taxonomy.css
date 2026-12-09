@@ -822,3 +822,9 @@
     animation: none;
   }
 }
+
+/* 内容到了（D-117）：等过骨架的列表显影；筛选栏一直在，不跟着动。 */
+.taxonomy-main[data-arrival] > :not(.taxonomy-skeleton, .taxonomy-filter-bar) { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .taxonomy-main[data-arrival] > :not(.taxonomy-skeleton, .taxonomy-filter-bar) { animation: none; }
+}

@@ -251,7 +251,6 @@
 .album-state { padding-block: clamp(88px, 13svh, 150px) 60px; }
 .album-state-code { font: clamp(4.6rem, 9vw, 8rem)/.9 var(--ps-font-serif); }
 .album-state h2 { margin-block: 18px 28px; font-size: 1.4rem; font-weight: 300; letter-spacing: .02em; }
-.album-loading { color: var(--mono-muted); font-size: .95rem; }
 .album-state-action {
   display: inline-flex;
   align-items: center;
@@ -280,8 +279,19 @@
   font-size: .8rem;
 }
 .album-colophon-tail { display: inline-flex; align-items: center; gap: 14px; }
-.album-colophon a { display: inline-flex; align-items: center; min-block-size: 44px; text-decoration: none; }
-.album-colophon a:hover { text-decoration: underline; }
+.album-colophon :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.album-colophon :is(a, button):hover { text-decoration: underline; }
 
 :root:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; scrollbar-gutter: stable; }
 body:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; }
@@ -415,4 +425,30 @@ body:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .album-print, .album-lightbox .lightbox-thumb-box, .album-lightbox .lightbox-thumb-pointer { transition: none; }
+}
+
+/* ---------- 照片在路上（D-117）：骨架基础样式见 components.css ---------- */
+/* 三张相纸用实色，中间一张才挡得住两侧；呼吸放在整组上，交叠处不会更亮。 */
+.album-skel .album-wheel { animation: wait-skel-pulse 1.4s var(--mono-ease-paper) infinite alternate; }
+.wait-skel .album-skel-print {
+  aspect-ratio: var(--album-ratio);
+  padding: 0;
+  background: color-mix(in srgb, var(--mono-ink) 9%, var(--mono-paper));
+  box-shadow: none;
+  cursor: default;
+  pointer-events: none;
+  animation: none;
+}
+.album-skel .album-wheel-caption { justify-content: center; }
+.album-skel-caption { inline-size: 11em; block-size: .9em; }
+.wait-skel .album-skel-month { inline-size: 5.5em; block-size: 1.6rem; margin-block-end: 22px; background: var(--mono-hairline-strong); }
+.album-skel-row { display: flex; gap: 10px; }
+.album-skel-row + .album-skel-row { margin-block-start: 10px; }
+.album-skel-row i { flex: 1 1 0; block-size: clamp(120px, 17vw, 250px); }
+.album-page[data-arrival] :is(.album-content > :not(.album-skel), .album-count, .album-tabs) {
+  animation: wait-develop .42s var(--mono-ease-lens) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .album-skel .album-wheel { animation: none; opacity: .4; }
+  .album-page[data-arrival] :is(.album-content > :not(.album-skel), .album-count, .album-tabs) { animation: none; }
 }

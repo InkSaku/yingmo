@@ -108,7 +108,7 @@ function visibleThumbnail(trigger) {
     && right > 0 && left < window.innerWidth ? image : null
 }
 
-export function MediaLightbox({ photos, initialIndex, session, findTrigger, onClose, onOpenSource, variant }) {
+export function MediaLightbox({ photos, initialIndex, session, findTrigger, onClose, onOpenSource, sourceLinkState, variant }) {
   const [index, setIndex] = useState(initialIndex)
   const [zoomed, setZoomed] = useState(false)
   const dialogRef = useRef(null)
@@ -353,6 +353,7 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
                   <Link
                     className={control + ' lightbox-source'}
                     to={photo.post.url}
+                    state={sourceLinkState}
                     aria-label={`阅读原文：${sourceTitle}`}
                     onClick={(event) => onOpenSource?.(event, photo.media.id, session.opener)}
                   >

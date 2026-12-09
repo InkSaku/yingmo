@@ -9,7 +9,28 @@ import { useNotes } from '../data/useNotes.js'
 import { NoteDay } from '../ui/NoteEntries.jsx'
 import { NoteColophon, NoteFolioState } from '../ui/NoteFolio.jsx'
 import { PaginationButton } from '../ui/PaginationButton.jsx'
+import { useArrival } from '../ui/useArrival.js'
 import '../styles/notes.css'
+
+// 随记在路上（D-117）：照着「一天」的版面排出日期、照片和两条随记的位置。
+function NotesSkeleton() {
+  return (
+    <div className="wait-skel notes-skel" aria-hidden="true">
+      <div className="note-day">
+        <div className="note-day-date"><i className="notes-skel-number" /><i className="notes-skel-detail" /></div>
+        <div className="note-day-entries">
+          <div className="notes-skel-entry"><i /><i /><i /></div>
+          <div className="note-spread" data-portrait="">
+            <i className="notes-skel-print" />
+            <div className="note-spread-notes">
+              <div className="notes-skel-entry notes-skel-caption"><i /><i /><i /><i /></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export default function NotesPage() {
   const list = useRef(null)
@@ -64,17 +85,20 @@ export default function NotesPage() {
   const days = groupByDay(items)
   const initialError = Boolean(error) && items.length === 0
   const countSummary = items.length > 0 ? `已显示 ${items.length} 条随记，按北京时间分天` : ''
+  const waiting = loading && !error && !items.length
+  const arrived = useArrival(waiting)
 
   return (
     <div className="notes-reading">
       <Header navigation />
-      <main className="notes-page" id="main" tabIndex={-1}>
+      <main className="notes-page" id="main" tabIndex={-1} aria-busy={waiting || undefined}>
         <header className="notes-masthead">
           <h1 ref={title} tabIndex={-1} className="notes-masthead-title">随记</h1>
         </header>
         <span className="ps-sr-only" role="status">{countSummary}</span>
-        <div className="notes-spreads" ref={list} aria-busy={loading}>
-          {loading && !error && !items.length && <p className="notes-loading" role="status">正在加载…</p>}
+        <div className="notes-spreads" ref={list} aria-busy={loading} data-arrival={arrived || undefined}>
+          {waiting && <p className="ps-sr-only" role="status">正在加载随记…</p>}
+          {waiting && <NotesSkeleton />}
           {!loading && !items.length && !error && (
             <NoteFolioState>
               {/* 只有作者看得到的写作入口，是 D-081「后台入口统一放在索引里」的例外（D-107）。 */}

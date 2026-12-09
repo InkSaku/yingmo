@@ -37,7 +37,7 @@ function CoverPhoto({ photo, slot, visible, pending, onSettled }) {
   )
 }
 
-export function HomeCover({ signedIn, photos }) {
+export function HomeCover({ signedIn, photos, onReadInner }) {
   const [stage, setStage] = useState(INITIAL_STAGE)
   const [brandFailed, setBrandFailed] = useState(false)
   const activePhoto = stage.slots[stage.active]
@@ -96,13 +96,13 @@ export function HomeCover({ signedIn, photos }) {
           <div className="home-cover-actions">
             {signedIn ? (
               <>
-                <Link className="home-action" to="#inner">读最近一篇 <span aria-hidden="true">↓</span></Link>
+                <button type="button" className="home-action" onClick={onReadInner}>读最近一篇 <span aria-hidden="true">↓</span></button>
                 <Link className="home-text-link" to="/posts">全部文章 <span aria-hidden="true">→</span></Link>
               </>
             ) : (
               <>
                 <Link className="home-action" to="/login">登录阅读 <span aria-hidden="true">→</span></Link>
-                <Link className="home-text-link" to="#inner">往下看 <span aria-hidden="true">↓</span></Link>
+                <button type="button" className="home-text-link" onClick={onReadInner}>往下看 <span aria-hidden="true">↓</span></button>
               </>
             )}
           </div>

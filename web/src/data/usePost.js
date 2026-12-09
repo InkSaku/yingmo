@@ -1,6 +1,6 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer, useState } from 'react'
 import { getPostBySlug } from '../api/posts.js'
-import { cacheGeneration, peekCached, sameContent, writeCached } from './readerCache.js'
+import { cacheGeneration, findCachedItem, peekCached, sameContent, writeCached } from './readerCache.js'
 import { claimPrefetch, prefetchInto } from './readerPrefetch.js'
 
 const cacheKey = (slug) => `post:${slug}`
@@ -12,6 +12,14 @@ function loadPost(slug, signal) {
     if (data?.slug && data.slug !== slug) writeCached(cacheKey(data.slug), data, generation)
     return data
   })
+}
+
+// 列表接口给的这几项齐了，才能在正文到达前排出卷首：篇名、导语、日期、阅读时长、分类和封面（D-117）。
+const PREVIEW_FIELDS = ['title', 'summary', 'published_at', 'reading_minutes', 'category', 'cover_media']
+
+function peekPostPreview(slug) {
+  return findCachedItem((item) => item.slug === slug && typeof item.url === 'string' && item.url.startsWith('/posts/')
+    && PREVIEW_FIELDS.every((field) => field in item))
 }
 
 export function prefetchPost(slug) {
@@ -52,5 +60,9 @@ export function usePost(slug) {
     return () => controller.abort()
   }, [slug, attempt, fresh, cached])
 
-  return { post: result?.post, error: result?.error, loading: !result, retry }
+  // 正文还在路上时，读过的列表里如果有这一篇，就先用它排出卷首。
+  const loading = !result
+  const preview = useMemo(() => (loading && attempt === 0 ? peekPostPreview(slug) : null), [loading, attempt, slug])
+
+  return { post: result?.post, error: result?.error, loading, retry, preview }
 }

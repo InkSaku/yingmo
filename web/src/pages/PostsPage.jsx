@@ -1,9 +1,9 @@
 import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
-import { readingListLinkState, restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
+import { prefersReducedMotion, readingListLinkState, restoreReadingPosition, saveReadingPosition } from '../app/readingPosition.js'
 import { buildPostsAnthology, realPhotoOf } from '../data/postsStream.js'
 import { useImage } from '../data/useImage.js'
 import { POSTS_INITIAL_SIZE, useLatest } from '../data/useLatest.js'
@@ -18,9 +18,11 @@ import {
   PostsEpigraph,
   PostsFeaturePlate,
   PostsFolioState,
+  PostsListSkeleton,
   PostsVolume,
 } from '../ui/PostEntry.jsx'
 import { buildFallbackVariantMap, pickFallbackVariant } from '../ui/PostsCoverArt.jsx'
+import { useArrival } from '../ui/useArrival.js'
 import '../styles/posts.css'
 
 const EMPTY_FEATURED = []
@@ -29,10 +31,12 @@ export default function PostsPage() {
   const root = useRef(null)
   const cover = useRef(null)
   const folio = useRef(null)
+  const ruler = useRef(null)
   const title = useRef(null)
   const [pastCover, setPastCover] = useState(false)
   const [scrolledCover, setScrolledCover] = useState(false)
   const [brokenPhotoUrl, setBrokenPhotoUrl] = useState(null)
+  const { search } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeCategory = (searchParams.get('category') || '').trim().toLowerCase()
 
@@ -51,7 +55,7 @@ export default function PostsPage() {
   const { posts, meta, loading, error, shownCategory } = latest
   // 点了新分类、文章还没到时，页签先换，大屏和下方文章留着上一组，到了再一起换。
   const switching = shownCategory !== activeCategory
-  const linkState = readingListLinkState('/posts')
+  const linkState = readingListLinkState('/posts', search)
 
   const [cachedAllTotal, setCachedAllTotal] = useState(null)
   const allTotal = meta?.all_total ?? cachedAllTotal
@@ -93,6 +97,8 @@ export default function PostsPage() {
   // 首屏（含切换分类）还没拿到数据时，大屏位置先空着等，书眉也先按大屏态排。
   const awaitingCover = loading && !error && !meta
   const showCover = hasCinemaCover || awaitingCover
+  const waiting = loading && !error && posts.length === 0
+  const arrived = useArrival(waiting)
 
   useLayoutEffect(() => {
     if (!showCover) {
@@ -129,14 +135,39 @@ export default function PostsPage() {
     }
   }, [showCover, hasCinemaCover])
 
-  // 新分类的文章换上来时回到大屏，读者先看到这一类最新的几篇。
+  // 换分类时锁住分类标尺在视口中的原位，点击的页签不乱跳；从空态点「回到全部文章」或初始无定位时回页顶（方案 A）。
   const shownBefore = useRef(null)
+  const categorySwitchAnchor = useRef(null)
   useLayoutEffect(() => {
     if (shownBefore.current === shownCategory) return
     const first = shownBefore.current === null
     shownBefore.current = shownCategory
-    if (!first || !restoreMatches) window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [restoreMatches, shownCategory])
+    const anchor = categorySwitchAnchor.current
+    categorySwitchAnchor.current = null
+    if (first) {
+      if (!restoreMatches) window.scrollTo({ top: 0, behavior: 'instant' })
+      return
+    }
+    if (!anchor || anchor.scrollTop) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      return
+    }
+    if (anchor.atTop && showCover) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      return
+    }
+    const rulerEl = ruler.current
+    if (!rulerEl) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      return
+    }
+    const headerHeight = root.current?.querySelector('.site-header')?.offsetHeight ?? 54
+    const desiredTop = Math.max(headerHeight, anchor.rulerTop)
+    const delta = rulerEl.getBoundingClientRect().top - desiredTop
+    if (Math.abs(delta) >= 1) {
+      window.scrollBy({ top: delta, behavior: 'instant' })
+    }
+  }, [restoreMatches, showCover, shownCategory])
 
   useLayoutEffect(() => {
     if (!restorePending.current || loading || error) return
@@ -165,9 +196,13 @@ export default function PostsPage() {
     })
   }
 
-  function selectCategory(slug) {
+  function selectCategory(slug, { scrollTop = false } = {}) {
     if (slug === activeCategory) return
     restorePending.current = false
+    const rulerTop = ruler.current?.getBoundingClientRect().top ?? 0
+    categorySwitchAnchor.current = scrollTop
+      ? { scrollTop: true }
+      : { scrollTop: false, atTop: window.scrollY <= 4, rulerTop }
     setSelectedFeaturedId(null)
     const next = new URLSearchParams(searchParams)
     if (slug) next.set('category', slug)
@@ -178,9 +213,9 @@ export default function PostsPage() {
   function scrollToFolio() {
     const target = folio.current
     if (!target) return
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 64)
-    window.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' })
+    const headerHeight = root.current?.querySelector('.site-header')?.offsetHeight ?? 54
+    const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - headerHeight)
+    window.scrollTo({ top, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
   }
 
   let endNote = ''
@@ -206,7 +241,8 @@ export default function PostsPage() {
         pastCover={showCover ? pastCover : false}
       />
 
-      <main className="posts-main" id="main" tabIndex={-1}>
+      <main className="posts-main" id="main" tabIndex={-1} aria-busy={waiting || undefined}
+        data-arrival={arrived || undefined}>
         {!hasCinemaCover && awaitingCover && <PostsCinemaPlaceholder coverRef={cover} />}
         {hasCinemaCover && (
           <PostsCinemaCover
@@ -232,7 +268,7 @@ export default function PostsPage() {
           aria-busy={switching || undefined}
           data-switching={switching || undefined}
         >
-          <header className="posts-ruler">
+          <header className="posts-ruler" ref={ruler}>
             <h1 ref={title} tabIndex={-1} className="posts-ruler-title">
               <span>文章</span>
               {totalCount != null && <sup className="posts-sup posts-sup--title">{totalCount}</sup>}
@@ -265,9 +301,8 @@ export default function PostsPage() {
             )}
           </header>
 
-          {loading && !error && posts.length === 0 && (
-            <p className="posts-loading" role="status">正在加载…</p>
-          )}
+          {waiting && <p className="ps-sr-only" role="status">正在加载文章…</p>}
+          {waiting && <PostsListSkeleton />}
 
           {!loading && !error && posts.length === 0 && (
             <PostsFolioState
@@ -282,7 +317,7 @@ export default function PostsPage() {
                   <button
                     type="button"
                     className="posts-btn-solid"
-                    onClick={() => selectCategory('')}
+                    onClick={() => selectCategory('', { scrollTop: true })}
                   >
                     回到全部文章
                   </button>

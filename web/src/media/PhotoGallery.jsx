@@ -10,7 +10,7 @@ export function usePhotoGalleryOpen() {
   return useContext(OpenPhotoContext)
 }
 
-export function PhotoGallery({ photos, as: Container = 'div', className, children, onOpenSource, onClosePhoto, lightboxVariant }) {
+export function PhotoGallery({ photos, as: Container = 'div', className, children, onOpenSource, onClosePhoto, sourceLinkState, lightboxVariant }) {
   const root = useRef(null)
   const [session, setSession] = useState(null)
 
@@ -41,13 +41,13 @@ export function PhotoGallery({ photos, as: Container = 'div', className, childre
       <Container ref={root} className={className}>{children}</Container>
       {index >= 0 && (
         <MediaLightbox photos={gallery} initialIndex={index} session={session} findTrigger={findTrigger}
-          onClose={close} onOpenSource={onOpenSource} variant={lightboxVariant} />
+          onClose={close} onOpenSource={onOpenSource} sourceLinkState={sourceLinkState} variant={lightboxVariant} />
       )}
     </OpenPhotoContext>
   )
 }
 
-export function GalleryPhoto({ media, alt, className = '', eager = false, thumbnailOnly = false, style }) {
+export function GalleryPhoto({ media, alt, className = '', eager = false, thumbnailOnly = false, progressive = false, style }) {
   const open = useContext(OpenPhotoContext)
   if (!open || !publicImagePath(media)) {
     return (
@@ -57,6 +57,7 @@ export function GalleryPhoto({ media, alt, className = '', eager = false, thumbn
         className={className}
         eager={eager}
         thumbnailOnly={thumbnailOnly}
+        progressive={progressive}
         style={style}
       />
     )
@@ -65,7 +66,7 @@ export function GalleryPhoto({ media, alt, className = '', eager = false, thumbn
     <button type="button" className={`photo-trigger ${className}`} data-photo-id={media.id} style={style}
       aria-haspopup="dialog" onClick={(event) => open(media.id, event)}>
       <span className="ps-sr-only">查看大图</span>
-      <PublicImage media={media} alt={alt} eager={eager} thumbnailOnly={thumbnailOnly} />
+      <PublicImage media={media} alt={alt} eager={eager} thumbnailOnly={thumbnailOnly} progressive={progressive} />
       <span className="photo-trigger-mark" aria-hidden="true">
         <StudioInkMark name="viewfinder" size={20} />
       </span>

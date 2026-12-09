@@ -143,13 +143,16 @@
   gap: 16px;
   min-block-size: 46px;
   padding: 8px 16px;
+  border: 0;
   background: var(--mono-ink);
   color: var(--mono-paper);
+  font-family: inherit;
   font-size: .875rem;
   line-height: 1.35;
   letter-spacing: .065em;
   white-space: nowrap;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .home-page .home-action:focus-visible { outline-color: var(--mono-ink); }
@@ -172,9 +175,12 @@
   padding: 6px 0;
   border: 0;
   background: transparent;
+  color: inherit;
+  font-family: inherit;
   font-size: .8125rem;
   white-space: nowrap;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .home-text-link::after {
@@ -640,8 +646,14 @@
   display: inline-flex;
   align-items: baseline;
   gap: 7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   white-space: nowrap;
   letter-spacing: .1em;
+  cursor: pointer;
 }
 
 .home-colophon-brand i { font: italic 1rem/1 var(--ps-font-serif); }
@@ -751,4 +763,21 @@
   .home-index-list a { transition: none; }
   .home-cover-photo,
   .home-index-plate img { transform: none; filter: none; }
+}
+
+/* ---------- 内容在路上（D-117）：骨架基础样式见 components.css ---------- */
+.home-skel .home-post-title i { display: inline-block; inline-size: min(62%, 5.5em); block-size: .62em; vertical-align: middle; background: var(--mono-hairline-strong); }
+.home-skel .home-post-excerpt { padding-block-start: .63em; }
+.home-skel .home-post-excerpt i { block-size: .7em; margin-block-end: 1.26em; }
+.home-skel .home-post-excerpt i:nth-child(2) { inline-size: 92%; }
+.home-skel .home-post-excerpt i:nth-child(3) { inline-size: 56%; }
+.home-skel .home-reading-actions i { inline-size: 9.5em; block-size: .9em; }
+.home-skel-plate { inline-size: 100%; aspect-ratio: 3 / 2; }
+.home-first-page[data-arrival] :is(.home-post-title, .home-post-excerpt, .home-reading-actions, .home-reading-date),
+.home-photos[data-arrival] :is(.home-photos-plate, .home-photos-date, .home-photos-title, .home-photos-source, .home-photos-sheet) {
+  animation: wait-develop .42s var(--mono-ease-lens) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-first-page[data-arrival] :is(.home-post-title, .home-post-excerpt, .home-reading-actions, .home-reading-date),
+  .home-photos[data-arrival] :is(.home-photos-plate, .home-photos-date, .home-photos-title, .home-photos-source, .home-photos-sheet) { animation: none; }
 }

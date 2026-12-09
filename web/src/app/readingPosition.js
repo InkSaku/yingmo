@@ -1,6 +1,21 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+const ORIGIN_LABELS = [
+  ['/posts', '文章'],
+  ['/notes', '随记'],
+  ['/album', '相册'],
+  ['/archive', '归档'],
+  ['/search', '搜索'],
+  ['/categories', '分类'],
+  ['/tags', '标签'],
+]
+
+export function prefersReducedMotion() {
+  return typeof window !== 'undefined'
+    && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
+}
+
 export function isPlainLinkClick(event) {
   return !event.defaultPrevented && event.button === 0
     && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
@@ -12,8 +27,31 @@ export function saveReadingPosition(event, key, position) {
   window.history.replaceState({ ...window.history.state, [key]: position }, '')
 }
 
-export function readingListLinkState(path) {
-  return { readingList: { path, index: window.history.state?.idx } }
+export function clearReadingPosition(key) {
+  if (!window.history.state || !(key in window.history.state)) return
+  const nextState = { ...window.history.state }
+  delete nextState[key]
+  window.history.replaceState(nextState, '')
+}
+
+export function readingOriginLabel(path) {
+  if (!path || typeof path !== 'string') return ''
+  if (path === '/') return '首页'
+  for (const [prefix, label] of ORIGIN_LABELS) {
+    if (path === prefix || path.startsWith(`${prefix}/`)) return label
+  }
+  return ''
+}
+
+export function readingListLinkState(path, search = '', label = '') {
+  return {
+    readingList: {
+      path,
+      search: typeof search === 'string' ? search : '',
+      label: label || readingOriginLabel(path),
+      index: window.history.state?.idx,
+    },
+  }
 }
 
 export function useReadingListReturn(path) {
@@ -29,6 +67,45 @@ export function useReadingListReturn(path) {
     event.preventDefault()
     void navigate(origin.index - index)
   }
+}
+
+export function useReadingReturn(fallbackPath, fallbackLabel) {
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const origin = state?.readingList
+  const currentIndex = window.history.state?.idx
+  const canStepBack = Boolean(
+    origin?.path
+    && origin.path.startsWith('/')
+    && Number.isInteger(origin.index)
+    && Number.isInteger(currentIndex)
+    && currentIndex > origin.index,
+  )
+  const originLabel = canStepBack ? (origin.label || readingOriginLabel(origin.path)) : ''
+  const to = canStepBack ? `${origin.path}${origin.search || ''}` : fallbackPath
+  const label = `返回${originLabel || fallbackLabel}`
+
+  const onClick = (event) => {
+    if (!canStepBack || !isPlainLinkClick(event)) return
+    const liveIndex = window.history.state?.idx
+    if (!Number.isInteger(liveIndex) || liveIndex <= origin.index) return
+
+    event.preventDefault()
+    void navigate(origin.index - liveIndex)
+  }
+
+  return { to, label, onClick }
+}
+
+export function scrollToTop(focusTarget) {
+  focusTarget?.focus({ preventScroll: true })
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
+}
+
+export function scrollToTarget(element) {
+  if (!element) return
+  element.focus({ preventScroll: true })
+  element.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
 }
 
 export function restoreReadingPosition(entry, offset) {

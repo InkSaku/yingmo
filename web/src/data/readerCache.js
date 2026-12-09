@@ -24,6 +24,32 @@ export function peekCached(key) {
   return entries.get(key)
 }
 
+function findIn(value, match, depth) {
+  if (!value || typeof value !== 'object' || depth > 4) return null
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const hit = findIn(item, match, depth + 1)
+      if (hit) return hit
+    }
+    return null
+  }
+  if (match(value)) return value
+  for (const key in value) {
+    const hit = findIn(value[key], match, depth + 1)
+    if (hit) return hit
+  }
+  return null
+}
+
+// 在读过的列表里从新到旧找一条，供正文到达前先排出卷首（D-117）。
+export function findCachedItem(match) {
+  for (const value of [...entries.values()].reverse()) {
+    const hit = findIn(value, match, 0)
+    if (hit) return hit
+  }
+  return null
+}
+
 export function writeCached(key, value, since = generation) {
   if (since !== generation) return
   entries.delete(key)

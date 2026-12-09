@@ -414,7 +414,19 @@
   font-size: .78rem;
 }
 .article-colophon > div { display: flex; align-items: center; gap: 14px; }
-.article-colophon a { display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; text-decoration: none; }
+.article-colophon :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
 
 .article-status { display: grid; align-content: center; color: var(--mono-muted); }
 .article-status-copy { inline-size: min(100%, 36rem); margin-inline: auto; }
@@ -488,7 +500,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .article-reading :is(.article-back, .article-series-link, .article-neighbor, .article-colophon a,
+  .article-reading :is(.article-back, .article-series-link, .article-neighbor, .article-colophon a, .article-colophon button,
     .article-taxonomy a, .continuation-later-list a):hover {
     color: var(--mono-ink);
     text-decoration: underline;
@@ -524,4 +536,34 @@
 @media (prefers-reduced-motion: reduce) {
   .article-reading :is(.article-outline-label, .article-readout, .article-outline-tick, .photo-trigger img) { transition: none; }
   .article-reading .photo-trigger:hover img { transform: none !important; }
+}
+
+/* ---------- 正文在路上（D-117） ----------
+   卷首先排出时只有正文的骨架会浮出；没有卷首可排时，连卷首一起浮出骨架（基础样式见 components.css）。 */
+/* 日期行是 flex 容器，色块不撑行高；补足一行的高度，篇名的色块才落在篇名的位置上。 */
+.article-skel .article-meta { min-block-size: 1.6em; align-items: center; }
+.article-skel .article-meta i { inline-size: 11em; block-size: .9em; }
+.article-skel .article-title i { display: inline-block; inline-size: 56%; block-size: .66em; vertical-align: middle; background: var(--mono-hairline-strong); }
+.article-skel .article-lead i { display: inline-block; inline-size: 38%; block-size: .72em; vertical-align: middle; }
+.article-skel-plate {
+  inline-size: calc(100% + var(--article-outset));
+  aspect-ratio: 3 / 2;
+  margin: 0 0 clamp(32px, 5.6vw, 76px);
+}
+.article-skel-lines { padding-block-start: .61em; font: 400 var(--article-size)/1.9 var(--article-font); }
+.article-skel-lines i { block-size: .68em; margin-block: 0 1.22em; }
+.article-skel-gap { display: block; block-size: 1.9em; }
+/* 列表里的缩略图先垫在封面的位置，和展示图到达前垫着的那张一样柔化。 */
+.article-cover-early .public-image > img { filter: blur(6px); transform: scale(1.04); }
+/* 正文到了：等过的部分显影；先排出的卷首和封面不再动。 */
+.article-shell[data-arrival] :is(.article-left-rail, .article-bottom-bar, .article-column > :not(.article-front, .article-flow), .article-flow > :not(.article-cover)),
+.article-shell[data-arrival="all"] :is(.article-front, .article-cover),
+.article-shell[data-arrival="front"] :is(.article-front > div.article-lead, .article-cover > figcaption) {
+  animation: wait-develop .42s var(--mono-ease-lens) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .article-shell[data-arrival] :is(.article-left-rail, .article-bottom-bar, .article-column > :not(.article-front, .article-flow), .article-flow > :not(.article-cover)),
+  .article-shell[data-arrival="all"] :is(.article-front, .article-cover),
+  .article-shell[data-arrival="front"] :is(.article-front > div.article-lead, .article-cover > figcaption) { animation: none; }
 }

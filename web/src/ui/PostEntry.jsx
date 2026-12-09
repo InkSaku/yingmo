@@ -132,8 +132,35 @@ function CinemaCoverPlate({ photoPath, photoLoaded, coverSurface, onPhotoError }
 }
 
 // 列表首屏数据回来之前先占住大屏的位置，免得下方目录在数据到达后被整块推下去。
+// 文章在路上（D-117）：暗房大屏先排出眉行、篇名和导语的位置。
 export function PostsCinemaPlaceholder({ coverRef }) {
-  return <section className="posts-cinema posts-cinema--waiting" ref={coverRef} aria-hidden="true" />
+  return (
+    <section className="posts-cinema posts-cinema--waiting" ref={coverRef} aria-hidden="true">
+      <div className="posts-cinema-inner">
+        <div className="wait-skel posts-cinema-left posts-skel posts-skel--on-photo">
+          <i className="posts-skel-kicker" />
+          <i className="posts-skel-cover-title" />
+          <i /><i />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function PostsListSkeleton() {
+  return (
+    <div className="wait-skel posts-band posts-skel" data-has-aside="false" aria-hidden="true">
+      <div className="posts-band-list">
+        {[0, 1, 2].map((entry) => (
+          <div key={entry} className="posts-folio-entry">
+            <i className="posts-skel-kicker" />
+            <i className="posts-skel-no" />
+            <i className="posts-skel-title" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 export function PostsCinemaCover({

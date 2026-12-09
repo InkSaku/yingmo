@@ -1,9 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
 import { Header } from '../app/Shell.jsx'
 import { useAuth } from '../app/auth/use-auth.js'
+import {
+  clearReadingPosition,
+  readingListLinkState,
+  restoreReadingPosition,
+  saveReadingPosition,
+  scrollToTarget,
+  scrollToTop,
+} from '../app/readingPosition.js'
 import { homeIndexRows, useHomeContents } from '../data/useHomeContents.js'
 import { photoCaption } from '../data/albumLayout.js'
 import { photoSourceTitle, postTime } from '../data/feedFormat.js'
@@ -11,6 +19,7 @@ import { formatHomeDate, homeExcerptLead, homePhotoSource, homeTitleIsLong, useH
 import { PublicImage, publicImageAspectRatio, publicImagePath } from '../media/PublicImage.jsx'
 import { HomeCover } from '../ui/HomeCover.jsx'
 import { HomeIndex } from '../ui/HomeIndex.jsx'
+import { useArrival } from '../ui/useArrival.js'
 import '../styles/home.css'
 
 // 访客内页：目次之后是版权页，写明怎么读，再给登录和注册（D-109）。
@@ -49,15 +58,18 @@ function RetryButton({ resource }) {
   )
 }
 
-function LatestPost({ latest }) {
+function LatestPost({ latest, linkState, onOpen }) {
   const post = latest.items[0]
   const title = post?.title || '没有标题的文章'
   const date = postTime(post)
   const category = post?.category?.name
   const excerpt = homeExcerptLead(post?.content_excerpt)
+  const waiting = latest.loading && !post && !latest.error
+  const arrived = useArrival(waiting)
 
   return (
-    <section className="home-first-page" aria-labelledby="home-latest-label" aria-busy={latest.loading}>
+    <section className="home-first-page" aria-labelledby="home-latest-label" aria-busy={latest.loading}
+      data-arrival={arrived || undefined}>
       <div className="home-reading-meta">
         <p id="home-latest-label">最近写的</p>
         {(date || category) && (
@@ -71,12 +83,16 @@ function LatestPost({ latest }) {
         {post ? (
           <>
             <h2 className="home-post-title" data-long={homeTitleIsLong(title) || undefined}>
-              <Link to={post.url}>{title}</Link>
+              <Link to={post.url} state={linkState} data-home-entry="latest-title" onClick={onOpen}>{title}</Link>
             </h2>
             {excerpt && <p className="home-post-excerpt">{excerpt}</p>}
             <div className="home-reading-actions">
-              <Link className="home-text-link" to={post.url}>读这一篇 <span aria-hidden="true">→</span></Link>
-              <Link className="home-text-link home-secondary-link" to="/posts">全部文章</Link>
+              <Link className="home-text-link" to={post.url} state={linkState} data-home-entry="latest-cta" onClick={onOpen}>
+                读这一篇 <span aria-hidden="true">→</span>
+              </Link>
+              <Link className="home-text-link home-secondary-link" to="/posts" data-home-entry="latest-all" onClick={onOpen}>
+                全部文章
+              </Link>
             </div>
           </>
         ) : latest.error ? (
@@ -84,8 +100,17 @@ function LatestPost({ latest }) {
             <p className="home-state home-state--error" role="alert">文章暂时打不开。</p>
             <RetryButton resource={latest} />
           </>
+        ) : waiting ? (
+          <>
+            <p className="ps-sr-only" role="status">正在加载文章…</p>
+            <div className="wait-skel home-skel" aria-hidden="true">
+              <div className="home-post-title"><i /></div>
+              <div className="home-post-excerpt"><i /><i /><i /></div>
+              <div className="home-reading-actions"><i /></div>
+            </div>
+          </>
         ) : (
-          <p className="home-state" role="status">{latest.loading ? '正在加载文章…' : '还没有发表文章。'}</p>
+          <p className="home-state" role="status">还没有发表文章。</p>
         )}
       </div>
     </section>
@@ -93,14 +118,17 @@ function LatestPost({ latest }) {
 }
 
 // 照片：最新一张按原比例做主图，页边写日期、图名与出处，其余照片缩成印样接在「相册」前（D-111）。
-function PhotoPrints({ photos, album }) {
+function PhotoPrints({ photos, album, linkState, onOpen }) {
   const [lead, ...rest] = photos
   const ratio = lead ? publicImageAspectRatio(lead) ?? 3 / 2 : null
   const caption = lead ? photoCaption(lead) : ''
   const date = lead?.created_at
+  const waiting = album.loading && !lead && !album.error
+  const arrived = useArrival(waiting)
 
   return (
-    <section className="home-photos" aria-labelledby="home-photos-title" aria-busy={album.loading}>
+    <section className="home-photos" aria-labelledby="home-photos-title" aria-busy={album.loading}
+      data-arrival={arrived || undefined}>
       <h2 id="home-photos-title" className="home-photos-label">照片</h2>
       <div className="home-photos-plate" data-portrait={ratio !== null && ratio < 1 ? true : undefined}>
         {lead ? (
@@ -115,17 +143,26 @@ function PhotoPrints({ photos, album }) {
             <p className="home-state home-state--error" role="alert">照片暂时打不开。</p>
             <RetryButton resource={album} />
           </>
+        ) : waiting ? (
+          <>
+            <p className="ps-sr-only" role="status">正在加载照片…</p>
+            <div className="wait-skel home-skel" aria-hidden="true"><i className="home-skel-plate" /></div>
+          </>
         ) : (
-          <p className="home-state" role="status">{album.loading ? '正在加载照片…' : '还没放照片。'}</p>
+          <p className="home-state" role="status">还没放照片。</p>
         )}
       </div>
       <div className="home-photos-foot">
         {date && <time className="home-photos-date" dateTime={date}>{formatHomeDate(date)}</time>}
         {caption && <p className="home-photos-title">{caption}</p>}
         {lead?.post?.url && (
-          <p className="home-photos-source"><Link to={lead.post.url}>{homePhotoSource(lead.post)}</Link></p>
+          <p className="home-photos-source">
+            <Link to={lead.post.url} state={linkState} data-home-entry="photo-source" onClick={onOpen}>
+              {homePhotoSource(lead.post)}
+            </Link>
+          </p>
         )}
-        <Link className="home-photos-more" to="/album">
+        <Link className="home-photos-more" to="/album" data-home-entry="photo-album" onClick={onOpen}>
           {rest.length > 0 && (
             <span className="home-photos-sheet" aria-hidden="true">
               {rest.map((photo) => <PublicImage key={photo.id} media={photo} alt="" className="home-photos-print" thumbnailOnly />)}
@@ -143,13 +180,19 @@ export default function WelcomePage() {
   const signedIn = status === 'authenticated'
   const { hash, key } = useLocation()
   const navigate = useNavigate()
+  const navigationType = useNavigationType()
   const page = useRef(null)
   const cover = useRef(null)
+  const inner = useRef(null)
   const [pastCover, setPastCover] = useState(false)
   const [scrolledCover, setScrolledCover] = useState(false)
+  const [savedPosition] = useState(() => window.history.state?.yingmoHome)
+  const pendingReturn = useRef(navigationType === 'POP' ? savedPosition : null)
   const { latest, album } = useHomeShowcase(signedIn)
   const guestIndex = useHomeContents(status === 'guest')
   const photos = signedIn ? album.items.filter(publicImagePath) : []
+  const homeLinkState = readingListLinkState('/')
+  const homeReady = signedIn ? (!latest.loading && !album.loading) : !guestIndex.loading
 
   useLayoutEffect(() => {
     const element = cover.current
@@ -188,32 +231,75 @@ export default function WelcomePage() {
       void navigate('/posts', { replace: true })
       return
     }
-    if (!hash || hash === '#top') {
+    if (hash === '#top') {
       window.scrollTo({ top: 0, behavior: 'instant' })
-      if (hash) document.getElementById('top')?.focus({ preventScroll: true })
+      document.getElementById('top')?.focus({ preventScroll: true })
       return
     }
-    const target = document.getElementById(hash.slice(1))
-    target?.scrollIntoView({ behavior: 'instant' })
-    if (hash === '#inner') target?.focus({ preventScroll: true })
-  }, [hash, key, navigate])
+    if (hash) {
+      const target = document.getElementById(hash.slice(1))
+      target?.scrollIntoView({ behavior: 'instant' })
+      if (hash === '#inner') target?.focus({ preventScroll: true })
+      return
+    }
+    // 浏览器后退回到首页时保留离开前的位置（配合 D-112 缓存），不强行拉回页顶。
+    if (navigationType === 'POP') return
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [hash, key, navigate, navigationType])
+
+  useLayoutEffect(() => {
+    const saved = pendingReturn.current
+    if (!saved || !homeReady) return
+    pendingReturn.current = null
+    const target = saved.key
+      ? page.current?.querySelector(`[data-home-entry="${CSS.escape(saved.key)}"]`)
+      : null
+    if (target) {
+      restoreReadingPosition(target, saved.offset)
+    } else if (Number.isFinite(saved.scrollY) && saved.scrollY > 0) {
+      window.scrollTo({ top: saved.scrollY, behavior: 'instant' })
+    }
+  }, [homeReady])
+
+  function rememberHomeEntry(event) {
+    const entry = event.currentTarget
+    saveReadingPosition(event, 'yingmoHome', {
+      key: entry.dataset.homeEntry || '',
+      offset: entry.getBoundingClientRect().top,
+      scrollY: window.scrollY,
+    })
+  }
+
+  function readInner() {
+    scrollToTarget(inner.current)
+  }
+
+  function backToTop() {
+    clearReadingPosition('yingmoHome')
+    scrollToTop(document.getElementById('top'))
+  }
 
   return (
     <div className="home-page" data-reader={signedIn || undefined} ref={page}>
       <Header variant="cinema" navigation pastCover={pastCover} scrolled={scrolledCover} />
       <main id="top" tabIndex={-1}>
         <section className="home-cover" ref={cover} aria-label="映墨封面">
-          <HomeCover key={signedIn ? user?.id ?? 'reader' : 'guest'} signedIn={signedIn} photos={photos.slice(3, 5)} />
+          <HomeCover
+            key={signedIn ? user?.id ?? 'reader' : 'guest'}
+            signedIn={signedIn}
+            photos={photos.slice(3, 5)}
+            onReadInner={readInner}
+          />
         </section>
-        <div className="home-inner" id="inner" tabIndex={-1}>
+        <div className="home-inner" id="inner" ref={inner} tabIndex={-1}>
           {signedIn ? (
             <div className="home-wrap">
-              <LatestPost latest={latest} />
-              <PhotoPrints photos={photos.slice(0, 3)} album={album} />
+              <LatestPost latest={latest} linkState={homeLinkState} onOpen={rememberHomeEntry} />
+              <PhotoPrints photos={photos.slice(0, 3)} album={album} linkState={homeLinkState} onOpen={rememberHomeEntry} />
             </div>
           ) : (
             <>
-              <HomeIndex rows={homeIndexRows(guestIndex.contents)} busy={guestIndex.loading} />
+              <HomeIndex rows={homeIndexRows(guestIndex.contents)} busy={guestIndex.loading} onOpen={rememberHomeEntry} />
               <GuestImprint />
             </>
           )}
@@ -221,10 +307,14 @@ export default function WelcomePage() {
       </main>
       <footer className="home-wrap">
         <div className="home-colophon">
-          <Link className="home-colophon-brand" to="#top">映墨 <i lang="en">Yingmo.</i></Link>
+          <button type="button" className="home-colophon-brand" onClick={backToTop}>
+            映墨 <i lang="en">Yingmo.</i>
+          </button>
           <div className="home-colophon-links">
             {signedIn && <Link className="home-text-link" to="/about">关于</Link>}
-            <Link className="home-text-link" to="#top">回到顶部 <span aria-hidden="true">↑</span></Link>
+            <button type="button" className="home-text-link" onClick={backToTop}>
+              回到顶部 <span aria-hidden="true">↑</span>
+            </button>
             <span className="home-book-flower" aria-hidden="true" />
           </div>
         </div>

@@ -278,7 +278,17 @@
 }
 
 .tags-colophon > div { display: flex; align-items: center; gap: 16px; }
-.tags-colophon a { display: inline-flex; align-items: center; min-block-size: 40px; }
+.tags-colophon :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
 
 @media (hover: hover) and (pointer: fine) {
   .tags-tabs .browse-index-tab:hover,
@@ -293,7 +303,7 @@
   }
 
   .tags-plate:has(a:hover) img { transform: scale(1.035); }
-  .tags-colophon a:hover { color: var(--mono-ink); }
+  .tags-colophon :is(a, button):hover { color: var(--mono-ink); }
   .tags-state-action:hover { opacity: .84; }
 }
 
@@ -337,4 +347,17 @@
 @media (prefers-reduced-motion: reduce) {
   .tags-plate img { transition: none; }
   .tags-plate:has(a:hover) img { transform: none; }
+}
+
+/* ---------- 标签在路上（D-117）：骨架基础样式见 components.css ---------- */
+.tags-skel-index { inline-size: 5em; block-size: .78rem; }
+.wait-skel .tags-skel-letter { inline-size: .62em; block-size: .7em; font-size: 3.15rem; background: var(--mono-hairline-strong); }
+.tags-skel-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; min-block-size: 44px; }
+.tags-skel-row i:first-child { inline-size: min(70%, 7em); block-size: 1.05rem; }
+.tags-skel-row i:last-child { inline-size: 1.6em; block-size: .8rem; }
+.tags-page[data-arrival] :is(.tags-spread, .tags-total, .tags-page > .tags-state) {
+  animation: wait-develop .42s var(--mono-ease-lens) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tags-page[data-arrival] :is(.tags-spread, .tags-total, .tags-page > .tags-state) { animation: none; }
 }

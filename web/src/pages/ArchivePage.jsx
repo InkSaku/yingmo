@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
 import { Header } from '../app/Shell.jsx'
-import { restoreReadingPosition, saveReadingPosition, useFocusAfterPending } from '../app/readingPosition.js'
+import { readingListLinkState, restoreReadingPosition, saveReadingPosition, scrollToTop, useFocusAfterPending } from '../app/readingPosition.js'
 import { cleanPlainExcerpt, clockTime, dayNumber, postTime } from '../data/feedFormat.js'
 import { parseArchiveQuery, useArchive } from '../data/useArchive.js'
 import { useImage } from '../data/useImage.js'
@@ -11,6 +11,7 @@ import { preloadImage } from '../media/imageCache.js'
 import { entryDisplayTitle, entryExcerpt } from '../ui/BrowseEntry.jsx'
 import { BrowseIndexTabs } from '../ui/BrowseIndexTabs.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
+import { useArrival } from '../ui/useArrival.js'
 import '../styles/archive.css'
 
 const CHINESE_MONTHS = [
@@ -233,7 +234,7 @@ function plateImagePath(plate) {
   return plate?.photo?.display_path || plate?.photo?.read_path || null
 }
 
-function ArchiveInsetPlate({ plate, year, onOpen, onPreview }) {
+function ArchiveInsetPlate({ plate, year, onOpen, onPreview, linkState }) {
   const photo = plate.photo
   const photoPath = plateImagePath(plate)
   const loaded = useImage(photoPath)
@@ -245,6 +246,7 @@ function ArchiveInsetPlate({ plate, year, onOpen, onPreview }) {
     <Link
       className="archive-inset-link"
       to={plate.url}
+      state={linkState}
       data-entry-id={plate.entry_id}
       data-kind={plate.post_type}
       data-year={year}
@@ -298,6 +300,7 @@ export default function ArchivePage() {
   const query = useMemo(() => parseArchiveQuery(searchParams), [searchParams])
   const [savedPosition] = useState(() => window.history.state?.yingmoArchive)
   const pendingReturn = useRef(savedPosition?.search === search ? savedPosition : null)
+  const linkState = readingListLinkState('/archive', search)
 
   const archive = useArchive({
     year: query.year,
@@ -307,6 +310,8 @@ export default function ArchivePage() {
   })
   const { items, yearGroups, years, totalAll, yearPlates, pagination, loading, error, retry } = archive
   const rememberFocus = useFocusAfterPending(loading, titleRef)
+  const waiting = query.valid && loading && !items.length
+  const arrived = useArrival(waiting)
 
   const [scrolledYear, setScrolledYear] = useState(null)
   const [hoveredPreview, setHoveredPreview] = useState(null)
@@ -627,6 +632,7 @@ export default function ArchivePage() {
         key={`article-${entry.id}`}
         className="archive-entry"
         to={entry.url}
+        state={linkState}
         data-entry-id={entry.id}
         data-kind={entry.post_type}
         onClick={rememberEntry}
@@ -665,6 +671,7 @@ export default function ArchivePage() {
               key={`note-${note.id}`}
               className="archive-log-entry"
               to={note.url}
+              state={linkState}
               data-entry-id={note.id}
               data-kind={note.post_type}
               onClick={rememberEntry}
@@ -705,7 +712,7 @@ export default function ArchivePage() {
         pastCover={pastCover}
       />
 
-      <main className="archive-spread" id="main" tabIndex={-1}>
+      <main className="archive-spread" id="main" tabIndex={-1} aria-busy={waiting || undefined}>
         {/* 左半页：顶天立地全出血摄影图版（无实拍时退为炭黑纯排印书封） */}
         <aside className="archive-cover" ref={coverRef} aria-label="这一年的照片">
           <ArchiveCoverPlate photoPath={coverModel.photoPath} alt={coverModel.photoAlt} />
@@ -813,6 +820,7 @@ export default function ArchivePage() {
             className="archive-toc-body"
             ref={listRef}
             aria-busy={loading}
+            data-arrival={arrived || undefined}
             onMouseLeave={clearEntryPreview}
             onBlur={handleListBlur}
           >
@@ -972,6 +980,7 @@ export default function ArchivePage() {
                               year={group.year}
                               onOpen={rememberEntry}
                               onPreview={handleEntryPreview}
+                              linkState={linkState}
                             />
                             <div className="archive-inset-beside">
                               {insetUnits.map((unit, idx) => renderUnit(unit, idx + 1))}
@@ -1051,7 +1060,13 @@ export default function ArchivePage() {
             <div className="archive-end-colophon">
               <span>映墨 · 时间为北京时间</span>
               <div className="archive-end-right">
-                <a className="archive-back-top" href="#top">↑ 回到顶部</a>
+                <button
+                  type="button"
+                  className="archive-back-top"
+                  onClick={() => scrollToTop(titleRef.current)}
+                >
+                  ↑ 回到顶部
+                </button>
                 <FolioMark className="archive-diamond-ornament" />
               </div>
             </div>

@@ -67,7 +67,7 @@ function photoParagraph(node) {
   return child.localName === 'img' ? child : null
 }
 
-function isPhotograph(media) {
+export function isPhotograph(media) {
   return Boolean(publicImagePath(media) && !media.is_illustration && !media.is_notebook_diagram)
 }
 

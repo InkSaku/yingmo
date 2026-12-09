@@ -72,11 +72,12 @@
             root.classList.remove('boot-developing', 'boot-flat');
           }, 480);
         };
+        // 主区标着 aria-busy 时正文还在路上，显影页留到正文到达（D-117）。
         const observer = new MutationObserver(() => {
           const main = document.querySelector('#root main');
-          if (main && !main.classList.contains('status-loading-main')) finish();
+          if (main && !main.classList.contains('status-loading-main') && main.getAttribute('aria-busy') !== 'true') finish();
         });
-        observer.observe(root, { childList: true, subtree: true });
+        observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
         // 主脚本或样式表取不到时不一直盖着；20 秒还没有页面也揭开。
         addEventListener('error', (event) => {
           if (event.target instanceof HTMLScriptElement || event.target instanceof HTMLLinkElement) finish();

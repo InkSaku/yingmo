@@ -1,6 +1,6 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer, useState } from 'react'
 import { getNote } from '../api/notes.js'
-import { cacheGeneration, peekCached, sameContent, writeCached } from './readerCache.js'
+import { cacheGeneration, findCachedItem, peekCached, sameContent, writeCached } from './readerCache.js'
 import { claimPrefetch, prefetchInto } from './readerPrefetch.js'
 
 const cacheKey = (id) => `note:${id}`
@@ -11,6 +11,12 @@ function loadNote(id, signal) {
     writeCached(cacheKey(id), data, generation)
     return data
   })
+}
+
+// 随记列表、归档和首页给的条目里有标题、时间和地点，够在正文到达前排出卷首（D-117）。
+function peekNotePreview(id) {
+  return findCachedItem((item) => (item.url === `/notes/${id}` || (item.post_type === 'note' && String(item.id) === id))
+    && 'title' in item && 'show_location' in item && Boolean(item.semantic_time || item.published_at))
 }
 
 export function prefetchNote(id) {
@@ -48,5 +54,8 @@ export function useNote(id) {
     return () => controller.abort()
   }, [id, attempt, fresh, cached])
 
-  return { note: result?.note, error: result?.error, loading: Boolean(id && !result), retry }
+  const loading = Boolean(id && !result)
+  const preview = useMemo(() => (loading && attempt === 0 ? peekNotePreview(id) : null), [loading, attempt, id])
+
+  return { note: result?.note, error: result?.error, loading, retry, preview }
 }

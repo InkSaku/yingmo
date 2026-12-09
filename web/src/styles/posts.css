@@ -700,14 +700,6 @@
   .posts-tab:hover { color: var(--posts-ink); }
 }
 
-.posts-loading {
-  margin: 48px 0;
-  font-family: var(--posts-serif);
-  font-size: .92rem;
-  font-weight: 300;
-  color: var(--posts-muted);
-}
-
 .posts-anthology {
   flex: 1;
 }
@@ -1460,4 +1452,34 @@
     transform: none !important;
     filter: none !important;
   }
+}
+
+/* ---------- 文章在路上（D-117）：骨架基础样式见 components.css ---------- */
+.posts-skel--on-photo { text-shadow: none; }
+.wait-skel.posts-skel--on-photo i { background: rgb(245 241 232 / 13%); }
+.posts-skel--on-photo .posts-skel-kicker { inline-size: 7em; block-size: .8rem; margin-block-start: 10px; }
+.wait-skel.posts-skel--on-photo .posts-skel-cover-title {
+  inline-size: min(72%, 8em);
+  block-size: .74em;
+  margin-block: clamp(26px, 3vw, 38px) 30px;
+  font-size: clamp(2.45rem, 4.8vw, 4.35rem);
+  background: rgb(245 241 232 / 20%);
+}
+.posts-skel--on-photo i:nth-child(3) { inline-size: min(88%, 30em); block-size: .9rem; margin-block-end: 15px; }
+.posts-skel--on-photo i:nth-child(4) { inline-size: min(52%, 18em); block-size: .9rem; }
+.posts-skel .posts-folio-entry { row-gap: 14px; align-items: center; }
+.posts-skel .posts-skel-kicker { grid-column: 2; grid-row: 1; inline-size: 9em; block-size: .75rem; }
+.posts-skel-no { grid-column: 1; grid-row: 2; inline-size: 1.7rem; block-size: 1rem; }
+.wait-skel .posts-skel-title {
+  grid-column: 2;
+  grid-row: 2;
+  inline-size: min(76%, 14em);
+  block-size: clamp(1.05rem, 1.5vw, 1.4rem);
+  background: var(--mono-hairline-strong);
+}
+.posts-main[data-arrival] :is(.posts-cinema-inner, .posts-folio-sheet > :is(.posts-volume, .posts-anthology, .posts-folio-state), .posts-sup--title) {
+  animation: wait-develop .42s var(--mono-ease-lens) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .posts-main[data-arrival] :is(.posts-cinema-inner, .posts-folio-sheet > :is(.posts-volume, .posts-anthology, .posts-folio-state), .posts-sup--title) { animation: none; }
 }
