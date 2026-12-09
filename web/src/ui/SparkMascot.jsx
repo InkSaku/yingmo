@@ -1,19 +1,169 @@
-import { Fragment, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef } from 'react'
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 import deskUrl from '../assets/spark/mascot-desk.webp'
 import standUrl from '../assets/spark/mascot-stand.webp'
 import starUrl from '../assets/spark/mascot-star.webp'
-import { createSparkMascot, eyeLidShape, MASCOT_POSES } from '../motion/sparkMascot.js'
+import { createSparkMascot, eyeLidShape, lidLook, MASCOT_POSES } from '../motion/sparkMascot.js'
 
 export const SPARK_STAR_URL = starUrl
 
-const LID_EDGE = '#776628'
-const LID_SHADOW = '#b29c47'
-
-// 两个 #rrggbb 按比例混色，用来给眼皮的球面高光取色。
+// 两个 #rrggbb 按比例混色：眼皮的高光、睫毛线和眼睑边缘都从周围的毛色里取。
 function mixHex(a, b, t) {
   const pa = a.match(/\w\w/g).map((h) => parseInt(h, 16))
   const pb = b.match(/\w\w/g).map((h) => parseInt(h, 16))
   return `#${pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('')}`
+}
+
+// 睫毛线和眼睑边缘在两个眼角淡出，免得像帽檐。
+function EdgeFade({ id, color, from, to }) {
+  return (
+    <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={from} y1="0" x2={to} y2="0">
+      <stop offset="0" stopColor={color} stopOpacity="0" />
+      <stop offset=".24" stopColor={color} />
+      <stop offset=".76" stopColor={color} />
+      <stop offset="1" stopColor={color} stopOpacity="0" />
+    </linearGradient>
+  )
+}
+
+// 一只眼睛的瞳孔、高光和上下眼皮。眼皮用这只眼睛周围的真实毛色做成一团绒毛鼓包，
+// 边缘羽化进脸里；盖下来的那条边有睫毛线和一道受光的眼睑边，眼球上落一道软影。
+// 闭到下半时，眼球和脸之间出现接触阴影。几何与透明度见 motion/sparkMascot.js 的 lidLook。
+function Eye({ eye, index, id }) {
+  const [cx, cy, rx, ry, tilt = 0] = eye.iris
+  const [top, bottom] = eye.fur
+  const lid = eyeLidShape(eye)
+  const look = lidLook(lid, 0, 0)
+  const [px, py, prx, pry] = eye.pupil
+  const glint = Math.max(1.6, prx * 0.2)
+  const turn = `rotate(${tilt} ${cx} ${cy})`
+  const reach = Math.max(lid.rx, lid.ry) + 8
+  const lashColor = mixHex(bottom, '#2a2106', 0.6)
+  const rimColor = mixHex(top, '#ffffff', 0.4)
+  const d = look.d
+  const o = look.opacity
+  return (
+    <g data-eye={index}>
+      <defs>
+        <clipPath id={`${id}i`}>
+          <ellipse cx={cx} cy={cy} rx={rx - 0.5} ry={ry - 0.5} transform={turn} />
+        </clipPath>
+        <filter id={`${id}b`} x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation={lid.feather} />
+        </filter>
+        <mask id={`${id}m`} maskUnits="userSpaceOnUse" x={cx - reach} y={cy - reach} width={reach * 2} height={reach * 2}>
+          <ellipse cx={cx} cy={cy} rx={lid.rx} ry={lid.ry} transform={turn} fill="#fff" filter={`url(#${id}b)`} />
+        </mask>
+        <radialGradient id={`${id}g`} gradientUnits="userSpaceOnUse" cx={cx - rx * 0.16} cy={cy - ry * 0.3} r={Math.max(rx, ry) * 1.6}>
+          <stop offset="0" stopColor={mixHex(top, '#ffffff', 0.07)} />
+          <stop offset=".4" stopColor={top} />
+          <stop offset=".78" stopColor={bottom} />
+          <stop offset="1" stopColor={mixHex(bottom, '#000000', 0.08)} />
+        </radialGradient>
+        <linearGradient
+          id={`${id}c`}
+          gradientUnits="userSpaceOnUse"
+          gradientTransform={`rotate(${-tilt} ${cx} ${cy})`}
+          x1={cx}
+          y1={cy - ry}
+          x2={cx}
+          y2={cy + ry}
+        >
+          <stop offset=".35" stopColor="#4a3c0c" stopOpacity="0" />
+          <stop offset="1" stopColor="#4a3c0c" stopOpacity=".6" />
+        </linearGradient>
+        <EdgeFade id={`${id}x`} color={lashColor} from={cx - lid.chord} to={cx + lid.chord} />
+        <EdgeFade id={`${id}r`} color={rimColor} from={cx - lid.chord} to={cx + lid.chord} />
+        <filter id={`${id}n`} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.5 0.32" numOctaves="3" seed={index + 3} result="t" />
+          <feColorMatrix in="t" type="matrix" values="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1" result="g0" />
+          <feGaussianBlur in="g0" stdDeviation=".45" result="g" />
+          <feComposite in="SourceGraphic" in2="g" operator="arithmetic" k1="0" k2="1" k3=".07" k4="-.035" result="mix" />
+          <feComposite in="mix" in2="SourceGraphic" operator="in" />
+        </filter>
+        <filter id={`${id}s`} x="-20%" y="-40%" width="140%" height="180%">
+          <feGaussianBlur stdDeviation={lid.shade * 0.7} />
+        </filter>
+        <filter id={`${id}l`} x="-10%" y="-60%" width="120%" height="220%">
+          <feGaussianBlur stdDeviation={(lid.lash * 0.22).toFixed(2)} />
+        </filter>
+        <filter id={`${id}k`} x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation={(lid.lash * 0.7).toFixed(2)} />
+        </filter>
+      </defs>
+      <g clipPath={`url(#${id}i)`}>
+        <ellipse data-part="pupil" cx={px} cy={py} rx={prx} ry={pry} fill="#141310" />
+        <circle data-part="glint" cx={px - prx * 0.34} cy={py - pry * 0.38} r={glint} fill="rgb(255 255 255 / 74%)" />
+        <circle data-part="glint2" cx={px + prx * 0.3} cy={py + pry * 0.32} r={glint * 0.42} fill="rgb(255 255 255 / 42%)" />
+        <path
+          data-part="lid-top-shadow"
+          d={d['lid-top-shadow']}
+          opacity={o['lid-top-shadow']}
+          transform={`translate(0 ${lid.shade})`}
+          fill="rgb(36 32 8)"
+          filter={`url(#${id}s)`}
+        />
+      </g>
+      <g mask={`url(#${id}m)`}>
+        <path data-part="lid-bottom" d={d['lid-bottom']} fill={`url(#${id}g)`} filter={`url(#${id}n)`} />
+        <path
+          data-part="lid-bottom-rim"
+          d={d['lid-bottom-rim']}
+          opacity={o['lid-bottom-rim']}
+          transform={`translate(0 ${lid.lash * 0.9})`}
+          fill="none"
+          stroke={`url(#${id}r)`}
+          strokeWidth={lid.lash * 0.8}
+          strokeLinecap="round"
+          filter={`url(#${id}l)`}
+        />
+        <path
+          data-part="lid-bottom-edge"
+          d={d['lid-bottom-edge']}
+          opacity={o['lid-bottom-edge']}
+          fill="none"
+          stroke={`url(#${id}x)`}
+          strokeWidth={lid.lash * 0.7}
+          strokeLinecap="round"
+          filter={`url(#${id}l)`}
+        />
+        <path data-part="lid-top" d={d['lid-top']} fill={`url(#${id}g)`} filter={`url(#${id}n)`} />
+        <path
+          data-part="lid-top-rim"
+          d={d['lid-top-rim']}
+          opacity={o['lid-top-rim']}
+          transform={`translate(0 ${-lid.lash * 0.95})`}
+          fill="none"
+          stroke={`url(#${id}r)`}
+          strokeWidth={lid.lash * 0.8}
+          strokeLinecap="round"
+          filter={`url(#${id}l)`}
+        />
+        <path
+          data-part="lid-top-edge"
+          d={d['lid-top-edge']}
+          opacity={o['lid-top-edge']}
+          fill="none"
+          stroke={`url(#${id}x)`}
+          strokeWidth={lid.lash}
+          strokeLinecap="round"
+          filter={`url(#${id}l)`}
+        />
+      </g>
+      <ellipse
+        data-part="lid-crease"
+        opacity={o['lid-crease']}
+        cx={cx}
+        cy={cy}
+        rx={lid.rx - lid.lash * 0.4}
+        ry={lid.ry - lid.lash * 0.4}
+        transform={turn}
+        fill="none"
+        stroke={`url(#${id}c)`}
+        strokeWidth={lid.lash * 1.5}
+        filter={`url(#${id}k)`}
+      />
+    </g>
+  )
 }
 
 function EyeLayer({ name, uid }) {
@@ -26,85 +176,9 @@ function EyeLayer({ name, uid }) {
       focusable="false"
       data-eyes={name}
     >
-      <defs>
-        {pose.eyes.map((eye, index) => {
-          const [cx, cy, rx, ry] = eye.iris
-          const id = `${uid}${name}${index}`
-          return (
-            <Fragment key={id}>
-              <clipPath id={`${id}i`}>
-                <ellipse cx={cx} cy={cy} rx={rx - 0.5} ry={ry - 0.5} />
-              </clipPath>
-              <clipPath id={`${id}l`}>
-                <ellipse cx={cx} cy={cy} rx={rx + 2.2} ry={ry + 2.2} />
-              </clipPath>
-              {/* 眼皮盖在凸出的眼球上：按眼球取球面明暗，高光在左上 */}
-              <radialGradient
-                id={`${id}s`}
-                gradientUnits="userSpaceOnUse"
-                cx={cx - rx * 0.3}
-                cy={cy - ry * 0.42}
-                r={Math.max(rx, ry) * 1.42}
-              >
-                <stop offset="0" stopColor={mixHex(eye.lid, '#ffffff', 0.42)} />
-                <stop offset=".5" stopColor={eye.lid} />
-                <stop offset="1" stopColor={LID_SHADOW} />
-              </radialGradient>
-              <filter id={`${id}f`} x="-30%" y="-30%" width="160%" height="160%">
-                <feGaussianBlur stdDeviation={(ry * 0.09).toFixed(2)} />
-              </filter>
-            </Fragment>
-          )
-        })}
-      </defs>
-      {pose.eyes.map((eye, index) => {
-        const id = `${uid}${name}${index}`
-        const lid = eyeLidShape(eye)
-        const [px, py, prx, pry] = eye.pupil
-        const glint = Math.max(1.6, prx * 0.2)
-        return (
-          <g key={id} data-eye={index}>
-            <g clipPath={`url(#${id}i)`}>
-              <ellipse data-part="pupil" cx={px} cy={py} rx={prx} ry={pry} fill="#141310" />
-              <circle data-part="glint" cx={px - prx * 0.34} cy={py - pry * 0.38} r={glint} fill="rgb(255 255 255 / 74%)" />
-              <circle data-part="glint2" cx={px + prx * 0.3} cy={py + pry * 0.32} r={glint * 0.42} fill="rgb(255 255 255 / 42%)" />
-              <ellipse
-                data-part="lid-shade"
-                cx={lid.cx}
-                cy={lid.top - lid.ry + lid.shade}
-                rx={lid.rx}
-                ry={lid.ry}
-                fill="rgb(52 44 12 / 34%)"
-                filter={`url(#${id}f)`}
-              />
-            </g>
-            <g clipPath={`url(#${id}l)`}>
-              <ellipse
-                data-part="lid-top"
-                cx={lid.cx}
-                cy={lid.top - lid.ry}
-                rx={lid.rx}
-                ry={lid.ry}
-                fill={`url(#${id}s)`}
-                stroke={LID_EDGE}
-                strokeOpacity=".78"
-                strokeWidth={lid.lash}
-              />
-              <ellipse
-                data-part="lid-bottom"
-                cx={lid.cx}
-                cy={lid.bottom + lid.ry}
-                rx={lid.rx}
-                ry={lid.ry}
-                fill={`url(#${id}s)`}
-                stroke={LID_EDGE}
-                strokeOpacity=".32"
-                strokeWidth={lid.lash * 0.7}
-              />
-            </g>
-          </g>
-        )
-      })}
+      {pose.eyes.map((eye, index) => (
+        <Eye key={index} eye={eye} index={index} id={`${uid}${name}${index}`} />
+      ))}
     </svg>
   )
 }

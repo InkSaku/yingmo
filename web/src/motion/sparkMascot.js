@@ -10,8 +10,8 @@ export const MASCOT_POSES = {
     h: 505,
     headX: 215,
     eyes: [
-      { iris: [295, 108, 30.5, 29.5], pupil: [298.4, 113.8, 16, 16.2], travel: [12, 10.5], lid: '#f3e986' },
-      { iris: [393, 106, 10.5, 26.5], pupil: [399.9, 113.3, 6, 15.8], travel: [3, 7], lid: '#f1e386', edge: true },
+      { iris: [295, 108, 30.5, 29.5], pupil: [298.4, 113.8, 16, 16.2], travel: [12, 10.5], fur: ['#f1e585', '#d1bb65'] },
+      { iris: [392.9, 105.9, 10, 28.8, -13.2], pupil: [399.9, 113.3, 6, 15.8], travel: [3, 7], fur: ['#e6e089', '#c2b86c'], edge: true },
     ],
   },
   stand: {
@@ -19,24 +19,104 @@ export const MASCOT_POSES = {
     h: 582,
     headX: 211,
     eyes: [
-      { iris: [187.5, 44, 19, 19.5], pupil: [184.6, 46, 9.8, 10.6], travel: [7.5, 7.2], lid: '#f2ee94' },
-      { iris: [276, 53.5, 16.5, 19.5], pupil: [278.2, 56.3, 8.8, 11.2], travel: [6, 6.6], lid: '#efe79e' },
+      { iris: [186.7, 43.5, 17.9, 21.6, 34.6], pupil: [184.6, 46, 9.8, 10.6], travel: [7.5, 7.2], fur: ['#f1eb93', '#ddcb75'] },
+      { iris: [275.8, 53.2, 15.2, 21, -16.5], pupil: [278.2, 56.3, 8.8, 11.2], travel: [6, 6.6], fur: ['#efe890', '#d6c573'] },
     ],
   },
 }
 
-// 眼皮是两枚比眼睛宽的椭圆，下缘（上眼皮）或上缘（下眼皮）正好是一道弧，闭眼时弧线扫过眼睛。
+// 眼眶数据：[中心 x, 中心 y, 横半径, 竖半径, 倾斜角度]，按素材里绿色眼球拟合。
+// 眼皮盖住的范围比画上的眼眶略大一圈，好把眼眶那道深绿边一起盖住；边缘再羽化，和脸上的绒毛接上。
 export function eyeLidShape(eye) {
-  const [cx, cy, rx, ry] = eye.iris
+  const [cx, cy, rx0, ry0, tilt = 0] = eye.iris
+  // 侧面那只眼睛贴着头的轮廓，不能往外扩，否则眼皮会伸到头外面。
+  const pad = eye.edge ? 0.2 : Math.max(2, Math.min(rx0, ry0) * 0.085)
+  const rx = rx0 + pad
+  const ry = ry0 + pad
+  const t = (tilt * Math.PI) / 180
+  // 过中心的水平弦：眼皮的两个眼角就在这条弦的两端。
+  const chord = 1 / Math.sqrt((Math.cos(t) / rx) ** 2 + (Math.sin(t) / ry) ** 2)
   return {
     cx,
-    rx: rx * 1.75,
-    ry: ry * 1.2,
-    top: cy - ry - 3.4,
-    bottom: cy + ry + 3.4,
-    span: ry * 2 + 6.8,
-    shade: ry * 0.16,
-    lash: Math.max(1.2, ry * 0.055),
+    cy,
+    tilt,
+    rx,
+    ry,
+    chord,
+    feather: eye.edge ? 0.45 : Math.max(1.1, Math.min(rx0, ry0) * 0.05),
+    shade: Math.max(1.2, ry0 * 0.09),
+    lash: Math.max(1, Math.min(rx0, ry0) * 0.06),
+  }
+}
+
+const f2 = (v) => (Math.round(v * 100) / 100).toString()
+
+// 把（可能倾斜的）眼眶椭圆沿水平中线竖向压扁到 s 倍，求压扁后椭圆的半径和倾角，给 SVG 弧线用。
+function squashed(lid, s) {
+  const t = (lid.tilt * Math.PI) / 180
+  const c = Math.cos(t)
+  const n = Math.sin(t)
+  const A = (lid.rx * c) ** 2 + (lid.ry * n) ** 2
+  const B = s * c * n * (lid.rx ** 2 - lid.ry ** 2)
+  const C = s * s * ((lid.rx * n) ** 2 + (lid.ry * c) ** 2)
+  const mid = (A + C) / 2
+  const dev = Math.sqrt(((A - C) / 2) ** 2 + B * B)
+  return {
+    a: Math.sqrt(mid + dev),
+    b: Math.sqrt(Math.max(0, mid - dev)),
+    deg: (Math.atan2(2 * B, A - C) * 90) / Math.PI,
+  }
+}
+
+// 眼球是个球，眼皮从上往下合：边缘总是从一个眼角弯到另一个眼角，
+// 形状是眼眶上半（或下半）竖向压扁后的那段弧。amount 是盖住的比例（0 睁开，1 盖到底）：
+// 上眼皮的边缘从顶上的 ⌒ 经过一条直线变成底下的 ◡，下眼皮反过来。
+// flat 把边缘再压平一些，用于不耐烦的平眼皮。返回眼皮这一块（shape）和边缘那条线（edge）。
+export function lidPaths(lid, amount, { lower = false, flat = 0 } = {}) {
+  const { cx, cy, rx, ry, tilt, chord } = lid
+  const k = lower ? 1 - 2 * amount : -1 + 2 * amount
+  const left = `${f2(cx - chord)} ${f2(cy)}`
+  const right = `${f2(cx + chord)} ${f2(cy)}`
+  const s = Math.abs(k) * (1 - flat * 0.8)
+  let margin = `L${left}`
+  if (s > 0.004) {
+    const e = squashed(lid, s)
+    margin = `A${f2(e.a)} ${f2(Math.max(0.01, e.b))} ${f2(e.deg)} 0 ${k >= 0 ? 1 : 0} ${left}`
+  }
+  const outer = `M${left}A${f2(rx)} ${f2(ry)} ${f2(tilt)} 0 ${lower ? 0 : 1} ${right}`
+  return { shape: `${outer}${margin}Z`, edge: `M${right}${margin}` }
+}
+
+const ramp = (v, w) => Math.max(0, Math.min(1, v / w))
+
+// 一只眼睛在给定的上下眼皮位置时，各部件的路径和透明度。
+// 眼皮几乎没盖下来时，边缘线、高光和投影一起淡出，免得睁着眼时眼眶上多一道线；
+// 眼睛下半盖住了，眼球和脸之间才有一道接触阴影（光从上面来，阴影只在下沿）。
+export function lidLook(lid, top, bottom, flat = 0) {
+  const up = lidPaths(lid, top, { flat })
+  const low = lidPaths(lid, bottom, { lower: true })
+  const on = ramp(top, 0.07)
+  const lowOn = ramp(bottom, 0.07) * (1 - ramp(top + bottom - 0.96, 0.04))
+  const covered = Math.max(ramp(top - 0.55, 0.35), ramp(bottom, 0.2))
+  const o = (v) => v.toFixed(3)
+  return {
+    d: {
+      'lid-top': up.shape,
+      'lid-top-shadow': up.shape,
+      'lid-top-rim': up.edge,
+      'lid-top-edge': up.edge,
+      'lid-bottom': low.shape,
+      'lid-bottom-rim': low.edge,
+      'lid-bottom-edge': low.edge,
+    },
+    opacity: {
+      'lid-top-shadow': o(0.4 * on * (1 - ramp(top - 0.85, 0.15))),
+      'lid-top-rim': o(0.26 * on),
+      'lid-top-edge': o(0.72 * on),
+      'lid-bottom-rim': o(0.3 * lowOn),
+      'lid-bottom-edge': o(0.34 * lowOn),
+      'lid-crease': o(0.8 * covered),
+    },
   }
 }
 
@@ -64,6 +144,11 @@ const reduceQuery = typeof window !== 'undefined' && window.matchMedia
 const darkQuery = typeof window !== 'undefined' && window.matchMedia
   ? window.matchMedia('(prefers-color-scheme: dark)')
   : null
+
+const LID_PARTS = [
+  'lid-top', 'lid-top-shadow', 'lid-top-rim', 'lid-top-edge',
+  'lid-bottom', 'lid-bottom-rim', 'lid-bottom-edge', 'lid-crease',
+]
 
 const reduced = () => Boolean(reduceQuery?.matches)
 const rand = (min, max) => min + Math.random() * (max - min)
@@ -119,10 +204,9 @@ export function createSparkMascot(root, { onLand } = {}) {
         pupil: part('pupil'),
         glint: part('glint'),
         glint2: part('glint2'),
-        lidTop: part('lid-top'),
-        lidShade: part('lid-shade'),
-        lidBottom: part('lid-bottom'),
+        lids: Object.fromEntries(LID_PARTS.map((key) => [key, part(key)])),
         written: '',
+        lidWritten: '',
       }
     })
     rigs[name] = { svg, pose, eyes }
@@ -140,6 +224,7 @@ export function createSparkMascot(root, { onLand } = {}) {
     pupil: 1,
     lidCur: 0,
     lowerCur: 0,
+    flatCur: 0,
     lean: 0,
     leanCss: '',
     sleeping: false,
@@ -307,11 +392,14 @@ export function createSparkMascot(root, { onLand } = {}) {
     }
     if (now < S.blinkHold) blinkAmount = Math.max(blinkAmount, 0.82)
 
-    const lidTarget = S.lid + (S.sulk ? 0.28 : 0) + (S.sleeping ? Math.sin(now / 950) * 0.035 : 0)
+    // 打盹时眼皮跟着呼吸微微起落；熟睡时已经合拢，不再动，免得眼缝一开一合。
+    const lidTarget = S.lid + (S.sulk ? 0.28 : 0) + (S.sleeping && !S.deep ? Math.sin(now / 950) * 0.035 : 0)
     S.lidCur += (lidTarget - S.lidCur) * (snap ? 1 : S.lidEase)
     S.lowerCur += (S.lower - S.lowerCur) * (snap ? 1 : 0.14)
+    S.flatCur += ((S.sulk ? 1 : 0) - S.flatCur) * (snap ? 1 : 0.12)
     const lidTop = Math.min(1, Math.max(S.lidCur, blinkAmount))
     const lidBottom = Math.max(0, Math.min(0.5, S.lowerCur))
+    const lidSig = `${lidTop.toFixed(3)}|${lidBottom.toFixed(3)}|${S.flatCur.toFixed(2)}`
 
     const pupilTarget = S.pupil * (S.hover ? 1.1 : 1) * (S.dark ? 1.08 : 1)
     let leanVector = null
@@ -330,7 +418,13 @@ export function createSparkMascot(root, { onLand } = {}) {
       const px = r.center[0] + r.cur[0]
       const py = r.center[1] + r.cur[1]
       const [, , prx, pry] = r.eye.pupil
-      const sig = `${px.toFixed(2)}|${py.toFixed(2)}|${r.scale.toFixed(3)}|${lidTop.toFixed(3)}|${lidBottom.toFixed(3)}`
+      if (lidSig !== r.lidWritten) {
+        r.lidWritten = lidSig
+        const look = lidLook(r.lid, lidTop, lidBottom, S.flatCur)
+        for (const key in look.d) r.lids[key].setAttribute('d', look.d[key])
+        for (const key in look.opacity) r.lids[key].setAttribute('opacity', look.opacity[key])
+      }
+      const sig = `${px.toFixed(2)}|${py.toFixed(2)}|${r.scale.toFixed(3)}`
       if (sig === r.written) continue
       r.written = sig
 
@@ -342,10 +436,6 @@ export function createSparkMascot(root, { onLand } = {}) {
       r.glint.setAttribute('cy', (py - pry * 0.38 * r.scale).toFixed(2))
       r.glint2.setAttribute('cx', (px + prx * 0.3 * r.scale).toFixed(2))
       r.glint2.setAttribute('cy', (py + pry * 0.32 * r.scale).toFixed(2))
-      const topCy = r.lid.top + lidTop * r.lid.span - r.lid.ry
-      r.lidTop.setAttribute('cy', topCy.toFixed(2))
-      r.lidShade.setAttribute('cy', (topCy + r.lid.shade).toFixed(2))
-      r.lidBottom.setAttribute('cy', (r.lid.bottom - lidBottom * r.lid.span + r.lid.ry).toFixed(2))
     }
 
     // 身体跟着视线微微探过去：以脚底为轴的斜切，桌面那条线不动。
@@ -509,9 +599,10 @@ export function createSparkMascot(root, { onLand } = {}) {
   function doze(deep = false, { guard = 0 } = {}) {
     S.sleeping = true
     S.deep = deep
-    S.lid = deep ? 0.86 : 0.7
+    // 熟睡时上下眼皮在下三分之一处合拢成一道 ◡；打盹只是上眼皮沉下来，还露一条缝。
+    S.lid = deep ? 0.78 : 0.7
     S.lidEase = deep ? 0.18 : 0.035
-    S.lower = 0
+    S.lower = deep ? 0.22 : 0
     S.wakeGuard = guard ? performance.now() + guard : 0
     setGaze('down')
     setIdle('dozing')
@@ -538,6 +629,7 @@ export function createSparkMascot(root, { onLand } = {}) {
       if (!S.sleeping || S.deep) return
       S.lidEase = 0.03
       S.lid = 0.84
+      S.lower = 0.08
       setGaze('down')
     }, 1700)
     nodTimer = later(nodOff, rand(6500, 9000))
