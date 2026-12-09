@@ -1,4 +1,4 @@
-/* 接着写 · 正文下方原帖预览卡与篇末后续目录（Monograph UI 零圆角单色纸签语法） */
+/* 接着写 · 原帖预览卡 */
 
 .continuation-source {
   margin-block-start: clamp(32px, 4.4vw, 48px);
@@ -171,46 +171,6 @@
   block-size: 100%;
   object-fit: cover;
   transition: transform .58s var(--mono-ease-lens);
-}
-
-/* 篇末「后来接着写的」有序列表 */
-.continuation-later-head.ps-rule-head {
-  padding: 0;
-  border: 0;
-  margin-block-end: 10px;
-}
-
-.continuation-later-head h2 {
-  color: var(--mono-muted);
-  font: 400 .82rem/1.5 var(--mono-serif);
-}
-
-.continuation-later-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.continuation-later-list a {
-  display: grid;
-  grid-template-columns: minmax(4.8rem, max-content) minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: .8em;
-  min-block-size: 40px;
-  padding-block: 9px;
-  color: var(--mono-ink);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.continuation-later-list small {
-  color: var(--mono-muted);
-  font-size: .75rem;
-}
-
-.continuation-later-arrow {
-  color: var(--mono-muted);
-  font-family: var(--ps-font-mono);
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -1,7 +1,6 @@
-import { useId } from 'react'
 import { Link } from 'react-router-dom'
-import { continuationAfterLabel, continuationGapLabel, continuationLabel } from '../data/continuations.js'
-import { chineseMonthDayLabel, cleanPlainExcerpt, dateLabel } from '../data/feedFormat.js'
+import { continuationGapLabel, continuationLabel } from '../data/continuations.js'
+import { chineseMonthDayLabel, cleanPlainExcerpt } from '../data/feedFormat.js'
 import { isLongTitle } from '../data/postsStream.js'
 import { PublicImage } from '../media/PublicImage.jsx'
 import '../styles/continuation.css'
@@ -94,29 +93,5 @@ export function ContinuationSource({ post, preview = false }) {
         </div>
       )}
     </aside>
-  )
-}
-
-export function ContinuationLater({ post }) {
-  const titleId = useId()
-  const items = post?.continuation?.later
-  if (!items?.length) return null
-  return (
-    <section className="continuation-later" aria-labelledby={titleId}>
-      <div className="ps-rule-head continuation-later-head">
-        <h2 className="ps-eyebrow" id={titleId}>后来接着写的 · 共 {items.length} 篇</h2>
-      </div>
-      <ol className="continuation-later-list">
-        {items.map((item) => (
-          <li key={item.id}>
-            <Link to={item.url}>
-              <small>{continuationAfterLabel(post.published_at, item.published_at) || dateLabel(item.published_at)}</small>
-              <span>{continuationLabel(item)}</span>
-              <span className="continuation-later-arrow" aria-hidden="true">→</span>
-            </Link>
-          </li>
-        ))}
-      </ol>
-    </section>
   )
 }

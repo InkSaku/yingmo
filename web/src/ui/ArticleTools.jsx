@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { continuationLabel } from '../data/continuations.js'
+import { isLongTitle } from '../data/postsStream.js'
 import { READING_FONTS, READING_SIZES } from '../data/useReadingSettings.js'
 
 const wideQuery = '(min-width: 981px)'
@@ -203,6 +204,56 @@ function ArticleSeries({ post, collapsible }) {
     <nav className="article-series" aria-label={title}>
       <p className="article-series-heading"><span>{title}</span><span className="article-series-counter">{counter}</span></p>
       {entries}
+    </nav>
+  )
+}
+
+export function ArticleEndNavigation({ post, endId, back }) {
+  const { state } = useLocation()
+  const listState = state?.readingList?.path === '/posts' ? { readingList: state.readingList } : undefined
+  const series = Array.isArray(post.continuation?.later) ? post.continuation.later : []
+  const [first, ...later] = series.filter((item) => item?.url)
+  const { next, previous } = post
+  const choices = []
+  if (first) choices.push({ item: first, label: first.url === next?.url ? '同系列续篇 · 下一篇' : '同系列续篇' })
+  if (next?.url && next.url !== first?.url) choices.push({ item: next, label: '下一篇' })
+  const more = later.filter((item) => item.url !== next?.url)
+  const previousTitle = previous?.url ? continuationLabel(previous) : ''
+  const returnsToList = back.to === '/posts' || back.to.startsWith('/posts?')
+
+  return (
+    <nav className="article-end-nav" aria-label="篇末阅读导航" id={endId} tabIndex={-1}>
+      {choices.length > 0 && <h2 className="article-end-heading">继续阅读</h2>}
+      {choices.map(({ item, label }, index) => {
+        const title = continuationLabel(item)
+        return (
+          <Link key={item.url} className="article-end-row" to={item.url} state={listState}
+            data-lead={index === 0 || undefined} data-long={isLongTitle(title) || undefined}>
+            <span className="article-end-kind">{label}</span>
+            <span className="article-end-title">{title}</span>
+            <span className="article-end-arrow" aria-hidden="true">→</span>
+          </Link>
+        )
+      })}
+      <div className="article-end-actions">
+        <Link className="article-end-return" to={returnsToList ? back.to : '/posts'}
+          onClick={returnsToList ? back.onClick : undefined}>
+          <span aria-hidden="true">←</span> 返回文章列表
+        </Link>
+        {previousTitle && (
+          <Link to={previous.url} state={listState} title={previousTitle} aria-label={`上一篇 ${previousTitle}`}>
+            上一篇
+          </Link>
+        )}
+      </div>
+      {more.length > 0 && (
+        <details className="article-end-more" onKeyDown={closeOnEscape}>
+          <summary><span aria-hidden="true">›</span>更多同系列文章（{more.length}）</summary>
+          <ol>
+            {more.map((item) => <li key={item.url}><Link to={item.url} state={listState}>{continuationLabel(item)}</Link></li>)}
+          </ol>
+        </details>
+      )}
     </nav>
   )
 }

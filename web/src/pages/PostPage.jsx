@@ -12,8 +12,8 @@ import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
 import { peekImageUrl } from '../media/imageCache.js'
 import { PublicImage, publicImagePath } from '../media/PublicImage.jsx'
 import { arriveAtArticlePhoto, clearArticlePhoto, leaveArticlePhoto } from '../motion/articlePhotoFlight.js'
-import { ArticleContents, ArticleReadingSettings, isWideReadingLayout, useWideReadingLayout } from '../ui/ArticleTools.jsx'
-import { ContinuationLater, ContinuationSource } from '../ui/ContinuationViews.jsx'
+import { ArticleContents, ArticleEndNavigation, ArticleReadingSettings, isWideReadingLayout, useWideReadingLayout } from '../ui/ArticleTools.jsx'
+import { ContinuationSource } from '../ui/ContinuationViews.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
 import { TaxonomyStrip } from '../ui/TaxonomyStrip.jsx'
 import '../styles/article.css'
@@ -190,20 +190,6 @@ function ArticleTitle({ title }) {
   )
 }
 
-function ArticleNeighbor({ post, next }) {
-  if (!post) return null
-  return (
-    <Link className={next ? 'article-neighbor article-neighbor-next' : 'article-neighbor'} to={post.url}>
-      <span className="article-neighbor-label">
-        {!next && <span aria-hidden="true">←</span>}
-        <span>{next ? '下一篇' : '上一篇'}</span>
-        {next && <span aria-hidden="true">→</span>}
-      </span>
-      <span>{post.title || '没有标题的文章'}</span>
-    </Link>
-  )
-}
-
 function ArticleColophon() {
   function backToTop() {
     scrollToTop(document.getElementById(FRONT_ID))
@@ -241,7 +227,6 @@ function Article({ post, title, articleRef, shellRef, back, arrival }) {
       : Boolean(content))
     : Boolean(post.body?.trim())
   const hasFlow = Boolean(cover || hasBodyContent)
-  const hasLater = Boolean(post.continuation?.later?.length)
 
   return (
     <div className="article-reading">
@@ -273,28 +258,16 @@ function Article({ post, title, articleRef, shellRef, back, arrival }) {
                 )}
               </div>
 
+              <ArticleEndNavigation post={post} endId={END_ID} back={back} />
               <ContinuationSource post={post} />
 
-              <footer className="article-end" id={END_ID} tabIndex={-1}>
+              <footer className="article-end">
                 <TaxonomyStrip
                   category={post.category}
                   tags={post.tags}
                   className="article-taxonomy"
                   label="本文分类与标签"
                 />
-
-                {hasLater && (
-                  <div className="article-continuations">
-                    <ContinuationLater post={post} />
-                  </div>
-                )}
-
-                {(post.previous || post.next) && (
-                  <nav className="article-neighbors" aria-label="相邻文章">
-                    <ArticleNeighbor post={post.previous} />
-                    <ArticleNeighbor post={post.next} next />
-                  </nav>
-                )}
 
                 <ArticleColophon />
               </footer>

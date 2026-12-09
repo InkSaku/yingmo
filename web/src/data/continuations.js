@@ -28,12 +28,6 @@ export function continuationGapLabel(from, to) {
   return days === 0 ? '当天' : `隔了${spanLabel(days)}`
 }
 
-export function continuationAfterLabel(from, to) {
-  const days = elapsedDays(from, to)
-  if (days === null) return ''
-  return days === 0 ? '当天' : `${spanLabel(days)}后`
-}
-
 export function continuationLabel(post) {
   if (post?.title?.trim()) return post.title.trim()
   const source = String(post?.content_excerpt || post?.summary || post?.body || '')
