@@ -127,6 +127,12 @@ const partsFmt = new Intl.DateTimeFormat('en-US', {
   day: '2-digit',
 })
 
+const hourFmt = new Intl.DateTimeFormat('en-US', {
+  ...zone,
+  hour: 'numeric',
+  hourCycle: 'h23',
+})
+
 function parseDate(value) {
   if (!value) return null
   const d = new Date(value)
@@ -240,6 +246,22 @@ export function deriveRhythmDays(data, delivery) {
 
   const longest = contacts.reduce((max, contact) => Math.max(max, Number(contact.streak_days || 0)), 0)
   return { days, longest }
+}
+
+// 北京时间的小时（0–23），续火花扉页据此区分「今天 / 今晚」与深夜。
+export function beijingHour(value = Date.now()) {
+  const date = parseDate(value)
+  if (!date) return 0
+  return Number(hourFmt.format(date)) % 24
+}
+
+// 把「今天 / 明天」按发送时刻换成口语：18 点以后叫「今晚 / 明晚」。
+export function eveningWord(dayWord, clock) {
+  const hour = Number(String(clock || '').slice(0, 2))
+  const evening = Number.isFinite(hour) && hour >= 18
+  if (dayWord === '今天') return evening ? '今晚' : '今天'
+  if (dayWord === '明天') return evening ? '明晚' : '明天'
+  return dayWord
 }
 
 export function formatNextRunDisplay(nextRunAt, localDay, fallbackTime = '21:00') {

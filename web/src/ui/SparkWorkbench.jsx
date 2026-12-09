@@ -4,6 +4,7 @@ import {
   ACTIVE_JOB_STATUSES,
   BROKEN_SESSION_STATUSES,
   cleanEventReason,
+  DELIVERY_LABELS,
   DRY_RUN_EVENT_LABELS,
   formatBeijingClock,
   formatJobDuration,
@@ -16,8 +17,8 @@ import {
 } from '../data/spark.js'
 import { SparkArt } from './SparkArt.jsx'
 import { sparkMatchboxArt } from './sparkArt/index.js'
-import { SparkDeliveryStamp } from './SparkChrome.jsx'
 import { SparkIcon } from './SparkIcons.jsx'
+import { SPARK_STAR_URL } from './SparkMascot.jsx'
 import { SparkActiveTaskCard, SparkSettledTaskCard } from './SparkTaskProgress.jsx'
 
 export function SparkAttentionBar({
@@ -271,11 +272,27 @@ export function SparkOnboarding({
   )
 }
 
+// 名单里的送达标记：一个星槽加一句话。送达时小怪物的星星飞进这个槽（D-134）。
+function SparkStarStamp({ contactId, result, slotState, pendingLabel }) {
+  const tone = result === 'delivered' ? 'ok' : result === 'unknown' ? 'warn' : 'muted'
+  const text = result === 'pending' ? pendingLabel : (DELIVERY_LABELS[result] || DELIVERY_LABELS.pending)
+  return (
+    <span className="sp-delivery-word sp-star-stamp" data-tone={tone}>
+      <span className="sp-slot" data-spark-slot={contactId} data-state={slotState} aria-hidden="true">
+        <img src={SPARK_STAR_URL} alt="" draggable="false" />
+      </span>
+      <span>{text}</span>
+    </span>
+  )
+}
+
 export function SparkFriendsPanel({
   data,
   selection,
   contactsDirty,
   delivery,
+  incoming,
+  landed,
   scope,
   search,
   busy,
@@ -440,8 +457,10 @@ export function SparkFriendsPanel({
               ? `@${contact.short_id}`
               : (contact.has_conversation === false ? '未建私信会话' : '')
 
+            const arriving = Boolean(incoming?.has(contact.id))
+
             return (
-              <li className="sp-friend-item" key={contact.id}>
+              <li className="sp-friend-item" key={contact.id} data-landed={landed?.has(contact.id) || undefined}>
                 <label className="sp-friend-row" data-checked={checked || undefined}>
                   <input
                     className="sp-check"
@@ -465,7 +484,14 @@ export function SparkFriendsPanel({
                         <span>天</span>
                       </span>
                     )}
-                    {checked && <SparkDeliveryStamp result={result} pendingLabel={delivery.pendingLabel} />}
+                    {checked && (
+                      <SparkStarStamp
+                        contactId={contact.id}
+                        result={result}
+                        slotState={arriving ? 'pending' : result}
+                        pendingLabel={delivery.pendingLabel}
+                      />
+                    )}
                   </span>
                 </label>
               </li>

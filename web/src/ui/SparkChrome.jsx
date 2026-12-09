@@ -1,15 +1,16 @@
 import { Link } from 'react-router-dom'
 import { ThemeToggle } from '../app/Shell.jsx'
 import {
+  beijingHour,
   BROKEN_SESSION_STATUSES,
   DELIVERY_LABELS,
   deriveRhythmDays,
+  eveningWord,
   formatChineseLocalDay,
   formatNextRunDisplay,
   SESSION_STATUS_LABELS,
 } from '../data/spark.js'
-import { SparkArt } from './SparkArt.jsx'
-import { sparkArmedArt, sparkBrokenArt, sparkKeptArt } from './sparkArt/index.js'
+import { SparkMascot } from './SparkMascot.jsx'
 
 export function SparkStatusDot({ label, tone = 'ink', plain = false }) {
   return (
@@ -103,7 +104,29 @@ export function SparkHeader({
   )
 }
 
-export function SparkRail({
+const WORKING_TITLES = {
+  send: '正在发送',
+  dry_run: '正在检查',
+  sync: '正在同步',
+  harvest: '正在采集',
+}
+
+const WORKING_LEDES = {
+  send: '一位一位地发，送达一位，就有一颗星星落进名单。',
+  dry_run: '正在无消息检查好友会话，不会真的发出去。',
+  sync: '正在拉取最近的私信联系人。',
+  harvest: '正在采集好友的抖音号。',
+}
+
+const RHYTHM_WORDS = {
+  done: '已送达',
+  alert: '待核对或异常',
+  pending: '今日待发',
+  idle: '无发送记录',
+}
+
+// 续火花扉页（D-134）：左边一句话说清今晚的事，右边小怪物按真实状态演出来。
+export function SparkCover({
   data,
   delivery,
   activeJobs,
@@ -111,6 +134,9 @@ export function SparkRail({
   busy,
   canQueue,
   canDryRun,
+  landingCount = 0,
+  mascotRef,
+  onLand,
   onSaveSelection,
   onToggleAutoRun,
   onOpenPlanEditor,
@@ -126,6 +152,7 @@ export function SparkRail({
   const messages = Array.isArray(cfg.messages) ? cfg.messages : []
   const hasSavedConfig = Boolean(cfg.schedule_time && messages.length > 0)
   const autoOn = Boolean(cfg.auto_run_enabled)
+  const wasEnabled = Boolean(data.account_profile?.plan_was_enabled)
   const workerOnline = Boolean(data.worker?.online)
   const broken = BROKEN_SESSION_STATUSES.has(data.session_status)
   const liveSchedule = autoOn && !broken && Boolean(data.validation_ready) && data.selected_count > 0
@@ -133,13 +160,12 @@ export function SparkRail({
   const tally = delivery.tally
   const chineseDay = formatChineseLocalDay(data.local_day)
   const rhythm = deriveRhythmDays(data, delivery)
-
-  const subtitleText = tally.note || '在右侧名册勾选好友后即可安排计划'
+  const jitter = Number(cfg.jitter_minutes ?? 30)
+  const canScanNow = broken && workerOnline && data.credential_storage_ready
 
   // 完整保留 11 态业务状态机
   let primary
   if (broken) {
-    const canScanNow = workerOnline && data.credential_storage_ready
     primary = {
       statusText: SESSION_STATUS_LABELS[data.session_status] || '登录已失效',
       tone: 'danger',
@@ -181,7 +207,7 @@ export function SparkRail({
       ctaLabel: '选择好友',
       ctaDisabled: false,
       onPrimary: onFocusFriends,
-      note: '先在右侧好友名册勾选接收人并保存。',
+      note: '先在下方好友名册勾选接收人并保存。',
     }
   } else if (!hasSavedConfig) {
     primary = {
@@ -202,7 +228,6 @@ export function SparkRail({
       note: workerOnline ? '无消息检查好友会话，通过后即可开启每日计划。' : '后台恢复在线后可运行模拟检查。',
     }
   } else if (!autoOn) {
-    const wasEnabled = Boolean(data.account_profile?.plan_was_enabled)
     primary = {
       statusText: wasEnabled ? '自动已暂停' : '检查已通过',
       tone: wasEnabled ? 'muted' : 'ok',
@@ -255,90 +280,159 @@ export function SparkRail({
     secondary = { label: '编辑计划', onClick: onOpenPlanEditor, disabled: Boolean(busy) }
   }
 
-  let heroArt = sparkArmedArt
-  let heroAlive = false
-  if (broken || (tally.hasAnyUncertainToday && pendingSendCount === 0)) {
-    heroArt = sparkBrokenArt
-  } else if (activeJobs.length > 0) {
-    heroArt = sparkArmedArt
-    heroAlive = true
-  } else if (tally.selected > 0 && tally.delivered === tally.selected && !tally.hasAnyUncertainToday) {
-    heroArt = sparkKeptArt
+  // 小怪物的心情：出错 > 干活 > 已续上（深夜睡着）> 暂停 > 等着
+  const hour = beijingHour()
+  const night = hour >= 22 || hour < 5
+  const keptAll = tally.selected > 0 && tally.delivered === tally.selected && !tally.hasAnyUncertainToday
+  const uncertainHold = tally.hasAnyUncertainToday && pendingSendCount === 0
+  let mood = 'armed'
+  if (broken || uncertainHold) mood = 'error'
+  else if (activeJobs.length > 0) mood = 'working'
+  else if (keptAll) mood = night ? 'night' : 'kept'
+  else if (!autoOn && wasEnabled) mood = 'paused'
+
+  const nextDisplay = formatNextRunDisplay(data.next_run_at, data.local_day, cfg.schedule_time)
+  const nextWord = liveSchedule ? eveningWord(nextDisplay.dayWord, nextDisplay.clock) : ''
+  const nextPhrase = liveSchedule ? `${nextWord}${nextWord ? ' ' : ''}${nextDisplay.clock}` : ''
+  const jitterPhrase = jitter > 0 ? `，前后 ${jitter} 分钟内随机` : ''
+
+  let titleText = primary.statusText
+  let clockTitle = null
+  let lede = primary.note || tally.note
+  if (mood === 'working') {
+    const kind = activeJobs[0].kind
+    titleText = WORKING_TITLES[kind] || '正在处理'
+    lede = workerOnline ? (WORKING_LEDES[kind] || primary.note) : primary.note
+  } else if (mood === 'kept' || mood === 'night') {
+    titleText = night ? '已续上，晚安' : `${hour >= 18 ? '今晚' : '今天'}已续上`
+    lede = night
+      ? `${tally.selected} 位好友今天都收到了。他先睡了${nextPhrase ? `，${nextPhrase} 再叫他` : ''}。`
+      : `${tally.selected} 位好友都确认送达了。${nextPhrase ? `${nextPhrase} 继续。` : ''}`
+  } else if (liveSchedule && !contactsDirty && !uncertainHold && pendingSendCount > 0) {
+    clockTitle = { word: nextWord, clock: nextDisplay.clock }
+    lede = primary.note || (tally.delivered > 0
+      ? `已送达 ${tally.delivered} 位，剩下 ${pendingSendCount} 位到点再发${jitterPhrase}。`
+      : `替你给 ${pendingSendCount} 位好友续上火花${jitter > 0 ? `${jitterPhrase}送出` : ''}。`)
+  }
+  // 大标题本身就是状态时，眉行不再重复；只有标题是发送时刻时才补一句状态。
+  const showStatus = Boolean(clockTitle)
+
+  // 按钮暗示：要真发出去时他会紧张，重新连接时他会期待。
+  function cueFor(handler) {
+    if (handler === onOpenSendConfirm) return 'nervous'
+    if (broken && handler === onOpenScan) return 'hopeful'
+    return null
+  }
+  function cueProps(handler) {
+    const kind = cueFor(handler)
+    if (!kind) return { onClick: handler }
+    const on = (event) => mascotRef?.current?.cue(kind, event.currentTarget)
+    const off = () => mascotRef?.current?.cue(null)
+    return {
+      onPointerEnter: on,
+      onPointerLeave: off,
+      onFocus: on,
+      onBlur: off,
+      onClick: () => {
+        mascotRef?.current?.cue(null, null, { quiet: true })
+        handler()
+      },
+    }
   }
 
-  const nextDisplay = liveSchedule
-    ? formatNextRunDisplay(data.next_run_at, data.local_day, cfg.schedule_time)
-    : { dayWord: autoOn ? '' : '每日', clock: cfg.schedule_time || '21:00' }
-
-  const jitter = Number(cfg.jitter_minutes ?? 30)
   const canToggleAuto = !broken && !busy && (autoOn || (data.validation_ready && hasSavedConfig && data.selected_count > 0 && !contactsDirty))
-
-  const nextCaption = liveSchedule
-    ? `${nextDisplay.dayWord ? `${nextDisplay.dayWord}发送` : '下次发送'}${jitter > 0 ? ` · ±${jitter}分` : ''}`
-    : broken
-      ? '计划已暂停'
-      : autoOn
-        ? '满足条件后恢复'
-        : '自动发送未开'
+  const shownDelivered = Math.max(0, tally.delivered - landingCount)
 
   return (
-    <aside className="sp-rail" aria-labelledby="spark-title">
-      <div className="sp-rail-art-wrap">
-        <SparkArt art={heroArt} className="sp-rail-art" alive={heroAlive} />
-      </div>
+    <>
+      <section className="sp-cover" aria-labelledby="spark-title">
+        <div className="sp-cover-copy">
+          <p className="sp-cover-eyebrow">
+            {chineseDay && <time dateTime={data.local_day}>{chineseDay}</time>}
+            {showStatus && <SparkStatusDot label={primary.statusText} tone={primary.tone} plain />}
+          </p>
 
-      <p className="sp-rail-eyebrow">
-        {chineseDay && <time dateTime={data.local_day}>{chineseDay}</time>}
-        <SparkStatusDot label={primary.statusText} tone={primary.tone} plain />
-      </p>
+          {clockTitle ? (
+            <h1 id="spark-title" className="sp-cover-title" data-kind="clock">
+              {clockTitle.word && <span>{clockTitle.word}</span>}
+              <span className="sp-cover-clock" data-spark-clock="">{clockTitle.clock}</span>
+              <span className="sr-only">续火花</span>
+            </h1>
+          ) : (
+            <h1 id="spark-title" className="sp-cover-title" data-kind="text">
+              <span>{titleText}</span>
+              <span className="sr-only"> · 续火花</span>
+            </h1>
+          )}
 
-      <h1 id="spark-title" className="sp-rail-title">续火花</h1>
-      <p className="sp-rail-sub">{subtitleText}</p>
+          {lede && <p className="sp-cover-lede">{lede}</p>}
 
-      <div className="sp-rail-readings" aria-label="今日送达与下次计划">
-        <div className="sp-reading">
-          <div className="sp-reading-num">
-            <span>{tally.delivered}</span>
-            <span className="sp-reading-slash" aria-hidden="true">/</span>
-            <span className="sp-reading-total">{tally.selected}</span>
+          <div className="sp-cover-acts">
+            <button
+              type="button"
+              className="sp-cta sp-cta--lg"
+              disabled={primary.ctaDisabled}
+              {...cueProps(primary.onPrimary)}
+            >
+              <span>{primary.ctaLabel}</span>
+              <span className="sp-arrow" aria-hidden="true">→</span>
+            </button>
+
+            {secondary && (
+              <button
+                type="button"
+                className="sp-link"
+                disabled={secondary.disabled}
+                {...cueProps(secondary.onClick)}
+              >
+                {secondary.label}
+              </button>
+            )}
           </div>
-          <span className="sp-reading-label">今日确认送达</span>
+
+          <div className="sp-cover-readings">
+            <div className="sp-cover-reading">
+              <p className="sp-cover-tally">
+                <span className="sp-cover-tally-num" key={shownDelivered} data-spark-tally="">{shownDelivered}</span>
+                <span className="sp-cover-tally-of" aria-hidden="true">/</span>
+                <span className="sp-cover-tally-total">{tally.selected}</span>
+              </p>
+              <p className="sp-cover-label">今日确认送达</p>
+            </div>
+
+            <div className="sp-cover-reading">
+              <ol className="sp-week" aria-label="近七日送达">
+                {rhythm.days.map((day) => (
+                  <li
+                    key={day.iso || day.label}
+                    data-state={day.state}
+                    data-today={day.isToday || undefined}
+                    title={`${day.iso} ${RHYTHM_WORDS[day.state] || ''}`}
+                  >
+                    <span className="sp-week-bar" aria-hidden="true" />
+                    <span className="sp-week-day" aria-hidden="true">{day.label}</span>
+                    <span className="sr-only">{`${day.isToday ? '今天' : day.iso}：${RHYTHM_WORDS[day.state] || ''}`}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="sp-cover-label">
+                近七日
+                {rhythm.longest > 0 && (
+                  <>
+                    {' · 最长连续 '}
+                    <em>{rhythm.longest}</em>
+                    {' 天'}
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
         </div>
 
-        <div className="sp-reading">
-          <div className="sp-reading-num">
-            <span>{nextDisplay.clock}</span>
-          </div>
-          <span className="sp-reading-label">{nextCaption}</span>
-        </div>
-      </div>
+        <SparkMascot ref={mascotRef} mood={mood} onLand={onLand} />
+      </section>
 
-      <div className="sp-rail-actions">
-        <button
-          type="button"
-          className="sp-cta"
-          disabled={primary.ctaDisabled}
-          onClick={primary.onPrimary}
-        >
-          <span>{primary.ctaLabel}</span>
-          <span className="sp-arrow" aria-hidden="true">→</span>
-        </button>
-
-        {secondary && (
-          <button
-            type="button"
-            className="sp-link"
-            disabled={secondary.disabled}
-            onClick={secondary.onClick}
-          >
-            {secondary.label}
-          </button>
-        )}
-      </div>
-
-      {primary.note && <p className="sp-rail-note">{primary.note}</p>}
-
-      <div className="sp-rail-plan">
+      <div className="sp-plan-line">
         <button
           type="button"
           className="sp-greeting-slip"
@@ -355,59 +449,33 @@ export function SparkRail({
           </span>
         </button>
 
-        <div className="sp-rail-auto">
-          <span className="sp-rail-auto-label">每日自动发送</span>
-          <button
-            type="button"
-            role="switch"
-            className="sp-switch"
-            aria-checked={autoOn}
-            aria-label="每日自动发送"
-            disabled={!canToggleAuto}
-            onClick={() => onToggleAutoRun(!autoOn)}
-            title={
-              !canToggleAuto && !autoOn
-                ? '需先选好友、保存计划并通过模拟检查后方可开启'
-                : autoOn ? '点击暂停每日自动发送' : '点击开启每日自动发送'
-            }
-          >
-            <span className="sp-switch-thumb" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <div className="sp-ruler" aria-label="近七日送达火印">
-        <div className="sp-ruler-head">
-          <span>近七日火印</span>
-          {rhythm.longest > 0 && (
-            <span className="sp-ruler-streak">
-              最长连续 <em>{rhythm.longest}</em> 天
-            </span>
-          )}
-        </div>
-        <div className="sp-ruler-track">
-          {rhythm.days.map((day) => (
-            <span
-              className="sp-ruler-day"
-              data-state={day.state}
-              data-today={day.isToday || undefined}
-              key={day.iso || day.label}
+        <div className="sp-plan-side">
+          <p className="sp-plan-time">
+            <span className="sp-plan-time-label">发送时间</span>
+            <em>{cfg.schedule_time || '21:00'}</em>
+            {jitter > 0 && <span className="sp-plan-time-jitter">±{jitter} 分</span>}
+          </p>
+          <div className="sp-plan-auto">
+            <span className="sp-plan-auto-label">每日自动发送</span>
+            <button
+              type="button"
+              role="switch"
+              className="sp-switch"
+              aria-checked={autoOn}
+              aria-label="每日自动发送"
+              disabled={!canToggleAuto}
+              onClick={() => onToggleAutoRun(!autoOn)}
               title={
-                day.state === 'done'
-                  ? `${day.iso} 已送达`
-                  : day.state === 'alert'
-                    ? `${day.iso} 待核对或异常`
-                    : day.isToday
-                      ? `${day.iso} 今日待发`
-                      : `${day.iso} 无发送记录`
+                !canToggleAuto && !autoOn
+                  ? '需先选好友、保存计划并通过模拟检查后方可开启'
+                  : autoOn ? '点击暂停每日自动发送' : '点击开启每日自动发送'
               }
             >
-              <i className="sp-ruler-dot" aria-hidden="true" />
-              <span>{day.label}</span>
-            </span>
-          ))}
+              <span className="sp-switch-thumb" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
-    </aside>
+    </>
   )
 }

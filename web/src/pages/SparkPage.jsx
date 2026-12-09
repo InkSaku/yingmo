@@ -1,5 +1,6 @@
 import '@fontsource/instrument-serif/latin-400.css'
 import '@fontsource/instrument-serif/latin-400-italic.css'
+import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -13,7 +14,7 @@ import { LoadingReflection } from '../ui/LoadingReflection.jsx'
 import { SparkArt } from '../ui/SparkArt.jsx'
 import { sparkBrokenArt } from '../ui/sparkArt/index.js'
 import { SparkBindDialog } from '../ui/SparkBindDialog.jsx'
-import { SparkHeader, SparkRail } from '../ui/SparkChrome.jsx'
+import { SparkCover, SparkHeader } from '../ui/SparkChrome.jsx'
 import {
   SparkAccountDrawer,
   SparkAddFriendDialog,
@@ -30,6 +31,8 @@ import {
   SparkHistorySection,
   SparkOnboarding,
 } from '../ui/SparkWorkbench.jsx'
+import { useSparkLandings } from '../ui/useSparkLandings.js'
+import { useSparkCheers } from '../ui/useSparkCheers.js'
 
 export default function SparkPage() {
   const { user } = useAuth()
@@ -42,6 +45,7 @@ export default function SparkPage() {
   const [sendError, setSendError] = useState('')
   const searchInputRef = useRef(null)
   const prevCountRef = useRef(null)
+  const mascotRef = useRef(null)
 
   const data = spark.data
   const selectedCount = data?.selected_count ?? 0
@@ -55,6 +59,12 @@ export default function SparkPage() {
   }, [selectedCount, data])
 
   const delivery = useMemo(() => deriveDeliveryState(data), [data])
+  const selectedIds = useMemo(
+    () => new Set((Array.isArray(data?.contacts) ? data.contacts : []).filter((c) => c.selected).map((c) => c.id)),
+    [data],
+  )
+  const landings = useSparkLandings(delivery.contactStatusMap, selectedIds, mascotRef)
+  useSparkCheers(spark.settledJob, data ? Boolean(data.config?.auto_run_enabled) : null, mascotRef)
   const activeJobs = useMemo(
     () => (Array.isArray(data?.jobs) ? data.jobs : []).filter((job) => ACTIVE_JOB_STATUSES.has(job.status)),
     [data],
@@ -112,8 +122,8 @@ export default function SparkPage() {
     setSendError('')
     const result = await spark.queueJob('send')
     if (result.ok) {
+      // 留在扉页：小怪物开始打字，送达一位就有一颗星星飞进名单（D-134）。
       setModal(null)
-      scrollToSection('spark-history')
     } else {
       setSendError(result.error || '提交发送任务失败。')
     }
@@ -194,8 +204,8 @@ export default function SparkPage() {
                 onUploadCredentials={spark.uploadCredentials}
               />
             ) : (
-              <div className="sp-folio">
-                <SparkRail
+              <>
+                <SparkCover
                   data={data}
                   delivery={delivery}
                   activeJobs={activeJobs}
@@ -203,6 +213,9 @@ export default function SparkPage() {
                   busy={spark.busy}
                   canQueue={canQueue}
                   canDryRun={canDryRun}
+                  landingCount={landings.incoming.size}
+                  mascotRef={mascotRef}
+                  onLand={landings.land}
                   onSaveSelection={() => { void spark.saveSelection() }}
                   onToggleAutoRun={(enabled) => { void spark.toggleAutoRun(enabled) }}
                   onOpenPlanEditor={() => setModal('plan')}
@@ -221,6 +234,8 @@ export default function SparkPage() {
                     selection={spark.selection}
                     contactsDirty={spark.contactsDirty}
                     delivery={delivery}
+                    incoming={landings.incoming}
+                    landed={landings.landed}
                     scope={scope}
                     search={search}
                     busy={spark.busy}
@@ -254,7 +269,7 @@ export default function SparkPage() {
                     onOpenScan={() => { void handleStartScan(false) }}
                   />
                 </div>
-              </div>
+              </>
             )}
 
             <footer className="sp-colophon">
