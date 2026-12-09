@@ -49,6 +49,13 @@ function entryTitle(post) {
   return '无标题草稿'
 }
 
+/** 公开发布的稿件在博客上的地址；草稿和仅自己的没有。 */
+function publicPath(post) {
+  if (post?.status !== 'published' || post.visibility !== 'public') return null
+  if (post.post_type === 'note') return `/notes/${post.id}`
+  return post.slug ? `/posts/${post.slug}` : null
+}
+
 function pickThumbnail(post) {
   if (post?.cover_media?.manage_thumbnail_path || post?.cover_media?.manage_display_path) {
     return post.cover_media
@@ -359,6 +366,7 @@ function StudioPageInner({ notes }) {
             {items.map((post) => {
               const title = entryTitle(post)
               const thumb = pickThumbnail(post)
+              const livePath = publicPath(post)
               const pinned = pins.items?.some((item) => item.id === post.id) ?? false
               const metaParts = []
               if (post.category?.name) metaParts.push(post.category.name)
@@ -395,6 +403,20 @@ function StudioPageInner({ notes }) {
                     )}
                   </div>
                   <div className="studio-entry-actions">
+                    {livePath && (
+                      <Link
+                        className="lp-row-act"
+                        to={livePath}
+                        target="_blank"
+                        rel="noopener"
+                        aria-label={`在新窗口查看「${title}」的公开页`}
+                      >
+                        <span className="lp-row-plate" aria-hidden="true">
+                          <StudioEditorMark name="upRight" size={14} />
+                        </span>
+                        <span>查看</span>
+                      </Link>
+                    )}
                     {showPins && post.moderation_status === 'active' && (
                       <button
                         type="button"
