@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { continueMarkdownBlock, markdownShortcut, measureTextareaRange } from '../content/markdownEditing.js'
+import { htmlToMarkdown } from '../content/htmlToMarkdown.js'
+import { continueMarkdownBlock, markdownShortcut, measureTextareaRange, pasteIntoMarkdown } from '../content/markdownEditing.js'
 import { inkLines } from '../content/markdownInk.js'
 import { isNotebookFile } from '../data/notebookFile.js'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
@@ -297,10 +298,17 @@ export function StudioSource({
               onFormat?.(action)
             }}
             onPaste={(event) => {
-              const images = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'))
-              if (plain || !images.length) return
-              event.preventDefault()
-              void onInsertFiles?.(images)
+              if (plain) return
+              const clipboard = event.clipboardData
+              const images = [...clipboard.files].filter((file) => file.type.startsWith('image/'))
+              if (images.length) {
+                event.preventDefault()
+                void onInsertFiles?.(images)
+                return
+              }
+              const pasted = { text: clipboard.getData('text/plain'), html: clipboard.getData('text/html') }
+              const rewritten = onRewrite?.((value, start, end) => pasteIntoMarkdown(value, start, end, pasted, htmlToMarkdown))
+              if (rewritten) event.preventDefault()
             }}
           />
         </div>

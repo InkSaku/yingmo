@@ -72,6 +72,30 @@ export function continueMarkdownBlock(source, start, end) {
   return replace(source, start, start, text, text.length, text.length)
 }
 
+/** 选中文字后粘贴一个网址：把选中的字变成指向它的链接。 */
+function linkFromPastedUrl(source, start, end, text) {
+  const url = text.trim()
+  if (start === end || !/^https?:\/\/\S+$/i.test(url)) return null
+  const label = source.slice(start, end)
+  if (!label.trim() || /[\n[\]]/.test(label) || /^\s*https?:\/\//i.test(label)) return null
+  const link = `[${label}](${url.replace(/\(/g, '%28').replace(/\)/g, '%29')})`
+  return replace(source, start, end, link, link.length, link.length)
+}
+
+/**
+ * 粘贴：选中文字时粘网址就成链接；网页、文档里带标题、加粗、链接、列表等格式的内容转成 Markdown。
+ * 代码块里、或剪贴板里只有纯文字时返回 null，照浏览器原样粘贴。
+ */
+export function pasteIntoMarkdown(source, start, end, { text = '', html = '' }, toMarkdown) {
+  if (insideCodeFence(source, start)) return null
+  const link = linkFromPastedUrl(source, start, end, text)
+  if (link) return link
+  const markdown = html && toMarkdown?.(html)
+  if (!markdown) return null
+  if (!markdown.includes('\n')) return replace(source, start, end, markdown, markdown.length, markdown.length)
+  return insertBlock(source, start, end, markdown, markdown.length, markdown.length)
+}
+
 const prefixes = {
   heading: ['## ', /^(## )/, '标题'],
   quote: ['> ', /^(> )/, '引用内容'],
