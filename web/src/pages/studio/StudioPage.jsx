@@ -415,12 +415,13 @@ function StudioPageInner({ notes }) {
                         className="lp-row-act"
                         disabled={starter.startingId === post.id}
                         onClick={() => void beginContinuation(post)}
-                        aria-label={`接着「${title}」写`}
+                        aria-label={`为「${title}」写续篇`}
+                        title="新建一篇草稿，接着这篇写"
                       >
                         <span className="lp-row-plate" aria-hidden="true">
                           <StudioEditorMark name="continue" size={14} />
                         </span>
-                        <span>{starter.startingId === post.id ? '正在新建…' : '接着写'}</span>
+                        <span>{starter.startingId === post.id ? '正在新建…' : '写续篇'}</span>
                       </button>
                     )}
                     {!notes && (
@@ -428,12 +429,13 @@ function StudioPageInner({ notes }) {
                         type="button"
                         className="lp-row-act"
                         onClick={() => openLinkDialog(post)}
-                        aria-label={`设置「${title}」的系列接续`}
+                        aria-label={`给「${title}」串前后篇`}
+                        title="把已有的文章串成前后篇"
                       >
                         <span className="lp-row-plate" aria-hidden="true">
                           <StudioEditorMark name="link" size={14} />
                         </span>
-                        <span>接续</span>
+                        <span>串前后篇</span>
                       </button>
                     )}
                     <button

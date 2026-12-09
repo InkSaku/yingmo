@@ -610,7 +610,7 @@ export function StudioPublishSettings({
                             onClick={onOpenContinuation}
                           >
                             <StudioEditorMark name="link" size={14} />
-                            <span>管理接续</span>
+                            <span>串前后篇</span>
                           </button>
                           {continuation?.can_continue && (
                             <button
@@ -620,7 +620,7 @@ export function StudioPublishSettings({
                               onClick={onStartContinuation}
                             >
                               <StudioEditorMark name="continue" size={14} />
-                              <span>{startingContinuation ? '正在新建…' : '接着写'}</span>
+                              <span>{startingContinuation ? '正在新建…' : '写续篇'}</span>
                             </button>
                           )}
                         </div>

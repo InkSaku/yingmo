@@ -733,8 +733,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         id: 'continuation',
         group: '文章与发布',
         mark: 'link',
-        label: '管理系列接续',
-        keywords: 'continuation series jixu',
+        label: '串前后篇',
+        keywords: 'continuation series jixu chuan qianhou 系列接续',
         disabled: uploadBusy || !online,
         run: openContinuation,
       })
@@ -744,8 +744,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         id: 'start-continuation',
         group: '文章与发布',
         mark: 'continue',
-        label: '接着这篇写下一篇',
-        keywords: 'next continuation jiezhexie',
+        label: '写续篇',
+        keywords: 'next continuation jiezhexie xupian 接着写',
         disabled: uploadBusy || starter.startingId === post?.id || !online,
         run: () => void startContinuation(),
       })
@@ -1166,7 +1166,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                     className="lp-stamp editor-chain-stamp"
                     disabled={!online || uploadBusy}
                     onClick={openContinuation}
-                    title="管理系列接续"
+                    title="串前后篇"
                   >
                     {continuationText}
                   </button>
