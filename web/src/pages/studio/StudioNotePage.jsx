@@ -68,6 +68,17 @@ function NoteEditor({ postId, editorKey }) {
   const savedAt = post?.updated_at ? clockTime(post.updated_at) : ''
 
   const isErrorTone = saveTone === 'error' || (saveTone === 'dirty' && !online)
+
+  // 新随记打开就能写，光标接在已有文字后面；作者已经点进别处时不抢。
+  const focusedNew = useRef(false)
+  useEffect(() => {
+    if (postId || loading || focusedNew.current) return
+    focusedNew.current = true
+    const textarea = text.current
+    if (!textarea || (document.activeElement && document.activeElement !== document.body)) return
+    textarea.focus({ preventScroll: true })
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length)
+  }, [postId, loading])
   const statusTone = isErrorTone ? 'error' : saveTone
 
   let statusMain

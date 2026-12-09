@@ -279,6 +279,21 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     resizeTitle()
   }, [loading, loadError, form.title, proofOpen, isNarrow, writingFont, railVisible, resizeTitle])
 
+  // 新稿打开就能写：标题空着先落在标题上，否则接在正文末尾。作者已经点进别处时不抢。
+  const focusedNew = useRef(false)
+  useEffect(() => {
+    if (postId || loading || loadError || focusedNew.current) return
+    focusedNew.current = true
+    if (document.activeElement && document.activeElement !== document.body) return
+    if (!form.title.trim()) {
+      titleRef.current?.focus({ preventScroll: true })
+      return
+    }
+    const body = bodyRef.current
+    body?.focus({ preventScroll: true })
+    body?.setSelectionRange(body.value.length, body.value.length)
+  }, [postId, loading, loadError, form.title])
+
   useLayoutEffect(() => {
     const previous = wasNarrowPreview.current
     wasNarrowPreview.current = mobilePreviewOnly
