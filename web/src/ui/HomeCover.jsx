@@ -40,6 +40,8 @@ function CoverPhoto({ photo, slot, visible, pending, onSettled }) {
 export function HomeCover({ signedIn, photos, onReadInner }) {
   const [stage, setStage] = useState(INITIAL_STAGE)
   const [brandFailed, setBrandFailed] = useState(false)
+  // 照片是后到的（不是从缓存直接排出），编号就淡入（D-119）。
+  const [photosAtStart] = useState(() => photos.length > 0)
   const activePhoto = stage.slots[stage.active]
   const caption = activePhoto ? activePhoto.caption : brandFailed ? '' : '窗外的海'
 
@@ -111,7 +113,8 @@ export function HomeCover({ signedIn, photos, onReadInner }) {
         {(photos.length > 0 || caption) && (
           <div className="home-cover-meta">
             {photos.length > 0 && (
-              <div className="home-plate-controls" role="group" aria-label="封面照片" aria-busy={stage.pending !== null}>
+              <div className="home-plate-controls" role="group" aria-label="封面照片" aria-busy={stage.pending !== null}
+                data-late={!photosAtStart || undefined}>
                 <button type="button" className="home-plate-tick" aria-label={brandFailed ? '首张封面' : '窗外的海'} aria-pressed={!activePhoto} onClick={() => select(null)}>
                   01
                 </button>

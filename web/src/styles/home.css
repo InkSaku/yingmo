@@ -251,6 +251,13 @@
 
 .home-plate-tick[aria-pressed="true"]::before { inline-size: 23px; opacity: 1; }
 
+/* 相册照片后到时，封面编号淡入，不一下子冒出来（D-119）。 */
+.home-plate-controls[data-late] { animation: home-plate-in .3s var(--mono-ease-paper) backwards; }
+@keyframes home-plate-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .home-plate-controls[data-late] { animation: none; }
+}
+
 .home-inner {
   min-block-size: calc(100svh - var(--home-footer-height));
   scroll-margin-block-start: var(--mono-cinema-header-height);
@@ -716,6 +723,9 @@
   }
 
   .home-page:not([data-reader]) .home-cover-meta { justify-content: flex-start; }
+  /* 读者的封面编号在照片取到后才出现：先按到达后的样子留好这一行，标题和按钮不再被顶上去（D-119）。 */
+  .home-page[data-reader] .home-cover-meta { flex-direction: row; min-block-size: 44px; }
+  .home-page[data-reader] .home-cover-caption { order: -1; }
   .home-plate-controls { gap: 0; }
   .home-plate-tick { min-block-size: 44px; padding-inline-end: 3px; }
   .home-plate-tick[aria-pressed="true"]::before { inline-size: 17px; }
