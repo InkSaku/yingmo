@@ -2,6 +2,8 @@
 .album-shell {
   --album-stock: #f5f3ec;
   --album-stock-edge: 9px;
+  /* 照片到之前的图面：浅色与相纸同色；深色用暗房底，免得先亮出一块米白（D-118）。 */
+  --album-image-wait: light-dark(var(--album-stock), var(--photo-wait));
   --album-print-shadow: 0 19px 36px -18px rgb(38 33 25 / 34%), 0 2px 4px rgb(38 33 25 / 12%);
   --ps-focus: var(--mono-ink);
   min-block-size: 100svh;
@@ -132,7 +134,7 @@
   max-block-size: calc(var(--album-print-height) - var(--album-paper-padding));
   aspect-ratio: var(--album-ratio);
   border-radius: 0;
-  background: var(--album-stock);
+  background: var(--album-image-wait);
   color: var(--mono-darkroom);
   pointer-events: none;
 }
@@ -344,6 +346,7 @@ body:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; }
   border-radius: 0;
   background: transparent;
 }
+.album-focus-print .public-image { background: var(--album-image-wait); }
 .album-focus .public-image > img { object-fit: contain; -webkit-user-drag: none; }
 .album-focus-name {
   margin: 18px auto 0;
