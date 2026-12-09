@@ -28,6 +28,50 @@ export function insertImagePlaceholders(source, position, images) {
   return replace(source, position, position, opened + (rest ? blankLineAfter(rest) : ''), caret, caret)
 }
 
+export function insideCodeFence(source, position) {
+  let fence = null
+  for (const line of source.slice(0, source.lastIndexOf('\n', position - 1) + 1).split('\n')) {
+    const match = line.match(/^\s*(`{3,}|~{3,})(.*)$/)
+    if (!match) continue
+    if (!fence) fence = { marker: match[1][0], length: match[1].length }
+    else if (match[1][0] === fence.marker && match[1].length >= fence.length && !match[2].trim()) fence = null
+  }
+  return Boolean(fence)
+}
+
+const QUOTE_PREFIX = /^(?:[ \t]*>[ \t]?)+/
+const LIST_MARKER = /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/
+
+/**
+ * 在列表项或引用里按回车：下一行接着写同样的记号（有序列表加一）。
+ * 这一项是空的就结束列表或引用，空出一行回到正文。其余情况交给浏览器换行。
+ */
+export function continueMarkdownBlock(source, start, end) {
+  if (start !== end || insideCodeFence(source, start)) return null
+  const lineStart = source.lastIndexOf('\n', start - 1) + 1
+  const newline = source.indexOf('\n', start)
+  const lineEnd = newline === -1 ? source.length : newline
+  const line = source.slice(lineStart, lineEnd)
+  const quote = line.match(QUOTE_PREFIX)?.[0] ?? ''
+  const item = line.slice(quote.length).match(LIST_MARKER)
+  if (!quote && !item) return null
+
+  const prefixLength = quote.length + (item?.[0].length ?? 0)
+  if (start - lineStart < prefixLength) return null
+  if (!line.slice(prefixLength).trim()) {
+    const lead = lineStart === 0 || source.slice(0, lineStart).endsWith('\n\n') ? '' : '\n'
+    return replace(source, lineStart, lineEnd, lead, lead.length, lead.length)
+  }
+
+  let marker = quote ? `${quote.trimEnd()} ` : ''
+  if (item) {
+    const [, indent, bullet, number, delimiter, gap, task] = item
+    marker += indent + (bullet ?? `${Number(number) + 1}${delimiter}`) + gap + (task ? '[ ] ' : '')
+  }
+  const text = `\n${marker}`
+  return replace(source, start, start, text, text.length, text.length)
+}
+
 const prefixes = {
   heading: ['## ', /^(## )/, '标题'],
   quote: ['> ', /^(> )/, '引用内容'],

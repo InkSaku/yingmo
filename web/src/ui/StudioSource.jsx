@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { markdownShortcut, measureTextareaRange } from '../content/markdownEditing.js'
+import { continueMarkdownBlock, markdownShortcut, measureTextareaRange } from '../content/markdownEditing.js'
 import { inkLines } from '../content/markdownInk.js'
 import { isNotebookFile } from '../data/notebookFile.js'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
@@ -123,6 +123,7 @@ export function StudioSource({
   writingFont = 'serif',
   busy = false,
   onFormat,
+  onRewrite,
   onInsertFiles,
   onImportNotebook,
   onPickImages,
@@ -282,7 +283,15 @@ export function StudioSource({
             }}
             onKeyUp={syncCaretTop}
             onKeyDown={(event) => {
-              const action = !plain && markdownShortcut(event.nativeEvent)
+              if (plain) return
+              const native = event.nativeEvent
+              if (event.key === 'Enter') {
+                // 输入法选词时的回车不算换行。
+                if (native.isComposing || native.keyCode === 229 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return
+                if (onRewrite?.(continueMarkdownBlock)) event.preventDefault()
+                return
+              }
+              const action = markdownShortcut(native)
               if (!action) return
               event.preventDefault()
               onFormat?.(action)

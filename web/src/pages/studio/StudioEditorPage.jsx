@@ -361,6 +361,22 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     })
   }, [edit])
 
+  // 回车续写、粘贴转换：在按键当下改写正文并放好光标，紧接着打的字不会被挪走。
+  const rewriteBody = useCallback((transform) => {
+    const textarea = bodyRef.current
+    if (plain || !textarea) return false
+    const result = transform(textarea.value, textarea.selectionStart, textarea.selectionEnd)
+    if (!result) return false
+    if (writeTextareaUndoable(textarea, result.body)) {
+      textarea.setSelectionRange(result.start, result.end)
+      setCursorOffset(result.start)
+    } else {
+      edit({ body: result.body })
+      selectBodyRange(result)
+    }
+    return true
+  }, [plain, edit, selectBodyRange])
+
   const formatBody = useCallback((action) => {
     if (plain) return
     if (mobilePreviewOnly) showProof(false)
@@ -1206,6 +1222,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               writingFont={writingFont}
               busy={uploadBusy}
               onFormat={formatBody}
+              onRewrite={rewriteBody}
               onInsertFiles={insertBodyFiles}
               onImportNotebook={notebook.importFile}
               onPickImages={pickBodyImages}
