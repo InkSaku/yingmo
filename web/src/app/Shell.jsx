@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useHeaderChrome } from '../motion/usePaperMotion.js'
 import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
@@ -73,6 +74,19 @@ function EditorialSearchIcon() {
   )
 }
 
+// 换主题时整页 0.32 秒淡入淡出，不再一下子翻过去（D-120）。浏览器不支持或减少动态时直接换。
+// 换的那一刻关掉各元素自己的颜色过渡，免得有的先变、有的慢慢变。
+function crossFadeTheme(change) {
+  const root = document.documentElement
+  if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    change()
+    return
+  }
+  root.classList.add('theme-switching')
+  const transition = document.startViewTransition(() => flushSync(change))
+  transition.finished.finally(() => root.classList.remove('theme-switching'))
+}
+
 export function ThemeToggle({ className = 'ps-nav-link', iconVariant = 'wood', onThemeChange }) {
   const [theme, setTheme] = useState(readTheme)
 
@@ -93,8 +107,10 @@ export function ThemeToggle({ className = 'ps-nav-link', iconVariant = 'wood', o
 
   function next() {
     const value = themeOrder[(themeOrder.indexOf(theme) + 1) % themeOrder.length]
-    setTheme(value)
-    applyTheme(value)
+    crossFadeTheme(() => {
+      setTheme(value)
+      applyTheme(value)
+    })
     try {
       if (value === 'system') localStorage.removeItem(themeKey)
       else localStorage.setItem(themeKey, value)

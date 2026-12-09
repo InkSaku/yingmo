@@ -66,3 +66,15 @@ button:not(:disabled) { cursor: pointer; }
 }
 
 [hidden] { display: none !important; }   /* img 的 display:block 会盖掉浏览器默认的 [hidden] */
+
+/* 换主题：整页旧画面淡出、新画面淡入（D-120）。换的那一刻各元素自己的过渡先停下，跟着整页一起换。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: .32s;
+  animation-timing-function: var(--mono-ease-paper);
+}
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
