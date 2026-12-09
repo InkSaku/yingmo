@@ -13,6 +13,7 @@ from app.extensions import db
 from app.common.validation import SLUG_RE, normalize_name
 from app.media_memory import public_album_images
 from app.models import Media, Post, PostType, Tag, post_tags
+from app.models.media import gallery_order
 from app.posts.browsing import public_post_entries, serialize_public_post_page
 
 bp = Blueprint("tags", __name__)
@@ -89,7 +90,7 @@ def _tag_detail_plate(tag_id):
             Post.published_at.desc(),
             Post.id.desc(),
             case((Media.id == Post.cover_media_id, 0), else_=1),
-            Media.id.asc(),
+            *gallery_order(),
         )
         .limit(1)
     )

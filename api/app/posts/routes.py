@@ -22,6 +22,7 @@ from app.models import (
     ArticleSlug, Category,
     Media, MediaKind, Post, PostRevision, PostStatus, PostType, PostVisibility, Tag, User, post_tags,
 )
+from app.models.media import gallery_order
 from app.posts.body import plain_excerpt
 from app.posts.service import (
     DomainError, apply_category, apply_tags, begin_post_write,
@@ -68,7 +69,7 @@ def _serialize(post, include_body=True, *, management=False):
                 Media.bound_id == post.id,
                 Media.status == "active",
                 Media.deleted_at.is_(None),
-            ).order_by(Media.created_at.asc(), Media.id.asc())
+            ).order_by(*gallery_order())
         ).all()
         data["bound_media"] = [
             item.to_dict(include_manage_paths=management) for item in media
@@ -205,6 +206,7 @@ def _apply_patch(post, actor, data):
         "post_type", "title", "summary", "body", "content_format", "cover_media_id",
         "category_id", "tag_names", "visibility", "occurred_at",
         "location", "mood", "show_location", "external_video_url", "slug", "attach_image_ids", "detach_image_ids",
+        "image_order",
     }
     unknown = sorted(set(data) - allowed)
     if unknown:
@@ -287,6 +289,10 @@ def _apply_patch(post, actor, data):
         _detach_note_images(post, detach_ids)
     for media_id in sorted(attach_ids):
         _attach_image(post, actor, media_id)
+    if "image_order" in data:
+        if post.post_type != PostType.NOTE.value:
+            raise DomainError("VALIDATION_ERROR", "只有随记可以调整照片顺序。", 422)
+        _order_note_images(post, data["image_order"])
 
     if "cover_media_id" in data:
         cover_id = data["cover_media_id"]
@@ -331,6 +337,25 @@ def _detach_note_images(post, ids):
     for media in (*images, *videos):
         media.bound_type = None
         media.bound_id = None
+        media.gallery_position = None
+
+
+def _order_note_images(post, value):
+    """按作者排好的顺序记下随记照片的位置；没列出的照片接在后面。"""
+    if not isinstance(value, list) or len(value) > 100 or len(set(value)) != len(value) or any(
+        type(item) is not int or not 1 <= item <= (1 << 63) - 1 for item in value
+    ):
+        raise DomainError("VALIDATION_ERROR", "照片顺序不合法。", 422)
+    images = db.session.scalars(db.select(Media).where(
+        Media.bound_type == "post", Media.bound_id == post.id,
+        Media.kind.in_((MediaKind.IMAGE, MediaKind.LIVE_PHOTO_IMAGE)),
+        Media.status == "active", Media.deleted_at.is_(None),
+    )).all()
+    positions = {media_id: index for index, media_id in enumerate(value)}
+    if not set(positions) <= {image.id for image in images}:
+        raise DomainError("RESOURCE_NOT_FOUND", "随记中的图片不存在。", 404)
+    for image in images:
+        image.gallery_position = positions.get(image.id)
 
 
 def _attach_image(post, actor, media_id):
@@ -664,7 +689,7 @@ def _public_note_images(note_ids):
     by_note = defaultdict(list)
     if note_ids:
         photos = db.session.scalars(public_post_images().where(Post.id.in_(note_ids))
-                                    .order_by(Media.created_at, Media.id))
+                                    .order_by(*gallery_order()))
         for photo in photos:
             by_note[photo.bound_id].append(photo)
     return by_note

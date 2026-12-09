@@ -9,6 +9,7 @@ from app.common.markdown import MEDIA_PLACEHOLDER_RE, render_safe_markdown_docum
 from app.common.time import isoformat_utc
 from app.extensions import db
 from app.models import ArticleSlug, Media, MediaKind, Post, PostType, User
+from app.models.media import gallery_order
 from app.posts.body import is_short_essay, plain_excerpt
 from app.posts.service import current_article_slug, current_article_slugs
 
@@ -177,7 +178,7 @@ def first_display_media(posts):
             Media.kind.in_((MediaKind.IMAGE, MediaKind.LIVE_PHOTO_IMAGE)),
             Media.status == "active",
             Media.deleted_at.is_(None),
-        ).order_by(Media.bound_id.asc(), Media.created_at.asc(), Media.id.asc())
+        ).order_by(Media.bound_id.asc(), *gallery_order())
     ).all()
     result = {}
     for media in rows:

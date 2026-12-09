@@ -20,7 +20,7 @@ export function studioPostForm(post, postType) {
     tag_names: selectedTagNames((post?.tags ?? []).map((tag) => tag.name)),
   }
   if (postType === 'note') {
-    return { ...common, occurred_at: beijingDateTime(post?.occurred_at), removedImageIds: [] }
+    return { ...common, occurred_at: beijingDateTime(post?.occurred_at), removedImageIds: [], imageOrder: null }
   }
   return {
     ...common,
@@ -44,6 +44,7 @@ function postPayload(form) {
     tag_names: selectedTagNames(form.tag_names),
   }
   delete payload.removedImageIds
+  delete payload.imageOrder
   if (form.slug !== undefined) payload.slug = form.slug.trim().toLowerCase() || null
   if (form.summary !== undefined) payload.summary = form.summary.trim() || null
   if (form.category_id !== undefined) payload.category_id = form.category_id ?? null
@@ -56,6 +57,21 @@ function postPayload(form) {
 export function pendingImages(post, uploads) {
   const bound = new Set(post?.bound_media?.map(({ id }) => id))
   return uploads.filter(({ id }) => !bound.has(id))
+}
+
+const isNotePhoto = ({ kind }) => kind === 'image' || kind === 'live_photo_image'
+
+/** 随记的照片：作者排过就按排好的先后，没排过的照片（比如刚传的）接在后面。 */
+export function notePhotos(post, form, uploads) {
+  const removed = new Set(form.removedImageIds)
+  const photos = [...(post?.bound_media ?? []), ...pendingImages(post, uploads)]
+    .filter((image) => isNotePhoto(image) && !removed.has(image.id))
+  if (!form.imageOrder?.length) return photos
+  const rank = new Map(form.imageOrder.map((id, index) => [id, index]))
+  return photos
+    .map((photo, index) => [photo, rank.get(photo.id) ?? form.imageOrder.length + index])
+    .sort((a, b) => a[1] - b[1])
+    .map(([photo]) => photo)
 }
 
 export function studioPostChanges(post, form, uploads, { skipInvalidSlug = false } = {}) {
@@ -73,6 +89,11 @@ export function studioPostChanges(post, form, uploads, { skipInvalidSlug = false
     const removing = new Set(form.removedImageIds)
     const removedIds = post?.bound_media?.filter(({ id }) => removing.has(id)).map(({ id }) => id)
     if (removedIds?.length) changes.detach_image_ids = removedIds
+  }
+  if (form.imageOrder?.length) {
+    const natural = notePhotos(post, { ...form, imageOrder: null }, uploads)
+    const ordered = notePhotos(post, form, uploads).map(({ id }) => id)
+    if (ordered.some((id, index) => id !== natural[index].id)) changes.image_order = ordered
   }
   return changes
 }

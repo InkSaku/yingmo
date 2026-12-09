@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ThemeToggle } from '../../app/Shell.jsx'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { clockTime } from '../../data/feedFormat.js'
-import { studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
+import { notePhotos, studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
 import { IMAGE_ACCEPT, useStudioUpload } from '../../data/useStudioUpload.js'
 import { StudioImage } from '../../media/StudioImage.jsx'
@@ -16,7 +16,7 @@ import { StudioTagPicker } from '../../ui/StudioTagPicker.jsx'
 import '../../styles/studio-manage.css'
 
 const noteStudio = '/studio/notes'
-const isPhoto = ({ kind }) => kind === 'image' || kind === 'live_photo_image'
+const PHOTO_DRAG_TYPE = 'application/x-yingmo-note-photo'
 
 function EditorStatus({ error, retry }) {
   return (
@@ -55,10 +55,13 @@ function NoteEditor({ postId, editorKey }) {
   const [submitting, setSubmitting] = useState(false)
   const [showConflict, setShowConflict] = useState(false)
   const [showRevisions, setShowRevisions] = useState(false)
+  const [photoNotice, setPhotoNotice] = useState('')
+  const [dragging, setDragging] = useState(null)
+  const [dropTarget, setDropTarget] = useState(null)
+  const photoList = useRef(null)
 
   const { post, form, edit, save, loading, loadError, saving, conflict, online, dirty } = studio
-  const removed = new Set(form.removedImageIds)
-  const photos = [...(post?.bound_media ?? []), ...studio.uploads].filter((image) => isPhoto(image) && !removed.has(image.id))
+  const photos = notePhotos(post, form, studio.uploads)
   const draft = !post || post.status === 'draft'
   const busy = submitting || Boolean(uploader.progress)
   const canSave = !busy && !saving && online && !conflict
@@ -125,6 +128,34 @@ function NoteEditor({ postId, editorKey }) {
   function change(field, value) {
     setValidation('')
     edit({ [field]: value })
+  }
+
+  // 把第 from 张挪到第 to 张的位置。按钮挪完后焦点跟着这张照片走。
+  function movePhoto(from, to, focusButton) {
+    if (from === to || to < 0 || to >= photos.length) return
+    const order = photos.map(({ id }) => id)
+    const [id] = order.splice(from, 1)
+    order.splice(to, 0, id)
+    setValidation('')
+    edit({ imageOrder: order })
+    setPhotoNotice(`第 ${from + 1} 张照片移到了第 ${to + 1} 张。`)
+    if (!focusButton) return
+    requestAnimationFrame(() => {
+      const card = photoList.current?.querySelector(`[data-photo-id="${id}"]`)
+      const preferred = card?.querySelector(`[data-move="${focusButton}"]`)
+      const fallback = card?.querySelector(`[data-move="${focusButton === 'earlier' ? 'later' : 'earlier'}"]`)
+      ;(preferred && !preferred.disabled ? preferred : fallback)?.focus()
+    })
+  }
+
+  function dropPhoto(event, index) {
+    const id = Number(event.dataTransfer.getData(PHOTO_DRAG_TYPE))
+    setDragging(null)
+    setDropTarget(null)
+    const from = photos.findIndex((photo) => photo.id === id)
+    if (from < 0) return
+    event.preventDefault()
+    movePhoto(from, index)
   }
 
   async function addPhotos(selected) {
@@ -365,10 +396,58 @@ function NoteEditor({ postId, editorKey }) {
             <p className="studio-input-help ps-muted">支持直接粘贴照片 · Ctrl/⌘ + S 保存</p>
 
             {photos.length > 0 && (
-              <ul className="studio-note-thumbnails" aria-label="随记配图">
+              <ul ref={photoList} className="studio-note-thumbnails" aria-label="随记配图">
                 {photos.map((photo, index) => (
-                  <li key={photo.id} className="lp-print-frame studio-note-photo-card">
+                  <li
+                    key={photo.id}
+                    className="lp-print-frame studio-note-photo-card"
+                    data-photo-id={photo.id}
+                    data-dragging={dragging === photo.id || undefined}
+                    data-drop-target={(dropTarget === photo.id && dragging !== photo.id) || undefined}
+                    draggable={photos.length > 1 && !submitting}
+                    onDragStart={(event) => {
+                      event.dataTransfer.effectAllowed = 'move'
+                      event.dataTransfer.setData(PHOTO_DRAG_TYPE, String(photo.id))
+                      setDragging(photo.id)
+                    }}
+                    onDragEnd={() => {
+                      setDragging(null)
+                      setDropTarget(null)
+                    }}
+                    onDragOver={(event) => {
+                      if (!event.dataTransfer.types.includes(PHOTO_DRAG_TYPE)) return
+                      event.preventDefault()
+                      event.dataTransfer.dropEffect = 'move'
+                      if (dropTarget !== photo.id) setDropTarget(photo.id)
+                    }}
+                    onDragLeave={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) setDropTarget(null)
+                    }}
+                    onDrop={(event) => dropPhoto(event, index)}
+                  >
                     <StudioImage media={photo} thumbnail />
+                    {photos.length > 1 && (
+                      <span className="studio-note-move">
+                        <button
+                          type="button"
+                          data-move="earlier"
+                          disabled={index === 0}
+                          aria-label={`把第 ${index + 1} 张照片往前移`}
+                          onClick={() => movePhoto(index, index - 1, 'earlier')}
+                        >
+                          ←
+                        </button>
+                        <button
+                          type="button"
+                          data-move="later"
+                          disabled={index === photos.length - 1}
+                          aria-label={`把第 ${index + 1} 张照片往后移`}
+                          onClick={() => movePhoto(index, index + 1, 'later')}
+                        >
+                          →
+                        </button>
+                      </span>
+                    )}
                     <button
                       className="studio-note-remove"
                       type="button"
@@ -385,6 +464,10 @@ function NoteEditor({ postId, editorKey }) {
                 ))}
               </ul>
             )}
+            {photos.length > 1 && (
+              <p className="studio-input-help ps-muted">拖动照片或点 ← → 调整顺序，第一张会出现在随记列表里。</p>
+            )}
+            <p className="ps-sr-only" role="status">{photoNotice}</p>
           </fieldset>
 
           <fieldset className="studio-note-details" disabled={submitting}>

@@ -1200,6 +1200,47 @@
   cursor: pointer;
 }
 
+/* 随记照片排序：左下角两枚与「移除」同源的压图小键，桌面也可直接拖动 */
+.studio .studio-note-move {
+  position: absolute;
+  inset: auto auto 9px 9px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+}
+
+.studio .studio-note-move button {
+  min-inline-size: 26px;
+  min-block-size: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 2.5px;
+  background: rgb(18 18 16 / 82%);
+  color: #fbfaf6;
+  font-family: var(--ps-font-mono);
+  font-size: .78rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.studio .studio-note-move button:disabled {
+  opacity: .32;
+  cursor: default;
+}
+
+.studio .studio-note-photo-card[draggable="true"] {
+  cursor: grab;
+}
+
+.studio .studio-note-photo-card[data-dragging] {
+  opacity: .42;
+}
+
+.studio .studio-note-photo-card[data-drop-target] {
+  outline: 1.5px dashed var(--lp-ink);
+  outline-offset: 3px;
+}
+
 .studio .studio-note-form > .studio-note-details {
   margin-block-start: .35rem;
   padding: 0;
@@ -1354,6 +1395,10 @@
 
   .studio .studio-note-remove:hover {
     background: var(--lp-danger);
+  }
+
+  .studio .studio-note-move button:hover:not(:disabled) {
+    background: rgb(18 18 16 / 96%);
   }
 
   .studio .studio-dialog .ui-dialog__header .ui-dialog__close:hover:not(:disabled) {
@@ -1564,6 +1609,11 @@
   }
 
   .studio .lp-seg-btn {
+    min-block-size: 34px;
+  }
+
+  .studio .studio-note-move button {
+    min-inline-size: 36px;
     min-block-size: 34px;
   }
 }

@@ -10,6 +10,7 @@ from app.common.time import community_time
 from app.extensions import db
 from app.media_memory import public_album_images
 from app.models import Media, Post, PostType
+from app.models.media import gallery_order
 from app.posts.browsing import public_category, public_post_entries, serialize_public_post_entry
 
 bp = Blueprint("archive", __name__)
@@ -40,7 +41,7 @@ def _query_post_real_photos(post_ids):
         .order_by(
             Post.id.asc(),
             case((Media.id == Post.cover_media_id, 0), else_=1),
-            Media.id.asc(),
+            *gallery_order(),
         )
     )
     photos_by_post = {}
@@ -64,7 +65,7 @@ def _query_year_plates():
             time_expr.desc(),
             Post.id.desc(),
             case((Media.id == Post.cover_media_id, 0), else_=1),
-            Media.id.asc(),
+            *gallery_order(),
         )
     )
     plates = {}

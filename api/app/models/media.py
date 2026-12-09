@@ -63,6 +63,8 @@ class Media(db.Model):
     bound_id = db.Column(db.Integer, nullable=True)
     # 正文里真的显示出来才为真；由 app/posts/body.py 在每次写入时重算，别手动改。
     shown_in_body = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # 随记里照片的先后，作者排过才有值；没排过的按上传先后接在后面。
+    gallery_position = db.Column(db.Integer, nullable=True)
     status = db.Column(db.String(20), nullable=False, default="active", server_default="active")
     deleted_at = db.Column(db.DateTime(timezone=True), nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
@@ -132,3 +134,11 @@ class Media(db.Model):
             )
             data["original_download_path"] = f"/api/v1/uploads/manage/images/{self.public_id}/original"
         return data
+
+
+def gallery_order():
+    """一篇里照片的先后：作者排过的按排好的位置在前，其余按上传先后。"""
+    return (
+        Media.gallery_position.is_(None), Media.gallery_position.asc(),
+        Media.created_at.asc(), Media.id.asc(),
+    )

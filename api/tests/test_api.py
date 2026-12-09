@@ -930,6 +930,51 @@ def test_note_revision_restores_gallery_without_moving_other_posts_photos(app, c
     assert restored_legacy["title"] == "早期随记标题" and gallery_ids() == [second["id"]]
 
 
+def test_note_photo_order_reaches_gallery_list_and_revisions(client, author, reader):
+    first, second, third, fourth = [upload_jpeg(client, author)[0] for _ in range(4)]
+    uploaded = [first["id"], second["id"], third["id"]]
+    draft = response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note", "attach_image_ids": uploaded,
+    }), 201)
+    edit = f"{POSTS}/{draft['id']}"
+    published = response_data(client.post(f"{edit}/publish", headers=author, json={}))
+    assert [photo["id"] for photo in published["bound_media"]] == uploaded
+
+    def gallery_ids():
+        note = response_data(client.get(f"{POSTS}/notes/{draft['id']}", headers=reader))
+        return [item["id"] for item in note["gallery_media"]]
+
+    def patch(current, **fields):
+        return client.patch(edit, headers=author, json={"expected_version": current["edit_version"], **fields})
+
+    reordered = [third["id"], first["id"], second["id"]]
+    updated = response_data(patch(published, image_order=reordered))
+    assert [photo["id"] for photo in updated["bound_media"]] == reordered
+    assert gallery_ids() == reordered
+    listed, = response_data(client.get(f"{POSTS}/notes", headers=reader))
+    assert listed["display_media"]["id"] == third["id"]
+
+    # 排过之后新加的照片接在后面。
+    appended = response_data(patch(updated, attach_image_ids=[fourth["id"]]))
+    assert gallery_ids() == [*reordered, fourth["id"]]
+
+    for invalid, status in (([third["id"], third["id"]], 422), ([third["id"], 1 << 40], 404), ("3,1,2", 422)):
+        assert patch(appended, image_order=invalid).status_code == status
+    article = create_article(client, author, "ordered-article")
+    assert client.patch(f"{POSTS}/{article['id']}", headers=author, json={
+        "expected_version": article["edit_version"], "image_order": [],
+    }).status_code == 422
+
+    # 调顺序会留下修订，恢复时连顺序一起恢复。
+    history = f"{POSTS}/me/{draft['id']}/revisions"
+    _, before_reorder = response_data(client.get(history, headers=author))
+    assert before_reorder["changed_fields"] == ["note_media_ids"]
+    restored = response_data(client.post(f"{history}/{before_reorder['id']}/restore", headers=author, json={
+        "expected_version": appended["edit_version"],
+    }))
+    assert restored["warnings"] == [] and gallery_ids() == uploaded
+
+
 def test_revision_restore_obeys_continuation_visibility(client, author, reader):
     first = create_article(client, author, "history-series-one")
     second = create_article(client, author, "history-series-two")

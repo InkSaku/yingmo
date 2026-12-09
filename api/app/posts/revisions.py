@@ -5,6 +5,7 @@ from app.common.time import isoformat_utc
 from app.common.validation import parse_iso_datetime
 from app.extensions import db
 from app.models import Category, Media, MediaKind, PostRevision, PostType, PostVisibility, Tag
+from app.models.media import gallery_order
 from app.posts.body import shown_media_ids
 from app.posts.continuations import guard_continuation_patch
 from app.posts.service import DomainError, current_article_slug, mark_taxonomy_used, update_article_slug
@@ -40,7 +41,7 @@ def snapshot_post(post):
                 _available_post_media(post.id, post.author_id)
                 .where(_bound_to_post(post.id))
                 .with_only_columns(Media.id)
-                .order_by(Media.id)
+                .order_by(*gallery_order())
             ).all()
             if post.post_type == PostType.NOTE.value else None
         )
@@ -122,7 +123,10 @@ def revision_detail(revision):
         stmt = stmt.where(_bound_to_post(revision.post_id))
     if has_gallery or not is_note:
         stmt = stmt.where(Media.id.in_(original_ids))
-    media = db.session.scalars(stmt.order_by(Media.created_at, Media.id))
+    media = list(db.session.scalars(stmt.order_by(Media.created_at, Media.id)))
+    if has_gallery:
+        rank = {media_id: index for index, media_id in enumerate(snapshot["note_media_ids"])}
+        media.sort(key=lambda item: rank.get(item.id, len(rank)))
     snapshot["bound_media"] = [item.to_dict(include_manage_paths=True) for item in media]
     data["snapshot"] = snapshot
     return data
@@ -152,6 +156,8 @@ def _restore_media(post, snapshot):
         if item.id in desired_ids and item.kind == MediaKind.LIVE_PHOTO_VIDEO and item.live_photo_pair_id
     }
     complete_pairs = image_pairs & video_pairs
+    # 快照按当时的先后记下照片，恢复时连顺序一起恢复。
+    positions = {media_id: index for index, media_id in enumerate(snapshot["note_media_ids"])}
     restored_ids = set()
     for item in media:
         bound_here = item.bound_type == "post" and item.bound_id == post.id
@@ -159,10 +165,12 @@ def _restore_media(post, snapshot):
         if item.id in desired_ids and can_restore:
             item.bound_type = "post"
             item.bound_id = post.id
+            item.gallery_position = positions[item.id]
             restored_ids.add(item.id)
         elif bound_here:
             item.bound_type = None
             item.bound_id = None
+            item.gallery_position = None
     return desired_ids - restored_ids
 
 
