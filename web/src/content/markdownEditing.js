@@ -20,7 +20,12 @@ function insertBlock(source, start, end, text, selectStart = 0, selectEnd = text
 
 export function insertImagePlaceholders(source, position, images) {
   const block = images.map(({ id }) => `[[ym-media:${id}]]`).join('\n\n')
-  return insertBlock(source, position, position, block, block.length, block.length)
+  const before = blankLineBefore(source.slice(0, position))
+  const rest = source.slice(position)
+  // 图片自成一段，下面总空出新的一段放光标：接着打字既不和图片挤在一行，也不会接到后面那段的开头。
+  const opened = `${before}${block}\n\n`
+  const caret = opened.length
+  return replace(source, position, position, opened + (rest ? blankLineAfter(rest) : ''), caret, caret)
 }
 
 const prefixes = {
