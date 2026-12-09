@@ -920,6 +920,18 @@ def update_article_pin(post_id):
     return success_response(article_pins(author_id))
 
 
+_STUDIO_GROUPS = ("draft", "published", "private")
+
+
+def _studio_group_expression():
+    """写作后台的分组：草稿、公开发布、仅自己（含归档）。"""
+    return case(
+        (Post.status == PostStatus.DRAFT.value, "draft"),
+        (and_(Post.status == PostStatus.PUBLISHED.value, Post.visibility == PostVisibility.PUBLIC.value), "published"),
+        else_="private",
+    )
+
+
 @bp.get("/me")
 @jwt_required(locations=["headers"])
 def my_posts():
@@ -941,23 +953,22 @@ def my_posts():
         if post_type not in {PostType.ARTICLE.value,PostType.NOTE.value}:
             return error_response("VALIDATION_ERROR","post_type 不合法。",422)
         stmt=stmt.where(Post.post_type==post_type)
-    group = request.args.get("group")
-    if group == "draft":
-        stmt = stmt.where(Post.status == PostStatus.DRAFT.value)
-    elif group == "published":
-        stmt = stmt.where(Post.status == PostStatus.PUBLISHED.value, Post.visibility == PostVisibility.PUBLIC.value)
-    elif group == "private":
-        stmt = stmt.where(or_(
-            Post.status == PostStatus.ARCHIVED.value,
-            and_(Post.status == PostStatus.PUBLISHED.value, Post.visibility == PostVisibility.PRIVATE.value),
-        ))
-    elif group is not None:
-        return error_response("VALIDATION_ERROR", "文章分组不合法。", 422)
     q=(request.args.get("q") or "").strip()
     if q:
         if len(q)>100:
             return error_response("VALIDATION_ERROR","q 长度不得超过 100。",422)
         like=f"%{q}%"; stmt=stmt.where(or_(Post.title.ilike(like),Post.summary.ilike(like),Post.body.ilike(like)))
+    group = request.args.get("group")
+    if group is not None and group not in _STUDIO_GROUPS:
+        return error_response("VALIDATION_ERROR", "文章分组不合法。", 422)
+    # 后台列表的三个分组都标篇数，所以按同样的筛选一次数齐。
+    group_totals = dict.fromkeys(_STUDIO_GROUPS, 0)
+    for key, count in db.session.execute(
+        stmt.order_by(None).with_only_columns(_studio_group_expression(), func.count()).group_by(_studio_group_expression())
+    ):
+        group_totals[key] = count
+    if group is not None:
+        stmt = stmt.where(_studio_group_expression() == group)
     total = db.session.scalar(db.select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
     rows = db.session.scalars(
         stmt.order_by(Post.updated_at.desc(), Post.id.desc()).offset((page - 1) * size).limit(size)
@@ -975,7 +986,7 @@ def my_posts():
         item["continues"] = previews.get(p.id)
         item["in_continuation_chain"] = p.id in chained
         result.append(item)
-    return success_response(result, meta=pagination_meta(page, size, total))
+    return success_response(result, meta={**pagination_meta(page, size, total), "group_totals": group_totals})
 
 
 @bp.post("/<int:post_id>/continuations")

@@ -9,7 +9,7 @@ export async function getStudioPosts(group, postType, { cursor, signal, q = '' }
   if (q.trim()) query.set('q', q.trim())
   const { data, meta } = await api.get(`/posts/me?${query}`, { signal })
   const { page, has_next, total } = meta.pagination
-  return { data, meta: { next_cursor: has_next ? String(page + 1) : null, total } }
+  return { data, meta: { next_cursor: has_next ? String(page + 1) : null, total, groupTotals: meta.group_totals ?? null } }
 }
 
 export function getStudioPost(id, signal) {

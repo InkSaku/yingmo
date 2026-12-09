@@ -1052,6 +1052,12 @@ def test_studio_groups_only_author_articles_and_filters_before_pagination(client
             assert [item["id"] for item in actual] == [article["id"]]
             pages = response.get_json()["meta"]["pagination"]
             assert (pages["total"], pages["has_next"]) == (len(expected), index < len(expected))
+    totals = client.get(f"{url}&group=draft", headers=author).get_json()["meta"]["group_totals"]
+    assert totals == {"draft": 1, "published": 1, "private": 2}
+    notes = client.get(f"{POSTS}/me?post_type=note&group=draft", headers=author).get_json()["meta"]
+    assert notes["group_totals"] == {"draft": 1, "published": 0, "private": 0}
+    searched = client.get(f"{url}&group=private&q=没有这样的字", headers=author).get_json()["meta"]
+    assert searched["group_totals"] == {"draft": 0, "published": 0, "private": 0}
 
 
 def test_studio_draft_creation_can_be_retried_without_restoring_deleted_article(client, author):

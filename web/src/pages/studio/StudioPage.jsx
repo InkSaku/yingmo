@@ -195,7 +195,10 @@ function StudioPageInner({ notes }) {
     if (noDraftsByDefault) void navigate(`${base}?group=published`, { replace: true })
   }, [noDraftsByDefault, base, navigate])
 
-  const activeTotal = !loading && !noDraftsByDefault && typeof page.meta?.total === 'number' ? page.meta.total : null
+  // 三个分组的篇数随每次读取一起回来；换组时先留着上一次的，免得数字闪一下。
+  const [groupTotals, setGroupTotals] = useState(null)
+  const freshTotals = page.meta?.groupTotals
+  if (freshTotals && freshTotals !== groupTotals) setGroupTotals(freshTotals)
   const isSearching = Boolean(debouncedQuery)
   const isEmpty = !loading && !error && items.length === 0 && !noDraftsByDefault
 
@@ -252,7 +255,7 @@ function StudioPageInner({ notes }) {
                 aria-current={active ? 'page' : undefined}
               >
                 <span>{groupLabel}</span>
-                {active && activeTotal !== null && <span className="lp-seg-count">{activeTotal}</span>}
+                {typeof groupTotals?.[key] === 'number' && <span className="lp-seg-count">{groupTotals[key]}</span>}
               </Link>
             )
           })}
