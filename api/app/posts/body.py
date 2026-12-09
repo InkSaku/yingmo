@@ -1,5 +1,7 @@
 """正文派生出的公开信息：读者看得见哪些图，摘要读起来是什么。"""
 
+import re
+
 from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
 
@@ -39,11 +41,37 @@ def plain_body_text(post, limit=None, *, rendered_html=None):
     return text if limit is None else text[:limit]
 
 
+# 句子或分句到这里已经收住，后面接下一段不必再补标点。收尾的引号、括号不算。
+_CLAUSE_ENDS = "。！？!?…；;：:，,、"
+_CLOSERS = "”’」』）)】》\"'"
+_CJK_RE = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+
+
+def _close_line(line):
+    if line.rstrip(_CLOSERS)[-1:] in tuple(_CLAUSE_ENDS):
+        return line
+    return line + ("。" if _CJK_RE.search(line) else ".")
+
+
+def _joined_excerpt(text):
+    """自成一段的小标题、引语和列表项读到摘要里会和下一段粘成一串；在段与段的接缝补上句号。
+
+    只补接缝，不补最后一段，所以单段短文与作者原话不变。
+    """
+    lines = text.split("\n")
+    return "\n".join([_close_line(line) for line in lines[:-1]] + lines[-1:])
+
+
 def plain_excerpt(post, limit, *, rendered_html=None):
-    """作者写了摘要就用摘要，否则取正文里读者看得到的文字（不含代码、公式块、标题、表格、图片占位）。"""
+    """作者写了摘要就用摘要，否则取正文里读者看得到的文字（不含代码、公式块、标题、表格、页内目录、图片占位）。
+
+    文章的自动摘要在段落接缝补句号；随记按原文，不加标点。
+    """
     if post.summary and post.summary.strip():
         return post.summary.strip()[:limit]
-    return plain_body_text(post, limit, rendered_html=rendered_html)
+    if post.post_type != "article":
+        return plain_body_text(post, limit, rendered_html=rendered_html)
+    return _joined_excerpt(plain_body_text(post, rendered_html=rendered_html))[:limit]
 
 
 def is_short_essay(post, cover=None, *, rendered_html=None):

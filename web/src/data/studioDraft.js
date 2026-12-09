@@ -25,6 +25,7 @@ export function studioPostForm(post, postType) {
   return {
     ...common,
     slug: post?.slug ?? '',
+    summary: post?.summary ?? '',
     cover_media_id: post?.cover_media_id ?? null,
     category_id: post?.category?.id ?? null,
   }
@@ -44,6 +45,7 @@ function postPayload(form) {
   }
   delete payload.removedImageIds
   if (form.slug !== undefined) payload.slug = form.slug.trim().toLowerCase() || null
+  if (form.summary !== undefined) payload.summary = form.summary.trim() || null
   if (form.category_id !== undefined) payload.category_id = form.category_id ?? null
   if (form.occurred_at !== undefined) {
     payload.occurred_at = form.occurred_at ? `${form.occurred_at}:00+08:00` : null

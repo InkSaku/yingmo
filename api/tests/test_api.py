@@ -376,6 +376,25 @@ def test_excerpt_is_the_prose_a_reader_sees(client, author, reader):
     assert response_data(article_detail(client, "prose", reader))["content_excerpt"] == excerpts["prose"]
 
 
+def test_auto_excerpt_skips_hand_written_contents_and_closes_each_paragraph(client, author, reader):
+    body = (
+        "# 学习笔记\n\n> 从 `I love you` 读懂架构\n\n## 目录\n\n"
+        "1. [统一符号](#s01)\n2. [整体架构](#s02)\n\n"
+        "## 1. 统一符号\n\n读取数据集\n\nN-gram（N 元语法模型）\n\n"
+        "- 见 [第二节](#s02) 的图\n\n“好的。”\n\nTail line"
+    )
+    create_article(client, author, "notes-toc", body=body)
+    excerpt = response_data(article_detail(client, "notes-toc", reader))["content_excerpt"]
+    assert excerpt == (
+        "从 I love you 读懂架构。\n读取数据集。\nN-gram（N 元语法模型）。\n见 第二节 的图。\n“好的。”\nTail line"
+    )
+
+    note = response_data(client.post(POSTS, headers=author, json={"post_type": "note", "body": "第一段\n\n第二段"}), 201)
+    response_data(client.post(f"{POSTS}/{note['id']}/publish", headers=author, json={}))
+    notes = response_data(client.get(f"{POSTS}/notes", headers=reader))
+    assert [item["content_excerpt"] for item in notes if item["id"] == note["id"]] == ["第一段\n第二段"]
+
+
 def test_home_share_and_reader_shell_keep_the_vite_build(app, client, author, tmp_path):
     dist = tmp_path / "dist"
     app.config["WEB_DIST_DIR"] = dist

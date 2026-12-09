@@ -22,7 +22,8 @@ export function StudioPreview({ edit, form, post, media, cover, online, stats, i
   const headingRef = useRef(null)
   const proofRef = useRef(null)
   const title = form.title.trim()
-  const summary = post?.summary?.trim()
+  // 校样跟着抽屉里正在写的导语走，不等保存。
+  const summary = (form.summary ?? post?.summary)?.trim()
   const editableBody = isCurrent ? form.body : null
   const { content, lead, coverPlate, plateCount } = useMemo(() => renderMarkdown({
     html, title, media, cover, imageComponent: StudioImage, articleLayout: true, promoteLead: !summary,

@@ -189,6 +189,8 @@ export function cleanPlainExcerpt(raw) {
   return String(raw)
     .replace(/[（(]\s*https?:\/\/[^）)\s]+\s*[）)]/g, '')
     .replace(/https?:\/\/\S+/g, '')
+    // 段落接缝在中文标点后直接连上，不留西文空格；其余接缝仍用一个空格。
+    .replace(/([。！？；：，、…”’」』）】》])\s*\n+\s*/g, '$1')
     .replace(/\s*\n+\s*/g, ' ')
     .replace(/[ \t]{2,}/g, ' ')
     .trim()

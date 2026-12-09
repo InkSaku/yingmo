@@ -807,6 +807,7 @@ class _SafeHtmlReader(HTMLParser):
 
     VOID = {"img", "br", "hr", "input", "wbr"}
     BREAKS = {"p", "li", "blockquote", "div", "ul", "ol", "br", "hr", "tr", "dd", "dt"}
+    LISTS = {"ul", "ol"}
     # Code, tables, display math, headings and footnotes are not prose.
     SKIPPED = {"pre", "table", "sup", "h1", "h2", "h3", "h4", "h5", "h6"}
     SKIPPED_DIVS = {"math-block", "footnote"}
@@ -816,6 +817,13 @@ class _SafeHtmlReader(HTMLParser):
         self.media_ids = set()
         self._parts = []
         self._open = []
+        # A list whose words all sit in in-page links (#…) is a hand-written
+        # table of contents: navigation, not prose.
+        self._anchors = []
+        self._list_depth = 0
+        self._list_start = 0
+        self._list_anchor_text = False
+        self._list_prose = False
 
     def _skipping(self):
         return bool(self._open) and self._open[-1][1]
@@ -826,6 +834,13 @@ class _SafeHtmlReader(HTMLParser):
         # Placeholders inside code never become <img>, so only real images count.
         if media_id and re.fullmatch(r"[0-9]{1,18}", media_id):
             self.media_ids.add(int(media_id))
+        if tag in self.LISTS:
+            if not self._list_depth:
+                self._list_start = len(self._parts)
+                self._list_anchor_text = self._list_prose = False
+            self._list_depth += 1
+        if tag == "a":
+            self._anchors.append((attrs.get("href") or "").startswith("#"))
         if tag in self.BREAKS:
             self._parts.append("\n")
         if tag not in self.VOID:
@@ -841,10 +856,23 @@ class _SafeHtmlReader(HTMLParser):
             if self._open[index][0] == tag:
                 del self._open[index:]
                 break
+        if tag == "a" and self._anchors:
+            self._anchors.pop()
+        if tag in self.LISTS and self._list_depth:
+            self._list_depth -= 1
+            if not self._list_depth and self._list_anchor_text and not self._list_prose:
+                del self._parts[self._list_start:]
+                self._parts.append("\n")
 
     def handle_data(self, data):
-        if not self._skipping():
-            self._parts.append(re.sub(r"\s+", " ", data))
+        if self._skipping():
+            return
+        if self._list_depth and data.strip():
+            if self._anchors and self._anchors[-1]:
+                self._list_anchor_text = True
+            else:
+                self._list_prose = True
+        self._parts.append(re.sub(r"\s+", " ", data))
 
     def text(self):
         lines = (" ".join(line.split()) for line in "".join(self._parts).split("\n"))

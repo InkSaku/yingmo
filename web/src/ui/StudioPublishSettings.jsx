@@ -19,6 +19,8 @@ export function validateArticle(form, slug) {
   return ''
 }
 
+// 和后端 summary 字段的上限一致。
+const LEAD_MAX = 500
 const THEME_KEY = 'yingmo-theme'
 const THEME_OPTIONS = [
   { value: 'system', label: '跟随系统' },
@@ -133,6 +135,7 @@ export function StudioPublishSettings({
   const panelRef = useRef(null)
   const widenWarningRef = useRef(null)
   const formId = useId()
+  const leadId = useId()
   const settingsTabId = useId()
   const outlineTabId = useId()
   const settingsPanelId = useId()
@@ -426,6 +429,23 @@ export function StudioPublishSettings({
                       onChange={(event) => change('title', event.target.value)}
                     />
                   </label>
+                  <div className="studio-setting-field">
+                    <label htmlFor={leadId}>导语</label>
+                    <textarea
+                      id={leadId}
+                      className="studio-lead-input"
+                      rows={3}
+                      maxLength={LEAD_MAX}
+                      value={form.summary ?? ''}
+                      placeholder="一两句话说这篇写了什么"
+                      aria-describedby={`${leadId}-note`}
+                      onChange={(event) => change('summary', event.target.value)}
+                    />
+                    <p className="studio-lead-meta" id={`${leadId}-note`}>
+                      <span>放在文章卷首，也用在文章列表和搜索结果里。留空时从正文开头截取。</span>
+                      <span aria-hidden="true">{Array.from(form.summary ?? '').length} / {LEAD_MAX}</span>
+                    </p>
+                  </div>
                   <label className="studio-setting-field">
                     <span>文章网址</span>
                     <span className="studio-slug-field">

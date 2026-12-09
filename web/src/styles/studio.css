@@ -2106,6 +2106,20 @@
 }
 
 .studio-setting-field { display: grid; gap: .3rem; min-inline-size: 0; font-size: .9rem; font-weight: 500; }
+/* 导语：三行起、可往下拉高；下方一行说明用处和字数 */
+.studio-setting-field .studio-lead-input { min-block-size: 5.4em; resize: vertical; line-height: 1.6; }
+.studio-lead-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: .75rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--lp-muted);
+}
+.studio-lead-meta > span:last-child { flex: none; font-family: var(--ps-font-mono); font-variant-numeric: tabular-nums; }
 /* 字段平时是纸面加发丝线，聚焦时亮成实底输入框并保留键盘焦点环；排除开关与组合内嵌输入避免双层套框 */
 .studio-setting-field :is(input:not([type="checkbox"]):not(.studio-tag-input):not(.studio-taxonomy-search-input), textarea, select) {
   inline-size: 100%;
