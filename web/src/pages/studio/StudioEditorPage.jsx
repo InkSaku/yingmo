@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ThemeToggle } from '../../app/Shell.jsx'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { applyMarkdownFormat, extractMarkdownOutline, insertImagePlaceholders, measureTextareaRange } from '../../content/markdownEditing.js'
+import { typingElsewhere, writeTextareaUndoable } from '../../content/textareaUndo.js'
 import { continuationGapLabel, continuationLabel } from '../../data/continuations.js'
 import { clockTime } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
@@ -343,6 +344,23 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     })
   }, [])
 
+  // 格式与插入都经浏览器的编辑命令写进正文，⌘Z 能一步撤回；做不到时才直接改状态。
+  const writeBody = useCallback((next) => {
+    const textarea = bodyRef.current
+    if (textarea && writeTextareaUndoable(textarea, next)) return
+    if (!textarea || !document.activeElement?.closest('dialog[open]')) {
+      edit({ body: next })
+      return
+    }
+    // 指令面板这类模态框还开着，焦点进不了正文：等它关上的下一帧再写，仍进撤销记录。
+    const base = textarea.value
+    requestAnimationFrame(() => {
+      const current = bodyRef.current
+      if (!current || current.value !== base) return
+      if (!writeTextareaUndoable(current, next)) edit({ body: next })
+    })
+  }, [edit])
+
   const formatBody = useCallback((action) => {
     if (plain) return
     if (mobilePreviewOnly) showProof(false)
@@ -350,24 +368,29 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     if (!textarea) return
     const { value, selectionStart, selectionEnd } = textarea
     const result = applyMarkdownFormat(value, selectionStart, selectionEnd, action)
-    edit({ body: result.body })
+    writeBody(result.body)
     selectBodyRange(result)
-  }, [plain, mobilePreviewOnly, showProof, edit, selectBodyRange])
+  }, [plain, mobilePreviewOnly, showProof, writeBody, selectBodyRange])
 
   const insertExistingMedia = useCallback((photo) => {
     if (plain || !photo) return
     if (mobilePreviewOnly) showProof(false)
     const textarea = bodyRef.current
+    if (textarea) {
+      const body = textarea.value
+      const position = document.activeElement === textarea ? textarea.selectionEnd : body.length
+      const result = insertImagePlaceholders(body, position, [photo])
+      writeBody(result.body)
+      selectBodyRange(result)
+      return
+    }
     let result
     edit(({ body }) => {
-      const position = textarea && document.activeElement === textarea
-        ? textarea.selectionEnd
-        : body.length
-      result = insertImagePlaceholders(body, position, [photo])
+      result = insertImagePlaceholders(body, body.length, [photo])
       return { body: result.body }
     })
     if (result) selectBodyRange(result)
-  }, [plain, mobilePreviewOnly, showProof, edit, selectBodyRange])
+  }, [plain, mobilePreviewOnly, showProof, edit, writeBody, selectBodyRange])
 
   const insertBodyFiles = useCallback(async (chosen) => {
     const textarea = bodyRef.current
@@ -376,17 +399,28 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     const active = document.activeElement
     const images = await uploader.upload(chosen, 'body')
     if (!images.length) return
-    let result
-    edit(({ body }) => {
-      const currentTextarea = bodyRef.current
-      const position = currentTextarea && document.activeElement === currentTextarea
+    const placeAt = (body, currentTextarea) => (
+      currentTextarea && document.activeElement === currentTextarea
         ? currentTextarea.selectionEnd
         : (body === value ? selectionEnd : body.length)
-      result = insertImagePlaceholders(body, position, images)
+    )
+    const currentTextarea = bodyRef.current
+    // 上传要等一会儿；作者此时若在标题或设置里打字，就不把焦点抢回正文。
+    if (currentTextarea && !typingElsewhere(currentTextarea)) {
+      const body = currentTextarea.value
+      const result = insertImagePlaceholders(body, placeAt(body, currentTextarea), images)
+      edit({}, images)
+      writeBody(result.body)
+      if (active === textarea) selectBodyRange(result, currentTextarea)
+      return
+    }
+    let result
+    edit(({ body }) => {
+      result = insertImagePlaceholders(body, placeAt(body, bodyRef.current), images)
       return { body: result.body }
     }, images)
     if (active === textarea) selectBodyRange(result, active)
-  }, [uploader, edit, selectBodyRange])
+  }, [uploader, edit, writeBody, selectBodyRange])
 
   const uploadCoverFile = useCallback(async (event) => {
     const chosen = Array.from(event.currentTarget.files || [])
