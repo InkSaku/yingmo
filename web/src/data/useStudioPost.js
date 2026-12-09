@@ -239,7 +239,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
       await flight.current
     }
     const submitted = current.current
-    if (!mounted.current || submitted.conflict || flight.current) return false
+    if ((!mounted.current && !options.leaving) || submitted.conflict || flight.current) return false
     if (!navigator.onLine) {
       setSaveError({ code: 'NETWORK_ERROR', message: '恢复网络后可以继续保存。' })
       return false
@@ -315,6 +315,16 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
       if (mounted.current) setSaving(false)
     }
   }, [acknowledge, mergeFreshMedia, onPostAssigned, remember, session, show])
+
+  // 离开编辑页时，草稿里还没来得及自动保存的改动立即补存；已发布的文章只在作者点保存时上线。
+  const saveRef = useRef(save)
+  useEffect(() => { saveRef.current = save }, [save])
+  useEffect(() => () => {
+    const pending = current.current
+    if (pending.conflict || (pending.post && pending.post.status !== 'draft')) return
+    if (!hasStudioPostChanges(pending.post, pending.form, pending.uploads, { skipInvalidSlug: true })) return
+    void saveRef.current('auto', undefined, { leaving: true })
+  }, [])
 
   useEffect(() => {
     if (loading || loadError || !online || !autoSaveable || saving || saveError || model.conflict) return

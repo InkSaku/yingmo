@@ -377,6 +377,9 @@ function StudioPageInner({ notes }) {
                       <span>{title}</span>
                       {post.status === 'archived' && <span className="lp-stamp is-dashed">已归档</span>}
                       {post.in_continuation_chain && <span className="lp-stamp">串联</span>}
+                      {page.unsavedIds.has(post.id) && (
+                        <span className="lp-stamp is-solid" title="这台电脑上还有没保存到线上的修改，打开后可以保存。">未保存</span>
+                      )}
                     </Link>
                     {metaParts.length > 0 && (
                       <p className="studio-entry-meta">{metaParts.join(' · ')}</p>

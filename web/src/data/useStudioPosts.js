@@ -1,11 +1,30 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { deleteStudioPost, getStudioPosts, STUDIO_PAGE_SIZE } from '../api/studio.js'
-import { removeDeletedDrafts } from './offlineStudioDraft.js'
+import { OFFLINE_DRAFTS_CHANGED, offlineDraftPostIds, removeDeletedDrafts } from './offlineStudioDraft.js'
 import { useCursorPages } from './useCursorPages.js'
+
+/** 本机还存着未保存改动的稿件；本页、别的标签页存取草稿或回到这个窗口时更新。 */
+function useOfflineDraftIds(ownerId) {
+  const [ids, setIds] = useState(() => offlineDraftPostIds(ownerId))
+  useEffect(() => {
+    const refresh = () => setIds(offlineDraftPostIds(ownerId))
+    refresh()
+    window.addEventListener(OFFLINE_DRAFTS_CHANGED, refresh)
+    window.addEventListener('storage', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener(OFFLINE_DRAFTS_CHANGED, refresh)
+      window.removeEventListener('storage', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [ownerId])
+  return ids
+}
 
 export function useStudioPosts(ownerId, group, postType, query = '') {
   const getPage = useCallback((options) => getStudioPosts(group, postType, { ...options, q: query }), [group, postType, query])
   const page = useCursorPages(getPage, STUDIO_PAGE_SIZE)
+  const unsavedIds = useOfflineDraftIds(ownerId)
 
   async function remove(id) {
     try {
@@ -24,5 +43,5 @@ export function useStudioPosts(ownerId, group, postType, query = '') {
     return page.reload(keepCount)
   }, [page])
 
-  return { ...page, remove, refresh }
+  return { ...page, remove, refresh, unsavedIds }
 }
