@@ -10,7 +10,7 @@ from app.common.time import isoformat_utc
 from app.extensions import db
 from app.models import ArticleSlug, Media, MediaKind, Post, PostType, User
 from app.models.media import gallery_order
-from app.posts.body import is_short_essay, plain_excerpt
+from app.posts.body import article_opening_html, is_short_essay, plain_excerpt
 from app.posts.service import current_article_slug, current_article_slugs
 
 
@@ -76,7 +76,8 @@ def _public_tags(post):
 def serialize_public_article(post, slug, cover=None, *, photos=None):
     data = public_article_reference(post, slug)
     rendered = None
-    if photos is not None and post.content_format == "markdown":
+    has_summary = bool(post.summary and post.summary.strip())
+    if post.content_format == "markdown" and (photos is not None or not has_summary):
         rendered = render_safe_markdown_document(post.body)
     resolved_cover = cover if cover and cover.bound_id == post.id else None
     rendered_html = rendered["html"] if rendered else None
@@ -90,7 +91,12 @@ def serialize_public_article(post, slug, cover=None, *, photos=None):
         category=_public_category(post),
         is_short=is_short_essay(post, resolved_cover, rendered_html=rendered_html),
     )
-    if photos is not None:
+    if photos is None:
+        data["opening_html"] = (
+            article_opening_html(rendered_html, has_cover=resolved_cover is not None)
+            if rendered_html else ""
+        )
+    else:
         if rendered is not None:
             data.update(rendered_html=rendered["html"], outline=rendered["outline"])
         else:

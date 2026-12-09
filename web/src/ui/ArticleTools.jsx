@@ -207,6 +207,96 @@ function ArticleSeries({ post, collapsible }) {
   )
 }
 
+function MobileArticleDirectory({ currentLabel, articleRef, children }) {
+  const sheetId = useId()
+  const trigger = useRef(null)
+  const sheet = useRef(null)
+  const readingPlace = useRef(null)
+  const [{ open, instant }, setDirectory] = useState({ open: false, instant: false })
+
+  function toggle(event) {
+    if (!open) {
+      const column = articleRef.current
+      const header = column?.closest('.article-reading')?.querySelector('.site-header')
+      readingPlace.current = { anchor: readingAnchor(column, header), top: window.scrollY }
+    }
+    setDirectory({ open: !open, instant: event.detail === 0 })
+  }
+
+  useLayoutEffect(() => {
+    if (open) {
+      const panel = sheet.current
+      const active = panel.querySelector('[aria-current="location"]')
+      if (active) {
+        const inset = Math.min(92, Math.round(panel.clientHeight * 0.24))
+        panel.scrollTop += active.getBoundingClientRect().top - panel.getBoundingClientRect().top - inset
+      }
+      // 键盘直接进入当前章，点按时焦点停在底栏，方便随时收起。
+      const target = instant && active ? active : trigger.current
+      target.focus({ preventScroll: true })
+    } else if (readingPlace.current) {
+      const { anchor, top } = readingPlace.current
+      readingPlace.current = null
+      if ((!anchor || !returnToAnchor(anchor)) && window.scrollY !== top) {
+        window.scrollTo({ top, behavior: 'instant' })
+      }
+      trigger.current.focus({ preventScroll: true })
+    }
+  }, [open, instant])
+
+  function handleKeys(event) {
+    if (!open || event.defaultPrevented) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setDirectory({ open: false, instant: true })
+    }
+    if (event.key === 'Tab') {
+      const first = trigger.current
+      const last = Array.from(sheet.current.querySelectorAll('a[href]')).at(-1) ?? first
+      if (document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault()
+        const next = event.shiftKey ? last : first
+        next.focus()
+      }
+    }
+  }
+
+  return (
+    <div
+      className="article-bottom-bar"
+      data-open={open || undefined}
+      data-instant={instant || undefined}
+      role={open ? 'dialog' : undefined}
+      aria-modal={open || undefined}
+      aria-label={open ? '文章目录' : undefined}
+      onKeyDown={handleKeys}
+    >
+      <div className="article-bottom-directory">
+        <button
+          type="button"
+          className="article-directory-toggle"
+          ref={trigger}
+          aria-expanded={open}
+          aria-controls={sheetId}
+          onClick={toggle}
+        >
+          <span>{open ? '收起' : '目录'}</span>
+          <span className="article-current-label" aria-hidden="true">{currentLabel}</span>
+          <span className="article-outline-chevron" aria-hidden="true">⌃</span>
+        </button>
+      </div>
+      <div className="article-contents-sheet" id={sheetId} ref={sheet} inert={!open}>
+        {children}
+      </div>
+      <div
+        className="article-directory-backdrop"
+        aria-hidden="true"
+        onClick={() => setDirectory({ open: false, instant: false })}
+      />
+    </div>
+  )
+}
+
 function outlineIndexOf(items, hash) {
   if (!hash) return -1
   let id
@@ -289,16 +379,9 @@ function useArticlePosition(items, articleRef, textRef, barRef, jumpKey, jumpHas
 export function ArticleContents({ post, wide, frontId, endId, photoStops, articleRef, textRef, backLink }) {
   const { pathname, search, hash, state, key } = useLocation()
   const outlineId = useId()
-  const mobile = useRef(null)
   const rail = useRef(null)
   const progress = useRef(null)
   const [pinned, setPinned] = useState(false)
-  useDismissOnOutsidePress(mobile)
-
-  useLayoutEffect(() => {
-    const details = mobile.current
-    if (details?.open) details.open = false
-  }, [key])
 
   const items = useMemo(() => {
     const headings = normalizeOutline(post.outline)
@@ -329,18 +412,6 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
     })
   }, [current, wide])
 
-  function revealCurrent(event) {
-    if (!event.currentTarget.open) return
-    const panel = event.currentTarget.querySelector('.article-contents-sheet')
-    const active = panel.querySelector('[aria-current="location"]')
-    if (!active) return
-    const { top, bottom } = active.getBoundingClientRect()
-    const bounds = panel.getBoundingClientRect()
-    if (top < bounds.top || bottom > bounds.bottom) {
-      panel.scrollTop += top - bounds.top - 12
-    }
-  }
-
   const links = (
     <nav id={outlineId} className="article-outline-links" aria-label="文章目录">
       <ol>
@@ -353,6 +424,7 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
             >
               <span className="article-outline-tick" aria-hidden="true" />
               <span className="article-outline-label">{label}</span>
+              {!wide && current === index && <span className="article-directory-now" aria-hidden="true">正在读</span>}
             </Link>
           </li>
         ))}
@@ -397,20 +469,11 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
           <ArticleSeries post={post} collapsible />
         </aside>
       ) : (
-        <div className="article-bottom-bar">
-          <details className="article-bottom-directory" ref={mobile} onKeyDown={closeOnEscape} onToggle={revealCurrent}>
-            <summary>
-              <span>目录</span>
-              <span className="article-current-label" aria-hidden="true">{items[current]?.label}</span>
-              <span className="article-outline-chevron" aria-hidden="true">⌃</span>
-            </summary>
-            <div className="article-contents-sheet">
-              {links}
-              {readout}
-              <ArticleSeries post={post} />
-            </div>
-          </details>
-        </div>
+        <MobileArticleDirectory key={key} currentLabel={items[current]?.label} articleRef={articleRef}>
+          {links}
+          {readout}
+          <ArticleSeries post={post} />
+        </MobileArticleDirectory>
       )}
     </>
   )

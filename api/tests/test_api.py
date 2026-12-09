@@ -376,6 +376,26 @@ def test_excerpt_is_the_prose_a_reader_sees(client, author, reader):
     assert response_data(article_detail(client, "prose", reader))["content_excerpt"] == excerpts["prose"]
 
 
+def test_latest_carries_the_sanitized_opening_for_a_stable_article_preview(client, author, reader):
+    create_article(client, author, "opening", title="卷首",
+                   body="# 卷首\n\n第一段 **加粗**，留在卷首。\n\n## 一节\n\n正文。")
+    create_article(client, author, "chapter-first", body="## 第一节\n\n正文从这里开始。")
+    create_article(client, author, "opening-too-large", body="字" * 4100)
+    cover, _ = upload_jpeg(client, author)
+    create_article(client, author, "cover-first", cover_media_id=cover["id"],
+                   body=f"[[ym-media:{cover['id']}]]\n\n这段在正文里才排到卷首。")
+
+    previews = {article["slug"]: article["opening_html"]
+                for article in response_data(client.get(LATEST, headers=reader))}
+    detail = response_data(article_detail(client, "opening", reader))
+    assert previews["opening"].startswith("<h1 ")
+    assert previews["opening"].endswith("<p>第一段 <strong>加粗</strong>，留在卷首。</p>")
+    assert detail["rendered_html"].replace("\n", "").startswith(previews["opening"])
+    assert previews["chapter-first"] == ""
+    assert previews["opening-too-large"] is None
+    assert previews["cover-first"] is None
+
+
 def test_auto_excerpt_skips_hand_written_contents_and_closes_each_paragraph(client, author, reader):
     body = (
         "# 学习笔记\n\n> 从 `I love you` 读懂架构\n\n## 目录\n\n"
@@ -973,7 +993,6 @@ def test_note_photo_order_reaches_gallery_list_and_revisions(client, author, rea
         "expected_version": appended["edit_version"],
     }))
     assert restored["warnings"] == [] and gallery_ids() == uploaded
-
 
 def test_revision_restore_obeys_continuation_visibility(client, author, reader):
     first = create_article(client, author, "history-series-one")

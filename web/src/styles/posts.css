@@ -376,7 +376,7 @@
   --cover-slash: var(--posts-slash);
   --cover-btn-bg: var(--posts-ink);
   --cover-btn-fg: var(--posts-paper);
-  border-block-end: 1px solid var(--posts-hairline);
+  background-image: linear-gradient(to top, var(--posts-hairline) 1px, transparent 1px);
 }
 
 .posts-cinema-media {
@@ -614,6 +614,8 @@
   color: var(--cover-fg-faint, rgb(245 241 232 / 68%));
 }
 
+.posts-cinema-caption { block-size: 1lh; }
+
 /* ---------- 第二幕：暖白书纸散页画册（零框零盒零表格） ---------- */
 .posts-folio-sheet {
   max-inline-size: var(--posts-max);
@@ -627,16 +629,6 @@
 .posts-shell[data-has-cover="false"] .posts-folio-sheet {
   min-block-size: 100svh;
   padding-block-start: calc(54px + clamp(42px, 5.2vw, 72px));
-}
-
-/* 换分类时上一组文章先退淡；新文章很快到时不闪。 */
-.posts-folio-sheet > :not(.posts-ruler) {
-  transition: opacity .24s var(--mono-ease-paper);
-}
-
-.posts-folio-sheet[data-switching] > :not(.posts-ruler) {
-  opacity: .42;
-  transition-delay: .16s;
 }
 
 /* 单行刊头与分类标尺（首屏底部暖纸带自然露出） */
@@ -672,6 +664,20 @@
   gap: 4px clamp(18px, 2.2vw, 28px);
 }
 
+.posts-filters { position: relative; min-inline-size: 0; }
+
+.posts-filter-status {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto;
+  margin: 0;
+  color: var(--posts-muted);
+  font: 300 .74rem/1.5 var(--posts-serif);
+  text-align: end;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .posts-tab {
   display: inline-flex;
   align-items: baseline;
@@ -695,6 +701,8 @@
   font-weight: 400;
   border-block-end-color: var(--posts-ink);
 }
+
+.posts-tab[data-pending] { border-block-end: 1px dotted var(--posts-faint); }
 
 @media (hover: hover) and (pointer: fine) {
   .posts-tab:hover { color: var(--posts-ink); }
@@ -1398,7 +1406,8 @@
 
 @media (max-width: 720px) {
   .posts-cinema {
-    min-block-size: 74svh;
+    block-size: max(600px, 74svh);
+    min-block-size: 0;
   }
 
   .posts-cinema[data-surface="photo"] .posts-cinema-scrim {
@@ -1412,20 +1421,40 @@
   }
 
   .posts-cinema[data-brand-cover="true"] .posts-cinema-art {
-    inset: calc(var(--mono-cinema-header-height) + 10px) 0 auto 0;
-    inline-size: min(76vw, 286px);
-    max-block-size: 234px;
+    inset: calc(var(--mono-cinema-header-height) + 4px) 0 auto 0;
+    inline-size: min(65vw, 205px);
+    max-block-size: clamp(94px, 15svh, 126px);
   }
 
+  .posts-cinema-inner,
   .posts-cinema[data-brand-cover="true"] .posts-cinema-inner {
-    padding-block-start: calc(var(--mono-cinema-header-height) + 250px);
+    block-size: 100%;
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding-block: calc(var(--mono-cinema-header-height) + 8px) 22px;
+    row-gap: 14px;
   }
 
   .posts-cinema-title-lock {
     flex-direction: column;
     align-items: flex-start;
-    gap: 10px;
+    margin-block-start: 12px;
+    gap: 8px;
   }
+
+  .posts-cinema-title-lock[data-long="true"] { gap: 8px; }
+  .posts-cinema-day { font-size: clamp(2.32rem, 9vw, 2.74rem); }
+  .posts-cinema-title { font-size: clamp(1.92rem, 8.4vw, 2.55rem); }
+  .posts-cinema-title-lock[data-long="true"] .posts-cinema-title { font-size: clamp(1.32rem, 5.9vw, 1.54rem); }
+  .posts-cinema-title a {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+  }
+  .posts-cinema-lede { -webkit-line-clamp: 2; font-size: .89rem; }
+  .posts-cinema-right { gap: 9px; }
+  .posts-cinema-colophon { gap: 2px; }
+  .posts-filter-status { text-align: start; }
 
   .posts-folio-entry {
     grid-template-columns: 2.3rem minmax(0, 1fr);

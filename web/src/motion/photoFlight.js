@@ -1,5 +1,15 @@
 import { prefersReducedMotion, photoEase } from './photoMotion.js'
 
+// The same photograph can fill frames of different proportions without stretching.
+export function photoFrameKeyframe(photo, frame) {
+  const scale = Math.max(frame.width / photo.width, frame.height / photo.height)
+  const cropX = Math.max(0, (photo.width - frame.width / scale) / 2)
+  const cropY = Math.max(0, (photo.height - frame.height / scale) / 2)
+  const x = frame.left + frame.width / 2 - photo.left - photo.width / 2
+  const y = frame.top + frame.height / 2 - photo.top - photo.height / 2
+  return { transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`, clipPath: `inset(${cropY}px ${cropX}px)` }
+}
+
 export function flyPhoto(dialog, frame, thumbnail, { returning = false, duration }) {
   if (!thumbnail || !frame) return null
   const large = frame.getBoundingClientRect()
@@ -17,13 +27,7 @@ export function flyPhoto(dialog, frame, thumbnail, { returning = false, duration
     left: `${large.left}px`, top: `${large.top}px`, width: `${large.width}px`, height: `${large.height}px`,
   })
 
-  // 保持原图比例，缩略图有裁切时只改变可见范围。
-  const scale = Math.max(small.width / large.width, small.height / large.height)
-  const cropX = Math.max(0, (large.width - small.width / scale) / 2)
-  const cropY = Math.max(0, (large.height - small.height / scale) / 2)
-  const x = small.left + small.width / 2 - large.left - large.width / 2
-  const y = small.top + small.height / 2 - large.top - large.height / 2
-  const near = { transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`, clipPath: `inset(${cropY}px ${cropX}px)` }
+  const near = photoFrameKeyframe(large, small)
   const far = { transform: 'none', clipPath: 'inset(0)' }
 
   dialog.append(image)

@@ -9,7 +9,9 @@ import { chineseMonthDayLabel } from '../data/feedFormat.js'
 import { usePost } from '../data/usePost.js'
 import { useReadingSettings } from '../data/useReadingSettings.js'
 import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
-import { PublicImage } from '../media/PublicImage.jsx'
+import { peekImageUrl } from '../media/imageCache.js'
+import { PublicImage, publicImagePath } from '../media/PublicImage.jsx'
+import { arriveAtArticlePhoto, clearArticlePhoto, leaveArticlePhoto } from '../motion/articlePhotoFlight.js'
 import { ArticleContents, ArticleReadingSettings, isWideReadingLayout, useWideReadingLayout } from '../ui/ArticleTools.jsx'
 import { ContinuationLater, ContinuationSource } from '../ui/ContinuationViews.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
@@ -43,15 +45,23 @@ function ArticleBack({ back }) {
   )
 }
 
-function OpeningImage({ cover, plate, total }) {
+function OpeningImage({ cover, plate, total, waiting = false }) {
+  const photo = isPhotograph(cover)
   return (
     <figure
-      className="article-cover"
-      data-photo={Boolean(plate) || undefined}
+      className={`article-cover${waiting ? ' article-cover-early' : ''}`}
+      data-photo={photo || undefined}
       data-portrait={cover.height > cover.width || undefined}
+      data-reading-photo={photo ? cover.id : undefined}
     >
-      <GalleryPhoto media={cover} eager progressive />
-      <ArticlePhotoCaption media={cover} plate={plate} total={total} />
+      {waiting ? (
+        <PublicImage media={cover} eager thumbnailOnly={!peekImageUrl(publicImagePath(cover))} />
+      ) : (
+        <>
+          <GalleryPhoto media={cover} eager progressive />
+          <ArticlePhotoCaption media={cover} plate={plate} total={total} />
+        </>
+      )}
     </figure>
   )
 }
@@ -80,6 +90,29 @@ function ArticleMeta({ post }) {
 
 const SKELETON_LINES = [100, 94, 97, 90, 56, 0, 100, 92, 61]
 
+function articleSummary(post) {
+  return typeof post?.summary === 'string' ? post.summary.trim() : ''
+}
+
+function hasOpeningLayout(preview) {
+  return Boolean(articleSummary(preview)) || typeof preview?.opening_html === 'string'
+}
+
+function ArticleFront({ post, title, summary, lead, back, wide, waiting = false }) {
+  return (
+    <header className="article-front" id={FRONT_ID} tabIndex={-1}>
+      {!wide && <ArticleBack back={back} />}
+      <ArticleMeta post={post} />
+      <ArticleTitle title={title} />
+      {summary ? <p className="article-lead">{summary}</p> : lead && (
+        <div className="article-lead" data-lead-ghost={waiting || undefined} aria-hidden={waiting || undefined}>
+          {lead}
+        </div>
+      )}
+    </header>
+  )
+}
+
 function SkeletonLines() {
   return (
     <div className="article-skel-lines" aria-hidden="true">
@@ -92,15 +125,19 @@ function SkeletonLines() {
 
 // 正文在路上（D-117）：从列表点进来时，用列表里那一篇先排出卷首，篇名停在最终的位置；
 // 列表里没有这一篇时，0.18 秒后浮出骨架。返回链接不依赖文章内容，立即排出。
-function ArticleWaiting({ preview, back }) {
+function ArticleWaiting({ preview, back, shellRef }) {
   const settings = useReadingSettings()
   const wide = useWideReadingLayout()
-  const summary = typeof preview?.summary === 'string' ? preview.summary.trim() : ''
-  const cover = preview?.cover_media
+  const summary = articleSummary(preview)
+  const title = preview?.title || '没有标题的文章'
+  const opening = preview?.opening_html
+  const lead = useMemo(() => !summary && opening
+    ? renderMarkdown({ html: opening, title, promoteLead: true }).lead : null, [opening, summary, title])
+  const cover = hasOpeningLayout(preview) ? preview?.cover_media : null
   return (
     <div className="article-reading">
       <Header navigation />
-      <main className="article-shell" id="main" tabIndex={-1} aria-busy="true" data-waiting={preview ? 'preview' : 'skeleton'}>
+      <main ref={shellRef} className="article-shell" id="main" tabIndex={-1} aria-busy="true" data-waiting={preview ? 'preview' : 'skeleton'}>
         <p className="ps-sr-only" role="status">正在加载文章…</p>
         <div className="article-page">
           <div className="article-stage">
@@ -108,22 +145,9 @@ function ArticleWaiting({ preview, back }) {
             <div className="article-column" data-font={settings.font} data-size={settings.size}>
               {preview ? (
                 <>
-                  <header className="article-front">
-                    {!wide && <ArticleBack back={back} />}
-                    <ArticleMeta post={preview} />
-                    <ArticleTitle title={preview.title || '没有标题的文章'} />
-                    {summary && <p className="article-lead">{summary}</p>}
-                  </header>
+                  <ArticleFront post={preview} title={title} summary={summary} lead={lead} back={back} wide={wide} waiting />
                   <div className="article-flow">
-                    {cover && (
-                      <figure
-                        className="article-cover article-cover-early"
-                        data-photo={isPhotograph(cover) || undefined}
-                        data-portrait={cover.height > cover.width || undefined}
-                      >
-                        <PublicImage media={cover} thumbnailOnly />
-                      </figure>
-                    )}
+                    {cover && <OpeningImage cover={cover} waiting />}
                     <div className="wait-skel article-skel"><SkeletonLines /></div>
                   </div>
                 </>
@@ -198,12 +222,12 @@ function ArticleColophon() {
   )
 }
 
-function Article({ post, title, articleRef, back, arrival }) {
+function Article({ post, title, articleRef, shellRef, back, arrival }) {
   const textRef = useRef(null)
   const settings = useReadingSettings()
   const wide = useWideReadingLayout()
   const { cover_media: cover } = post
-  const summary = typeof post.summary === 'string' ? post.summary.trim() : ''
+  const summary = articleSummary(post)
   const { content, lead, photos, coverPlate, plateCount, photoStops } = useMemo(
     () => renderMarkdown({
       html: post.rendered_html, media: post.bound_media, title, cover,
@@ -222,7 +246,7 @@ function Article({ post, title, articleRef, back, arrival }) {
   return (
     <div className="article-reading">
       <Header navigation><ArticleReadingSettings {...settings} articleRef={articleRef} /></Header>
-      <main className="article-shell" id="main" tabIndex={-1} data-arrival={arrival}>
+      <main ref={shellRef} className="article-shell" id="main" tabIndex={-1} data-arrival={arrival}>
         <PhotoGallery as="article" className="article-page" photos={photos} lightboxVariant="article">
           <div className="article-stage">
             <ArticleContents
@@ -236,13 +260,7 @@ function Article({ post, title, articleRef, back, arrival }) {
               backLink={<ArticleBack back={back} />}
             />
             <div className="article-column" ref={articleRef} data-font={settings.font} data-size={settings.size}>
-              <header className="article-front" id={FRONT_ID} tabIndex={-1}>
-                {!wide && <ArticleBack back={back} />}
-                <ArticleMeta post={post} />
-
-                <ArticleTitle title={title} />
-                {summary ? <p className="article-lead">{summary}</p> : lead && <div className="article-lead">{lead}</div>}
-              </header>
+              <ArticleFront post={post} title={title} summary={summary} lead={lead} back={back} wide={wide} />
 
               <div ref={textRef} className="article-flow" data-empty={!hasFlow || undefined}>
                 {cover && <OpeningImage cover={cover} plate={coverPlate} total={plateCount} />}
@@ -312,18 +330,26 @@ function ArticleStatus({ missing, error, retry, back }) {
 
 export default function PostPage() {
   const { slug } = useParams()
-  const { search, hash, key, state } = useLocation()
+  const { pathname, search, hash, key, state } = useLocation()
   const back = useReadingReturn('/posts', '文章')
   const { post, error, loading, retry, preview } = usePost(slug)
   const articleRef = useRef(null)
+  const shellRef = useRef(null)
   const previousLocation = useRef(null)
   const title = post ? post.title || '没有标题的文章' : ''
   const missing = error?.status === 404
   const shownTitle = title || (preview ? preview.title || '没有标题的文章' : '')
   // 记下这一篇是不是等过：等过的，正文到了要显影；卷首先排出来的，卷首不再动（D-117）。
   const [waited, setWaited] = useState(null)
-  if (loading && waited?.slug !== slug) setWaited({ slug, preview: Boolean(preview) })
-  else if (!loading && waited && waited.slug !== slug && waited.slug !== post?.slug) setWaited(null)
+  if (loading && waited?.slug !== slug) {
+    setWaited({ slug, arrival: preview ? (hasOpeningLayout(preview) ? 'front' : 'title') : 'all' })
+  } else if (!loading && waited && waited.slug !== slug && waited.slug !== post?.slug) setWaited(null)
+
+  function returnFromArticle(event) {
+    leaveArticlePhoto(event, key, shellRef.current)
+    back.onClick(event)
+  }
+  const articleBack = { ...back, onClick: returnFromArticle }
 
   useEffect(() => {
     document.title = `${missing ? '页面不存在' : (shownTitle || '文章')} · 映墨`
@@ -349,11 +375,17 @@ export default function PostPage() {
     }
   }, [slug, hash, key, post])
 
+  useLayoutEffect(() => {
+    arriveAtArticlePhoto(pathname, key, hash, shellRef.current)
+  }, [pathname, key, hash, post, loading])
+
+  useLayoutEffect(() => () => clearArticlePhoto(key), [key])
+
   if (post && post.slug !== slug) return <Navigate to={{ pathname: post.url, search, hash }} state={state} replace />
   if (post) {
-    const arrival = waited && (waited.slug === slug || waited.slug === post.slug) ? (waited.preview ? 'front' : 'all') : undefined
-    return <Article key={post.slug} post={post} title={title} articleRef={articleRef} back={back} arrival={arrival} />
+    const arrival = waited && (waited.slug === slug || waited.slug === post.slug) ? waited.arrival : undefined
+    return <Article key={post.slug} post={post} title={title} articleRef={articleRef} shellRef={shellRef} back={articleBack} arrival={arrival} />
   }
-  if (loading) return <ArticleWaiting key={slug} preview={preview} back={back} />
+  if (loading) return <ArticleWaiting key={slug} preview={preview} back={articleBack} shellRef={shellRef} />
   return <ArticleStatus missing={missing} error={error} retry={retry} back={back} />
 }

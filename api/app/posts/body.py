@@ -25,6 +25,35 @@ def shown_media_ids(body, content_format):
 
 SHORT_ESSAY_MAX_RAW = 80
 SHORT_ESSAY_MAX_PLAIN = 45
+OPENING_HTML_LIMIT = 4096
+
+
+def article_opening_html(rendered_html, *, has_cover=False):
+    """Give the reader the first paragraph and an optional preceding title.
+
+    The reader applies the same promotion rule to this sanitized fragment and
+    the full article. None leaves the layout to the full article.
+    """
+    html = rendered_html.lstrip()
+    prefix = html[:OPENING_HTML_LIMIT]
+    heading = ""
+    if prefix.startswith(("<h1>", "<h1 ")):
+        title, closed, prefix = prefix.partition("</h1>")
+        if not closed:
+            return None
+        heading = title + closed
+        prefix = prefix.lstrip()
+        if len(prefix) < len("<p>") and len(html) > OPENING_HTML_LIMIT:
+            return None
+    # The full reader can remove an inline copy of the cover before promoting a lead.
+    if has_cover and prefix.startswith("<img"):
+        return None
+    if not prefix.startswith("<p>"):
+        return ""
+    paragraph, closed, _ = prefix.partition("</p>")
+    if not closed or (has_cover and "<img" in paragraph):
+        return None
+    return heading + paragraph + closed
 
 
 def plain_body_text(post, limit=None, *, rendered_html=None):

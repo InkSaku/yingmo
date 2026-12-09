@@ -289,7 +289,7 @@ export function PostsCinemaCover({
           )}
 
           <div className="posts-cinema-colophon">
-            {caption && caption.length <= 14 && caption !== displayTitle && <span>{caption}</span>}
+            <span className="posts-cinema-caption">{caption.length <= 14 && caption !== displayTitle ? caption : ''}</span>
             <span>
               {[reading, totalCount != null ? `共 ${totalCount} 篇` : ''].filter(Boolean).join(' · ')}
             </span>
@@ -373,8 +373,8 @@ export function PostsVolume({
 
 function FlushPhotoPlate({ media, alt = '', tag = '', portrait = false }) {
   return (
-    <span className={`posts-flush-plate${portrait ? ' posts-flush-plate--portrait' : ''}`}>
-      <PublicImage media={media} alt={alt} />
+    <span className={`posts-flush-plate${portrait ? ' posts-flush-plate--portrait' : ''}`} data-reading-photo={media?.id}>
+      <PublicImage media={media} alt={alt} progressive />
       {tag && <span className="posts-flush-tag">{tag}</span>}
     </span>
   )

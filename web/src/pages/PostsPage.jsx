@@ -9,6 +9,7 @@ import { useImage } from '../data/useImage.js'
 import { POSTS_INITIAL_SIZE, useLatest } from '../data/useLatest.js'
 import { useTaxonomyIndex } from '../data/useTaxonomy.js'
 import { publicImagePath } from '../media/PublicImage.jsx'
+import { arriveAtPostListPhoto, leavePostListPhoto } from '../motion/articlePhotoFlight.js'
 import {
   PostsBand,
   PostsCinemaCover,
@@ -36,25 +37,28 @@ export default function PostsPage() {
   const [pastCover, setPastCover] = useState(false)
   const [scrolledCover, setScrolledCover] = useState(false)
   const [brokenPhotoUrl, setBrokenPhotoUrl] = useState(null)
-  const { search } = useLocation()
+  const { search, key } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeCategory = (searchParams.get('category') || '').trim().toLowerCase()
+  const [categoryRequest, setCategoryRequest] = useState(null)
+  const requestedCategory = categoryRequest?.key === key ? categoryRequest.slug : activeCategory
 
   const [returnPosition] = useState(() => window.history.state?.yingmoPosts)
   const restoreMatches = Boolean(returnPosition && (returnPosition.category || '') === activeCategory)
-  const [selectedFeaturedId, setSelectedFeaturedId] = useState(
-    () => restoreMatches ? returnPosition.featuredPostId : null,
-  )
+  const [selection, setSelection] = useState(() => ({
+    category: activeCategory,
+    id: restoreMatches ? returnPosition.featuredPostId : null,
+  }))
   const restorePending = useRef(restoreMatches)
   const initialCount = restoreMatches && Number(returnPosition.count) > 0
     ? Number(returnPosition.count)
     : POSTS_INITIAL_SIZE
 
-  const latest = useLatest(initialCount, activeCategory)
-  const categories = useTaxonomyIndex('categories')
+  const latest = useLatest(initialCount, requestedCategory)
+  const categories = useTaxonomyIndex('categories', { retain: true })
   const { posts, meta, loading, error, shownCategory } = latest
-  // 点了新分类、文章还没到时，页签先换，大屏和下方文章留着上一组，到了再一起换。
-  const switching = shownCategory !== activeCategory
+  // 取新分类时，当前选篇、页签和列表一起留在上一组。
+  const switching = shownCategory !== requestedCategory
   const linkState = readingListLinkState('/posts', search)
 
   const [cachedAllTotal, setCachedAllTotal] = useState(null)
@@ -65,7 +69,11 @@ export default function PostsPage() {
 
   const featured = meta?.featured_articles ?? EMPTY_FEATURED
   const [lead] = featured
-  const activeFeatured = featured.find((post) => post.id === selectedFeaturedId) ?? lead
+  const selectedFeature = featured.find((post) => post.id === selection.id)
+  const activeFeatured = selectedFeature ?? lead
+  if (selection.category !== shownCategory || (meta && selection.id != null && !selectedFeature)) {
+    setSelection({ category: shownCategory, id: selectedFeature?.id ?? null })
+  }
   const fallbackVariantMap = useMemo(
     () => buildFallbackVariantMap(featured, (item) => Boolean(realPhotoOf(item))),
     [featured],
@@ -90,6 +98,9 @@ export default function PostsPage() {
   )
   const shownCategoryObj = activeCategories.find((item) => item.slug === shownCategory) ?? null
   const shownCategoryName = shownCategoryObj?.name || shownCategory
+  const pendingCategoryName = switching
+    ? activeCategories.find((item) => item.slug === requestedCategory)?.name || (requestedCategory ? '分类' : '全部文章')
+    : ''
 
   const totalCount = meta?.total ?? (loading ? null : posts.length)
   const initialError = Boolean(error) && posts.length === 0
@@ -99,6 +110,15 @@ export default function PostsPage() {
   const showCover = hasCinemaCover || awaitingCover
   const waiting = loading && !error && posts.length === 0
   const arrived = useArrival(waiting)
+
+  useLayoutEffect(() => {
+    if (shownCategory !== requestedCategory || shownCategory === activeCategory) return
+    // 旧分类还在屏上时，打开其中一篇也能回到同一组。
+    const next = new URLSearchParams(searchParams)
+    if (shownCategory) next.set('category', shownCategory)
+    else next.delete('category')
+    setSearchParams(next, { replace: true })
+  }, [activeCategory, requestedCategory, searchParams, setSearchParams, shownCategory])
 
   useLayoutEffect(() => {
     if (!showCover) {
@@ -179,12 +199,14 @@ export default function PostsPage() {
     const entry = source?.querySelector(selector) ?? root.current?.querySelector(titleSelector)
     if (entry) restoreReadingPosition(entry, returnPosition.offset)
     else title.current?.focus({ preventScroll: true })
-  }, [returnPosition, loading, error])
+    arriveAtPostListPhoto(key, entry)
+  }, [returnPosition, loading, error, key])
 
   function rememberPost(event) {
     const entry = event.currentTarget
     const postId = entry.dataset.postId || entry.dataset.openPostId
     if (!postId) return
+    leavePostListPhoto(event, key)
     saveReadingPosition(event, 'yingmoPosts', {
       postId,
       offset: entry.getBoundingClientRect().top,
@@ -197,17 +219,13 @@ export default function PostsPage() {
   }
 
   function selectCategory(slug, { scrollTop = false } = {}) {
-    if (slug === activeCategory) return
+    if (slug === requestedCategory) return
     restorePending.current = false
     const rulerTop = ruler.current?.getBoundingClientRect().top ?? 0
     categorySwitchAnchor.current = scrollTop
       ? { scrollTop: true }
       : { scrollTop: false, atTop: window.scrollY <= 4, rulerTop }
-    setSelectedFeaturedId(null)
-    const next = new URLSearchParams(searchParams)
-    if (slug) next.set('category', slug)
-    else next.delete('category')
-    setSearchParams(next, { replace: true })
+    setCategoryRequest({ key, slug })
   }
 
   function scrollToFolio() {
@@ -251,7 +269,7 @@ export default function PostsPage() {
             photoLoaded={activePhotoLoaded}
             coverSurface={activeCoverSurface}
             onPhotoError={setBrokenPhotoUrl}
-            onSelect={setSelectedFeaturedId}
+            onSelect={(id) => setSelection({ category: shownCategory, id })}
             totalCount={totalCount}
             hasMoreContent={hasMoreContent}
             onOpen={rememberPost}
@@ -265,7 +283,6 @@ export default function PostsPage() {
           className="posts-folio-sheet"
           id="posts-folio"
           ref={folio}
-          aria-busy={switching || undefined}
           data-switching={switching || undefined}
         >
           <header className="posts-ruler" ref={ruler}>
@@ -275,28 +292,33 @@ export default function PostsPage() {
             </h1>
 
             {activeCategories.length > 0 && (
-              <div className="posts-tabs" role="group" aria-label="按分类筛选">
-                <button
-                  type="button"
-                  className="posts-tab"
-                  aria-pressed={activeCategory === ''}
-                  onClick={() => selectCategory('')}
-                >
-                  <span>全部</span>
-                  {allTotal != null && <sup className="posts-sup">{allTotal}</sup>}
-                </button>
-                {activeCategories.map((cat) => (
+              <div className="posts-filters">
+                <div className="posts-tabs" role="group" aria-label="按分类筛选">
                   <button
-                    key={cat.id ?? cat.slug}
                     type="button"
                     className="posts-tab"
-                    aria-pressed={activeCategory === cat.slug}
-                    onClick={() => selectCategory(cat.slug)}
+                    aria-pressed={shownCategory === ''}
+                    data-pending={switching && requestedCategory === '' || undefined}
+                    onClick={() => selectCategory('')}
                   >
-                    <span>{cat.name}</span>
-                    <sup className="posts-sup">{cat.visible_post_count}</sup>
+                    <span>全部</span>
+                    {allTotal != null && <sup className="posts-sup">{allTotal}</sup>}
                   </button>
-                ))}
+                  {activeCategories.map((cat) => (
+                    <button
+                      key={cat.id ?? cat.slug}
+                      type="button"
+                      className="posts-tab"
+                      aria-pressed={shownCategory === cat.slug}
+                      data-pending={switching && requestedCategory === cat.slug || undefined}
+                      onClick={() => selectCategory(cat.slug)}
+                    >
+                      <span>{cat.name}</span>
+                      <sup className="posts-sup">{cat.visible_post_count}</sup>
+                    </button>
+                  ))}
+                </div>
+                <p className="posts-filter-status" role="status">{pendingCategoryName && `${pendingCategoryName}正在加载…`}</p>
               </div>
             )}
           </header>
@@ -364,7 +386,7 @@ export default function PostsPage() {
           )}
 
           {blocks.length > 0 && (
-            <div className="posts-anthology" aria-label="往期文章">
+            <div className="posts-anthology" aria-label="往期文章" aria-busy={switching || undefined}>
               {blocks.map((block) => {
                 if (block.kind === 'volume') {
                   return (

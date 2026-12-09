@@ -11,7 +11,7 @@
   --ps-hairline: var(--mono-hairline);
   --ps-focus: var(--mono-ink);
   --article-sheet-shadow: 0 12px 36px light-dark(rgb(18 18 16 / 15%), rgb(0 0 0 / 61%));
-  --article-drawer-height: calc(46px + env(safe-area-inset-bottom));
+  --article-drawer-height: calc(46px + env(safe-area-inset-bottom, 0px));
   min-block-size: 100svh;
   background: var(--mono-paper);
   color: var(--mono-ink);
@@ -103,10 +103,19 @@
 .article-text {
   min-inline-size: 0;
   color: var(--mono-body);
-  font: 400 var(--article-size)/1.88 var(--article-font);
+  font: 400 var(--article-size)/1.96 var(--article-font);
   overflow-wrap: anywhere;
 }
 .article-plain-text { white-space: pre-wrap; }
+
+/* 文字行宽随字号调整，公式、代码和图版沿用外层版心。 */
+.article-text .article-prose > :where(p, ul, ol, blockquote, dl, h2, h3, h4, h5, h6) {
+  max-inline-size: calc(var(--article-size) * 37);
+}
+:where(.article-text) .article-prose > p + p { margin-block-start: 1em; }
+:where(.article-text) .article-prose > :is(ul, ol) { line-height: 1.74; }
+:where(.article-text) .article-prose > :is(ul, ol) > li + li { margin-block-start: .24em; }
+
 .article-text .markdown-content :is(h1, h2, h3, h4, h5, h6) {
   color: var(--mono-ink);
   font-family: var(--article-font);
@@ -116,11 +125,17 @@
   text-wrap: pretty;
 }
 .article-text .markdown-content > h2 {
-  margin-block: 2.32em .48em;
+  margin-block: clamp(55px, 5.5vw, 82px) 8px;
   font-size: clamp(1.42rem, 2.38vw, 2.12rem);
 }
-.article-text .markdown-content > h2:first-child,
-.article-text .markdown-content > h2 + h3 { margin-block-start: 0; }
+.article-text .markdown-content > :is(h3, h4, h5, h6) {
+  margin-block: 1.9em .28em;
+  font-weight: 400;
+}
+.article-text .markdown-content > :is(h2, h3, h4, h5, h6):first-child { margin-block-start: 0; }
+.article-text .markdown-content >
+  :is(h2, h3, h4, h5, h6) + :where(p, ul, ol, blockquote, div) { margin-block-start: .55em; }
+.article-text .markdown-content > h2 + h3 { margin-block-start: .62em; }
 .article-reading .article-text .markdown-content > h2::before { content: none; }
 .article-photo-number > span { color: var(--mono-slash); padding-inline: .09em; }
 .article-text .markdown-content strong, .article-lead strong { font-weight: 500; color: var(--mono-ink); }
@@ -160,6 +175,26 @@
   white-space: nowrap;
 }
 .article-text .content-photo-grid[data-article-plates] { gap: clamp(24px, 4vw, 54px) clamp(14px, 1.9vw, 24px); }
+
+:where(.article-text) .article-prose > :is(.content-photo, .content-photo-grid) {
+  margin-block: 1.85em 2.5em;
+}
+:where(.article-text) .article-prose > .content-photo:not([data-portrait], [data-size="small"], [data-align="right"]) {
+  max-inline-size: min(100%, 43.5rem);
+  margin-inline-start: 0;
+}
+:where(.article-text) .article-prose >
+  :is(p, .content-code, .content-math-block) + :is(.content-photo, .content-photo-grid) {
+  margin-block-start: 1.12em;
+}
+.article-text .article-prose .article-photo-caption {
+  margin-block-start: 6px;
+  font-size: .78rem;
+  line-height: 1.55;
+}
+:where(.article-text) .article-prose > :is(.content-photo, .content-photo-grid) + p {
+  margin-block-start: 2.15em;
+}
 
 .article-reading .markdown-content :not(pre) > code {
   padding: .07em .18em;
@@ -328,29 +363,53 @@
 .article-series-link[aria-current] { color: var(--mono-ink); font-weight: 500; }
 .article-series-number { color: var(--mono-muted); font: 400 1.04rem/1.3 var(--ps-font-serif); }
 
+:root:has(.article-bottom-bar[data-open]) {
+  overflow-y: hidden;
+  overscroll-behavior-y: none;
+}
+
 .article-bottom-bar {
+  --article-drawer-duration: 240ms;
   position: fixed;
   inset: auto 0 0;
   z-index: 70;
-  padding-block-end: env(safe-area-inset-bottom);
+  transition: z-index 0s var(--article-drawer-duration);
+  -webkit-tap-highlight-color: transparent;
+}
+.article-bottom-bar[data-open] { z-index: 100; transition-delay: 0s; }
+.article-bottom-bar[data-instant] { --article-drawer-duration: 0ms; }
+
+.article-bottom-directory {
+  position: relative;
+  z-index: 2;
+  padding-block-end: env(safe-area-inset-bottom, 0px);
   border-block-start: 1px solid var(--mono-hairline);
   background: color-mix(in srgb, var(--mono-paper) 96%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
-.article-bottom-directory > summary {
+.article-bottom-bar[data-open] .article-bottom-directory { background: var(--mono-paper); }
+.article-directory-toggle {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 13px;
+  inline-size: 100%;
   max-inline-size: 704px;
   min-block-size: 46px;
   margin-inline: auto;
-  padding-inline: max(22px, env(safe-area-inset-left)) max(22px, env(safe-area-inset-right));
+  padding: 0 max(22px, env(safe-area-inset-right, 0px)) 0 max(22px, env(safe-area-inset-left, 0px));
+  border: 0;
+  background: transparent;
   color: var(--mono-ink);
   font-size: .85rem;
+  text-align: start;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.article-bottom-directory[open] .article-outline-chevron { transform: rotate(180deg); }
+.article-reading .article-directory-toggle:focus-visible { outline-offset: -4px; }
+.article-directory-toggle[aria-expanded="true"] .article-outline-chevron { transform: rotate(180deg); }
 .article-current-label {
   overflow: hidden;
   color: var(--mono-muted);
@@ -361,15 +420,57 @@
 .article-contents-sheet {
   position: absolute;
   inset: auto 0 100%;
+  z-index: 1;
   max-inline-size: 704px;
-  max-block-size: min(32rem, calc(100dvh - 90px - var(--article-drawer-height)));
+  max-block-size: min(25.5rem, 56dvh, calc(100dvh - 90px - var(--article-drawer-height)));
   margin-inline: auto;
-  padding: 12px max(22px, env(safe-area-inset-right)) 17px max(22px, env(safe-area-inset-left));
+  padding: 12px max(22px, env(safe-area-inset-right, 0px)) 16px max(22px, env(safe-area-inset-left, 0px));
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
+  visibility: hidden;
+  transform: translateY(100%);
+  transition: transform var(--article-drawer-duration) var(--mono-ease-lens),
+    visibility 0s var(--article-drawer-duration);
 }
 .article-contents-sheet :is(.article-outline-links a, .article-series-link) { min-block-size: 44px; }
+.article-contents-sheet .article-outline-links a[aria-current="location"] {
+  grid-template-columns: 1.7rem minmax(0, 1fr) auto;
+  column-gap: 4px;
+  min-block-size: 48px;
+  padding-inline: 9px 10px;
+  background: color-mix(in srgb, var(--mono-ink) 7%, var(--mono-elevated));
+  font-size: .86rem;
+  font-weight: 400;
+}
+.article-directory-now {
+  padding-inline-start: 4px;
+  color: var(--mono-muted);
+  font-size: .72rem;
+  letter-spacing: .015em;
+  white-space: nowrap;
+}
+.article-directory-backdrop {
+  position: fixed;
+  inset: 0;
+  background: light-dark(rgb(20 18 14 / 13%), rgb(7 6 5 / 34%));
+  pointer-events: none;
+  touch-action: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--article-drawer-duration) var(--mono-ease-lens),
+    visibility 0s var(--article-drawer-duration);
+}
+.article-bottom-bar[data-open] :is(.article-contents-sheet, .article-directory-backdrop) {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.article-bottom-bar[data-open] .article-contents-sheet { transform: translateY(0); }
+.article-bottom-bar[data-open] .article-directory-backdrop { opacity: 1; pointer-events: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .article-bottom-bar { --article-drawer-duration: 0ms; }
+}
 
 .article-end { margin-block-start: clamp(60px, 9vw, 112px); }
 .article-flow[data-empty] + .continuation-source { margin-block-start: 0; }
@@ -527,6 +628,13 @@
   .article-neighbors { gap: 14px 20px; }
 }
 
+@media (max-width: 680px) {
+  .article-text { line-height: 1.9; }
+  .article-text .markdown-content > h2 { margin-block-start: 48px; }
+  :where(.article-text) .article-prose > :is(.content-photo, .content-photo-grid) { margin-block-end: 2em; }
+  :where(.article-text) .article-prose > :is(.content-photo, .content-photo-grid) + p { margin-block-start: 1.8em; }
+}
+
 @media (max-width: 374px) {
   .article-reading .site-header-utils { gap: 4px; }
   .article-typeset-glyph { display: none; }
@@ -553,11 +661,29 @@
 .article-skel-lines { padding-block-start: .61em; font: 400 var(--article-size)/1.9 var(--article-font); }
 .article-skel-lines i { block-size: .68em; margin-block: 0 1.22em; }
 .article-skel-gap { display: block; block-size: 1.9em; }
-/* 列表里的缩略图先垫在封面的位置，和展示图到达前垫着的那张一样柔化。 */
-.article-cover-early .public-image > img { filter: blur(6px); transform: scale(1.04); }
+/* 导语使用正稿的行高和折行，照片从第一次画出就停在最终位置。 */
+.article-lead[data-lead-ghost] { position: relative; }
+.article-lead[data-lead-ghost] > * { visibility: hidden; }
+.article-lead[data-lead-ghost]::before {
+  content: '';
+  position: absolute;
+  inset: .58em 0 0;
+  inline-size: min(84%, 34em);
+  background: repeating-linear-gradient(to bottom, var(--mono-hairline) 0 .52em, transparent .52em 1.88em);
+  mask-image: linear-gradient(90deg, #000 72%, transparent);
+}
+.article-cover-early:not([data-shared-photo-reveal]) .public-image > img { filter: blur(6px); transform: scale(1.04); }
+.reading-photo-flight {
+  position: fixed;
+  z-index: 74;
+  display: block;
+  max-inline-size: none;
+  pointer-events: none;
+}
 /* 正文到了：等过的部分显影；先排出的卷首和封面不再动。 */
 .article-shell[data-arrival] :is(.article-left-rail, .article-bottom-bar, .article-column > :not(.article-front, .article-flow), .article-flow > :not(.article-cover)),
 .article-shell[data-arrival="all"] :is(.article-front, .article-cover),
+.article-shell[data-arrival="title"] :is(.article-lead, .article-cover),
 .article-shell[data-arrival="front"] :is(.article-front > div.article-lead, .article-cover > figcaption) {
   animation: wait-develop .42s var(--mono-ease-lens) backwards;
 }
@@ -565,5 +691,6 @@
 @media (prefers-reduced-motion: reduce) {
   .article-shell[data-arrival] :is(.article-left-rail, .article-bottom-bar, .article-column > :not(.article-front, .article-flow), .article-flow > :not(.article-cover)),
   .article-shell[data-arrival="all"] :is(.article-front, .article-cover),
+  .article-shell[data-arrival="title"] :is(.article-lead, .article-cover),
   .article-shell[data-arrival="front"] :is(.article-front > div.article-lead, .article-cover > figcaption) { animation: none; }
 }

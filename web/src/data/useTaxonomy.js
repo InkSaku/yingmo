@@ -7,6 +7,7 @@ import {
   getTagDetail,
   getTags,
 } from '../api/taxonomy.js'
+import { cacheGeneration, peekCached, writeCached } from './readerCache.js'
 
 const EMPTY_PAGINATION = {
   page: 1,
@@ -18,33 +19,39 @@ const EMPTY_PAGINATION = {
 }
 const EMPTY_ITEMS = []
 
-export function useTaxonomyIndex(kind) {
+export function useTaxonomyIndex(kind, { retain = false } = {}) {
   const [state, setState] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const requestKey = JSON.stringify([kind, attempt])
+  const cacheKey = retain ? `taxonomy-index:${kind}` : null
 
   const retry = useCallback(() => setAttempt((v) => v + 1), [])
 
   useEffect(() => {
     const controller = new AbortController()
+    const generation = cacheGeneration()
     let active = true
     const fetcher = kind === 'tags' ? getTags : getCategories
     fetcher(controller.signal)
       .then(({ data }) => {
         if (!active || controller.signal.aborted) return
-        setState({ requestKey, items: data ?? EMPTY_ITEMS })
+        const result = { items: data ?? EMPTY_ITEMS }
+        if (cacheKey) writeCached(cacheKey, result, generation)
+        setState({ requestKey, ...result })
       })
       .catch((error) => {
         if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
-        setState({ requestKey, error })
+        const cached = cacheKey ? peekCached(cacheKey) : null
+        setState({ ...cached, requestKey, error })
       })
     return () => {
       active = false
       controller.abort()
     }
-  }, [kind, requestKey])
+  }, [kind, requestKey, cacheKey])
 
-  const result = state?.requestKey === requestKey ? state : null
+  const cached = cacheKey && attempt === 0 ? peekCached(cacheKey) : null
+  const result = state?.requestKey === requestKey ? state : cached
   return { items: result?.items ?? EMPTY_ITEMS, loading: !result, error: result?.error ?? null, retry }
 }
 
