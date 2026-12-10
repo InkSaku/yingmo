@@ -7,11 +7,13 @@ import {
   shortDotMonthDay,
 } from '../data/feedFormat.js'
 import {
+  asideFlipKey,
   isLeadTitleLong,
   isLongTitle,
   isPortraitMedia,
   leadExcerpt,
   plateTagText,
+  postFlipKey,
   postPlaceLabel,
   readingMinutesLabel,
   realPhotoOf,
@@ -303,6 +305,7 @@ export function PostsCinemaCover({
 export function PostsVolume({
   members,
   currentPostId = null,
+  flipKey,
   onOpen,
   linkState,
 }) {
@@ -315,7 +318,7 @@ export function PostsVolume({
   const titleText = volumeTitle(members.length)
 
   return (
-    <section className="posts-volume" aria-labelledby={titleId}>
+    <section className="posts-volume" aria-labelledby={titleId} data-posts-flip-key={flipKey}>
       <div className="posts-volume-left">
         <div className="posts-volume-head-row">
           <span className="posts-volume-num" aria-hidden="true">
@@ -403,6 +406,7 @@ export function PostsBand({ entries, asidePlate = null, onOpen, linkState }) {
               className="posts-folio-entry"
               to={post.url}
               data-post-id={post.id}
+              data-posts-flip-key={postFlipKey(post)}
               onClick={onOpen}
               state={linkState}
             >
@@ -432,6 +436,7 @@ export function PostsBand({ entries, asidePlate = null, onOpen, linkState }) {
         <Link
           className="posts-aside-plate"
           to={asidePlate.url || '/album'}
+          data-posts-flip-key={asideFlipKey(asidePlate)}
           data-open-post-id={asidePlate.post_id || undefined}
           onClick={asidePlate.post_id ? onOpen : undefined}
           state={linkState}
@@ -466,6 +471,7 @@ export function PostsFeaturePlate({ entry, onOpen, linkState }) {
       className="posts-feature-plate"
       to={post.url}
       data-post-id={post.id}
+      data-posts-flip-key={postFlipKey(post)}
       data-portrait={portrait || undefined}
       onClick={onOpen}
       state={linkState}
@@ -519,6 +525,7 @@ export function PostsDiptych({ first, second, onOpen, linkState }) {
             className={`posts-diptych-card posts-diptych-card--${slot}`}
             to={post.url}
             data-post-id={post.id}
+            data-posts-flip-key={postFlipKey(post)}
             data-portrait={portrait || undefined}
             onClick={onOpen}
             state={linkState}
@@ -558,6 +565,7 @@ export function PostsEpigraph({ post, onOpen, linkState }) {
       className="posts-epigraph"
       to={post.url}
       data-post-id={post.id}
+      data-posts-flip-key={postFlipKey(post)}
       aria-label={`${displayTitle}：${excerpt}`}
       onClick={onOpen}
       state={linkState}

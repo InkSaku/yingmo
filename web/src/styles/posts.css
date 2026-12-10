@@ -623,7 +623,7 @@
   min-block-size: 24svh;
   display: flex;
   flex-direction: column;
-  padding: clamp(38px, 4.8vw, 66px) var(--posts-gutter) 0;
+  padding: clamp(38px, 4.8vw, 66px) var(--posts-gutter) var(--posts-folio-scroll-room, 0px);
 }
 
 .posts-shell[data-has-cover="false"] .posts-folio-sheet {
@@ -658,6 +658,7 @@
 }
 
 .posts-tabs {
+  position: relative;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -679,6 +680,7 @@
 }
 
 .posts-tab {
+  position: relative;
   display: inline-flex;
   align-items: baseline;
   min-block-size: 40px;
@@ -693,7 +695,7 @@
   color: var(--posts-faint);
   white-space: nowrap;
   cursor: pointer;
-  transition: color .18s ease, border-color .18s ease;
+  transition: color .18s var(--posts-ease-paper);
 }
 
 .posts-tab[aria-pressed="true"] {
@@ -702,7 +704,37 @@
   border-block-end-color: var(--posts-ink);
 }
 
-.posts-tab[data-pending] { border-block-end: 1px dotted var(--posts-faint); }
+.posts-tabs[data-ink] .posts-tab[aria-pressed="true"] { border-block-end-color: transparent; }
+
+.posts-tab-ink {
+  position: absolute;
+  block-size: 1px;
+  background: var(--posts-ink);
+  transform-origin: left center;
+  pointer-events: none;
+}
+
+.posts-tab[data-pending] { color: var(--posts-body); }
+.posts-tab[data-pending]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  block-size: 1px;
+  background: currentColor;
+  opacity: .45;
+  transform-origin: left center;
+}
+
+.posts-filters[data-pointer-request] .posts-tab[data-pending]::after {
+  animation: posts-filter-thread .9s var(--posts-ease-paper) backwards;
+}
+
+.posts-filters[data-pointer-request] .posts-filter-status:not(:empty) {
+  animation: posts-filter-status-in .18s var(--posts-ease-paper) backwards;
+}
+
+@keyframes posts-filter-thread { from { transform: scaleX(.1); opacity: 0; } }
+@keyframes posts-filter-status-in { from { opacity: 0; } }
 
 @media (hover: hover) and (pointer: fine) {
   .posts-tab:hover { color: var(--posts-ink); }
@@ -1506,9 +1538,9 @@
   block-size: clamp(1.05rem, 1.5vw, 1.4rem);
   background: var(--mono-hairline-strong);
 }
-.posts-main[data-arrival] :is(.posts-cinema-inner, .posts-folio-sheet > :is(.posts-volume, .posts-anthology, .posts-folio-state), .posts-sup--title) {
+.posts-main[data-arrival] :is(.posts-cinema-inner, .posts-folio-sheet > :is(.posts-anthology, .posts-folio-state), .posts-sup--title) {
   animation: wait-develop .42s var(--mono-ease-lens) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
-  .posts-main[data-arrival] :is(.posts-cinema-inner, .posts-folio-sheet > :is(.posts-volume, .posts-anthology, .posts-folio-state), .posts-sup--title) { animation: none; }
+  .posts-main[data-arrival] :is(.posts-cinema-inner, .posts-folio-sheet > :is(.posts-anthology, .posts-folio-state), .posts-sup--title) { animation: none; }
 }

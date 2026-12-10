@@ -87,6 +87,24 @@ export function plateTagText(post) {
   return [date, place].filter(Boolean).join(' · ')
 }
 
+export const postFlipKey = (post) => `post-${post.id}`
+export const asideFlipKey = (plate) => `aside-${plate.photo.id}`
+
+export function anthologyFlipKeys(blocks) {
+  return blocks.flatMap((block) => {
+    switch (block.kind) {
+      case 'volume': return [block.key]
+      case 'band': {
+        const keys = block.entries.map(({ post }) => postFlipKey(post))
+        return block.asidePlate ? [...keys, asideFlipKey(block.asidePlate)] : keys
+      }
+      case 'diptych': return [postFlipKey(block.first.post), postFlipKey(block.second.post)]
+      case 'feature-plate': return [postFlipKey(block.entry.post)]
+      default: return [postFlipKey(block.post)]
+    }
+  })
+}
+
 export function buildPostsAnthology(featured, posts, activeCategorySlug = '', coverPlates = []) {
   const [lead] = featured
   const featuredIds = new Set(featured.map((post) => post.id))
