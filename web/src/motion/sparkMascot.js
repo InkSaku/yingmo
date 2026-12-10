@@ -175,7 +175,7 @@ export function inView(el, whole = false) {
   return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
 }
 
-export function createSparkMascot(root, { onLand, onLeave, enter = false } = {}) {
+export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = false } = {}) {
   const pick = (name) => root.querySelector(`[data-m="${name}"]`)
   const n = {
     mascot: pick('mascot'),
@@ -259,6 +259,8 @@ export function createSparkMascot(root, { onLand, onLeave, enter = false } = {})
     fallen: false,
     dark: isDarkTheme(),
     visible: true,
+    seen: true,
+    missedCheer: null,
     flying: 0,
   }
 
@@ -869,9 +871,15 @@ export function createSparkMascot(root, { onLand, onLeave, enter = false } = {})
 
   // ───────── 站起来竖大拇指：用户亲手做成一件事的时候 ─────────
   async function doCheer(text) {
-    if (destroyed || S.away || S.flying || !S.visible || document.hidden) return
+    if (destroyed || S.away || S.flying) return
     const mood = S.mood
     if (!mood || mood === 'working' || mood === 'error') return
+    // 不在屏幕上时（页面滚去看执行记录了）先记着，回到屏幕上再补演。
+    if (!S.seen || document.hidden) {
+      S.missedCheer = { text, mood, at: performance.now() }
+      return
+    }
+    S.missedCheer = null
     if (reduced()) {
       say(text, 2200)
       return
@@ -988,6 +996,7 @@ export function createSparkMascot(root, { onLand, onLeave, enter = false } = {})
     }
     if (S.pokes === 5) {
       sulk()
+      onRestless?.()
       return
     }
     if (S.pokes >= 8) {
@@ -1085,9 +1094,21 @@ export function createSparkMascot(root, { onLand, onLeave, enter = false } = {})
   const io = 'IntersectionObserver' in window
     ? new IntersectionObserver(([entry]) => {
       S.visible = entry.isIntersecting
+      S.seen = entry.isIntersecting && entry.intersectionRatio >= 0.3
       if (S.visible) startLoop()
-    }, { rootMargin: '80px' })
+      if (S.seen) replayCheer()
+    }, { threshold: [0, 0.3] })
     : null
+  function replayCheer() {
+    const missed = S.missedCheer
+    if (!missed) return
+    S.missedCheer = null
+    if (missed.mood !== S.mood || performance.now() - missed.at > 30000) return
+    later(() => {
+      if (S.mood !== missed.mood || !S.seen || document.hidden) return
+      chain = chain.then(() => doCheer(missed.text)).catch(() => {})
+    }, 450)
+  }
   io?.observe(root)
   const themeObserver = new MutationObserver(onThemeChange)
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
@@ -1101,6 +1122,7 @@ export function createSparkMascot(root, { onLand, onLeave, enter = false } = {})
     }
     const away = hiddenAt ? performance.now() - hiddenAt : 0
     hiddenAt = 0
+    if (S.seen) replayCheer()
     const sleepy = S.mood === 'armed' || S.mood === 'paused' || S.mood === 'kept'
     if (away > 5000 && sleepy && S.visible && !S.sleeping && !S.away && !S.cue && !S.flying && !S.cheering && !reduced()) {
       doze(false, { guard: 1600 })
