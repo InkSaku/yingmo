@@ -5,7 +5,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode, urlsplit
 
-from flask import current_app, request
+from flask import current_app, request, url_for
 from sqlalchemy.exc import IntegrityError
 
 from app.common.auth import begin_account_write, can_sign_in
@@ -22,9 +22,7 @@ from app.models.session import revoke_account_sessions
 REGISTER = "register"
 PASSWORD_RESET = "password_reset"
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")
-READING_PATH = re.compile(
-    r"/(?:posts(?:/[^/]+)?|notes(?:/[0-9]+)?|album|archive|about|categories(?:/[^/]+)?|tags(?:/[^/]+)?|search|tools/spark)/?"
-)
+SPARK_PATH = "/tools/spark"
 
 
 def _submitted_email():
@@ -32,7 +30,7 @@ def _submitted_email():
     return normalize_email(data.get("email")) if isinstance(data, dict) else ""
 
 
-def _reading_query():
+def _spark_return_query():
     data = request.get_json(silent=True)
     destination = data.get("next") if isinstance(data, dict) else None
     if not isinstance(destination, str) or not destination.startswith("/") or destination.startswith("//"):
@@ -41,7 +39,7 @@ def _reading_query():
         return ""
     try:
         url = urlsplit(destination)
-        if not url.scheme and not url.netloc and READING_PATH.fullmatch(url.path):
+        if not url.scheme and not url.netloc and url.path in (SPARK_PATH, f"{SPARK_PATH}/"):
             return "?" + urlencode({"next": destination})
     except ValueError:
         pass
@@ -78,12 +76,12 @@ def _digest(raw):
     return hashlib.sha256(raw.encode("ascii")).hexdigest()
 
 
-def _issue_link(email, purpose, *, reading_query="", user=None):
+def _issue_link(email, purpose, *, return_query="", user=None):
     if purpose == REGISTER:
-        page, subject, lifetime = "verify-email", "完成映墨注册", timedelta(hours=24)
+        page, subject, lifetime = "verify-email", "完成续火花注册", timedelta(hours=24)
         text = "请在 24 小时内打开链接，设置用户名和密码。"
     else:
-        page, subject, lifetime = "reset-password", "重设映墨密码", timedelta(minutes=30)
+        page, subject, lifetime = "reset-password", "重设续火花密码", timedelta(minutes=30)
         text = "请在 30 分钟内打开链接，设置新密码。"
     now = datetime.now(timezone.utc)
     raw = secrets.token_urlsafe(32)
@@ -93,7 +91,8 @@ def _issue_link(email, purpose, *, reading_query="", user=None):
         user_id=user.id if user is not None else None, expires_at=now + lifetime,
     ))
     db.session.commit()
-    url = f"{current_app.config['SITE_URL'].rstrip('/')}/{page}{reading_query}#token={raw}"
+    path = url_for("share_preview.spark_account_page", page=page)
+    url = f"{current_app.config['SITE_URL'].rstrip('/')}{path}{return_query}#token={raw}"
     send_account_mail(email, subject, f"{text}\n\n{url}\n\n如果这封邮件不是你申请的，忽略即可。")
 
 
@@ -136,7 +135,7 @@ def register_account_routes(bp):
         if not valid_account_email(email):
             return error_response("VALIDATION_ERROR", "请输入有效的邮箱地址。", 422)
         if _can_register(_account_by_email(email)):
-            _issue_link(email, REGISTER, reading_query=_reading_query())
+            _issue_link(email, REGISTER, return_query=_spark_return_query())
         return success_response(status=202)
 
     @bp.post("/email-verification/confirm")
@@ -195,7 +194,7 @@ def register_account_routes(bp):
             return error_response("VALIDATION_ERROR", "请输入有效的邮箱地址。", 422)
         user = _account_by_email(email)
         if _can_reset(user):
-            _issue_link(email, PASSWORD_RESET, reading_query=_reading_query(), user=user)
+            _issue_link(email, PASSWORD_RESET, return_query=_spark_return_query(), user=user)
         return success_response(status=202)
 
     @bp.post("/password-reset/confirm")

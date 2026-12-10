@@ -3,7 +3,7 @@ from flask_jwt_extended import jwt_required
 from sqlalchemy import case, func, or_
 from sqlalchemy.exc import IntegrityError
 
-from app.common.auth import current_user, reader_required
+from app.common.auth import current_user
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.common.time import isoformat_utc
@@ -78,7 +78,6 @@ def _recent_category_posts(category_ids):
 
 
 @bp.get("")
-@reader_required
 def list_categories():
     counts = (
         _public_category_posts()
@@ -234,7 +233,6 @@ def _category_detail_plate(category_id):
 
 @bp.get("/<slug>")
 @bp.get("/slug/<slug>")
-@reader_required
 def category_detail(slug):
     args = parse_pagination()
     if not args:

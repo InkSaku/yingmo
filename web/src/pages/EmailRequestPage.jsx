@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { requestPasswordReset, requestRegistration } from '../api/account.js'
 import { AuthError, AuthLayout, AuthReceipt, AuthSubmit } from '../app/auth/AuthLayout.jsx'
-import { accountPage, readingDestination } from '../app/auth/reading-return.js'
+import { SPARK_PATH, sparkAccountPath, sparkDestination } from '../app/auth/spark-account.js'
 import { fieldError, useAccountAction } from '../data/useAccountAction.js'
 import { recoverArt } from '../ui/authArt/recover.js'
 import { registerArt } from '../ui/authArt/register.js'
@@ -19,7 +19,7 @@ export default function EmailRequestPage({ registration = false }) {
   const [sentTo, setSentTo] = useState('')
   const [deadlines, setDeadlines] = useState(() => new Map())
   const [now, setNow] = useState(Date.now)
-  const next = readingDestination(search)
+  const next = sparkDestination(search)
   const idleLabel = registration ? '发送验证邮件' : '发送重置邮件'
   const currentEmail = emailValue.trim().toLowerCase()
   const deadline = deadlines.get(currentEmail) ?? 0
@@ -47,7 +47,7 @@ export default function EmailRequestPage({ registration = false }) {
         emailField.current?.focus()
         throw fieldError('email', '请输入有效的邮箱地址。')
       }
-      await (registration ? requestRegistration : requestPasswordReset)(email, next === '/posts' ? undefined : next)
+      await (registration ? requestRegistration : requestPasswordReset)(email, next === SPARK_PATH ? undefined : next)
       const sentAt = Date.now()
       setDeadlines((previous) => new Map(previous).set(normalizedEmail, sentAt + RESEND_COOLDOWN_MS))
       setNow(sentAt)
@@ -59,7 +59,7 @@ export default function EmailRequestPage({ registration = false }) {
 
   return (
     <AuthLayout
-      title={registration ? '注册' : '找回密码'}
+      title={registration ? '注册续火花' : '找回密码'}
       subtitle={registration ? '先验证邮箱，再设置用户名和密码。' : '填注册时用的邮箱，会收到一封重设密码的邮件。'}
       art={registration ? registerArt : recoverArt}
     >
@@ -89,7 +89,7 @@ export default function EmailRequestPage({ registration = false }) {
           </AuthReceipt>
         )}
         <div className="auth-actions">
-          <Link className="auth-text-link" to={accountPage('/login', next)}>返回登录</Link>
+          <Link className="auth-text-link" to={sparkAccountPath('login', next)}>返回登录</Link>
           <AuthSubmit busy={busy} disabled={cooldown > 0} label={submitLabel} pending="正在发送…" />
         </div>
       </form>

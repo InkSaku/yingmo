@@ -1,5 +1,5 @@
-// 受保护媒体缓存池：带认证头取图、限制并发数、跨组件共享 Blob URL，退出登录或换人时立即释放。
-import { getImage } from '../api/images.js'
+// 图片缓存池限制并发并跨组件共享 Blob URL。会话切换时释放后台图片。
+import { getImage, isPublicImagePath } from '../api/images.js'
 import { subscribeSession } from '../api/client.js'
 
 const MAX_CONCURRENT_REQUESTS = 4
@@ -12,20 +12,18 @@ const pendingEntries = []
 const retainedEntries = new Set()
 let retainedBytes = 0
 let activeRequests = 0
-let cacheGeneration = 0
 
 function abortedError() {
-  const error = new Error('Protected image request was aborted.')
+  const error = new Error('Image request was aborted.')
   error.code = 'REQUEST_ABORTED'
   return error
 }
 
 function startEntry(entry) {
-  const generation = cacheGeneration
   activeRequests += 1
   getImage(entry.path, entry.controller.signal)
     .then(({ data }) => {
-      if (entry.controller.signal.aborted || generation !== cacheGeneration) throw abortedError()
+      if (entry.controller.signal.aborted) throw abortedError()
       entry.size = data.size
       entry.url = URL.createObjectURL(data)
       pathsByUrl.set(entry.url, entry.path)
@@ -72,6 +70,14 @@ function retainEntry(entry) {
   }
 }
 
+function cancelEntry(entry) {
+  const index = pendingEntries.indexOf(entry)
+  if (index !== -1) pendingEntries.splice(index, 1)
+  evictEntry(entry)
+  entry.controller.abort()
+  entry.reject(abortedError())
+}
+
 function releaseEntry(entry) {
   if (entriesByPath.get(entry.path) !== entry) return
   entry.references = Math.max(0, entry.references - 1)
@@ -80,11 +86,7 @@ function releaseEntry(entry) {
     if (!retainedEntries.has(entry)) retainEntry(entry)
     return
   }
-  const index = pendingEntries.indexOf(entry)
-  if (index !== -1) pendingEntries.splice(index, 1)
-  if (entriesByPath.get(entry.path) === entry) entriesByPath.delete(entry.path)
-  entry.controller.abort()
-  entry.reject(abortedError())
+  cancelEntry(entry)
 }
 
 function waitForEntry(entry, signal) {
@@ -159,24 +161,13 @@ export function preloadImage(path) {
   }).catch(() => {})
 }
 
-export function revokeAllImages() {
-  cacheGeneration += 1
-  pendingEntries.length = 0
-  entriesByPath.forEach((entry) => {
-    window.clearTimeout(entry.releaseTimer)
-    entry.controller.abort()
-    entry.reject(abortedError())
-    if (entry.url) URL.revokeObjectURL(entry.url)
-  })
-  entriesByPath.clear()
-  pathsByUrl.clear()
-  retainedEntries.clear()
-  retainedBytes = 0
-}
-
 let sessionUserId = null
 subscribeSession((user) => {
   const nextId = user?.id ?? null
-  if (nextId === null || (sessionUserId !== null && nextId !== sessionUserId)) revokeAllImages()
+  if (nextId === null || (sessionUserId !== null && nextId !== sessionUserId)) {
+    for (const entry of entriesByPath.values()) {
+      if (!isPublicImagePath(entry.path)) cancelEntry(entry)
+    }
+  }
   sessionUserId = nextId
 })

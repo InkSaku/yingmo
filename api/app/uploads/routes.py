@@ -13,7 +13,7 @@ from flask_jwt_extended import jwt_required
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func
 
-from app.common.auth import current_user, reader_required
+from app.common.auth import current_user
 from app.common.markdown import remove_media_placeholders
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
@@ -332,7 +332,7 @@ def live_photo(pair_id):
 
 
 @bp.get("/images/<public_id>")
-@reader_required
+@jwt_required(optional=True, locations=["headers"])
 def image(public_id):
     actor=current_user(); media=db.session.scalar(db.select(Media).where(Media.public_id==public_id))
     if media is None or not can_read_media(actor,media):
@@ -348,7 +348,7 @@ def image(public_id):
 
 
 @bp.get("/images/<public_id>/thumbnail")
-@reader_required
+@jwt_required(optional=True, locations=["headers"])
 def thumbnail(public_id):
     actor=current_user(); media=db.session.scalar(db.select(Media).where(Media.public_id==public_id))
     if media is None or media.kind=="live_photo_video" or not can_read_media(actor,media):
@@ -363,7 +363,6 @@ def thumbnail(public_id):
 
 
 @bp.get("/album")
-@reader_required
 def album():
     photos = public_album_images()
     page = descending_cursor_page(

@@ -3,9 +3,9 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { MailLinkRoute } from './auth/MailLinkRoute.jsx'
 import { loadAlbumPage, loadArchivePage, loadNotePage, loadNotesPage, loadPostPage, loadPostsPage, preloadReaderPages } from './pageLoaders.js'
-import { useAuth } from './auth/use-auth.js'
+import { SPARK_PATH, sparkAccountPath } from './auth/spark-account.js'
 import { watchReaderLinks } from './linkPrefetch.js'
-import { LoginAccess, ReaderAccess, SessionRecoveryFocus, StudioAccess } from './auth/RouteGuards.jsx'
+import { LegacyAccountAccess, LoginAccess, SessionRecoveryFocus, SparkAccess, StudioAccess } from './auth/RouteGuards.jsx'
 import { Header } from './Shell.jsx'
 import { LoginPage } from '../pages/LoginPage.jsx'
 import { NotFoundPage } from '../pages/NotFoundPage.jsx'
@@ -32,16 +32,19 @@ const StudioEditorPage = lazy(() => import('../pages/studio/StudioEditorPage.jsx
 const StudioNotePage = lazy(() => import('../pages/studio/StudioNotePage.jsx'))
 const StudioProfilePage = lazy(() => import('../pages/studio/StudioProfilePage.jsx'))
 const StudioTaxonomyPage = lazy(() => import('../pages/studio/StudioTaxonomyPage.jsx'))
-const accountTitles = {
-  '/login': '登录', '/register': '注册', '/verify-email': '完成注册',
-  '/forgot-password': '找回密码', '/reset-password': '设置新密码',
-}
+const accountPages = [
+  { page: 'login', title: '登录', element: <LoginAccess><LoginPage /></LoginAccess> },
+  { page: 'register', title: '注册', element: <EmailRequestPage key="register" registration /> },
+  { page: 'verify-email', title: '完成注册', element: <MailLinkRoute key="verify" Page={AccountLinkPage} registration /> },
+  { page: 'forgot-password', title: '找回密码', element: <EmailRequestPage key="forgot" /> },
+  { page: 'reset-password', title: '设置新密码', element: <MailLinkRoute key="reset" Page={AccountLinkPage} /> },
+]
+const accountTitles = Object.fromEntries(accountPages.map(({ page, title }) => [sparkAccountPath(page), `${title} · 续火花`]))
 
-// 读者登录后在后台依次取好常用页面的代码（D-113），并在读者停在文章或随记链接上时先取好内容（D-114）；退出登录就停下。
+// 空闲时依次取好常用页面的代码（D-113），读者停在文章或随记链接上时先取内容（D-114）。
 function ReaderPrefetch() {
-  const { status } = useAuth()
-  useEffect(() => (status === 'authenticated' ? preloadReaderPages() : undefined), [status])
-  useEffect(() => (status === 'authenticated' ? watchReaderLinks() : undefined), [status])
+  useEffect(preloadReaderPages, [])
+  useEffect(watchReaderLinks, [])
   return null
 }
 
@@ -60,7 +63,7 @@ export function App() {
     if (path === '/categories') label = '分类'
     if (path === '/tags') label = '标签'
     if (path === '/search') label = '搜索'
-    if (path === '/tools/spark') label = '续火花'
+    if (path === SPARK_PATH) label = '续火花'
     if (/^\/studio(?:\/[^/]+|\/notes\/[^/]+)?$/.test(path)) label = '写作后台'
     if (DevKit && path === '/dev/kit') label = '组件预览'
     document.title = label ? `${label} · 映墨` : '映墨'
@@ -71,25 +74,26 @@ export function App() {
       <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<WelcomePage />} />
-          <Route path="/login" caseSensitive element={<LoginAccess><LoginPage /></LoginAccess>} />
-          <Route path="/register" caseSensitive element={<EmailRequestPage key="register" registration />} />
-          <Route path="/verify-email" caseSensitive element={<MailLinkRoute key="verify" Page={AccountLinkPage} registration />} />
-          <Route path="/forgot-password" caseSensitive element={<EmailRequestPage key="forgot" />} />
-          <Route path="/reset-password" caseSensitive element={<MailLinkRoute key="reset" Page={AccountLinkPage} />} />
-          <Route element={<ReaderAccess />}>
-            <Route path="/posts" caseSensitive element={<PostsPage />} />
-            <Route path="/posts/:slug" caseSensitive element={<PostPage />} />
-            <Route path="/notes" caseSensitive element={<NotesPage />} />
-            <Route path="/notes/:id" caseSensitive element={<NotePage />} />
-            <Route path="/album" caseSensitive element={<AlbumPage />} />
-            <Route path="/archive" caseSensitive element={<ArchivePage />} />
-            <Route path="/about" caseSensitive element={<AboutPage />} />
-            <Route path="/categories" caseSensitive element={<TaxonomyIndexPage key="categories" kind="categories" />} />
-            <Route path="/categories/:slug" caseSensitive element={<TaxonomyDetailPage kind="categories" />} />
-            <Route path="/tags" caseSensitive element={<TagsPage />} />
-            <Route path="/tags/:slug" caseSensitive element={<TaxonomyDetailPage kind="tags" />} />
-            <Route path="/search" caseSensitive element={<SearchPage />} />
-            <Route path="/tools/spark" caseSensitive element={<SparkPage />} />
+          <Route path="/posts" caseSensitive element={<PostsPage />} />
+          <Route path="/posts/:slug" caseSensitive element={<PostPage />} />
+          <Route path="/notes" caseSensitive element={<NotesPage />} />
+          <Route path="/notes/:id" caseSensitive element={<NotePage />} />
+          <Route path="/album" caseSensitive element={<AlbumPage />} />
+          <Route path="/archive" caseSensitive element={<ArchivePage />} />
+          <Route path="/about" caseSensitive element={<AboutPage />} />
+          <Route path="/categories" caseSensitive element={<TaxonomyIndexPage key="categories" kind="categories" />} />
+          <Route path="/categories/:slug" caseSensitive element={<TaxonomyDetailPage kind="categories" />} />
+          <Route path="/tags" caseSensitive element={<TagsPage />} />
+          <Route path="/tags/:slug" caseSensitive element={<TaxonomyDetailPage kind="tags" />} />
+          <Route path="/search" caseSensitive element={<SearchPage />} />
+          {accountPages.map(({ page, element }) => (
+            <Route key={page} path={sparkAccountPath(page)} caseSensitive element={element} />
+          ))}
+          {accountPages.map(({ page }) => (
+            <Route key={`old-${page}`} path={`/${page}`} caseSensitive element={<LegacyAccountAccess page={page} />} />
+          ))}
+          <Route element={<SparkAccess />}>
+            <Route path={SPARK_PATH} caseSensitive element={<SparkPage />} />
           </Route>
           <Route path="/studio" caseSensitive element={<StudioAccess guest={<LoginPage studio />}><StudioLayout /></StudioAccess>}>
             <Route index element={<StudioPage />} />

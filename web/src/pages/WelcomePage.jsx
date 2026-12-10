@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-
 import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
 import { Header } from '../app/Shell.jsx'
-import { useAuth } from '../app/auth/use-auth.js'
 import {
   clearReadingPosition,
   readingListLinkState,
@@ -12,38 +11,13 @@ import {
   scrollToTarget,
   scrollToTop,
 } from '../app/readingPosition.js'
-import { homeIndexRows, useHomeContents } from '../data/useHomeContents.js'
 import { photoCaption } from '../data/albumLayout.js'
 import { photoSourceTitle, postTime } from '../data/feedFormat.js'
 import { formatHomeDate, homeExcerptLead, homePhotoSource, homeTitleIsLong, useHomeShowcase } from '../data/useHomeShowcase.js'
 import { PublicImage, publicImageAspectRatio, publicImagePath } from '../media/PublicImage.jsx'
 import { HomeCover } from '../ui/HomeCover.jsx'
-import { HomeIndex } from '../ui/HomeIndex.jsx'
 import { useArrival } from '../ui/useArrival.js'
 import '../styles/home.css'
-
-// 访客内页：目次之后是版权页，写明怎么读，再给登录和注册（D-109）。
-function GuestImprint() {
-  return (
-    <section className="home-imprint" aria-label="版权页">
-      <div className="home-wrap home-imprint-grid">
-        <p className="home-imprint-name">映墨 <i lang="en">Yingmo.</i></p>
-        <div>
-          <dl className="home-imprint-list">
-            <div><dt>收录</dt><dd>文章、随记与照片</dd></div>
-            <div><dt>阅读</dt><dd>登录后阅读全文，照片看原比例正片</dd></div>
-            <div><dt>注册</dt><dd>用邮箱注册，确认邮件后设置用户名和密码</dd></div>
-            <div><dt>编年</dt><dd>按北京时间</dd></div>
-          </dl>
-          <div className="home-reading-actions home-imprint-actions">
-            <Link className="home-action" to="/login">登录阅读 <span aria-hidden="true">→</span></Link>
-            <Link className="home-text-link" to="/register">用邮箱注册</Link>
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
 
 function RetryButton({ resource }) {
   return (
@@ -176,8 +150,6 @@ function PhotoPrints({ photos, album, linkState, onOpen }) {
 }
 
 export default function WelcomePage() {
-  const { status, user } = useAuth()
-  const signedIn = status === 'authenticated'
   const { hash, key } = useLocation()
   const navigate = useNavigate()
   const navigationType = useNavigationType()
@@ -188,11 +160,10 @@ export default function WelcomePage() {
   const [scrolledCover, setScrolledCover] = useState(false)
   const [savedPosition] = useState(() => window.history.state?.yingmoHome)
   const pendingReturn = useRef(navigationType === 'POP' ? savedPosition : null)
-  const { latest, album } = useHomeShowcase(signedIn)
-  const guestIndex = useHomeContents(status === 'guest')
-  const photos = signedIn ? album.items.filter(publicImagePath) : []
+  const { latest, album } = useHomeShowcase()
+  const photos = album.items.filter(publicImagePath)
   const homeLinkState = readingListLinkState('/')
-  const homeReady = signedIn ? (!latest.loading && !album.loading) : !guestIndex.loading
+  const homeReady = !latest.loading && !album.loading
 
   useLayoutEffect(() => {
     const element = cover.current
@@ -280,29 +251,17 @@ export default function WelcomePage() {
   }
 
   return (
-    <div className="home-page" data-reader={signedIn || undefined} ref={page}>
+    <div className="home-page" ref={page}>
       <Header variant="cinema" navigation pastCover={pastCover} scrolled={scrolledCover} />
       <main id="top" tabIndex={-1}>
         <section className="home-cover" ref={cover} aria-label="映墨封面">
-          <HomeCover
-            key={signedIn ? user?.id ?? 'reader' : 'guest'}
-            signedIn={signedIn}
-            photos={photos.slice(3, 5)}
-            onReadInner={readInner}
-          />
+          <HomeCover photos={photos.slice(3, 5)} onReadInner={readInner} />
         </section>
         <div className="home-inner" id="inner" ref={inner} tabIndex={-1}>
-          {signedIn ? (
-            <div className="home-wrap">
-              <LatestPost latest={latest} linkState={homeLinkState} onOpen={rememberHomeEntry} />
-              <PhotoPrints photos={photos.slice(0, 3)} album={album} linkState={homeLinkState} onOpen={rememberHomeEntry} />
-            </div>
-          ) : (
-            <>
-              <HomeIndex rows={homeIndexRows(guestIndex.contents)} busy={guestIndex.loading} onOpen={rememberHomeEntry} />
-              <GuestImprint />
-            </>
-          )}
+          <div className="home-wrap">
+            <LatestPost latest={latest} linkState={homeLinkState} onOpen={rememberHomeEntry} />
+            <PhotoPrints photos={photos.slice(0, 3)} album={album} linkState={homeLinkState} onOpen={rememberHomeEntry} />
+          </div>
         </div>
       </main>
       <footer className="home-wrap">
@@ -311,7 +270,7 @@ export default function WelcomePage() {
             映墨 <i lang="en">Yingmo.</i>
           </button>
           <div className="home-colophon-links">
-            {signedIn && <Link className="home-text-link" to="/about">关于</Link>}
+            <Link className="home-text-link" to="/about">关于</Link>
             <button type="button" className="home-text-link" onClick={backToTop}>
               回到顶部 <span aria-hidden="true">↑</span>
             </button>

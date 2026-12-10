@@ -5,7 +5,7 @@ from flask_jwt_extended import jwt_required
 from sqlalchemy import case, func, or_
 
 from app.access import author_managed_post_predicate
-from app.common.auth import current_user, reader_required
+from app.common.auth import current_user
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.common.time import isoformat_utc
@@ -70,7 +70,6 @@ def tag_options():
 
 
 @bp.get("")
-@reader_required
 def list_tags():
     counts = _public_tag_counts()
     rows = db.session.execute(
@@ -111,7 +110,6 @@ def _tag_detail_plate(tag_id):
 
 
 @bp.get("/<slug>")
-@reader_required
 def tag_detail(slug):
     args = parse_pagination()
     if not args:

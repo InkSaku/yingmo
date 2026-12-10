@@ -12,5 +12,5 @@ export function getArchive({ year = null, month = null, page = 1, pageSize = ARC
     page: String(page),
     page_size: String(pageSize),
   })
-  return api.get(`${path}?${query}`, { signal })
+  return api.get(`${path}?${query}`, { signal, auth: false })
 }

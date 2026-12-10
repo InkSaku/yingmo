@@ -3,7 +3,6 @@ from sqlalchemy import case, extract, func
 from sqlalchemy.orm import joinedload
 
 from app.access import semantic_time_expression
-from app.common.auth import reader_required
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.common.time import community_time
@@ -95,7 +94,6 @@ def _query_year_plates():
 @bp.get("")
 @bp.get("/<int:year>")
 @bp.get("/<int:year>/<int:month>")
-@reader_required
 def archive(year=None, month=None):
     args = parse_pagination(default_size=30)
     if not args:

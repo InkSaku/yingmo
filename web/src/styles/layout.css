@@ -232,7 +232,6 @@
 .site-tool-btn:focus-visible,
 .site-header-login:focus-visible,
 .site-sheet-link:focus-visible,
-.site-sheet-signout:focus-visible,
 .site-session-error-close:focus-visible {
   outline: 1.5px solid var(--ps-focus);
   outline-offset: 3px;
@@ -396,7 +395,7 @@
   transform: translateY(-2.5px);
 }
 
-/* 书签纸签弹层：收纳站内入口、主题状态与账号操作 */
+/* 书签纸签弹层：收纳站内入口、主题状态和作者后台入口 */
 .site-index-sheet {
   position: absolute;
   inset: calc(100% + 8px) 0 auto auto;
@@ -465,57 +464,11 @@
   }
 }
 
-.site-sheet-foot {
+.site-sheet-studio {
   padding-block-start: 10px;
   border-block-start: 1px solid var(--ps-hairline);
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  column-gap: 10px;
-  font-family: var(--mono-serif);
-  font-size: .76rem;
-  color: var(--ps-text-muted);
-}
-
-.site-sheet-studio {
-  grid-column: 1 / -1;
   align-items: center;
   min-block-size: 40px;
-}
-
-.site-sheet-user {
-  white-space: nowrap;
-}
-
-.site-sheet-signout {
-  min-inline-size: 56px;
-  min-block-size: 30px;
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  text-align: end;
-  font-family: var(--mono-serif);
-  font-size: .76rem;
-  color: var(--ps-text-muted);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color .16s ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .site-sheet-signout:hover { color: var(--ps-text); }
-}
-
-.site-sheet-signout[data-confirming="true"] {
-  color: var(--ps-signal-error);
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: .26em;
-}
-
-.site-sheet-signout:disabled {
-  opacity: .5;
-  cursor: default;
 }
 
 /* 退出失败会话提示 */
@@ -943,8 +896,7 @@
 }
 
 @media (pointer: coarse) {
-  .site-tool-btn,
-  .site-sheet-signout { min-block-size: 40px; }
+  .site-tool-btn { min-block-size: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -958,7 +910,6 @@
   .site-tool-btn svg,
   .site-index-dots i,
   .site-sheet-link,
-  .site-sheet-signout,
   .site-signout,
   .status-link {
     transition: none;

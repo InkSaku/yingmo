@@ -38,14 +38,14 @@ const EMPTY_STATE = {
   error: null,
 }
 
-function cachedState(enabled, cacheKey) {
-  const items = enabled ? peekCached(cacheKey) : undefined
+function cachedState(cacheKey) {
+  const items = peekCached(cacheKey)
   return items ? { items, loading: false, error: null } : EMPTY_STATE
 }
 
 // 回到首页时先显示上次的「最近写的」和「照片」，同时在后台取最新的（D-112）。
-function useShowcaseSection(enabled, getPage, pageSize, cacheKey) {
-  const [state, setState] = useState(() => cachedState(enabled, cacheKey))
+function useShowcaseSection(getPage, pageSize, cacheKey) {
+  const [state, setState] = useState(() => cachedState(cacheKey))
   const [reloadTick, setReloadTick] = useState(0)
 
   const reload = useCallback(() => {
@@ -53,11 +53,6 @@ function useShowcaseSection(enabled, getPage, pageSize, cacheKey) {
   }, [])
 
   useEffect(() => {
-    if (!enabled) {
-      setState(EMPTY_STATE)
-      return undefined
-    }
-
     const controller = new AbortController()
     const generation = cacheGeneration()
     const cached = reloadTick === 0 ? peekCached(cacheKey) : undefined
@@ -80,13 +75,13 @@ function useShowcaseSection(enabled, getPage, pageSize, cacheKey) {
       })
 
     return () => controller.abort()
-  }, [enabled, getPage, pageSize, cacheKey, reloadTick])
+  }, [getPage, pageSize, cacheKey, reloadTick])
 
   return { ...state, reload }
 }
 
-export function useHomeShowcase(enabled) {
-  const latest = useShowcaseSection(enabled, getLatestPosts, 1, 'home:latest')
-  const album = useShowcaseSection(enabled, getAlbumPhotos, 5, 'home:album')
+export function useHomeShowcase() {
+  const latest = useShowcaseSection(getLatestPosts, 1, 'home:latest')
+  const album = useShowcaseSection(getAlbumPhotos, 5, 'home:album')
   return { latest, album }
 }

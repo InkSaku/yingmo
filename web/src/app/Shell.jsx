@@ -20,12 +20,7 @@ const SHEET_LINKS = [
   { to: '/album', label: '相册', path: '/album', end: true },
   { to: '/archive', label: '归档', path: '/archive', end: true },
   { to: '/about', label: '关于', path: '/about', end: true },
-  { to: '/tools/spark', label: '续火花', path: '/spark', end: true },
-]
-const GUEST_SHEET_LINKS = [
-  HOME_LINK,
-  { to: '/login', label: '登录', end: true },
-  { to: '/register', label: '用邮箱注册', end: true },
+  { to: '/tools/spark', label: '续火花', path: '/tools/spark', end: true },
 ]
 
 function readTheme() {
@@ -132,7 +127,7 @@ export function ThemeToggle({ className = 'ps-nav-link', iconVariant = 'wood', o
   )
 }
 
-export function SignOutButton({ onError, className = 'ps-nav-link' }) {
+export function SignOutButton({ onError, className = 'ps-nav-link', label = '退出' }) {
   const { logout } = useAuth()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -191,7 +186,7 @@ export function SignOutButton({ onError, className = 'ps-nav-link' }) {
         disabled={busy}
         aria-busy={busy}
       >
-        {busy ? '退出中…' : confirming ? '确认退出' : '退出'}
+        {busy ? '退出中…' : confirming ? '确认退出' : label}
       </button>
       {confirming && <span className="ps-sr-only" role="status">再次按此按钮退出，按 Esc 取消。</span>}
       {!onError && localError && (
@@ -199,7 +194,7 @@ export function SignOutButton({ onError, className = 'ps-nav-link' }) {
           <p role="alert">{localError}</p>
           <button
             type="button"
-            className="wood-mini-btn site-session-error-close"
+            className="site-session-error-close"
             ref={closeErrorButton}
             aria-label="关闭会话提示"
             aria-keyshortcuts="Escape"
@@ -209,7 +204,7 @@ export function SignOutButton({ onError, className = 'ps-nav-link' }) {
               setLocalError('')
             }}
           >
-            <StudioInkMark name="close" size={20} />
+            ×
           </button>
         </div>
       )}
@@ -230,22 +225,17 @@ function HeaderContent({
   const { pathname } = useLocation()
   const cinema = variant === 'cinema'
   const isHome = pathname === '/'
-  const readerNav = navigation && status === 'authenticated'
-  const isAuthor = status === 'authenticated' && user?.role === 'system_admin'
+  const isAuthor = navigation && status === 'authenticated' && user?.role === 'system_admin'
   const [sheetOpen, setSheetOpen] = useState(false)
   const [themePref, setThemePref] = useState(readTheme)
-  const [sessionError, setSessionError] = useState('')
   const sheetId = useId()
   const indexWrapRef = useRef(null)
   const indexBtnRef = useRef(null)
-  const closeErrorBtnRef = useRef(null)
-
-  const context = `${pathname}:${readerNav}`
+  const context = `${pathname}:${isAuthor}`
   const [previousContext, setPreviousContext] = useState(context)
   if (previousContext !== context) {
     setPreviousContext(context)
     if (sheetOpen) setSheetOpen(false)
-    if (sessionError) setSessionError('')
   }
 
   useEffect(() => {
@@ -267,17 +257,6 @@ function HeaderContent({
       window.removeEventListener('keydown', handleKeyDown)
     }
   }, [sheetOpen])
-
-  useEffect(() => {
-    if (!sessionError) return undefined
-    function handleKeyDown(event) {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
-      if (document.activeElement === closeErrorBtnRef.current) indexBtnRef.current?.focus({ preventScroll: true })
-      setSessionError('')
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [sessionError])
 
   const brandMarkup = (
     <>
@@ -304,7 +283,7 @@ function HeaderContent({
       <header
         className={headerClasses}
         ref={headerRef}
-        data-has-nav={readerNav || undefined}
+        data-has-nav={navigation || undefined}
         data-header-variant={variant}
         data-sheet-open={sheetOpen ? 'true' : undefined}
       >
@@ -330,7 +309,7 @@ function HeaderContent({
         </div>
 
         <div className="site-header-paper">
-          {readerNav && (
+          {navigation && (
             <nav className="public-nav" aria-label="阅读导航">
               <NavLink className="site-nav-link" to="/posts" caseSensitive>文章</NavLink>
               <NavLink className="site-nav-link" to="/notes" caseSensitive>随记</NavLink>
@@ -340,7 +319,7 @@ function HeaderContent({
           )}
 
           <div className="site-header-utils">
-            {readerNav && (
+            {navigation && (
               <NavLink className="site-tool-btn site-search-link" to="/search" end caseSensitive aria-label="搜索" title="搜索">
                 <EditorialSearchIcon />
               </NavLink>
@@ -350,7 +329,7 @@ function HeaderContent({
               iconVariant="editorial"
               onThemeChange={setThemePref}
             />
-            {(readerNav || cinema) && (
+            {(navigation || cinema) && (
               <>
                 <span className="site-tool-sep" aria-hidden="true" />
                 <div className="site-index-wrap" ref={indexWrapRef}>
@@ -372,7 +351,7 @@ function HeaderContent({
                       <span>{themeLabel[themePref]}</span>
                     </div>
                     <nav className="site-sheet-links" aria-label="全站索引">
-                      {(readerNav ? SHEET_LINKS : GUEST_SHEET_LINKS).map((item) => (
+                      {SHEET_LINKS.map((item) => (
                         <NavLink
                           key={item.to}
                           to={item.to}
@@ -386,29 +365,15 @@ function HeaderContent({
                         </NavLink>
                       ))}
                     </nav>
-                    {readerNav && (
-                      <div className="site-sheet-foot">
-                        {isAuthor && (
-                          <Link
-                            className="site-sheet-link site-sheet-studio"
-                            to="/studio"
-                            onClick={() => setSheetOpen(false)}
-                          >
-                            <span>写作后台</span>
-                            <span aria-hidden="true">→</span>
-                          </Link>
-                        )}
-                        <span className="site-sheet-user">
-                          {isAuthor ? '作者已登录' : '读者已登录'}
-                        </span>
-                        <SignOutButton
-                          className="site-sheet-signout"
-                          onError={(msg) => {
-                            setSessionError(msg)
-                            if (msg) setSheetOpen(false)
-                          }}
-                        />
-                      </div>
+                    {isAuthor && (
+                      <Link
+                        className="site-sheet-link site-sheet-studio"
+                        to="/studio"
+                        onClick={() => setSheetOpen(false)}
+                      >
+                        <span>写作后台</span>
+                        <span aria-hidden="true">→</span>
+                      </Link>
                     )}
                   </div>
                 </div>
@@ -418,25 +383,6 @@ function HeaderContent({
           </div>
         </div>
 
-        {sessionError && (
-          <div className="site-session-error">
-            <p role="alert">{sessionError}</p>
-            <button
-              type="button"
-              className="site-session-error-close"
-              ref={closeErrorBtnRef}
-              aria-label="关闭会话提示"
-              aria-keyshortcuts="Escape"
-              title="关闭（Esc）"
-              onClick={() => {
-                indexBtnRef.current?.focus({ preventScroll: true })
-                setSessionError('')
-              }}
-            >
-              ×
-            </button>
-          </div>
-        )}
       </header>
     </>
   )

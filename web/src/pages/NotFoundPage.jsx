@@ -1,13 +1,11 @@
 import '@fontsource/noto-serif-sc/300.css'
 import { Link, useLocation } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
-import { useAuth } from '../app/auth/use-auth.js'
 import { StatusArt } from '../ui/StatusArt.jsx'
 import { notFoundArt } from '../ui/statusArt/notFound.js'
 import '../styles/status-pages.css'
 
 export function NotFoundPage() {
-  const { status } = useAuth()
   const { pathname } = useLocation()
 
   return (
@@ -28,9 +26,7 @@ export function NotFoundPage() {
                 <span>返回首页</span>
                 <span className="status-btn-arrow" aria-hidden="true">→</span>
               </Link>
-              {status === 'authenticated' && (
-                <Link className="status-link" to="/posts">去读文章</Link>
-              )}
+              <Link className="status-link" to="/posts">去读文章</Link>
             </div>
           </div>
         </section>

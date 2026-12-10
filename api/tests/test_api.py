@@ -141,23 +141,22 @@ def test_note_photos_follow_note_visibility_and_versioned_removal(client, author
     }), 201)
     note_path = f"{POSTS}/notes/{draft['id']}"
     edit_path = f"{POSTS}/{draft['id']}"
-    for path in (note_path, f"{POSTS}/notes", photo["thumbnail_path"]):
-        assert client.get(path).status_code == 401
-    assert client.get(note_path, headers=reader).status_code == 404
-    assert client.get(photo["display_path"], headers=reader).status_code == 404
+    assert response_data(client.get(f"{POSTS}/notes")) == []
+    for path in (note_path, photo["display_path"], photo["thumbnail_path"]):
+        assert client.get(path).status_code == 404
     assert client.post(POSTS, headers=reader, json={"post_type": "note", "body": body}).status_code == 403
 
     publish = response_data(client.post(f"{edit_path}/publish", headers=author))
-    detail = response_data(client.get(note_path, headers=reader))
+    detail = response_data(client.get(note_path))
     assert "<strong>风停了一会儿</strong>" in detail["rendered_html"]
     assert [image["id"] for image in detail["gallery_media"]] == [photo["id"], illustration["id"]]
     assert "location" not in detail and not detail["show_location"]
-    first, = response_data(client.get(f"{POSTS}/notes", headers=reader))
+    first, = response_data(client.get(f"{POSTS}/notes"))
     assert first["visual_count"] == 2 and first["content_excerpt"] == "傍晚去河边，风停了一会儿。"
-    tile, = response_data(client.get(ALBUM, headers=reader))
+    tile, = response_data(client.get(ALBUM))
     assert tile["id"] == photo["id"] and tile["post"] == {key: detail[key] for key in tile["post"]}
     assert tile["post"]["url"] == f"/notes/{draft['id']}"
-    assert client.get(photo["display_path"], headers=reader).mimetype == "image/webp"
+    assert client.get(photo["display_path"]).mimetype == "image/webp"
     assert client.get(photo["original_download_path"], headers=reader).status_code == 403
     response = client.get(f"/notes/{draft['id']}")
     assert DocumentHead(response).title == "随记 · 映墨"
@@ -170,15 +169,15 @@ def test_note_photos_follow_note_visibility_and_versioned_removal(client, author
     assert client.patch(edit_path, headers=author, json={
         "expected_version": version, "body": "迟到的修改",
     }).status_code == 409
-    assert client.get(photo["thumbnail_path"], headers=reader).status_code == 404
-    assert not response_data(client.get(ALBUM, headers=reader))
-    assert response_data(client.get(note_path, headers=reader))["location"] == "只记给自己看的地点"
+    assert client.get(photo["thumbnail_path"]).status_code == 404
+    assert not response_data(client.get(ALBUM))
+    assert response_data(client.get(note_path))["location"] == "只记给自己看的地点"
     response_data(client.patch(edit_path, headers=author, json={
         "expected_version": removed["edit_version"], "visibility": "private",
     }))
-    assert client.get(note_path, headers=reader).status_code == 404
-    assert client.get(illustration["display_path"], headers=reader).status_code == 404
-    assert not response_data(client.get(f"{POSTS}/notes", headers=reader))
+    assert client.get(note_path).status_code == 404
+    assert client.get(illustration["display_path"]).status_code == 404
+    assert not response_data(client.get(f"{POSTS}/notes"))
 
 
 def test_note_cursor_and_photo_only_publish(client, author, reader):
@@ -214,9 +213,7 @@ def test_note_cursor_and_photo_only_publish(client, author, reader):
     assert client.get(f"{POSTS}/notes?cursor=invalid", headers=reader).status_code == 422
 
 
-def test_reader_visibility_agrees_across_list_detail_album_and_images(client, author, reader):
-    for path in (LATEST, ALBUM):
-        assert client.get(path).status_code == 401
+def test_public_visibility_agrees_across_list_detail_album_and_images(client, author, reader):
     cases = [
         ("public", {}, None, True),
         ("draft", {"published": False}, None, False),
@@ -234,20 +231,21 @@ def test_reader_visibility_agrees_across_list_detail_album_and_images(client, au
             response_data(client.delete(f"{POSTS}/{post['id']}", headers=author))
 
         expected_status = 200 if visible else 404
-        assert client.get(f"{POSTS}/slug/{slug}").status_code == 401
+        assert client.get(f"{POSTS}/slug/{slug}").status_code == expected_status, slug
         assert article_detail(client, slug, reader).status_code == expected_status, slug
         for path in (photo["display_path"], photo["thumbnail_path"]):
-            assert client.get(path).status_code == 401
+            assert client.get(path).status_code == expected_status, (slug, path)
             assert client.get(path, headers=reader).status_code == expected_status, (slug, path)
             if transition != "delete":
                 assert client.get(path, headers=author).status_code == 200
         known_posts[slug] = post["id"]
 
-    latest = response_data(client.get(LATEST, headers=reader))
+    latest = response_data(client.get(LATEST))
+    assert response_data(client.get(LATEST, headers=reader)) == latest
     assert [article["slug"] for article in latest] == ["public"]
     assert latest[0]["cover_media"]["id"]
     assert "bound_media" not in latest[0]
-    photo, = response_data(client.get(ALBUM, headers=reader))
+    photo, = response_data(client.get(ALBUM))
     assert photo["post"]["slug"] == "public"
     assert photo["post"]["url"] == "/posts/public"
     assert photo["post"]["title"] == "public"
@@ -265,10 +263,10 @@ def test_reader_visibility_agrees_across_list_detail_album_and_images(client, au
 
     public_id = known_posts["public"]
     response_data(client.patch(f"{POSTS}/{public_id}", headers=author, json={"visibility": "private"}))
-    assert article_detail(client, "public", reader).status_code == 404
-    assert client.get(photo["display_path"], headers=reader).status_code == 404
-    assert response_data(client.get(LATEST, headers=reader)) == []
-    assert response_data(client.get(ALBUM, headers=reader)) == []
+    assert client.get(f"{POSTS}/slug/public").status_code == 404
+    assert client.get(photo["display_path"]).status_code == 404
+    assert response_data(client.get(LATEST)) == []
+    assert response_data(client.get(ALBUM)) == []
 
 
 def bind_to_post(client, author, photo, post):
@@ -302,7 +300,7 @@ def test_article_neighbors_only_link_to_public_published_articles(app, client, a
     assert response_data(article_detail(client, "newest", reader))["next"] is None
 
 
-def test_public_photos_are_the_cover_and_what_the_body_shows(client, author, reader):
+def test_public_photos_are_the_cover_and_what_the_body_shows(client, author):
     cover, shown, unused, in_code = (upload_jpeg(client, author)[0] for _ in range(4))
     post = create_article(client, author, "photos", published=False, cover_media_id=cover["id"])
     for photo in (shown, unused, in_code):
@@ -315,12 +313,12 @@ def test_public_photos_are_the_cover_and_what_the_body_shows(client, author, rea
     response_data(client.post(f"{edit_url}/publish", headers=author, json={}))
 
     def public_ids():
-        detail = {photo["id"] for photo in response_data(article_detail(client, "photos", reader))["bound_media"]}
-        assert {photo["id"] for photo in response_data(client.get(ALBUM, headers=reader))} == detail
+        detail = {photo["id"] for photo in response_data(client.get(f"{POSTS}/slug/photos"))["bound_media"]}
+        assert {photo["id"] for photo in response_data(client.get(ALBUM))} == detail
         for photo in (cover, shown, unused, in_code):
             expected = 200 if photo["id"] in detail else 404
-            assert client.get(photo["display_path"], headers=reader).status_code == expected
-            assert client.get(photo["thumbnail_path"], headers=reader).status_code == expected
+            assert client.get(photo["display_path"]).status_code == expected
+            assert client.get(photo["thumbnail_path"]).status_code == expected
             assert client.get(photo["display_path"], headers=author).status_code == 200
         return detail
 
@@ -576,7 +574,7 @@ def test_author_fragment_anchors_survive_preview_and_published_rendering(client,
     assert article["outline"] == [{"id": "ym-h-decoder", "level": 2, "label": "7. 解码器"}]
 
 
-def test_share_images_use_the_reader_display_and_crop_the_center(app, client, author, reader):
+def test_share_images_use_the_public_display_and_crop_the_center(app, client, author):
     # Three colored bands distinguish a centered square crop from stretching or edge cropping.
     image = Image.new("RGB", (800, 450), "red")
     image.paste("lime", (175, 0, 625, 450))
@@ -599,8 +597,7 @@ def test_share_images_use_the_reader_display_and_crop_the_center(app, client, au
 
     for variant, size in (("wide", (1200, 675)), ("square", (600, 600))):
         path = f"{API}/share/covers/{photo['public_id']}/{variant}.jpg"
-        assert client.get(path).status_code == 401
-        response = client.get(path, headers=reader)
+        response = client.get(path)
         assert response.status_code == 200
         assert response.mimetype == "image/jpeg"
         assert response.headers["Cache-Control"] == "private, no-store"
@@ -627,7 +624,7 @@ def test_wide_share_image_fills_the_corners_of_a_portrait_cover(client, author, 
             assert preview.getpixel(point) == pytest.approx((70, 130, 180), abs=5)
 
 
-def test_album_share_requires_a_reader_and_rechecks_visibility(client, author, reader):
+def test_public_album_share_rechecks_visibility(client, author):
     cover, _ = upload_jpeg(client, author)
     first = create_article(client, author, "album-cover", cover_media_id=cover["id"])
     body_photo, _ = upload_jpeg(client, author, size=(480, 640))
@@ -639,14 +636,14 @@ def test_album_share_requires_a_reader_and_rechecks_visibility(client, author, r
     create_article(client, author, "album-private", visibility="private", cover_media_id=private["id"])
 
     def photos_on_page():
-        response = client.get(ALBUM, headers=reader, query_string={"page_size": 1})
+        response = client.get(ALBUM, query_string={"page_size": 1})
         return response_data(response), response.json["meta"]["next_cursor"]
 
     photos, cursor = photos_on_page()
     assert [photo["id"] for photo in photos] == [body_photo["id"]]
     assert photos[0]["post"]["url"] == "/posts/album-body"
     assert cursor
-    remaining = client.get(ALBUM, headers=reader, query_string={"cursor": cursor})
+    remaining = client.get(ALBUM, query_string={"cursor": cursor})
     assert [photo["id"] for photo in response_data(remaining)] == [cover["id"]]
 
     response = client.get("/album/?from=chat", headers={"Host": "untrusted.test"})
@@ -656,8 +653,7 @@ def test_album_share_requires_a_reader_and_rechecks_visibility(client, author, r
     assert body_photo["public_id"] not in response.get_data(as_text=True)
     paths = [f"{API}/share/album/{body_photo['public_id']}/{variant}.jpg" for variant in ("wide", "square")]
     for path, size in zip(paths, ((1200, 675), (600, 600)), strict=True):
-        assert client.get(path).status_code == 401
-        image = client.get(path, headers=reader)
+        image = client.get(path)
         assert image.status_code == 200 and image.mimetype == "image/jpeg"
         with Image.open(BytesIO(image.data)) as preview:
             assert preview.size == size and not preview.getexif()
@@ -666,13 +662,13 @@ def test_album_share_requires_a_reader_and_rechecks_visibility(client, author, r
     response_data(client.patch(f"{UPLOADS}/manage/media/{body_photo['id']}", headers=author,
                                json={"is_illustration": True}))
     assert [photo["id"] for photo in photos_on_page()[0]] == [cover["id"]]
-    assert client.get(paths[0], headers=reader).status_code == 404
-    assert client.get(body_photo["display_path"], headers=reader).status_code == 200
+    assert client.get(paths[0]).status_code == 404
+    assert client.get(body_photo["display_path"]).status_code == 200
     cover_path = f"{API}/share/album/{cover['public_id']}/wide.jpg"
-    assert client.get(cover_path, headers=reader).status_code == 200
+    assert client.get(cover_path).status_code == 200
     response_data(client.patch(f"{POSTS}/{first['id']}", headers=author, json={"visibility": "private"}))
     assert photos_on_page() == ([], None)
-    assert client.get(cover_path, headers=reader).status_code == 404
+    assert client.get(cover_path).status_code == 404
 
 
 def test_album_excludes_notebook_figures_before_pagination(client, author, reader):
@@ -687,8 +683,7 @@ def test_album_excludes_notebook_figures_before_pagination(client, author, reade
     response_data(client.post(f"{POSTS}/{post['id']}/publish", headers=author, json={}))
 
     query = {"page_size": 1}
-    assert client.get(ALBUM, query_string=query).status_code == 401
-    first_page = client.get(ALBUM, headers=reader, query_string=query)
+    first_page = client.get(ALBUM, query_string=query)
     assert [photo["id"] for photo in response_data(first_page)] == [second["id"]]
     cursor = first_page.json["meta"]["next_cursor"]
     assert cursor
@@ -721,8 +716,7 @@ def test_old_links_and_cover_images_recheck_reader_visibility(client, author, re
     response_data(client.patch(edit, headers=author, json={"slug": "share-current"}))
     old = client.get("/posts/share-old?from=wx&track=2")
     assert old.status_code == 200 and "Location" not in old.headers
-    assert client.get(f"{POSTS}/slug/share-old").status_code == 401
-    old_article = article_detail(client, "share-old", reader)
+    old_article = client.get(f"{POSTS}/slug/share-old")
     assert old_article.status_code == 301
     assert old_article.headers["Location"] == f"{POSTS}/slug/share-current"
     share_image = f"{API}/share/covers/{cover['public_id']}/wide.jpg"
@@ -1186,7 +1180,7 @@ def test_studio_publish_applies_settings_and_private_uploads_in_one_transaction(
     assert client.get(photo["display_path"], headers=reader).status_code == 404
 
 
-def test_public_photo_derivatives_strip_exif(client, author, reader):
+def test_public_photo_derivatives_strip_exif(client, author):
     zero = TiffImagePlugin.IFDRational(0)
     exif = Image.Exif()
     exif[271] = "Demo camera"
@@ -1196,7 +1190,7 @@ def test_public_photo_derivatives_strip_exif(client, author, reader):
     create_article(client, author, "walk", cover_media_id=photo["id"])
 
     for path, size in [(photo["display_path"], (800, 1200)), (photo["thumbnail_path"], (427, 640))]:
-        response = client.get(path, headers=reader)
+        response = client.get(path)
         assert response.status_code == 200
         assert response.mimetype == "image/webp"
         with Image.open(BytesIO(response.data)) as public:
@@ -1236,8 +1230,7 @@ def test_author_profile_does_not_return_reader_accounts(client, reader):
 def test_about_profile_and_derived_avatar_follow_author_settings(client, author, reader):
     profile_path = f"{USERS}/author"
     edit_path = f"{USERS}/me"
-    assert client.get(profile_path).status_code == 401
-    assert response_data(client.get(profile_path, headers=reader)) == {
+    assert response_data(client.get(profile_path)) == {
         "nickname": "作者", "bio": None, "avatar_media": None,
     }
 
@@ -1252,7 +1245,7 @@ def test_about_profile_and_derived_avatar_follow_author_settings(client, author,
     assert client.get(photo["display_path"], headers=reader).status_code == 404
     response_data(client.patch(edit_path, headers=author, json=settings))
 
-    data = response_data(client.get(profile_path, headers=reader))
+    data = response_data(client.get(profile_path))
     assert set(data) == {"nickname", "bio", "avatar_media"}
     assert data["nickname"] == settings["nickname"] and data["bio"] == settings["bio"]
     avatar = data["avatar_media"]
@@ -1261,8 +1254,7 @@ def test_about_profile_and_derived_avatar_follow_author_settings(client, author,
 
     for key in ("display_path", "thumbnail_path"):
         assert avatar[key] == photo[key]
-        assert client.get(avatar[key]).status_code == 401
-        response = client.get(avatar[key], headers=reader)
+        response = client.get(avatar[key])
         assert response.status_code == 200 and response.mimetype == "image/webp"
         with Image.open(BytesIO(response.data)) as derivative:
             assert not derivative.getexif()
@@ -1426,10 +1418,14 @@ def test_document_shells_and_sitemap_expose_only_the_homepage(app, client, autho
         assert response.status_code == 200, path
         assert DocumentHead(response).title == "写作后台 · 映墨"
 
-    for path in ("/login", "/register", "/verify-email", "/forgot-password", "/reset-password"):
-        response = client.get(path)
-        assert response.status_code == 200, path
-        assert DocumentHead(response).values("robots") == ["noindex,nofollow"]
+    for prefix in ("", "/tools/spark"):
+        for page in ("login", "register", "verify-email", "forgot-password", "reset-password"):
+            path = f"{prefix}/{page}"
+            response = client.get(path)
+            assert response.status_code == 200, path
+            head = DocumentHead(response)
+            assert head.title.endswith(" · 续火花 · 映墨")
+            assert head.values("robots") == ["noindex,nofollow"]
 
     for path in ("/articles", "/random-missing", "/studio/foo/bar"):
         response = client.get(path)
@@ -1554,7 +1550,7 @@ def test_archive_uses_beijing_months_for_filtering_counts_and_pagination(app, cl
     assert empty == {"items": [], "month_facets": facets, "year_plates": {}}
 
 
-def test_archive_requires_a_session_and_counts_only_reader_visible_posts(app, client, author, reader):
+def test_archive_counts_only_public_posts_for_every_session(app, client, author, reader):
     visible = create_article(client, author, "visible-archive", location="作者知道的地点", mood="平静")
     excluded = [
         (create_article(client, author, f"excluded-{index}")["id"], changed)
@@ -1573,8 +1569,7 @@ def test_archive_requires_a_session_and_counts_only_reader_visible_posts(app, cl
         db.session.commit()
 
     for path in (ARCHIVE, f"{ARCHIVE}/2026", f"{ARCHIVE}/2026/3"):
-        assert client.get(path).status_code == 401
-        for headers in (reader, author):
+        for headers in (None, reader, author):
             response = client.get(path, headers=headers)
             data = response_data(response)
             item, = data["items"]
@@ -1687,19 +1682,18 @@ def test_reader_taxonomy_agrees_across_index_detail_and_pages(app, client, autho
 
     category_path = f"{CATEGORIES}/slug/options"
     tag_path = f"{TAGS}/research-notes"
-    for path in (CATEGORIES, TAGS, category_path, tag_path):
-        assert client.get(path).status_code == 401
+    assert client.get(f"{CATEGORIES}/options").status_code == 401
     assert client.get(f"{CATEGORIES}/options", headers=reader).status_code == 403
     assert client.get(f"{CATEGORIES}/private-topic", headers=reader).status_code == 404
     assert client.get(f"{TAGS}/only-private", headers=reader).status_code == 404
 
-    categories = response_data(client.get(CATEGORIES, headers=reader))
+    categories = response_data(client.get(CATEGORIES))
     assert [(item["slug"], item["visible_post_count"]) for item in categories] == [("options", 2)]
     recent = categories[0]["recent_posts"]
     assert [item["id"] for item in recent] == [second["id"], first["id"]]
     assert recent[0]["url"] == "/posts/tagged-current"
     assert all(set(item) == {"id", "title", "url", "published_at"} for item in recent)
-    tags = response_data(client.get(TAGS, headers=reader))
+    tags = response_data(client.get(TAGS))
     assert [(item["slug"], item["visible_post_count"]) for item in tags] == [("research-notes", 3)]
     assert response_data(client.get(CATEGORIES, headers=author)) == categories
     assert response_data(client.get(TAGS, headers=author)) == tags
@@ -1710,7 +1704,7 @@ def test_reader_taxonomy_agrees_across_index_detail_and_pages(app, client, autho
     )
     for path, ordered_ids in pages:
         for page, post_id in enumerate(ordered_ids, 1):
-            response = client.get(path, headers=reader, query_string={"page": page, "page_size": 1})
+            response = client.get(path, query_string={"page": page, "page_size": 1})
             listing = response_data(response)
             item, = listing["posts"]
             assert item["id"] == post_id and "body" not in item and "location" not in item
@@ -1797,8 +1791,7 @@ def test_category_index_uses_one_real_photo_from_a_listed_article(client, author
     assert selected["id"] == newest_story["id"]
     assert selected["photo"]["public_id"] == cover["public_id"]
     photo_path = selected["photo"]["thumbnail_path"]
-    assert client.get(photo_path).status_code == 401
-    assert client.get(photo_path, headers=reader).mimetype == "image/webp"
+    assert client.get(photo_path).mimetype == "image/webp"
 
     response_data(client.patch(f"{POSTS}/{newest_story['id']}", headers=author, json={"visibility": "private"}))
     assert client.get(photo_path, headers=reader).status_code == 404
@@ -1927,9 +1920,6 @@ def test_search_scope_facets_and_suggestions_follow_publication(app, client, aut
 
     query = {"q": "图模型"}
     suggestions_path = f"{SEARCH}/suggestions"
-    for path in (SEARCH, suggestions_path):
-        assert client.get(path, query_string=query).status_code == 401
-
     expected = [summary_match["id"], first["id"], note["id"]]
     for page, post_id in enumerate(expected, 1):
         response = client.get(SEARCH, headers=reader, query_string={**query, "page_size": 1, "page": page})
@@ -1940,14 +1930,14 @@ def test_search_scope_facets_and_suggestions_follow_publication(app, client, aut
         pagination = response.json["meta"]["pagination"]
         assert pagination["total"] == 3 and pagination["has_next"] == (page < 3)
 
-    full = response_data(client.get(SEARCH, headers=reader, query_string=query))
+    full = response_data(client.get(SEARCH, query_string=query))
     assert response_data(client.get(SEARCH, headers=author, query_string=query)) == full
     summary_result, first_result, note_result = full["posts"]
     assert summary_result["content_excerpt"] == "图模型训练摘要"
     assert first_result["url"] == "/posts/graph-start-current"
     assert "location" not in first_result and "body" not in first_result and "author" not in first_result
     assert note_result["url"] == f"/notes/{note['id']}" and note_result["content_excerpt"] == "图模型图例"
-    assert response_data(client.get(suggestions_path, headers=reader, query_string=query))["post_titles"] == ["图模型入门"]
+    assert response_data(client.get(suggestions_path, query_string=query))["post_titles"] == ["图模型入门"]
     assert response_data(client.get(suggestions_path, headers=author, query_string=query))["post_titles"] == ["图模型入门"]
     hidden_place = client.get(SEARCH, headers=reader, query_string={"q": "作者的测试地点"})
     assert response_data(hidden_place) == {"posts": [], "category_facets": [], "tag_facets": []}
@@ -2160,9 +2150,6 @@ def test_post_continuations_lifecycle_and_reader_privacy(client, author, reader)
 
 
 def test_latest_articles_supports_category_filter_series_short_and_notebook_cover(client, author, reader):
-    # 未登录访问 /posts/latest 拒绝
-    assert client.get(LATEST).status_code == 401
-
     cat_dl = response_data(client.post(CATEGORIES, headers=author, json={"name": "深度学习", "slug": "deep-learning"}), 201)
     cat_fic = response_data(client.post(CATEGORIES, headers=author, json={"name": "短篇小说", "slug": "fiction"}), 201)
     cat_off = response_data(client.post(CATEGORIES, headers=author, json={"name": "已停用", "slug": "retired"}), 201)
@@ -2373,7 +2360,7 @@ def test_article_pins_require_author_and_clear_when_articles_leave_publication(c
     response_data(client.post(f"{POSTS}/{note['id']}/publish", headers=author, json={}))
 
     first_path = f"{pin_path}/{public[0]['id']}"
-    assert client.get(f"{LATEST}?include_featured=1").status_code == 401
+    assert client.get(f"{LATEST}?include_featured=1").status_code == 200
     for method, path in ((client.get, pin_path), (client.put, first_path), (client.delete, first_path)):
         assert method(path).status_code == 401
         assert method(path, headers=reader).status_code == 403
@@ -2497,9 +2484,8 @@ def test_taxonomy_detail_real_photo_plate_respects_filters_and_privacy(client, a
     create_article(client, author, "dl-ink", category_id=tech["id"], cover_media_id=illustration["id"])
     create_article(client, author, "dl-unused", category_id=tech["id"], attach_image_ids=[unused["id"]])
 
-    tech_detail = response_data(client.get(f"{CATEGORIES}/slug/deep-learning", headers=reader))
+    tech_detail = response_data(client.get(f"{CATEGORIES}/slug/deep-learning"))
     assert tech_detail["plate"] is None
-    assert client.get(f"{CATEGORIES}/slug/deep-learning").status_code == 401
 
     # 分类与标签详情挑选最新可读实拍（封面优先于正文，排除仅自己与草稿）
     older = create_article(
@@ -2528,8 +2514,7 @@ def test_taxonomy_detail_real_photo_plate_respects_filters_and_privacy(client, a
     assert fiction_detail["plate"]["url"] == "/posts/newest-rain"
     assert fiction_detail["plate"]["photo"]["public_id"] == cover_photo["public_id"]
     plate_thumb = fiction_detail["plate"]["photo"]["thumbnail_path"]
-    assert client.get(plate_thumb).status_code == 401
-    assert client.get(plate_thumb, headers=reader).mimetype == "image/webp"
+    assert client.get(plate_thumb).mimetype == "image/webp"
 
     # 发布一条带实拍的新随记并打上「雨夜」标签：标签详情优先取最新实拍，且按 post_type 筛选时保持稳定
     note_draft = response_data(client.post(POSTS, headers=author, json={
@@ -2545,10 +2530,9 @@ def test_taxonomy_detail_real_photo_plate_respects_filters_and_privacy(client, a
     rain_slug = next(item["slug"] for item in tag_slug if item["name"] == "雨夜")
     pure_tech_slug = next(item["slug"] for item in tag_slug if item["name"] == "纯技术")
 
-    assert client.get(f"{TAGS}/{rain_slug}").status_code == 401
     assert response_data(client.get(f"{TAGS}/{pure_tech_slug}", headers=reader))["plate"] is None
 
-    rain_all = response_data(client.get(f"{TAGS}/{rain_slug}", headers=reader))
+    rain_all = response_data(client.get(f"{TAGS}/{rain_slug}"))
     assert rain_all["plate"]["post_id"] == note["id"]
     assert rain_all["plate"]["post_type"] == "note"
     assert rain_all["plate"]["url"] == f"/notes/{note['id']}"
@@ -2636,8 +2620,7 @@ def test_continuation_source_preview_metadata_and_photo_filters(client, author, 
     assert photo_source_info["category"] is None
     assert photo_source_info["photo"]["public_id"] == real_photo["public_id"]
     thumb_path = photo_source_info["photo"]["thumbnail_path"]
-    assert client.get(thumb_path).status_code == 401
-    assert client.get(thumb_path, headers=reader).mimetype == "image/webp"
+    assert client.get(thumb_path).mimetype == "image/webp"
 
     # 软删原帖后只返回 unavailable，不泄露任何扩展字段
     response_data(client.delete(f"{POSTS}/{photo_source['id']}", headers=author))

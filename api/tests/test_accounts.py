@@ -10,6 +10,9 @@ from app.models import AccountToken, User
 
 AUTH = "/api/v1/auth"
 LATEST = "/api/v1/posts/latest"
+SPARK_SUMMARY = "/api/v1/spark/summary"
+VERIFY_LINK = "/tools/spark/verify-email"
+RESET_LINK = "/tools/spark/reset-password"
 EMAIL = "reader@example.test"
 PASSWORD = "first-test-password"
 NEW_PASSWORD = "new-test-password"
@@ -37,7 +40,7 @@ def login(client, identifier=EMAIL, password=PASSWORD):
 
 def register_reader(client, messages):
     assert client.post(f"{AUTH}/register", json={"email": EMAIL}).status_code == 202
-    token = email_token(messages, "/verify-email")
+    token = email_token(messages, VERIFY_LINK)
     response = client.post(f"{AUTH}/email-verification/confirm", json={
         "token": token, "username": "reader", "password": PASSWORD,
     })
@@ -52,7 +55,7 @@ def test_signup_proves_email_ownership_before_creating_a_reader(app, client, mes
     payload = {"email": "  READER@example.test  ", "password": "ignored-password", "role": "system_admin"}
     response = client.post(f"{AUTH}/register", json=payload, headers={"Host": "unexpected.example.test"})
     assert response.status_code == 202 and response.json["data"] is None
-    token = email_token(messages, "/verify-email")
+    token = email_token(messages, VERIFY_LINK)
     with app.app_context():
         assert db.session.scalar(db.select(User)) is None
         assert db.session.get(AccountToken, token) is None
@@ -73,16 +76,17 @@ def test_signup_proves_email_ownership_before_creating_a_reader(app, client, mes
         assert response.status_code == 200
         session = response.json["data"]
         assert session["user"]["role"] == "user"
-        assert client.get(LATEST, headers=authorization(session)).status_code == 200
+        assert client.get(SPARK_SUMMARY, headers=authorization(session)).status_code == 200
         assert client.get("/api/v1/posts/me", headers=authorization(session)).status_code == 403
-    assert client.get(LATEST).status_code == 401
+    assert client.get(LATEST).status_code == 200
+    assert client.get(SPARK_SUMMARY).status_code == 401
 
 
 def test_signup_can_resend_an_expired_link_and_retry_a_taken_username(app, client, messages):
     register_reader(client, messages)
     email = "another@example.test"
     assert client.post(f"{AUTH}/register", json={"email": email}).status_code == 202
-    expired = email_token(messages, "/verify-email", email)
+    expired = email_token(messages, VERIFY_LINK, email)
     with app.app_context():
         token = db.session.get(AccountToken, sha256(expired.encode()).hexdigest())
         token.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
@@ -92,30 +96,30 @@ def test_signup_can_resend_an_expired_link_and_retry_a_taken_username(app, clien
     fields = {"username": "another", "password": PASSWORD}
     assert client.post(confirm, json={**fields, "token": expired}).status_code == 422
     assert client.post(f"{AUTH}/register", json={"email": email}).status_code == 202
-    current = email_token(messages, "/verify-email", email)
+    current = email_token(messages, VERIFY_LINK, email)
     duplicate = client.post(confirm, json={**fields, "token": current, "username": "READER"})
     assert duplicate.status_code == 409 and duplicate.json["error"]["code"] == "USERNAME_TAKEN"
     assert client.post(confirm, json={**fields, "token": current}).status_code == 201
 
 
-def test_account_mail_preserves_reading_destination(client, messages):
-    destination = "/archive?year=2025&month=6#June"
+def test_account_mail_preserves_spark_destination(client, messages):
+    destination = "/tools/spark?from=setup#spark-history"
     assert client.post(f"{AUTH}/register", json={"email": EMAIL, "next": destination}).status_code == 202
-    token = email_token(messages, "/verify-email", destination=destination)
+    token = email_token(messages, VERIFY_LINK, destination=destination)
     assert client.post(f"{AUTH}/email-verification/confirm", json={
         "token": token, "username": "reader", "password": PASSWORD,
     }).status_code == 201
 
-    destination = "/search?q=注意力#results"
+    destination = "/tools/spark/#spark-friends"
     assert client.post(f"{AUTH}/password-reset/request", json={"email": EMAIL, "next": destination}).status_code == 202
-    email_token(messages, "/reset-password", destination=destination)
+    email_token(messages, RESET_LINK, destination=destination)
 
 
-def test_account_mail_ignores_destinations_outside_reading_routes(client, messages):
-    for destination in ("https://example.test/posts", "//example.test/posts", "/\\example.test/posts",
-                        "/studio", "/login?next=/archive", "/posts\n#section"):
+def test_account_mail_ignores_destinations_outside_spark(client, messages):
+    for destination in ("https://example.test/tools/spark", "//example.test/tools/spark", "/\\example.test/tools/spark",
+                        "/studio", "/tools/spark/login", "/tools/spark\n#section", "/posts/old-article"):
         assert client.post(f"{AUTH}/register", json={"email": EMAIL, "next": destination}).status_code == 202
-        email_token(messages, "/verify-email")
+        email_token(messages, VERIFY_LINK)
 
 
 def test_legacy_member_can_sign_in_and_keeps_ownership_of_an_unverified_email(app, client, messages):
@@ -159,9 +163,9 @@ def test_password_reset_cancels_live_and_rotated_sessions(app, client, messages)
     assert known.status_code == unknown.status_code == 202
     assert known.json["data"] is unknown.json["data"] is None
     assert len(messages) == 2
-    first_token = email_token(messages, "/reset-password")
+    first_token = email_token(messages, RESET_LINK)
     assert client.post(request_reset, json={"email": EMAIL}).status_code == 202
-    other_token = email_token(messages, "/reset-password")
+    other_token = email_token(messages, RESET_LINK)
 
     confirm = f"{AUTH}/password-reset/confirm"
     assert client.post(confirm, json={"token": first_token, "password": "short"}).status_code == 422
@@ -169,7 +173,7 @@ def test_password_reset_cancels_live_and_rotated_sessions(app, client, messages)
     for token in (first_token, other_token):
         assert client.post(confirm, json={"token": token, "password": PASSWORD}).status_code == 422
     for session in (first_session, second_session, refreshed.json["data"]):
-        assert client.get(LATEST, headers=authorization(session)).status_code == 401
+        assert client.get(SPARK_SUMMARY, headers=authorization(session)).status_code == 401
     for browser in (first, second):
         assert browser.post(f"{AUTH}/refresh", headers={"X-CSRF-TOKEN": browser.get_cookie("csrf_refresh_token").value}).status_code == 401
     assert login(client).status_code == 401
@@ -186,7 +190,7 @@ def test_logout_revokes_the_latest_rotation_of_the_same_browser_session(app, cli
     first_rotation = client.post(f"{AUTH}/refresh", headers=cookies)
     second_rotation = client.post(f"{AUTH}/refresh", headers=cookies)
     assert first_rotation.status_code == second_rotation.status_code == 200
-    assert client.get(LATEST, headers=authorization(first_rotation.json["data"])).status_code == 200
+    assert client.get(SPARK_SUMMARY, headers=authorization(first_rotation.json["data"])).status_code == 200
     assert client.post(f"{AUTH}/logout", headers=cookies).status_code == 200
     for session in (signed_in, first_rotation.json["data"], second_rotation.json["data"]):
-        assert client.get(LATEST, headers=authorization(session)).status_code == 401
+        assert client.get(SPARK_SUMMARY, headers=authorization(session)).status_code == 401

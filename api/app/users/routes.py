@@ -1,7 +1,7 @@
 from flask import Blueprint, request
 from flask_jwt_extended import jwt_required
 
-from app.common.auth import current_user, is_author, reader_required
+from app.common.auth import current_user, is_author
 from app.common.responses import error_response, success_response
 from app.extensions import db
 from app.media_memory import is_current_author_avatar
@@ -11,7 +11,6 @@ bp = Blueprint("users", __name__)
 
 
 @bp.get("/author")
-@reader_required
 def author_profile():
     author = db.session.scalar(db.select(User).where(User.role == UserRole.SYSTEM_ADMIN.value).limit(1))
     if not is_author(author):

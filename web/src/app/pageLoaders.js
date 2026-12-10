@@ -1,4 +1,4 @@
-// 路由页面按需加载。读者登录后，趁浏览器空闲把书眉入口和最常打开的页面代码依次取好，
+// 路由页面按需加载。趁浏览器空闲把书眉入口和最常打开的页面代码依次取好，
 // 点进去时不必再等代码到达（D-113）。
 export const loadPostPage = () => import('../pages/PostPage.jsx')
 export const loadPostsPage = () => import('../pages/PostsPage.jsx')

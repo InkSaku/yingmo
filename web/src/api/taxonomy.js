@@ -3,7 +3,7 @@ import { api } from './client.js'
 export const TAXONOMY_PAGE_SIZE = 20
 
 export function getCategories(signal) {
-  return api.get('/categories', { signal })
+  return api.get('/categories', { signal, auth: false })
 }
 
 export function getCategoryDetail(slug, { page = 1, pageSize = TAXONOMY_PAGE_SIZE, signal } = {}) {
@@ -12,11 +12,11 @@ export function getCategoryDetail(slug, { page = 1, pageSize = TAXONOMY_PAGE_SIZ
     page_size: String(pageSize),
   })
   // D-052：显式使用 /categories/slug/<slug> 避免 slug="options" 与作者选项路径冲突。
-  return api.get(`/categories/slug/${encodeURIComponent(slug)}?${query}`, { signal })
+  return api.get(`/categories/slug/${encodeURIComponent(slug)}?${query}`, { signal, auth: false })
 }
 
 export function getTags(signal) {
-  return api.get('/tags', { signal })
+  return api.get('/tags', { signal, auth: false })
 }
 
 export function getTagDetail(slug, { page = 1, pageSize = TAXONOMY_PAGE_SIZE, postType = '', signal } = {}) {
@@ -27,7 +27,7 @@ export function getTagDetail(slug, { page = 1, pageSize = TAXONOMY_PAGE_SIZE, po
   if (postType === 'article' || postType === 'note') {
     query.set('post_type', postType)
   }
-  return api.get(`/tags/${encodeURIComponent(slug)}?${query}`, { signal })
+  return api.get(`/tags/${encodeURIComponent(slug)}?${query}`, { signal, auth: false })
 }
 
 export function getCategoryOptions(signal) {

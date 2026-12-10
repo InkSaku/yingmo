@@ -37,7 +37,7 @@ function CoverPhoto({ photo, slot, visible, pending, onSettled }) {
   )
 }
 
-export function HomeCover({ signedIn, photos, onReadInner }) {
+export function HomeCover({ photos, onReadInner }) {
   const [stage, setStage] = useState(INITIAL_STAGE)
   const [brandFailed, setBrandFailed] = useState(false)
   // 照片是后到的（不是从缓存直接排出），编号就淡入（D-119）。
@@ -96,17 +96,8 @@ export function HomeCover({ signedIn, photos, onReadInner }) {
         <div>
           <h1 className="home-cover-title">映墨</h1>
           <div className="home-cover-actions">
-            {signedIn ? (
-              <>
-                <button type="button" className="home-action" onClick={onReadInner}>读最近一篇 <span aria-hidden="true">↓</span></button>
-                <Link className="home-text-link" to="/posts">全部文章 <span aria-hidden="true">→</span></Link>
-              </>
-            ) : (
-              <>
-                <Link className="home-action" to="/login">登录阅读 <span aria-hidden="true">→</span></Link>
-                <button type="button" className="home-text-link" onClick={onReadInner}>往下看 <span aria-hidden="true">↓</span></button>
-              </>
-            )}
+            <Link className="home-action" to="/posts">读文章 <span aria-hidden="true">→</span></Link>
+            <button type="button" className="home-text-link" onClick={onReadInner}>最近写的 <span aria-hidden="true">↓</span></button>
           </div>
         </div>
 

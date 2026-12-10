@@ -23,7 +23,7 @@ def _entry_summary(post_type):
 
 @bp.get("/contents")
 def contents():
-    # 访客首页的目次只看数量和日期：不返回标题、摘要、链接、图片或地点（D-109）。
+    # 保留 D-109 目次接口的数量与日期格式。
     first_at = db.session.scalar(
         public_post_entries().with_only_columns(func.min(semantic_time_expression()))
     )

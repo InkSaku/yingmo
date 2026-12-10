@@ -10,7 +10,7 @@ from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.access import can_read_post, readable_post_predicate, semantic_time_expression
-from app.common.auth import current_account, current_user, is_author, reader_required
+from app.common.auth import current_account, current_user, is_author
 from app.common.markdown import remove_media_placeholders, render_safe_markdown_document
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
@@ -567,7 +567,6 @@ def _latest_cover_plates(limit=3):
 
 
 @bp.get("/latest")
-@reader_required
 def latest_articles():
     base_statement = (
         db.select(Post, ArticleSlug.slug)
@@ -658,7 +657,6 @@ def _public_article_neighbors(post):
 
 
 @bp.get("/slug/<slug>")
-@reader_required
 def get_by_slug(slug):
     post, current = resolve_public_article(slug)
     if current is None:
@@ -696,7 +694,6 @@ def _public_note_images(note_ids):
 
 
 @bp.get("/notes")
-@reader_required
 def list_notes():
     page = descending_cursor_page(
         _public_notes(), semantic_time_expression(), Post.id,
@@ -710,7 +707,6 @@ def list_notes():
 
 
 @bp.get("/notes/<int:note_id>")
-@reader_required
 def get_note(note_id):
     note = db.session.scalar(_public_notes().where(Post.id == note_id)) if 0 < note_id < 1 << 63 else None
     if note is None:

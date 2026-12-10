@@ -16,7 +16,7 @@
 
 ## 新站部署样例
 
-Caddy 接收站点的 HTTPS 请求，转发给本机 Gunicorn。Flask 返回页面、Vite 构建资源、接口和分享图。首页 HTML 使用 `SITE_URL` 生成绝对地址。文章和相册使用通用 HTML，内容及读者图片由登录后的接口提供。Gunicorn 监听 `127.0.0.1:8000`，Flask 信任这一层代理的转发头。[Caddy 反向代理文档](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
+Caddy 接收站点的 HTTPS 请求，转发给本机 Gunicorn。Flask 返回页面、Vite 构建资源、接口和分享图。首页 HTML 使用 `SITE_URL` 生成绝对地址。文章和相册使用通用 HTML，公开内容和派生图由阅读接口提供。Gunicorn 监听 `127.0.0.1:8000`，Flask 信任这一层代理的转发头。[Caddy 反向代理文档](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
 
 从仓库根目录构建前端并检查代理配置。将示例域名换成站点域名。
 

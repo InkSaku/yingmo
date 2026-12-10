@@ -7,7 +7,7 @@ import { blockedArt } from '../../ui/statusArt/blocked.js'
 import { disconnectedArt } from '../../ui/statusArt/disconnected.js'
 import { restoreFocusFrom } from '../readingPosition.js'
 import { Header } from '../Shell.jsx'
-import { accountPage, readingDestination } from './reading-return.js'
+import { legacyReadingDestination, SPARK_PATH, sparkAccountPath, sparkDestination } from './spark-account.js'
 import { useAuth } from './use-auth.js'
 import '../../styles/status-pages.css'
 
@@ -39,7 +39,7 @@ function StudioReaderBlocked() {
           <div className="status-copy-col">
             <p className="status-kicker">/studio</p>
             <h1 id="studio-blocked-title" className="status-heading">后台只有作者能进</h1>
-            <p className="status-desc">你登录的是读者账号。文章、随记和相册都可以看。</p>
+            <p className="status-desc">当前登录的是续火花账号。</p>
             <div className="status-actions">
               <Link className="status-btn-solid" to="/posts">
                 <span>返回文章</span>
@@ -119,11 +119,11 @@ export function StudioAccess({ guest, children }) {
   return <StudioReaderBlocked />
 }
 
-export function ReaderAccess() {
+export function SparkAccess() {
   const { status, user } = useAuth()
-  const { pathname, search, hash } = useLocation()
+  const { search, hash } = useLocation()
   if (status === 'loading' || status === 'error') return <SessionStatus failed={status === 'error'} />
-  if (status === 'guest') return <Navigate to={accountPage('/login', pathname + search + hash)} replace />
+  if (status === 'guest') return <Navigate to={sparkAccountPath('login', SPARK_PATH + search + hash)} replace />
   return <Outlet key={user.id} />
 }
 
@@ -131,6 +131,12 @@ export function LoginAccess({ children }) {
   const { status } = useAuth()
   const { search } = useLocation()
   if (status === 'loading' || status === 'error') return <SessionStatus failed={status === 'error'} />
-  if (status === 'authenticated') return <Navigate to={readingDestination(search)} replace />
+  if (status === 'authenticated') return <Navigate to={sparkDestination(search)} replace />
   return children
+}
+
+export function LegacyAccountAccess({ page }) {
+  const { search, hash, state } = useLocation()
+  const reading = page === 'login' && legacyReadingDestination(search)
+  return <Navigate to={reading || { pathname: sparkAccountPath(page), search, hash }} state={state} replace />
 }

@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { confirmRegistration } from '../api/account.js'
 import { confirmPasswordReset } from '../api/client.js'
 import { AuthError, AuthLayout, AuthReceipt, AuthSubmit } from '../app/auth/AuthLayout.jsx'
-import { accountPage, readingDestination } from '../app/auth/reading-return.js'
+import { sparkAccountPath, sparkDestination } from '../app/auth/spark-account.js'
 import { useAuth } from '../app/auth/use-auth.js'
 import { restoreFocusFrom } from '../app/readingPosition.js'
 import { fieldError, useAccountAction } from '../data/useAccountAction.js'
@@ -28,9 +28,9 @@ export default function AccountLinkPage({ registration = false, token = '', disc
   const restartLink = useRef(null)
   const invalidLinkTrigger = useRef(null)
 
-  const next = readingDestination(search)
+  const next = sparkDestination(search)
   const validLink = /^[A-Za-z0-9_-]{43}$/.test(token) && error?.code !== 'INVALID_ACCOUNT_LINK'
-  const restart = accountPage(registration ? '/register' : '/forgot-password', next)
+  const restart = sparkAccountPath(registration ? 'register' : 'forgot-password', next)
   const restartLabel = registration ? '重新获取验证邮件' : '重新获取重置邮件'
   const charCount = [...passwordValue].length
   const lengthOk = charCount >= 8 && charCount <= 128
@@ -89,7 +89,7 @@ export default function AccountLinkPage({ registration = false, token = '', disc
         setCompleted({ identifier: account.username, notice })
         return
       }
-      void navigate(accountPage('/login', next), {
+      void navigate(sparkAccountPath('login', next), {
         replace: true,
         state: {
           identifier: account.username,
@@ -103,7 +103,7 @@ export default function AccountLinkPage({ registration = false, token = '', disc
     if (!completed) return
     void run(async () => {
       await logout()
-      void navigate(accountPage('/login', next), {
+      void navigate(sparkAccountPath('login', next), {
         replace: true,
         state: {
           identifier: completed.identifier,
@@ -132,7 +132,7 @@ export default function AccountLinkPage({ registration = false, token = '', disc
           </AuthReceipt>
           <AuthError error={error} />
           <div className="auth-actions">
-            <Link className="auth-text-link" to={next}>继续当前账号阅读</Link>
+            <Link className="auth-text-link" to={next}>用当前账号进入续火花</Link>
             <button type="button" className="auth-submit" onClick={switchAccount} disabled={busy}>
               <span>{busy ? '正在退出…' : '退出并登录该账号'}</span>
               <span className="auth-submit-arrow" aria-hidden="true">→</span>
@@ -193,7 +193,7 @@ export default function AccountLinkPage({ registration = false, token = '', disc
         <div className="auth-stack">
           <AuthError error={error || { message: '未找到有效链接，请从邮件中打开链接或重新申请。' }} />
           <div className="auth-actions">
-            <Link className="auth-text-link" to={accountPage('/login', next)}>返回登录</Link>
+            <Link className="auth-text-link" to={sparkAccountPath('login', next)}>返回登录</Link>
             <Link className="auth-submit" to={restart} ref={restartLink}>
               <span>{restartLabel}</span>
               <span className="auth-submit-arrow" aria-hidden="true">→</span>

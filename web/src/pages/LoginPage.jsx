@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AuthError, AuthLayout, AuthReceipt, AuthSubmit } from '../app/auth/AuthLayout.jsx'
-import { accountPage, readingDestination } from '../app/auth/reading-return.js'
+import { sparkAccountPath, sparkDestination } from '../app/auth/spark-account.js'
 import { useAuth } from '../app/auth/use-auth.js'
 import { fieldError, useAccountAction } from '../data/useAccountAction.js'
 import { loginArt } from '../ui/authArt/login.js'
@@ -11,7 +11,7 @@ import { PasswordField } from '../ui/PasswordField.jsx'
 export function LoginPage({ studio = false }) {
   const { login } = useAuth()
   const { search, state } = useLocation()
-  const next = readingDestination(search)
+  const next = sparkDestination(search)
   const presetIdentifier = typeof state?.identifier === 'string' ? state.identifier : ''
   const identifierField = useRef(null)
   const passwordField = useRef(null)
@@ -46,8 +46,8 @@ export function LoginPage({ studio = false }) {
 
   return (
     <AuthLayout
-      title={studio ? '写作后台' : '登录'}
-      subtitle={studio ? '只有作者能进。' : '登录后可以看文章和照片。'}
+      title={studio ? '写作后台' : '登录续火花'}
+      subtitle={studio ? '只有作者能进。' : '登录后管理你的好友和发送计划。'}
       art={loginArt}
     >
       {state?.notice && <AuthReceipt>{state.notice}</AuthReceipt>}
@@ -75,13 +75,13 @@ export function LoginPage({ studio = false }) {
         />
         <AuthError error={error} />
         <div className="auth-actions">
-          <Link className="auth-text-link" to={accountPage('/forgot-password', next)}>忘记密码</Link>
+          {!studio && <Link className="auth-text-link" to={sparkAccountPath('forgot-password', next)}>忘记密码</Link>}
           <AuthSubmit busy={busy} label="登录" pending="正在登录…" />
         </div>
       </form>
       {!studio && (
         <p className="auth-links">
-          第一次来？<Link className="auth-text-link" to={accountPage('/register', next)}>注册账号</Link>
+          第一次使用？<Link className="auth-text-link" to={sparkAccountPath('register', next)}>注册账号</Link>
         </p>
       )}
     </AuthLayout>

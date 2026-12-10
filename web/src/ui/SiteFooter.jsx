@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import { useAuth } from '../app/auth/use-auth.js'
 import { InkArrow } from './InkArrow.jsx'
 import { InkWaveCanvas } from './InkWaveCanvas.jsx'
 
@@ -11,7 +10,6 @@ function scrollBackToTop() {
 }
 
 export function SiteFooter({ extra, horizon = true }) {
-  const { status } = useAuth()
   return (
     <footer className="site-footer-wrap">
       {horizon && <InkWaveCanvas />}
@@ -27,19 +25,15 @@ export function SiteFooter({ extra, horizon = true }) {
         <nav className="site-footer-links" aria-label="页脚导航">
           {extra && <div className="site-footer-extra">{extra}</div>}
           <Link to="/">首页</Link>
-          {status === 'authenticated' && (
-            <>
-              <Link to="/posts">文章</Link>
-              <Link to="/notes">随记</Link>
-              <Link to="/album">相册</Link>
-              <Link to="/archive">归档</Link>
-              <Link to="/categories">分类</Link>
-              <Link to="/tags">标签</Link>
-              <Link to="/search">搜索</Link>
-              <Link to="/about">关于</Link>
-              <Link to="/tools/spark">续火花</Link>
-            </>
-          )}
+          <Link to="/posts">文章</Link>
+          <Link to="/notes">随记</Link>
+          <Link to="/album">相册</Link>
+          <Link to="/archive">归档</Link>
+          <Link to="/categories">分类</Link>
+          <Link to="/tags">标签</Link>
+          <Link to="/search">搜索</Link>
+          <Link to="/about">关于</Link>
+          <Link to="/tools/spark">续火花</Link>
         </nav>
 
         <div className="site-footer-end">

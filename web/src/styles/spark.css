@@ -2318,12 +2318,10 @@
   color: var(--sp-ink);
 }
 
-.sp-account-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
+.sp-account-meta { justify-content: space-between; }
+.sp-account-meta p { overflow-wrap: anywhere; }
 .sp-account-meta strong { font-weight: 400; color: var(--sp-ink); }
+.sp-account-meta .site-signout[data-confirming="true"] { color: var(--sp-danger); }
 
 /* 表单字段（对齐 /login 极简底线输入 + 轻盈信笺文本域） */
 .sp-field {

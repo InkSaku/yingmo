@@ -11,7 +11,6 @@ from flask import (
 )
 from PIL import Image, ImageOps
 
-from app.common.auth import reader_required
 from app.config import BASE_DIR
 from app.extensions import db, limiter
 from app.media_memory import public_album_images, public_post_images, read_image_display
@@ -28,6 +27,11 @@ HOME_PHOTO_ALT = "从窗里看出去是海，深色窗帘垂在上方"
 SHARE_IMAGE_SIZE = {"wide": (1200, 675), "square": (600, 600)}
 PAPER_COLOR = "#fbf9f7"
 TITLE_TAG = re.compile(r"<title\b[^>]*>.*?</title>", re.IGNORECASE | re.DOTALL)
+SPARK_ACCOUNT_TITLES = {
+    "login": "登录", "register": "注册", "verify-email": "完成注册",
+    "forgot-password": "找回密码", "reset-password": "设置新密码",
+}
+SPARK_ACCOUNT_PAGE = '<any(login,register,"verify-email","forgot-password","reset-password"):page>'
 
 
 def _site_url(path):
@@ -168,13 +172,11 @@ def studio_page(entry=None):
     return _document("写作后台 · 映墨")
 
 
-@bp.get("/login", defaults={"title": "登录"}, strict_slashes=False)
-@bp.get("/register", defaults={"title": "注册"}, strict_slashes=False)
-@bp.get("/verify-email", defaults={"title": "完成注册"}, strict_slashes=False)
-@bp.get("/forgot-password", defaults={"title": "找回密码"}, strict_slashes=False)
-@bp.get("/reset-password", defaults={"title": "设置新密码"}, strict_slashes=False)
-def account_page(title):
-    return _document(f"{title} · 映墨")
+@bp.get(f"/tools/spark/{SPARK_ACCOUNT_PAGE}", strict_slashes=False)
+@bp.get(f"/{SPARK_ACCOUNT_PAGE}", strict_slashes=False, endpoint="legacy_account_page")
+def spark_account_page(page):
+    # 旧邮件的令牌在 URL 片段中，交给前端连同片段跳转。
+    return _document(f"{SPARK_ACCOUNT_TITLES[page]} · 续火花 · 映墨")
 
 
 def _share_jpeg(source, variant):
@@ -203,7 +205,6 @@ def home_image(variant):
 
 
 @bp.get("/api/v1/share/covers/<public_id>/<any(wide,square):variant>.jpg")
-@reader_required
 def cover_image(public_id, variant):
     cover = db.session.scalar(public_post_images().where(
         Media.public_id == public_id, Media.id == Post.cover_media_id,
@@ -212,7 +213,6 @@ def cover_image(public_id, variant):
 
 
 @bp.get("/api/v1/share/album/<public_id>/<any(wide,square):variant>.jpg")
-@reader_required
 def album_image(public_id, variant):
     photo = db.session.scalar(public_album_images().where(Media.public_id == public_id))
     return _share_media_jpeg(photo, variant)

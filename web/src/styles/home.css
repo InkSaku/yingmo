@@ -446,197 +446,6 @@
   border-block-end-color: rgb(245 241 232 / 12%);
 }
 
-/* 访客目次：左侧标题与图版，右侧四个入口（D-109）。 */
-.home-index { padding-block: clamp(96px, 13vw, 176px) clamp(40px, 6vw, 72px); }
-
-.home-index-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: clamp(36px, 6vw, 112px);
-  align-items: start;
-}
-
-.home-index-side {
-  position: sticky;
-  inset-block-start: calc(var(--mono-cinema-header-height) + 40px);
-  display: grid;
-  gap: clamp(28px, 3vw, 40px);
-}
-
-.home-index-title {
-  font-size: clamp(3.4rem, 6vw, 5.6rem);
-  font-weight: 200;
-  line-height: 1;
-  letter-spacing: .08em;
-}
-
-.home-index-plate {
-  position: relative;
-  aspect-ratio: 4 / 5;
-  max-inline-size: 420px;
-  overflow: hidden;
-  background: var(--mono-darkroom);
-}
-
-.home-index-plate::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top, rgb(10 9 7 / 58%), transparent 32%);
-  pointer-events: none;
-}
-
-.home-index-plate img {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  opacity: 0;
-  transform: scale(1.035);
-  filter: blur(5px);
-  transition: opacity .58s var(--mono-ease-lens), filter .62s var(--mono-ease-lens), transform .95s var(--mono-ease-lens);
-}
-
-.home-index-plate img.is-active { opacity: 1; transform: none; filter: none; }
-
-.home-index-plate figcaption {
-  position: absolute;
-  inset: auto 14px 12px;
-  z-index: 1;
-  color: var(--mono-on-photo);
-  font-size: .78rem;
-  letter-spacing: .08em;
-}
-
-.home-index-list {
-  display: grid;
-  margin: 0;
-  padding: clamp(6px, 1.2vw, 18px) 0 0;
-  list-style: none;
-}
-
-.home-index-list a {
-  display: grid;
-  grid-template-columns: 3.4rem minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: 18px;
-  padding-block: clamp(22px, 2.6vw, 34px);
-  text-decoration: none;
-  transition: opacity .3s var(--mono-ease-paper), transform .3s var(--mono-ease-paper);
-}
-
-.home-index-no {
-  color: var(--mono-faint);
-  font: 400 1.5rem/1 var(--ps-font-serif);
-}
-
-.home-index-slash { color: var(--mono-slash); }
-
-.home-index-name {
-  display: block;
-  font-size: clamp(1.9rem, 2.8vw, 2.6rem);
-  font-weight: 300;
-  line-height: 1.15;
-  letter-spacing: .06em;
-}
-
-.home-index-meta {
-  display: block;
-  min-block-size: 1.6em;
-  margin-block-start: 10px;
-  color: var(--mono-muted);
-  font-size: .86rem;
-  line-height: 1.6;
-  letter-spacing: .04em;
-}
-
-.home-index-count {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  color: var(--mono-muted);
-  font-size: .86rem;
-  white-space: nowrap;
-}
-
-.home-index-count b {
-  color: var(--mono-ink);
-  font: 400 clamp(2.6rem, 3.6vw, 3.4rem)/1 var(--ps-font-serif);
-  font-variant-numeric: lining-nums;
-}
-
-.home-index-foot {
-  margin-block-start: 18px;
-  padding-inline-start: calc(3.4rem + 18px);
-  color: var(--mono-faint);
-  font-size: .84rem;
-  letter-spacing: .04em;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .home-index-list:hover a:not(:hover, :focus-visible) { opacity: .34; }
-  .home-index-list a:hover { transform: translateX(4px); }
-}
-
-/* 版权页：取代原来只有一句「登录后可以看全文」的一屏（D-109）。 */
-.home-imprint { padding-block: clamp(104px, 14vw, 200px) clamp(64px, 8vw, 112px); }
-
-.home-imprint-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: clamp(36px, 6vw, 112px);
-  align-items: start;
-}
-
-.home-imprint-name {
-  display: grid;
-  gap: 14px;
-  font-size: clamp(3rem, 5vw, 4.6rem);
-  font-weight: 200;
-  line-height: 1;
-  letter-spacing: .1em;
-}
-
-.home-imprint-name i {
-  color: var(--mono-muted);
-  font: italic 400 clamp(1.4rem, 2vw, 1.9rem)/1.1 var(--ps-font-serif);
-  letter-spacing: 0;
-}
-
-.home-imprint-list {
-  display: grid;
-  gap: 16px;
-  margin: 0;
-  padding-block-start: 8px;
-}
-
-.home-imprint-list > div {
-  display: grid;
-  grid-template-columns: 4.5em minmax(0, 1fr);
-  gap: 18px;
-  align-items: baseline;
-}
-
-.home-imprint-list dt {
-  color: var(--mono-faint);
-  font-size: .8rem;
-  letter-spacing: .12em;
-}
-
-.home-imprint-list dd {
-  margin: 0;
-  color: var(--mono-body);
-  font-size: .98rem;
-  line-height: 1.75;
-  text-wrap: pretty;
-}
-
-.home-imprint .home-imprint-actions {
-  margin-block-start: clamp(32px, 3.6vw, 44px);
-  padding-inline-start: calc(4.5em + 18px);
-}
-
 .home-colophon {
   display: flex;
   align-items: center;
@@ -682,13 +491,6 @@
   box-shadow: 0 -5px currentColor, 0 5px currentColor, -5px 0 currentColor, 5px 0 currentColor;
 }
 
-@media (max-width: 980px) {
-  .home-index-grid,
-  .home-imprint-grid { grid-template-columns: minmax(0, 1fr); }
-  .home-index-side { position: static; }
-  .home-index-plate { aspect-ratio: 3 / 2; max-inline-size: none; }
-}
-
 @media (max-width: 720px) {
   .home-page { --home-footer-height: 76px; }
 
@@ -714,18 +516,16 @@
 
   .home-cover-actions { margin-block-start: 19px; }
 
+  /* 照片取到后才出现编号，预留这一行，避免顶起标题和按钮（D-119）。 */
   .home-cover-meta {
     display: flex;
-    flex-direction: row-reverse;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    min-block-size: 44px;
   }
 
-  .home-page:not([data-reader]) .home-cover-meta { justify-content: flex-start; }
-  /* 读者的封面编号在照片取到后才出现：先按到达后的样子留好这一行，标题和按钮不再被顶上去（D-119）。 */
-  .home-page[data-reader] .home-cover-meta { flex-direction: row; min-block-size: 44px; }
-  .home-page[data-reader] .home-cover-caption { order: -1; }
+  .home-cover-caption { order: -1; }
   .home-plate-controls { gap: 0; }
   .home-plate-tick { min-block-size: 44px; padding-inline-end: 3px; }
   .home-plate-tick[aria-pressed="true"]::before { inline-size: 17px; }
@@ -758,21 +558,14 @@
   .home-photos-foot > :not(.home-photos-more) { justify-self: start; }
   .home-photos-more { justify-content: space-between; margin-block-start: 14px; }
   .home-photos-sheet .home-photos-print { block-size: 52px; }
-  .home-index-list a { grid-template-columns: 2.6rem minmax(0, 1fr) auto; column-gap: 12px; }
-  .home-index-foot { padding-inline-start: calc(2.6rem + 12px); }
-  .home-imprint-list > div { grid-template-columns: 3.6em minmax(0, 1fr); gap: 12px; }
-  .home-imprint .home-imprint-actions { margin-block-start: 32px; padding-inline-start: 0; }
   .home-colophon { gap: 12px; padding-block: 12px; }
   .home-colophon-links { gap: 15px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .home-cover-photo,
-  .home-print-image .public-image__img,
-  .home-index-plate img,
-  .home-index-list a { transition: none; }
-  .home-cover-photo,
-  .home-index-plate img { transform: none; filter: none; }
+  .home-print-image .public-image__img { transition: none; }
+  .home-cover-photo { transform: none; filter: none; }
 }
 
 /* ---------- 内容在路上（D-117）：骨架基础样式见 components.css ---------- */

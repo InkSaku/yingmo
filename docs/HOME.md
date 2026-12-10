@@ -4,7 +4,7 @@
 
 首屏在实拍封面上排站名「映墨」与阅读入口。封面用 `web/src/assets/home/window-sea.webp`，首页分享图同源。个人宣言放在关于页（D-087）。
 
-滚过封面，书眉切到浅纸或夜纸。访客在内页看到登录和邮箱注册，登录读者看到「最近写的」与「照片」。实现见 `web/src/pages/WelcomePage.jsx`、`web/src/ui/HomeCover.jsx`、`web/src/data/useHomeShowcase.js` 和 `web/src/styles/home.css`。验收截图见 [D-076](../qa-output/d076-home/)。
+滚过封面，书眉切到浅纸或夜纸。内页直接展示「最近写的」与「照片」（D-139）。实现见 `web/src/pages/WelcomePage.jsx`、`web/src/ui/HomeCover.jsx`、`web/src/data/useHomeShowcase.js` 和 `web/src/styles/home.css`。验收截图见 [D-139](../qa-output/d139-public-reading/after/)。
 
 ## 早期首页与版画资产
 

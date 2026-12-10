@@ -2,7 +2,6 @@ from flask import Blueprint, request
 from sqlalchemy import func, or_
 
 from app.access import semantic_time_expression
-from app.common.auth import reader_required
 from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db
@@ -28,7 +27,6 @@ def _post_search(query):
 
 
 @bp.get("")
-@reader_required
 def search():
     q = _query_text()
     args = parse_pagination(default_size=20, max_size=50)
@@ -70,7 +68,6 @@ def search():
 
 
 @bp.get("/suggestions")
-@reader_required
 def suggestions():
     q = _query_text()
     if q is None:

@@ -9,10 +9,10 @@ export function searchPosts({ q, page = 1, pageSize = SEARCH_PAGE_SIZE, signal }
     page: String(page),
     page_size: String(pageSize),
   })
-  return api.get(`/search?${query}`, { signal })
+  return api.get(`/search?${query}`, { signal, auth: false })
 }
 
 export function getSearchSuggestions(q, signal) {
   const query = new URLSearchParams({ q })
-  return api.get(`/search/suggestions?${query}`, { signal })
+  return api.get(`/search/suggestions?${query}`, { signal, auth: false })
 }

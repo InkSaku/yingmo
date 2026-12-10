@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { SignOutButton } from '../app/Shell.jsx'
 import {
   BROKEN_SESSION_STATUSES,
   configAffectsValidation,
@@ -352,6 +353,7 @@ export function SparkAccountDrawer({
 }) {
   const fileRef = useRef(null)
   const [uploadError, setUploadError] = useState('')
+  const [signOutError, setSignOutError] = useState('')
   const bound = Boolean(data?.bound)
   const broken = BROKEN_SESSION_STATUSES.has(data?.session_status)
   const statusLabel = SESSION_STATUS_LABELS[data?.session_status] || '未连接'
@@ -374,8 +376,11 @@ export function SparkAccountDrawer({
   return (
     <Sheet
       open={open}
-      onClose={onClose}
-      title="抖音账号"
+      onClose={() => {
+        setSignOutError('')
+        onClose()
+      }}
+      title="账号设置"
       closeIcon={<SparkIcon name="close" small />}
       className="spark-dialog spark-drawer"
     >
@@ -394,14 +399,9 @@ export function SparkAccountDrawer({
             )}
           </div>
 
-          <div className="sp-account-meta">
-            <p className="sp-subtle">
-              当前映墨账号：<strong>{user?.nickname || user?.username}</strong>（@{user?.username}）
-            </p>
-            <p className="sp-subtle">
-              后台服务：{data.worker?.online ? '在线' : '暂未连接'} · 绑定、好友、计划与回执按映墨账号独立隔离。
-            </p>
-          </div>
+          <p className="sp-subtle">
+            后台服务：{data.worker?.online ? '在线' : '暂未连接'} · 绑定、好友、计划与回执按映墨账号独立隔离。
+          </p>
 
           <details className="sp-help">
             <summary>
@@ -464,6 +464,17 @@ export function SparkAccountDrawer({
               <span className="sp-arrow" aria-hidden="true">→</span>
             </button>
           </div>
+        </div>
+      )}
+      {open && (
+        <div className="sp-dialog-body">
+          <div className="sp-inline-row sp-account-meta">
+            <p className="sp-subtle">
+              映墨账号：<strong>{user?.nickname || user?.username}</strong>（@{user?.username}）
+            </p>
+            <SignOutButton className="sp-link" label="退出登录" onError={setSignOutError} />
+          </div>
+          {signOutError && <p className="sp-inline-error" role="alert">{signOutError}</p>}
         </div>
       )}
     </Sheet>
