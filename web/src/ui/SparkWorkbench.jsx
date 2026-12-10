@@ -467,7 +467,7 @@ export function SparkFriendsPanel({
                     type="checkbox"
                     checked={checked}
                     disabled={Boolean(busy)}
-                    onChange={() => onToggleContact(contact.id)}
+                    onChange={(event) => onToggleContact(contact.id, event.target.checked)}
                   />
                   <span className="sp-idx" aria-hidden="true">
                     {String(idx + 1).padStart(2, '0')}
