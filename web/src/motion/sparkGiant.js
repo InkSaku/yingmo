@@ -31,7 +31,6 @@ const LINES = {
   poke: ['干嘛。', '你是扎啤吧？', '别戳，在等点呢。', '再戳我告老师了。'],
   keptPoke: ['都续上了，满意了？', '扎啤吧，还点呢。', '手挺闲啊，扎啤。', '再点告尼克主任了。'],
   error: ['这下可惨了……', '网断了，尼克主任拔的？', '先重连吧扎啤。'],
-  pausePoke: ['扫后院呢，别催。'],
   rub: ['嗯？别摸光头。', '行吧，算你懂事。'],
   poke8: '不跟你们玩了，告老师去！',
   keptPoke5: '真是个扎啤！',
@@ -40,6 +39,7 @@ const LINES = {
   pickup: '捡回来了，这下不惨了。',
   pause: '先歇会儿，我爸喊吃饭。',
   nightWake: '……都续上了，灭建国也得睡。',
+  pausePoke: '扫后院呢，别催。',
   kept: '全续上了，最扎啤的一集！',
   check: '检查通过！这下不惨了。',
   sync: '名单理好了，都是扎啤。',
@@ -50,11 +50,15 @@ const RANDOM = {
   busy: ['别闹，整上加攻速的了。', '嘘，正续着呢。'],
   wake: ['坏了，被发现了！', '我没睡！在写作业！'],
 }
+// 连戳一到四下按次数往下说，第五下砸桌、第八下气跑，各个心情都一样。
+// 深夜就是今天都续上了、他趴着睡：第一下说梦话，接着戳照已续上的台词往下数。
+// 暂停时只有一句专属台词，后面借平时的，第四下照样预告要告状。
 const POKE_LINES = {
   armed: LINES.poke,
   kept: LINES.keptPoke,
+  night: [LINES.nightWake, ...LINES.keptPoke.slice(1)],
   error: LINES.error,
-  paused: LINES.pausePoke,
+  paused: [LINES.pausePoke, LINES.poke[1], LINES.keptPoke[2], LINES.poke[3]],
 }
 const CHEER_SCENES = new Set(['check', 'sync', 'auto'])
 
@@ -457,17 +461,13 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
       return
     }
     if (S.cheering) return
-    if (S.mood === 'night') {
-      say(LINES.nightWake, 3000)
-      return
-    }
     if (S.mood === 'working') {
       say(pickOne(RANDOM.busy))
       return
     }
     S.pokes = now - S.lastPoke > 3500 ? 1 : S.pokes + 1
     S.lastPoke = now
-    const kept = S.mood === 'kept'
+    const kept = S.mood === 'kept' || S.mood === 'night'
     if (S.pokes === 5) {
       tantrum(kept)
       return
