@@ -183,22 +183,29 @@ function EyeLayer({ name, uid }) {
   )
 }
 
-// 续火花扉页右侧的小怪物（D-134）。心情由页面按真实状态给出，其余小动作由 motion/sparkMascot.js 负责。
-// ref 暴露 cue(kind, el) 与 deliver(ids)：按钮悬停时紧张或期待，好友送达时星星飞进名单。
-export function SparkMascot({ mood, onLand, ref }) {
+// 续火花扉页右侧的奶蛙（D-134），和灭建国轮班（D-140，见 SparkCast.jsx）。
+// 心情由页面按真实状态给出，其余小动作由 motion/sparkMascot.js 负责。
+// ref 暴露 cue(kind, el)、cheer(scene) 与 deliver(ids)：按钮悬停时紧张或期待，
+// 用户做成一件事时站起来比拇指，好友送达时星星飞进名单。连戳八下气跑时调用 onLeave 换班。
+export function SparkMascot({ mood, onLand, onLeave, enter = false, ref }) {
   const rootRef = useRef(null)
   const engineRef = useRef(null)
   const moodRef = useRef(mood)
   const onLandRef = useRef(onLand)
+  const onLeaveRef = useRef(onLeave)
+  const enterRef = useRef(enter)
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
 
   useEffect(() => {
     onLandRef.current = onLand
-  }, [onLand])
+    onLeaveRef.current = onLeave
+  }, [onLand, onLeave])
 
   useLayoutEffect(() => {
     const engine = createSparkMascot(rootRef.current, {
       onLand: (id) => onLandRef.current?.(id),
+      onLeave: onLeaveRef.current ? () => onLeaveRef.current?.() : undefined,
+      enter: enterRef.current,
     })
     engineRef.current = engine
     engine.setMood(moodRef.current, { first: true })
@@ -215,7 +222,7 @@ export function SparkMascot({ mood, onLand, ref }) {
 
   useImperativeHandle(ref, () => ({
     cue: (kind, el, options) => engineRef.current?.cue(kind, el, options),
-    cheer: (text) => engineRef.current?.cheer(text),
+    cheer: (scene) => engineRef.current?.cheer(scene),
     deliver: (ids) => {
       if (engineRef.current) return engineRef.current.deliver(ids)
       ids.forEach((id) => onLandRef.current?.(id))
@@ -227,7 +234,7 @@ export function SparkMascot({ mood, onLand, ref }) {
     <div className="sp-stage" ref={rootRef}>
       <img className="sp-m-head-star" data-m="head-star" src={starUrl} alt="" draggable="false" />
       <img className="sp-m-lap-star" data-m="lap-star" src={starUrl} alt="" draggable="false" />
-      <button type="button" className="sp-mascot" data-m="mascot" aria-label="戳一下小怪物">
+      <button type="button" className="sp-mascot" data-m="mascot" aria-label="戳一下奶蛙">
         <span className="sp-m-slide" data-m="slide">
           <span className="sp-m-shadow" data-m="shadow" aria-hidden="true" />
           <span className="sp-m-turn" data-m="turn">

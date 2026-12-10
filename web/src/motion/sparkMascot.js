@@ -1,4 +1,4 @@
-// 续火花小怪物的动画引擎（D-134）。
+// 续火花奶蛙（黄色小怪物）的动画引擎（D-134）。另一位值班角色灭建国见 sparkGiant.js（D-140）。
 // 界面由 ui/SparkMascot.jsx 渲染；这里只按 data-m / data-eye 找节点，驱动眼睛、眼皮、身体和星星。
 // 坐标单位：眼睛用素材像素（各姿势的 viewBox），身体位移用画框单位（画框宽 520，按实际宽度缩放）。
 
@@ -130,6 +130,13 @@ const MOOD_BASE = {
   error: { idle: 'tilted', lid: 0.34, lower: 0, pupil: 1, gaze: 'laptop' },
 }
 
+// 用户亲手做成一件事时的那句话：模拟检查通过、好友同步完成、打开每日自动发送。
+const CHEER_LINES = {
+  check: '检查通过！',
+  sync: '名单理好了。',
+  auto: '交给我。',
+}
+
 const POKE_LINES = {
   armed: ['', '嗯？', '干嘛。', '痒……'],
   paused: ['', '嗯……', '在歇着呢。', '痒……'],
@@ -160,7 +167,7 @@ function isDarkTheme() {
   return Boolean(darkQuery?.matches)
 }
 
-function inView(el, whole = false) {
+export function inView(el, whole = false) {
   if (!el?.isConnected) return false
   const r = el.getBoundingClientRect()
   if (r.width <= 0) return false
@@ -168,7 +175,7 @@ function inView(el, whole = false) {
   return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
 }
 
-export function createSparkMascot(root, { onLand } = {}) {
+export function createSparkMascot(root, { onLand, onLeave, enter = false } = {}) {
   const pick = (name) => root.querySelector(`[data-m="${name}"]`)
   const n = {
     mascot: pick('mascot'),
@@ -260,6 +267,7 @@ export function createSparkMascot(root, { onLand } = {}) {
   let chain = Promise.resolve()
   const queue = []
   let draining = null
+  let inFlight = null
   const timers = new Set()
   const flights = new Set()
 
@@ -573,6 +581,12 @@ export function createSparkMascot(root, { onLand } = {}) {
       { transform: 'translateX(-6%)', offset: 0.2 },
       { transform: 'translateX(130%)', opacity: 0 },
     ], { duration: 760, easing: 'ease-in', fill: 'forwards' })
+    // 轮班时换另一位顶上；没人顶班就过一会儿自己回来。
+    if (onLeave) {
+      if (reduced()) await new Promise((resolve) => later(resolve, 1300))
+      if (!destroyed) onLeave()
+      return
+    }
     await sleep(2400)
     await turnTo(false)
     S.sulk = false
@@ -827,6 +841,7 @@ export function createSparkMascot(root, { onLand } = {}) {
   async function drain() {
     while (queue.length && !destroyed) {
       const id = queue.shift()
+      inFlight = id
       // 名单里的星槽看得见就飞进去；名单在屏幕外（多半是手机）就飞向扉页上的送达计数。
       const slot = document.querySelector(`[data-spark-slot="${CSS.escape(String(id))}"]`)
       const tally = root.ownerDocument.querySelector('[data-spark-tally]')
@@ -839,12 +854,13 @@ export function createSparkMascot(root, { onLand } = {}) {
         S.flying -= 1
       }
       if (destroyed) return
+      inFlight = null
       onLand?.(id)
       if (canFly) await sleep(220)
     }
   }
   function deliver(ids) {
-    for (const id of ids) if (!queue.includes(id)) queue.push(id)
+    for (const id of ids) if (!queue.includes(id) && id !== inFlight) queue.push(id)
     if (!draining) {
       draining = drain().finally(() => { draining = null })
     }
@@ -1106,6 +1122,15 @@ export function createSparkMascot(root, { onLand } = {}) {
   root.dataset.mirrored = 'false'
   scheduleBlink()
   startLoop()
+  // 换班上来：从右边滑进画框坐好。
+  if (enter) {
+    root.dataset.entering = 'true'
+    anim(n.slide, [
+      { transform: 'translateX(60%)', opacity: 0 },
+      { transform: 'translateX(18%)', opacity: 1, offset: 0.45 },
+      { transform: 'translateX(0)', opacity: 1 },
+    ], { duration: 760, easing: 'cubic-bezier(.22,1,.36,1)' }).then(() => { delete root.dataset.entering })
+  }
 
   return {
     setMood(mood, { first = false } = {}) {
@@ -1114,7 +1139,9 @@ export function createSparkMascot(root, { onLand } = {}) {
     },
     cue,
     deliver,
-    cheer(text) {
+    cheer(scene) {
+      const text = CHEER_LINES[scene]
+      if (!text) return chain
       chain = chain.then(() => doCheer(text)).catch(() => {})
       return chain
     },
@@ -1126,7 +1153,10 @@ export function createSparkMascot(root, { onLand } = {}) {
       timers.clear()
       for (const star of flights) star.remove()
       flights.clear()
+      // 换班时还没飞完的星星直接落地，名单和计数不会卡住。
+      const pending = inFlight === null ? [...queue] : [inFlight, ...queue]
       queue.length = 0
+      inFlight = null
       io?.disconnect()
       themeObserver.disconnect()
       darkQuery?.removeEventListener?.('change', onThemeChange)
@@ -1144,6 +1174,7 @@ export function createSparkMascot(root, { onLand } = {}) {
       delete n.zzz.dataset.on
       delete n.sweat.dataset.on
       delete n.note.dataset.on
+      pending.forEach((id) => onLand?.(id))
     },
   }
 }
