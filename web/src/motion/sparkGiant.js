@@ -17,6 +17,7 @@ export const GIANT_POSES = {
 }
 
 // 刷手机（待发）、写作业（发送中）、竖拇指（都续上了）、趴桌睡（深夜、暂停）、砸桌（出错）。
+export const giantPoseFor = (mood) => MOOD_POSE[mood] || 'phone'
 const MOOD_POSE = {
   armed: 'phone',
   working: 'write',
@@ -64,6 +65,10 @@ const CHEER_SCENES = new Set(['check', 'sync', 'auto'])
 
 const HEAVY = 'cubic-bezier(.5, 0, .2, 1)'
 const SETTLE = 'cubic-bezier(.22, 1, .36, 1)'
+// 被戳时沉下去的位置：块头大，只沉一点。
+const SUNK = 'translateY(.6%) scale(1.004, .992)'
+// 角色不在屏幕上时错过的竖拇指，回来后多久之内还补演。
+const CHEER_REPLAY_MS = 30000
 
 const reduceQuery = typeof window !== 'undefined' && window.matchMedia
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -71,7 +76,7 @@ const reduceQuery = typeof window !== 'undefined' && window.matchMedia
 const reduced = () => Boolean(reduceQuery?.matches)
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)]
 
-export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) {
+export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = false } = {}) {
   const pick = (name) => root.querySelector(`[data-g="${name}"]`)
   const n = {
     box: pick('box'),
@@ -95,9 +100,13 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
     lastPoke: 0,
     lastActive: performance.now(),
     wokeAt: -Infinity,
+    pressAt: -Infinity,
     wakeGuard: 0,
+    tantrumLine: '',
+    missedCheer: null,
     rub: { x: 0, dir: 0, turns: 0, at: 0, praised: -Infinity },
     visible: true,
+    seen: true,
   }
 
   let destroyed = false
@@ -144,8 +153,25 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
     n.note.style.insetBlockEnd = `${98 - y}%`
     n.note.style.maxInlineSize = `${x - 3}%`
   }
+  // 稍后才说的话（换心情、移开「立即发送」）排在这里；先说了别的就作废。
+  let lineTimer = 0
+  function sayLater(text, ms) {
+    cancelLater(lineTimer)
+    lineTimer = later(() => {
+      lineTimer = 0
+      if (!S.away) say(text)
+    }, ms)
+  }
+  function hideNote() {
+    cancelLater(lineTimer)
+    lineTimer = 0
+    cancelLater(noteTimer)
+    delete n.note.dataset.on
+  }
   function say(text, ms) {
     if (!text || !n.note) return
+    cancelLater(lineTimer)
+    lineTimer = 0
     const parts = text.match(/[^，！？]+[，！？]?/g) || [text]
     n.note.replaceChildren(...parts.map((part) => {
       const span = document.createElement('span')
@@ -177,13 +203,35 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
     setZzz(moodAsleep())
   }
 
-  // 块头大，被戳只往下沉一下。
+  // 块头大，被戳只往下沉一下。按下就沉，松手回弹；连戳时从当前位置接着动，不回原位重来。
+  const joltNow = () => {
+    const value = getComputedStyle(n.jolt).transform
+    return !value || value === 'none' ? 'none' : value
+  }
+  let pressing = null
+  function pressDown(event) {
+    if (!event.isPrimary || event.button > 0) return
+    S.pressAt = performance.now()
+    if (S.away || reduced()) return
+    const from = joltNow()
+    dropScripted(n.jolt)
+    pressing = n.jolt.animate([{ transform: from }, { transform: SUNK }], { duration: 70, easing: 'ease-out', fill: 'forwards' })
+  }
+  function pressUp() {
+    if (!pressing) return
+    const from = joltNow()
+    pressing.cancel()
+    pressing = null
+    anim(n.jolt, [{ transform: from }, { transform: 'none' }], { duration: 300, easing: SETTLE })
+  }
   function thud() {
+    const from = joltNow()
+    dropScripted(n.jolt)
     anim(n.jolt, [
+      { transform: from, easing: 'ease-out' },
+      { transform: SUNK, offset: 0.2, easing: SETTLE },
       { transform: 'none' },
-      { transform: 'translateY(.6%) scale(1.004, .992)', offset: 0.3 },
-      { transform: 'none' },
-    ], { duration: 500, easing: HEAVY })
+    ], { duration: 380 })
   }
   // 换上竖拇指时落定一下。
   function settle() {
@@ -244,6 +292,8 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
     cancelLater(wakeTimer)
     holdTimer = 0
     wakeTimer = 0
+    S.cheering = false
+    hideNote()
     S.dozing = false
     S.wakeGuard = 0
     S.cue = null
@@ -275,7 +325,7 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
       : mood === 'paused' ? LINES.pause
         : mood === 'kept' ? LINES.kept
           : ''
-    if (line) later(() => { if (S.mood === mood && !S.away) say(line) }, 360)
+    if (line) sayLater(line, 360)
     if (mood === 'error') {
       await sleep(380)
       if (S.mood === 'error') slam()
@@ -341,10 +391,17 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
   }
 
   // ───────── 竖拇指：用户亲手做成一件事的时候 ─────────
-  async function doCheer(line) {
-    if (destroyed || S.away || S.flying || !S.visible || document.hidden) return
+  // 两秒多后自己回位；期间换了心情（比如刚开启又暂停）就立刻按新心情来。
+  // 他不在屏幕上时（页面滚去看执行记录了）先记着，回到屏幕上再补演。
+  function doCheer(line) {
+    if (destroyed || S.away || S.flying) return
     const mood = S.mood
     if (!mood || mood === 'working' || mood === 'error') return
+    if (!S.seen || document.hidden) {
+      S.missedCheer = { line, mood, at: performance.now() }
+      return
+    }
+    S.missedCheer = null
     if (reduced()) {
       say(line, 2600)
       return
@@ -355,11 +412,22 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
     setPose('thumb')
     settle()
     say(line, 2800)
-    await wait(2900)
-    S.cheering = false
-    if (destroyed || S.away || S.mood !== mood) return
-    restPose()
-    S.lastActive = performance.now()
+    holdTimer = later(() => {
+      holdTimer = 0
+      S.cheering = false
+      if (S.away) return
+      restPose()
+      S.lastActive = performance.now()
+    }, 2900)
+  }
+  function replayCheer() {
+    const missed = S.missedCheer
+    if (!missed) return
+    S.missedCheer = null
+    if (missed.mood !== S.mood || performance.now() - missed.at > CHEER_REPLAY_MS) return
+    later(() => {
+      if (S.mood === missed.mood && S.seen && !document.hidden) doCheer(missed.line)
+    }, 450)
   }
 
   // 摸一摸：鼠标在他身上来回蹭，三下开口，蹭够了竖个拇指。
@@ -407,20 +475,32 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
     }
     if (prev !== 'nervous' || S.pose !== 'presbyopia') return
     restPose()
-    if (!quiet) later(() => { if (!S.away) say(LINES.phew) }, 150)
+    if (!quiet) sayLater(LINES.phew, 150)
   }
 
   // ───────── 戳他 ─────────
-  function tantrum(kept) {
+  function holdSlam() {
     cancelLater(holdTimer)
-    setZzz(false)
-    setPose('slam')
-    slam()
-    say(kept ? LINES.keptPoke5 : pickOne(RANDOM.poke5), 2600)
     holdTimer = later(() => {
       holdTimer = 0
       if (!S.away && !S.cheering) restPose()
     }, 2700)
+  }
+  function tantrum(kept) {
+    setZzz(false)
+    setPose('slam')
+    slam()
+    S.tantrumLine = kept ? LINES.keptPoke5 : pickOne(RANDOM.poke5)
+    say(S.tantrumLine, 2600)
+    holdSlam()
+    onRestless?.()
+  }
+  // 砸完桌接着戳：还在气头上，同一句话再撂一遍，姿势不回去。
+  function fume() {
+    setZzz(false)
+    setPose('slam')
+    say(S.tantrumLine || pickOne(RANDOM.poke5), 2600)
+    holdSlam()
   }
 
   async function leave(kept) {
@@ -455,7 +535,8 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
     if (S.away) return
     // 按下鼠标时已经把他吵醒了，这一下不再算戳。
     if (now - S.wokeAt < 500) return
-    thud()
+    // 鼠标和触屏在按下时已经沉过了；键盘戳才在这里沉一下。
+    if (now - S.pressAt > 800) thud()
     if (S.dozing) {
       wake()
       return
@@ -474,6 +555,10 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
     }
     if (S.pokes >= 8) {
       leave(kept)
+      return
+    }
+    if (S.pokes > 5) {
+      fume()
       return
     }
     const lines = POKE_LINES[S.mood] || POKE_LINES.armed
@@ -512,8 +597,13 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
   const onScroll = () => onActivity(null)
 
   // ───────── 生命周期 ─────────
+  // visible：舞台在屏幕附近，闲着的小动作和飞星照常；seen：真的露出了一截，庆祝才演给人看。
   const io = 'IntersectionObserver' in window
-    ? new IntersectionObserver(([entry]) => { S.visible = entry.isIntersecting }, { rootMargin: '80px' })
+    ? new IntersectionObserver(([entry]) => {
+      S.visible = entry.isIntersecting
+      S.seen = entry.isIntersecting && entry.intersectionRatio >= 0.3
+      if (S.seen) replayCheer()
+    }, { threshold: [0, 0.3] })
     : null
   io?.observe(root)
   let hiddenAt = 0
@@ -524,6 +614,7 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
     }
     const gone = hiddenAt ? performance.now() - hiddenAt : 0
     hiddenAt = 0
+    if (S.seen) replayCheer()
     const sleepy = S.mood === 'armed' || S.mood === 'kept'
     if (gone > 5000 && sleepy && S.visible && !S.dozing && !S.away && !S.cue && !S.flying && !S.cheering && !holdTimer && !reduced()) {
       doze({ guard: 1600 })
@@ -544,6 +635,10 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
   window.addEventListener('scroll', onScroll, { passive: true })
   document.addEventListener('visibilitychange', onVisibility)
   n.box.addEventListener('click', onPoke)
+  n.box.addEventListener('pointerdown', pressDown)
+  n.box.addEventListener('pointerup', pressUp)
+  n.box.addEventListener('pointercancel', pressUp)
+  n.box.addEventListener('pointerleave', pressUp)
   const tickTimer = window.setInterval(tick, 400)
 
   if (enter) arrive()
@@ -578,6 +673,10 @@ export function createSparkGiant(root, { onLand, onLeave, enter = false } = {}) 
       window.removeEventListener('scroll', onScroll)
       document.removeEventListener('visibilitychange', onVisibility)
       n.box.removeEventListener('click', onPoke)
+      n.box.removeEventListener('pointerdown', pressDown)
+      n.box.removeEventListener('pointerup', pressUp)
+      n.box.removeEventListener('pointercancel', pressUp)
+      n.box.removeEventListener('pointerleave', pressUp)
       for (const node of [n.box, n.jolt, n.desk]) node?.getAnimations().forEach((a) => a.cancel())
       delete n.zzz.dataset.on
       delete n.note.dataset.on
