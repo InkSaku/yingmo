@@ -5,6 +5,7 @@ import starUrl from '../assets/spark/mascot-star.webp'
 import { createSparkMascot, eyeLidShape, lidLook, MASCOT_POSES } from '../motion/sparkMascot.js'
 
 export const SPARK_STAR_URL = starUrl
+export const MASCOT_IMAGE_URLS = [deskUrl, standUrl, starUrl]
 
 // 两个 #rrggbb 按比例混色：眼皮的高光、睫毛线和眼睑边缘都从周围的毛色里取。
 function mixHex(a, b, t) {
@@ -187,28 +188,34 @@ function EyeLayer({ name, uid }) {
 // 心情由页面按真实状态给出，其余小动作由 motion/sparkMascot.js 负责。
 // ref 暴露 cue(kind, el)、cheer(scene) 与 deliver(ids)：按钮悬停时紧张或期待，
 // 用户做成一件事时站起来比拇指，好友送达时星星飞进名单。连戳八下气跑时调用 onLeave 换班。
-export function SparkMascot({ mood, onLand, onLeave, enter = false, ref }) {
+export function SparkMascot({ mood, onLand, onLeave, onRestless, enter = false, autoFocus = false, ref }) {
   const rootRef = useRef(null)
   const engineRef = useRef(null)
   const moodRef = useRef(mood)
   const onLandRef = useRef(onLand)
   const onLeaveRef = useRef(onLeave)
+  const onRestlessRef = useRef(onRestless)
   const enterRef = useRef(enter)
+  const autoFocusRef = useRef(autoFocus)
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
 
   useEffect(() => {
     onLandRef.current = onLand
     onLeaveRef.current = onLeave
-  }, [onLand, onLeave])
+    onRestlessRef.current = onRestless
+  }, [onLand, onLeave, onRestless])
 
   useLayoutEffect(() => {
     const engine = createSparkMascot(rootRef.current, {
       onLand: (id) => onLandRef.current?.(id),
       onLeave: onLeaveRef.current ? () => onLeaveRef.current?.() : undefined,
+      onRestless: () => onRestlessRef.current?.(),
       enter: enterRef.current,
     })
     engineRef.current = engine
     engine.setMood(moodRef.current, { first: true })
+    // 用键盘连戳把上一位气跑时，焦点跟着交到新上来的这位身上。
+    if (autoFocusRef.current) rootRef.current.querySelector('.sp-mascot')?.focus({ preventScroll: true })
     return () => {
       engine.destroy()
       engineRef.current = null
