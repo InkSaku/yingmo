@@ -17,7 +17,9 @@ from datetime import datetime
 
 from .browser import open_browser
 from .guard import detect_rate_limit
+from ..context import report_progress
 from ..errors import browser_failure, failure
+from ..names import is_placeholder_name
 
 logger = logging.getLogger("douyin-spark")
 
@@ -262,20 +264,50 @@ _EXTRACT_JS = """
 """
 
 
+_IDS = ("conversation_id", "peer_id")
+
+
 def _merge_extracted(collected: list[dict]) -> list[dict]:
-    """按名字合并多轮滚动结果；同名不同会话时清空标识，交给发送时的同名保护。"""
-    merged: dict[str, dict] = {}
+    """合并多轮滚动结果，一个会话只算一位好友。
+
+    昵称加载出来之前，会话标题会先显示对方的数字 ID，所以同一会话可能读到两个名字：
+    按会话 ID 与对方 sec_uid 归并，取最后读到的真实昵称。读不到标识的条目退回按名字归并。
+    不同会话撞了同一个名字时清空标识，交给发送时的同名保护。
+    """
+    groups: list[dict] = []
+    index: dict[tuple, dict] = {}
     for item in collected:
-        entry = merged.setdefault(item["name"], {"name": item["name"], "streak": "", "conversation_id": "",
-                                                 "peer_id": "", "duplicate": False})
-        if item.get("streak") and not entry["streak"]:
-            entry["streak"] = item["streak"]
-        for field in ("conversation_id", "peer_id"):
-            value = item.get(field) or ""
-            if value and entry[field] and entry[field] != value:
-                entry["duplicate"] = True
-            elif value:
-                entry[field] = value
+        ids = {field: str(item.get(field) or "") for field in _IDS}
+        keys = [(field, value) for field, value in ids.items() if value] or [("name", item["name"])]
+        group = next((index[key] for key in keys if key in index), None)
+        if group is None:
+            group = {"names": [], "streak": "", **{field: "" for field in _IDS}}
+            groups.append(group)
+        for key in keys:
+            index.setdefault(key, group)
+        if item["name"] in group["names"]:
+            group["names"].remove(item["name"])
+        group["names"].append(item["name"])
+        if item.get("streak"):
+            group["streak"] = item["streak"]
+        for field, value in ids.items():
+            if value and not group[field]:
+                group[field] = value
+
+    merged: dict[str, dict] = {}
+    for group in groups:
+        real = [name for name in group["names"] if not is_placeholder_name(name)]
+        entry = {"name": (real or group["names"])[-1], "streak": group["streak"],
+                 **{field: group[field] for field in _IDS}, "duplicate": False}
+        known = merged.get(entry["name"])
+        if known is None:
+            merged[entry["name"]] = entry
+            continue
+        known["streak"] = known["streak"] or entry["streak"]
+        if any(known[field] and entry[field] and known[field] != entry[field] for field in _IDS):
+            known["duplicate"] = True
+        else:
+            known.update({field: known[field] or entry[field] for field in _IDS})
     for entry in merged.values():
         if entry["duplicate"]:
             entry["conversation_id"] = entry["peer_id"] = ""
@@ -299,7 +331,7 @@ def _open_chat_page(page, *, raise_on_failure=False) -> bool:
     return False
 
 
-def _scroll_and_extract(page, collected: list[dict], max_rounds: int = 20) -> None:
+def _scroll_and_extract(page, collected: list[dict], max_rounds: int = 20, stage: str = "scan") -> None:
     """滚动聊天列表并提取联系人，直到没有新数据。"""
     stable = 0
     for _ in range(max_rounds):
@@ -308,6 +340,7 @@ def _scroll_and_extract(page, collected: list[dict], max_rounds: int = 20) -> No
         if new_items:
             collected.extend(new_items)
             stable = 0
+            report_progress(stage=stage, found=len(_merge_extracted(collected)))
         else:
             stable += 1
             if stable >= 2:
@@ -327,12 +360,14 @@ def fetch_chat_contacts() -> dict:
     try:
         with open_browser() as (p, browser, context, page):
             stage = "page"
+            report_progress(stage="open")
             if not _open_chat_page(page, raise_on_failure=True):
                 result.update(failure("CHAT_PAGE_UNAVAILABLE"))
                 return result
 
             page.wait_for_timeout(10000)
             stage = "contacts"
+            report_progress(stage="scan", found=0)
             collected: list[dict] = []
             for attempt in range(3):
                 error = _contact_page_failure(page)
@@ -372,6 +407,21 @@ def fetch_chat_contacts() -> dict:
         result.update(browser_failure(e, stage))
         logger.error("获取联系人失败: %s", result["error_code"])
     return result
+
+
+def read_chat_list(page) -> list[dict]:
+    """在已打开的私信页读出会话名单与标识，发送前用来跟上好友改名；读不到时返回空列表。"""
+    try:
+        page.wait_for_selector(".conversationConversationItemtitle", timeout=30000)
+    except Exception:
+        return []
+    collected: list[dict] = []
+    try:
+        _scroll_and_extract(page, collected, stage="names")
+    except Exception as e:
+        logger.info("读取会话名单失败: %s", type(e).__name__)
+        return []
+    return _merge_extracted(collected)
 
 
 def _contact_page_failure(page):

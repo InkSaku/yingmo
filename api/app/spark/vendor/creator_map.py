@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from .browser import open_browser
 from .config import load_config
 from .guard import detect_rate_limit
+from ..context import report_progress
 
 logger = logging.getLogger("douyin-spark")
 
@@ -127,6 +128,7 @@ def collect_short_id_map(
         with open_browser(state_path, **ctx_kwargs) as (p, browser, context, page):
             page.on("response", _on_response_factory(mapping, urls, api_path))
 
+            report_progress(stage="open")
             page.goto(CREATOR_CHAT_URL, wait_until="domcontentloaded", timeout=90000)
             page.wait_for_timeout(10000)
 
@@ -137,6 +139,7 @@ def collect_short_id_map(
 
             _click_friends_tab(page)
             page.wait_for_timeout(3000)
+            report_progress(stage="scan", found=0)
 
             # 滚动 + 拦截
             stagnant = 0
@@ -152,6 +155,8 @@ def collect_short_id_map(
                 page.wait_for_timeout(int(scroll_interval * 1000))
                 grew = len(mapping) > last_size
                 last_size = len(mapping)
+                if grew:
+                    report_progress(stage="scan", found=last_size)
                 if not moved and not grew:
                     stagnant += 1
                     if stagnant >= 6:

@@ -44,10 +44,27 @@ class PlaywrightDriver:
             return operation_failure(result, "HARVEST_FAILED")
         return "succeeded", result["mapping"]
 
-    def send(self, contact, message, dry_run, before_send):
+    def _ensure_browser(self):
         if not self.handle:
             self.handle = open_browser()
             _, _, self.context, self.page = self.handle.__enter__()
+
+    def chat_contacts(self):
+        """Read the chat list before sending, so renamed friends are found by identity."""
+        self._ensure_browser()
+        if not automation._open_chat_page(self.page):
+            return "failed", []
+        self.page.wait_for_timeout(8000)
+        logged, _ = automation.check_login(self.page)
+        if not logged:
+            return "expired", []
+        items = automation.read_chat_list(self.page)
+        # Reading scrolled the list to its end; sending reopens the page from the top.
+        self.mode = None
+        return ("succeeded" if items else "failed"), items
+
+    def send(self, contact, message, dry_run, before_send):
+        self._ensure_browser()
         if contact.get("has_conversation"):
             if self.mode != "consumer":
                 if not automation._open_chat_page(self.page):

@@ -486,3 +486,108 @@ def test_backup_restore_clears_active_work_and_accepts_pre_spark_backup(spark_ap
         restore_backup(previous)
         assert db.session.scalar(db.select(db.func.count(User.id))) == 2
         assert db.session.scalar(db.select(db.func.count(SparkAccount.user_id))) == 0
+
+
+def test_chat_list_keeps_one_entry_when_the_nickname_loads_late():
+    from app.spark.vendor.automation import _merge_extracted
+
+    merged = _merge_extracted([
+        {"name": "93283148027", "streak": "", "conversation_id": "c-1", "peer_id": "sec-1"},
+        {"name": "阿宁", "streak": "12", "conversation_id": "c-1", "peer_id": "sec-1"},
+        {"name": "4362499536198766", "streak": "3", "conversation_id": "c-2", "peer_id": "sec-2"},
+        {"name": "小林", "streak": "", "conversation_id": "c-3", "peer_id": "sec-3"},
+        {"name": "小林", "streak": "", "conversation_id": "c-4", "peer_id": "sec-4"},
+        {"name": "阿若", "streak": "5", "conversation_id": "", "peer_id": ""},
+        {"name": "阿若", "streak": "", "conversation_id": "c-5", "peer_id": ""},
+    ])
+    by_name = {entry["name"]: entry for entry in merged}
+    assert set(by_name) == {"阿宁", "4362499536198766", "小林", "阿若"}
+    assert by_name["阿宁"]["conversation_id"] == "c-1" and by_name["阿宁"]["streak"] == "12"
+    # Two different people with one name lose their ids; sending refuses the ambiguity.
+    assert by_name["小林"]["duplicate"] and not by_name["小林"]["conversation_id"]
+    assert by_name["阿若"]["conversation_id"] == "c-5" and by_name["阿若"]["streak"] == "5"
+
+
+def test_sync_folds_records_of_one_friend_and_keeps_the_choice(spark_app):
+    client = spark_app.test_client()
+    headers = login(client, "xiaoyu")
+    import_state(client, headers)
+    platform = Platform()
+    # An earlier sync read the numeric id before the nickname loaded.
+    platform.contacts = [
+        {"name": "93283148027", "conversation_id": "c-1", "peer_id": "sec-1", "streak": ""},
+        {"name": "阿若", "conversation_id": "c-2", "peer_id": "sec-2", "streak": "3 天"},
+    ]
+    data(queue_job(client, headers, "sync"), 202)
+    work_once(spark_app, platform)
+    platform.contacts = [{"name": "阿宁", "conversation_id": "c-1", "peer_id": "sec-1", "streak": "9 天"},
+                         platform.contacts[1]]
+    with spark_app.app_context():
+        # Records left behind by the old merge: the same conversation under two names.
+        from app.models import SparkContact
+        rows = {c.display_name: c for c in db.session.scalars(db.select(SparkContact))}
+        twin = SparkContact(account_id=rows["阿若"].account_id, display_name="阿宁", selected=True,
+                            selected_order=0, profile={**rows["93283148027"].profile, "short_id": "aning"})
+        db.session.add(twin)
+        db.session.commit()
+    data(queue_job(client, headers, "sync"), 202)
+    assert work_once(spark_app, platform)["status"] == "succeeded"
+
+    contacts = data(client.get(SPARK, headers=headers))["contacts"]
+    assert sorted(c["display_name"] for c in contacts) == ["阿宁", "阿若"]
+    aning = next(c for c in contacts if c["display_name"] == "阿宁")
+    assert aning["selected"] and aning["short_id"] == "aning" and aning["streak_days"] == 9
+    assert not aning.get("renamed_from")
+
+
+def test_sending_follows_a_rename_and_harvest_links_by_sec_uid(spark_app):
+    from app.spark.context import report_progress
+
+    class RenamingPlatform(Platform):
+        def __init__(self):
+            super().__init__()
+            self.contacts[0]["peer_id"] = "sec-aning"
+            self.listing = None
+            self.progress = []
+
+        def sync(self):
+            report_progress(stage="scan", found=1)
+            with spark_app.app_context():
+                job = db.session.scalar(db.select(SparkJob).where(SparkJob.status == "running"))
+                self.progress.append(job.result.get("progress"))
+            return super().sync()
+
+        def chat_contacts(self):
+            return "succeeded", self.listing or self.contacts
+
+        def harvest(self):
+            return "succeeded", {
+                "aning_new_id": {"nickname": "宁宁", "user_id": "sec-aning"},
+                "aruo": {"nickname": "阿若", "user_id": "sec-aruo"},
+            }
+
+    client = spark_app.test_client()
+    headers = login(client, "xiaoyu")
+    platform = RenamingPlatform()
+    ready = checked_plan(spark_app, client, headers, platform)
+    assert platform.progress[0] == {"stage": "scan", "found": 1}
+    contact_id = ready["contacts"][0]["id"]
+
+    # The friend renamed after the last sync; tonight's send finds them by identity.
+    platform.listing = [{"name": "宁宁", "conversation_id": "conversation-0", "peer_id": "sec-aning", "streak": "9"}]
+    data(queue_job(client, headers, "send"), 202)
+    assert work_once(spark_app, platform)["status"] == "succeeded"
+    assert platform.sent == [("宁宁", "早安")]
+    after = data(client.get(SPARK, headers=headers))
+    contact, = after["contacts"]
+    assert contact["id"] == contact_id and contact["display_name"] == "宁宁"
+    assert contact["renamed_from"] == "阿宁" and contact["delivered_today"]
+    assert after["validation_ready"]
+
+    # The harvest links the 抖音号 to that conversation instead of adding a stranger.
+    data(queue_job(client, headers, "harvest"), 202)
+    assert work_once(spark_app, platform)["status"] == "succeeded"
+    contacts = {c["display_name"]: c for c in data(client.get(SPARK, headers=headers))["contacts"]}
+    assert set(contacts) == {"宁宁", "阿若"}
+    assert contacts["宁宁"]["short_id"] == "aning_new_id" and contacts["宁宁"]["id"] == contact_id
+    assert not contacts["阿若"]["has_conversation"]
