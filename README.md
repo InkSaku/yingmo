@@ -1,37 +1,39 @@
 # 映墨 · yingmo
 
-一个人的博客：拍下来，拆开看，再老老实实写清楚。
+一个人的博客，写文章，拍照片。
 
-已公开发布的文章、随记和照片可以直接浏览。续火花使用邮箱注册与账号登录，只有作者能写作与管理。后端基于 Flask + SQLAlchemy，前端基于 React + Vite + React Router，界面沿用暖白纸面与炭黑暗房的画册排版。
+![映墨首页，落地窗外是海](docs/screenshots/home.webp)
 
-## 1.0 包含的功能
+| 文章列表 | 文章正文 |
+| :---: | :---: |
+| ![文章列表的海岸照片和分类页签](docs/screenshots/posts.webp) | ![文章正文的卷首、照片和页边目录](docs/screenshots/article.webp) |
 
-- **首页 `/`**：实拍封面与阅读入口，往下浏览最近一篇和照片。
-- **文章 `/posts` & `/posts/:slug`**：瑞士报刊 7/5 不对称画廊、Markdown 安全渲染、KaTeX 公式、代码高亮、浮动目录、阅读排版设置、系列文章接续（接着写）与文末分类/标签跳转。
-- **随记 `/notes` & `/notes/:id`**：按北京时间日期组织的图文短记流与共用灯箱。
-- **暗房相册 `/album`**：按月成卷、画册成卷 / 叠卡成摞 / 胶片印样三视图、底部微型胶卷定位坞、沉浸取景模式与竖排缩略图检片灯箱；公开展示图自动重新编码并移除 EXIF 与定位信息。
-- **归档、分类、标签与搜索**：
-  - `/archive`：粘性编年目录、年份占比条、年度月度印记与目录/详览双密度切换。
-  - `/categories` & `/tags`：发丝线编目与纸面活字标本墙，与归档页共享维度切换条。
-  - `/search`：`/` 全局聚焦、防抖标题建议、键盘选择、字面高亮、命中主题分面与编辑空境。
-- **关于 `/about`**：精炼宋体版记与透明 WebGL 2 可掀角模切藏书票贴纸台（支持自定义头像与多种光学/版画质感、背面拉丝银水印与纸底隐藏彩蛋）。
-- **写作后台 `/studio`**：文章与随记草稿自动保存与离线恢复、`.ipynb` 导入、校样预览、修订历史与版本恢复、分类与标签管理、作者资料与头像设置。
-- **续火花 `/tools/spark`**：登录后管理自己的好友、发送计划及回执，登录页提供邮箱注册和找回密码。
-- **部署与备份**：Caddy 反向代理样例、数据库与媒体打包备份、校验与原子恢复命令（见 [docs/DEPLOY.md](docs/DEPLOY.md)）。
+| 随记 | 相册 |
+| :---: | :---: |
+| ![按日期排版的图文随记](docs/screenshots/notes.webp) | ![深色相册中的三张可翻看相纸](docs/screenshots/album.webp) |
 
-## 目录结构
+| 归档 | 分类 |
+| :---: | :---: |
+| ![左页实拍、右页按年编排的归档](docs/screenshots/archive.webp) | ![分类目录、最近篇目和页边照片](docs/screenshots/categories.webp) |
 
-```text
-api/        Flask + SQLAlchemy 后端接口、认证与权限裁决、媒体派生、备份命令与测试
-web/        React 19 + Vite 前端应用、手写设计系统样式与 WebGL 交互组件
-deploy/     Caddy 反向代理配置样例
-docs/       路线图、架构决定记录、功能地图与部署准备手册
-.agents/    项目内置的 ink-cut-ui 粗墨木刻界面工艺规范与视觉锚点
-```
+| 搜索 | 登录 |
+| :---: | :---: |
+| ![深色搜索页的检索栏和站内索引](docs/screenshots/search.webp) | ![续火花登录表单和页边插画](docs/screenshots/login.webp) |
 
-## 本地启动
+| 写作后台 | 续火花 |
+| :---: | :---: |
+| ![写作后台并排展示 Markdown 稿件和预览](docs/screenshots/studio.webp) | ![续火花工作台的发送计划和小怪物](docs/screenshots/spark.webp) |
 
-### 后端（Python 3.11+）
+## 手机端
+
+| 首页 | 阅读 | 相册 |
+| :---: | :---: | :---: |
+| ![手机首页的满屏实拍封面](docs/screenshots/mobile-home.webp) | ![手机上的图文正文与底部目录入口](docs/screenshots/mobile-article.webp) | ![手机相册按月份排列的照片墙](docs/screenshots/mobile-album.webp) |
+
+<details>
+<summary>本地启动</summary>
+
+**后端（Python 3.11+）**
 
 ```bash
 cd api
@@ -42,44 +44,19 @@ cp .env.example .env
 flask --app run.py db upgrade
 flask --app run.py create-admin
 python scripts/seed_demo.py
-python run.py                 # http://127.0.0.1:8000
+python run.py
 ```
 
-运行接口测试：
-
-```bash
-cd api && .venv/bin/pytest
-```
-
-#### 续火花本地 worker
-
-在 `api/` 激活同一个虚拟环境并升级数据库。Chromium 安装一次即可，worker 在单独的终端运行。
-
-```bash
-python -m playwright install chromium
-python scripts/run_local_spark.py --check
-python scripts/run_local_spark.py
-```
-
-首次自检会将加密密钥写入本地 `api/.env`。已运行的 Flask 进程需重启一次以读取密钥。自检启动空白 Chromium 并检查 SQLite 和密钥。前端联调所需接口见[续火花功能地图](docs/FEATURE-MAP.md#7-续火花d-068)。
-
-### 前端（Node.js 20+）
+**前端（Vite）**
 
 ```bash
 cd web
-npm install
-npm run dev                   # http://127.0.0.1:5173，/api 自动代理到 8000
+npm ci
+npm run dev
 ```
 
-运行代码检查、生产构建与包体预算校验：
+打开 [127.0.0.1:5173](http://127.0.0.1:5173/)。
 
-```bash
-cd web && npm run check
-```
+[部署与备份](docs/DEPLOY.md)
 
-## 文档与上线准备
-
-- 架构与设计决定：[docs/DECISIONS.md](docs/DECISIONS.md)
-- 迭代路线图：[docs/ROADMAP.md](docs/ROADMAP.md)
-- 功能地图：[docs/FEATURE-MAP.md](docs/FEATURE-MAP.md)
-- 反向代理与备份恢复：[docs/DEPLOY.md](docs/DEPLOY.md)
+</details>
