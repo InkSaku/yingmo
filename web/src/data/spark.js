@@ -298,6 +298,110 @@ export function jobElapsed(job, now = Date.now()) {
   return base ? formatDuration(new Date(base).toISOString(), now) : '00:00'
 }
 
+// 抖音私信列表在昵称加载出来之前，会先把对方的数字 ID 当作会话标题。
+export function isPlaceholderName(name) {
+  return /^\d{8,}$/.test(String(name || '').trim())
+}
+
+// 两个 YYYY-MM-DD 之间隔了几天；读不出时按很久以前算。
+export function daysBetween(from, to) {
+  const start = Date.parse(`${from}T00:00:00Z`)
+  const end = Date.parse(`${to}T00:00:00Z`)
+  if (Number.isNaN(start) || Number.isNaN(end)) return Infinity
+  return Math.round((end - start) / 86400000)
+}
+
+const JOB_STAGES = {
+  sync: [['open', '打开私信页'], ['scan', '读取会话名单'], ['save', '更新好友']],
+  harvest: [['open', '打开创作者后台'], ['scan', '采集抖音号'], ['save', '对上好友']],
+  dry_run: [['names', '核对昵称'], ['deliver', '逐位检查会话'], ['save', '记下结果']],
+  send: [['names', '核对昵称'], ['deliver', '逐位发送问候'], ['save', '核对回执']],
+}
+
+const SEGMENT_TONES = {
+  succeeded: 'ok',
+  skipped: 'muted',
+  unknown: 'warn',
+  failed: 'danger',
+  expired: 'danger',
+  blocked: 'danger',
+}
+
+// 活跃任务的进度模型：现在在哪一步、每位好友走到哪、下一位还要等几秒。
+export function deriveJobProgress(job, { now = Date.now(), config = {} } = {}) {
+  const progress = job.result?.progress || {}
+  const events = Array.isArray(job.result?.events) ? job.result.events : []
+  const total = Math.max(0, Number(progress.total || 0))
+  const completed = Math.min(total || events.length, Number(progress.completed ?? events.length) || 0)
+  const delivering = job.kind === 'send' || job.kind === 'dry_run'
+  const stageList = JOB_STAGES[job.kind] || [['work', JOB_KIND_LABELS[job.kind] || '处理任务']]
+
+  let stage = progress.stage
+  if (!stage && job.status === 'running') stage = total > 0 ? 'deliver' : stageList[0][0]
+  if (job.status === 'queued') stage = null
+  const currentIndex = stage ? Math.max(0, stageList.findIndex(([key]) => key === stage)) : -1
+  const stages = stageList.map(([key, label], index) => ({
+    key,
+    label,
+    state: index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'todo',
+  }))
+
+  const currentName = String(progress.current_name || '').trim()
+  const nextName = String(progress.next_name || '').trim()
+  const resumeAt = parseDate(progress.resume_at)?.getTime() ?? 0
+  const resumeIn = !currentName && resumeAt ? Math.max(0, Math.ceil((resumeAt - now) / 1000)) : null
+
+  const tally = { succeeded: 0, skipped: 0, unknown: 0, failed: 0 }
+  for (const event of events) {
+    const tone = SEGMENT_TONES[event.status]
+    if (tone === 'ok') tally.succeeded += 1
+    else if (tone === 'muted') tally.skipped += 1
+    else if (tone === 'warn') tally.unknown += 1
+    else if (tone === 'danger') tally.failed += 1
+  }
+
+  const segments = []
+  if (delivering && stage === 'deliver' && total > 0) {
+    for (let index = 0; index < total; index += 1) {
+      const event = events[index]
+      if (event) segments.push({ tone: SEGMENT_TONES[event.status] || 'muted', name: event.name || '' })
+      else if (index === events.length) segments.push({ tone: currentName ? 'current' : 'next', name: currentName || nextName })
+      else segments.push({ tone: 'todo', name: '' })
+    }
+  }
+
+  // 每位好友大约要一个发送间隔再加十秒左右的页面操作。
+  let etaSeconds = null
+  if (delivering && stage === 'deliver' && total > completed) {
+    const gapMin = Number(config.send_gap_min ?? 6)
+    const gapMax = Number(config.send_gap_max ?? 12)
+    const gap = (gapMin + gapMax) / 2
+    // 下一位要么正在处理，要么在等 resumeIn 秒；之后每位再加一个间隔。
+    etaSeconds = Math.max(0, Math.round((resumeIn ?? 0) + (total - completed) * (gap + 10) - gap))
+  }
+
+  return {
+    stage,
+    stages,
+    total,
+    completed,
+    found: Number.isFinite(Number(progress.found)) ? Number(progress.found) : null,
+    currentName,
+    nextName,
+    resumeIn,
+    segments,
+    tally,
+    etaSeconds,
+    ratio: total > 0 ? completed / total : null,
+  }
+}
+
+export function formatEta(seconds) {
+  if (seconds == null || !Number.isFinite(seconds)) return ''
+  if (seconds < 60) return '不到 1 分钟'
+  return `约 ${Math.ceil(seconds / 60)} 分钟`
+}
+
 export function createRequestId() {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
     return globalThis.crypto.randomUUID()

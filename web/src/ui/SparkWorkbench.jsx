@@ -4,11 +4,13 @@ import {
   ACTIVE_JOB_STATUSES,
   BROKEN_SESSION_STATUSES,
   cleanEventReason,
+  daysBetween,
   DELIVERY_LABELS,
   DRY_RUN_EVENT_LABELS,
   formatBeijingClock,
   formatJobDuration,
   formatJobEyebrow,
+  isPlaceholderName,
   jobDisplayTitle,
   jobRecovery,
   jobSummaryText,
@@ -286,6 +288,18 @@ function SparkStarStamp({ contactId, result, slotState, pendingLabel }) {
   )
 }
 
+// 抖音号认人；改名后一周内注明原名，昵称没读到时说一声。
+function friendSubtitle(contact, localDay) {
+  const parts = []
+  if (contact.short_id) parts.push(`@${contact.short_id}`)
+  if (contact.renamed_from && daysBetween(contact.renamed_on, localDay) <= 7) {
+    parts.push(`原名 ${contact.renamed_from}`)
+  }
+  if (isPlaceholderName(contact.display_name)) parts.push('昵称还没读到，下次同步更新')
+  else if (contact.has_conversation === false && !contact.short_id) parts.push('未建私信会话')
+  return parts.join(' · ')
+}
+
 export function SparkFriendsPanel({
   data,
   selection,
@@ -324,7 +338,8 @@ export function SparkFriendsPanel({
     const list = contacts.filter((contact) => {
       if (scope === 'selected' && !selection[contact.id]) return false
       if (!query) return true
-      const hay = `${contact.display_name || ''} ${contact.nickname || ''} ${contact.short_id || ''}`.toLowerCase()
+      const formerNames = Array.isArray(contact.previous_names) ? contact.previous_names.join(' ') : ''
+      const hay = `${contact.display_name || ''} ${contact.nickname || ''} ${contact.short_id || ''} ${formerNames}`.toLowerCase()
       return hay.includes(query)
     })
     return list.sort((a, b) => {
@@ -453,9 +468,7 @@ export function SparkFriendsPanel({
             const checked = Boolean(selection[contact.id])
             const result = delivery.contactStatusMap.get(contact.id) || 'pending'
             const name = contact.display_name || contact.nickname || '未命名好友'
-            const subtitle = contact.short_id
-              ? `@${contact.short_id}`
-              : (contact.has_conversation === false ? '未建私信会话' : '')
+            const subtitle = friendSubtitle(contact, data.local_day)
 
             const arriving = Boolean(incoming?.has(contact.id))
 
@@ -626,6 +639,7 @@ export function SparkHistorySection({
           queueBusy={Boolean(data.queue?.busy)}
           now={now}
           busy={busy}
+          config={data.config}
           onCancelJob={onCancelJob}
         />
       ))}

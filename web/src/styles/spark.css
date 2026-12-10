@@ -1459,89 +1459,257 @@
   color: var(--sp-muted);
 }
 
-/* ---------- 7. 活跃任务进度（极简无框导火线） ---------- */
+/* ---------- 7. 活跃任务进度：一根引线，每位好友一小段，火星停在正在处理的那一段 ---------- */
 .sp-fuse {
-  padding-block: 16px 18px;
-  margin-block-end: 22px;
+  padding-block: 18px 16px;
+  margin-block-end: 24px;
   border-block: 1px solid var(--sp-hairline-strong);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  gap: 14px;
 }
 
 .sp-fuse-head {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: 16px;
 }
-.sp-fuse-copy { min-inline-size: 0; }
 .sp-fuse-title {
+  min-inline-size: 0;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 10px;
 }
 .sp-fuse-title strong {
   font-family: var(--sp-serif);
-  font-size: .92rem;
+  font-size: 1rem;
   font-weight: 400;
+  letter-spacing: .02em;
   color: var(--sp-ink);
 }
-.sp-fuse-copy p {
-  margin: 4px 0 0;
-  font-family: var(--sp-serif);
-  font-size: .8rem;
-  color: var(--sp-muted);
+.sp-fuse-source {
+  font-family: var(--sp-mono);
+  font-size: .72rem;
+  letter-spacing: .04em;
+  color: var(--sp-faint);
 }
 
 .sp-fuse-pulse {
   inline-size: 6px;
   block-size: 6px;
+  flex: none;
   border-radius: 50%;
   background: var(--sp-ink);
   animation: spPulse 1.8s ease-in-out infinite;
+}
+.sp-fuse[data-state="queued"] .sp-fuse-pulse,
+.sp-fuse[data-state="stopping"] .sp-fuse-pulse {
+  animation: none;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--sp-hairline-ink);
 }
 @keyframes spPulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: .35; transform: scale(.78); }
 }
 
-.sp-fuse-meta {
+/* 三步刻度：做完的打勾，正在做的落墨，没轮到的留淡 */
+.sp-fuse-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   font-family: var(--sp-mono);
   font-size: .72rem;
   color: var(--sp-faint);
 }
+.sp-fuse-step {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+  transition: color .4s var(--sp-ease);
+}
+.sp-fuse-step + .sp-fuse-step::before {
+  content: '';
+  align-self: center;
+  inline-size: 28px;
+  block-size: 1px;
+  margin-inline: 12px 6px;
+  background: var(--sp-hairline-strong);
+}
+.sp-fuse-step-no { font-variant-numeric: tabular-nums; }
+.sp-fuse-step-label {
+  font-family: var(--sp-serif);
+  font-size: .8rem;
+  font-weight: 300;
+}
+.sp-fuse-step[data-state="done"] { color: var(--sp-muted); }
+.sp-fuse-step[data-state="current"] { color: var(--sp-ink); }
+.sp-fuse-step[data-state="current"] .sp-fuse-step-label { font-weight: 400; }
+
+/* 读数在左，引线在右 */
+.sp-fuse-gauge {
+  display: grid;
+  grid-template-columns: minmax(92px, auto) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 22px;
+}
+.sp-fuse-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--sp-num);
+  color: var(--sp-ink);
+  white-space: nowrap;
+}
+.sp-fuse-count em {
+  font-style: normal;
+  font-size: 2.2rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.sp-fuse-count i {
+  font-style: normal;
+  font-size: 1.3rem;
+  color: var(--sp-slash);
+}
+.sp-fuse-count span {
+  font-size: 1.3rem;
+  color: var(--sp-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sp-fuse-count small {
+  margin-inline-start: 4px;
+  font-family: var(--sp-serif);
+  font-size: .76rem;
+  color: var(--sp-muted);
+}
+.sp-fuse-word {
+  font-family: var(--sp-serif);
+  font-size: .92rem;
+  font-weight: 300;
+  color: var(--sp-muted);
+}
+.sp-fuse-line { min-inline-size: 0; }
+
+.sp-fuse-segs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  block-size: 18px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sp-fuse-seg {
+  position: relative;
+  flex: 1 1 0;
+  min-inline-size: 3px;
+  block-size: 3px;
+  background: var(--sp-hairline-strong);
+  transition: background-color .5s var(--sp-ease);
+}
+.sp-fuse-seg[data-tone="ok"] { background: var(--sp-ink); }
+.sp-fuse-seg[data-tone="muted"] {
+  background: repeating-linear-gradient(90deg, var(--sp-hairline-ink) 0 3px, transparent 3px 6px);
+}
+.sp-fuse-seg[data-tone="warn"] { background: var(--sp-warn); }
+.sp-fuse-seg[data-tone="danger"] { background: var(--sp-danger); }
+.sp-fuse-seg[data-tone="current"] {
+  background: linear-gradient(90deg, var(--sp-ink) 0 40%, var(--sp-hairline-ink) 60% 100%);
+  background-size: 250% 100%;
+  animation: spFuseBurn 1.6s linear infinite;
+}
+.sp-fuse-seg[data-tone="next"] {
+  background: var(--sp-hairline-ink);
+  animation: spFuseWait 2.4s ease-in-out infinite;
+}
+@keyframes spFuseBurn {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@keyframes spFuseWait {
+  0%, 100% { opacity: .45; }
+  50% { opacity: 1; }
+}
 
 .sp-fuse-rail {
   position: relative;
-  inline-size: 100%;
-  block-size: 1.5px;
+  block-size: 3px;
+  margin-block: 7px;
   background: var(--sp-hairline-strong);
-  overflow: hidden;
+}
+.sp-fuse-rail[data-mode="unlit"] {
+  block-size: 0;
+  background: none;
+  border-block-start: 1px dashed var(--sp-hairline-ink);
 }
 .sp-fuse-fill {
+  position: relative;
   display: block;
+  inline-size: 0;
   block-size: 100%;
   background: var(--sp-ink);
-  transition: width .4s var(--sp-ease);
+  transition: inline-size .6s var(--sp-ease);
 }
-.sp-fuse-rail.is-indeterminate .sp-fuse-fill {
-  inline-size: 32%;
-  animation: spSweep 1.6s var(--sp-ease) infinite;
+.sp-fuse-rail[data-mode="scan"] .sp-fuse-fill {
+  animation: spFuseScan 3.2s var(--sp-ease) infinite;
 }
-@keyframes spSweep {
-  0% { transform: translateX(-110%); }
-  100% { transform: translateX(350%); }
+@keyframes spFuseScan {
+  0% { inline-size: 0; opacity: 1; }
+  78% { inline-size: 100%; opacity: 1; }
+  100% { inline-size: 100%; opacity: 0; }
+}
+
+/* 火星：小怪物的那颗星，停在引线燃着的地方 */
+.sp-fuse-ember {
+  position: absolute;
+  inset-block-start: 50%;
+  inline-size: 16px;
+  block-size: 16px;
+  pointer-events: none;
+  user-select: none;
+  filter: var(--sp-mascot-filter);
+  animation: spEmber 1.3s ease-in-out infinite;
+}
+.sp-fuse-seg .sp-fuse-ember { inset-inline-start: 50%; translate: -50% -50%; }
+.sp-fuse-fill .sp-fuse-ember { inset-inline-end: -8px; translate: 0 -50%; }
+@keyframes spEmber {
+  0%, 100% { transform: scale(.82) rotate(-10deg); opacity: .86; }
+  50% { transform: scale(1.06) rotate(8deg); opacity: 1; }
+}
+
+.sp-fuse-now {
+  margin: 0;
+  font-family: var(--sp-serif);
+  font-size: .88rem;
+  font-weight: 300;
+  line-height: 1.6;
+  color: var(--sp-body);
+}
+
+.sp-fuse-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-family: var(--sp-mono);
+  font-size: .72rem;
+  letter-spacing: .02em;
+  color: var(--sp-faint);
+  font-variant-numeric: tabular-nums;
 }
 
 .sp-settled {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px 20px;
   padding-block: 12px;
   margin-block-end: 20px;
   border-block: 1px solid var(--sp-hairline);
@@ -1556,6 +1724,31 @@
   color: var(--sp-muted);
 }
 .sp-settled-copy strong { font-weight: 400; color: var(--sp-ink); }
+.sp-settled .sp-fuse-segs {
+  flex: 1 1 120px;
+  max-inline-size: 260px;
+  block-size: 10px;
+}
+
+@media (max-width: 640px) {
+  .sp-fuse-step:not([data-state="current"]) .sp-fuse-step-label { display: none; }
+  .sp-fuse-step + .sp-fuse-step::before { inline-size: 14px; margin-inline: 8px 4px; }
+  .sp-fuse-gauge {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .sp-fuse-count em { font-size: 1.9rem; }
+  .sp-fuse-segs { gap: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-fuse-rail[data-mode="scan"] .sp-fuse-fill {
+    animation: none;
+    inline-size: 100%;
+    opacity: .4;
+  }
+  .sp-fuse-rail[data-mode="scan"] .sp-fuse-ember { display: none; }
+}
 
 /* ---------- 8. 执行记录：零横线零厚盒 01/ 悬挂编年流 ---------- */
 .sp-log-list {
