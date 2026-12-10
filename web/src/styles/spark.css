@@ -1050,6 +1050,176 @@
 }
 .sp-stage[data-pose="stand"] .sp-m-note { inset-block-end: calc(434 * var(--sp-u)); }
 .sp-m-note[data-on="true"] { opacity: 1; transform: none; }
+/* 换班上来时星星先不露面，等奶蛙滑进来坐好 */
+.sp-stage[data-entering] :is(.sp-m-lap-star, .sp-m-head-star) { opacity: 0; }
+
+/* ---------- 4c. 值班表（D-140）：奶蛙和灭建国轮班，舞台右上角由用户自己挑 ---------- */
+.sp-cast {
+  position: relative;
+  min-inline-size: 0;
+}
+.sp-duty {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto auto;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  font-family: var(--sp-serif);
+  font-size: .8rem;
+  letter-spacing: .12em;
+  color: var(--sp-faint);
+}
+.sp-duty-label { margin-inline-end: 2px; }
+.sp-duty-pick {
+  position: relative;
+  padding-block: 4px 6px;
+  color: var(--sp-faint);
+  touch-action: manipulation;
+  transition: color .2s var(--sp-ease);
+}
+.sp-duty-pick::before {
+  content: '';
+  position: absolute;
+  inset: -10px -8px;
+}
+.sp-duty-pick::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform .3s var(--sp-ease);
+}
+.sp-duty-pick:hover { color: var(--sp-ink); }
+.sp-duty-pick[aria-pressed="true"] { color: var(--sp-ink); }
+.sp-duty-pick[aria-pressed="true"]::after { transform: none; }
+
+/* ---------- 4d. 灭建国（D-140）：画框 1040 × 884.7，各姿势按课桌中心对齐、桌下沿贴桌线 ---------- */
+.sp-giant {
+  position: absolute;
+  inset: auto auto 1px calc(22 * var(--sp-u));
+  inline-size: calc(515 * var(--sp-u));
+  aspect-ratio: 1040 / 884.7;
+  display: block;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.sp-giant:active { cursor: grabbing; }
+.spark-page .sp-giant:focus-visible { outline-offset: -10px; }
+.sp-g-jolt,
+.sp-g-body {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+}
+.sp-g-pose {
+  position: absolute;
+  inset-block-end: 0;
+  display: block;
+  opacity: 0;
+  filter: var(--sp-mascot-filter);
+  transition: opacity .45s var(--sp-ease), filter .5s var(--sp-ease);
+}
+.sp-g-pose[data-on] { opacity: 1; }
+.sp-g-pose img {
+  inline-size: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 94%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 94%, transparent 100%);
+}
+/* 写作业：身体不动，只有笔动。笔绕指缝里的握点转，手指那层压在笔上 */
+.sp-g-pose .sp-g-pen,
+.sp-g-pose .sp-g-grip {
+  position: absolute;
+  inset: 0 0 auto 0;
+}
+.sp-g-pose .sp-g-pen { transform-origin: 43.52% 78.31%; }
+.sp-giant[data-pose="write"] .sp-g-pen { animation: spGScribble 3.4s linear infinite; }
+@keyframes spGScribble {
+  0% { transform: none; }
+  4% { transform: rotate(1.3deg); }
+  8% { transform: rotate(-.9deg); }
+  12% { transform: rotate(1.1deg); }
+  16% { transform: rotate(-1.2deg); }
+  20% { transform: rotate(.8deg); }
+  24% { transform: rotate(-.6deg); }
+  28% { transform: rotate(1.2deg); }
+  32% { transform: none; }
+  36%, 40% { transform: translate(-.14%, -.36%) rotate(.3deg); }
+  44% { transform: none; }
+  48% { transform: rotate(-1deg); }
+  52% { transform: rotate(1.2deg); }
+  56% { transform: rotate(-.8deg); }
+  60% { transform: rotate(1deg); }
+  64% { transform: rotate(-1.1deg); }
+  68% { transform: rotate(.4deg); }
+  72%, 82% { transform: none; }
+  86%, 92% { transform: translate(-.14%, -.36%); }
+  100% { transform: none; }
+}
+/* 呼吸：块头大，起伏慢而沉；砸完桌喘得急一点；写作业时纹丝不动 */
+.sp-giant[data-pose="phone"] .sp-g-body { animation: spGBreathe 5.2s ease-in-out infinite; }
+.sp-giant[data-pose="thumb"] .sp-g-body { animation: spGBreathe 5.6s ease-in-out infinite; }
+.sp-giant[data-pose="presbyopia"] .sp-g-body { animation: spGBreathe 4.6s ease-in-out infinite; }
+.sp-giant[data-pose="sleep"] .sp-g-body { animation: spGSleep 6.4s ease-in-out infinite; }
+.sp-giant[data-pose="slam"] .sp-g-body { animation: spGFume 2.6s ease-in-out infinite; }
+@keyframes spGBreathe {
+  0%, 100% { transform: scale(1, 1); }
+  46%, 52% { transform: scale(1.004, 1.012); }
+}
+@keyframes spGSleep {
+  0%, 100% { transform: scale(1, 1) translateY(0); }
+  40% { transform: scale(1.01, 1.022) translateY(-.4%); }
+}
+@keyframes spGFume {
+  0%, 100% { transform: scale(1, 1); }
+  30%, 36% { transform: scale(1.012, 1.02); }
+}
+
+/* 星星停在手机上方；只有刷手机时露面，送达时从这里起飞 */
+.sp-g-star {
+  position: absolute;
+  z-index: 1;
+  inset: 56.39% auto auto 57.05%;
+  inline-size: 5.5%;
+  pointer-events: none;
+  user-select: none;
+  filter: var(--sp-mascot-filter);
+  animation: spMBob 2.8s ease-in-out infinite;
+  transition: opacity .3s var(--sp-ease), filter .5s var(--sp-ease);
+}
+.sp-giant:not([data-pose="phone"]) .sp-g-star { opacity: 0; }
+
+.sp-giant .sp-g-zzz { inset: 22.7% auto auto 76.4%; }
+
+/* 台词挂在头的左上方，往左长；位置随姿势由 motion/sparkGiant.js 写进来 */
+.sp-g-note {
+  position: absolute;
+  z-index: 2;
+  inline-size: max-content;
+  font-family: var(--sp-serif);
+  font-size: 1.02rem;
+  font-weight: 300;
+  line-height: 1.6;
+  letter-spacing: .1em;
+  text-align: end;
+  color: var(--sp-muted);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity .3s var(--sp-ease), transform .4s var(--sp-ease);
+  pointer-events: none;
+}
+.sp-g-note span {
+  display: inline-block;
+  white-space: nowrap;
+}
+.sp-g-note[data-on="true"] { opacity: 1; transform: none; }
 
 /* 飞往名单途中的星星（挂在 body 上，深色单独写） */
 .sp-m-flying {
@@ -2588,7 +2758,7 @@
 /* ---------- 13. 响应式断点与无障碍 ---------- */
 @media (max-width: 960px) {
   .sp-cover { grid-template-columns: minmax(0, 1fr); }
-  .sp-stage {
+  .sp-cast {
     order: -1;
     inline-size: min(100%, 560px);
     margin-inline: auto;
@@ -2613,12 +2783,13 @@
   .sp-hdr-account-name { max-inline-size: 76px; }
 
   .sp-cover { padding-block-start: 0; }
+  .sp-cast { inline-size: min(100%, 356px); }
   .sp-stage {
     --sp-k: .635;
     block-size: 322px;
-    inline-size: min(100%, 356px);
   }
-  .sp-m-note { font-size: .92rem; }
+  .sp-m-note,
+  .sp-g-note { font-size: .92rem; }
   .sp-m-zzz span:nth-child(1) { font-size: 1.1rem; }
   .sp-m-zzz span:nth-child(2) { font-size: 1.45rem; }
   .sp-m-zzz span:nth-child(3) { font-size: 1.9rem; }

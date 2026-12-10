@@ -10,7 +10,7 @@ import {
   formatNextRunDisplay,
   SESSION_STATUS_LABELS,
 } from '../data/spark.js'
-import { SparkMascot } from './SparkMascot.jsx'
+import { SparkCast } from './SparkCast.jsx'
 
 export function SparkStatusDot({ label, tone = 'ink', plain = false }) {
   return (
@@ -125,7 +125,7 @@ const RHYTHM_WORDS = {
   idle: '无发送记录',
 }
 
-// 续火花扉页（D-134）：左边一句话说清今晚的事，右边小怪物按真实状态演出来。
+// 续火花扉页（D-134）：左边一句话说清今晚的事，右边值班的角色（奶蛙或灭建国，D-140）按真实状态演出来。
 export function SparkCover({
   data,
   delivery,
@@ -280,7 +280,7 @@ export function SparkCover({
     secondary = { label: '编辑计划', onClick: onOpenPlanEditor, disabled: Boolean(busy) }
   }
 
-  // 小怪物的心情：出错 > 干活 > 已续上（深夜睡着）> 暂停 > 等着
+  // 值班角色的心情：出错 > 干活 > 已续上（深夜睡着）> 暂停 > 等着
   const hour = beijingHour()
   const night = hour >= 22 || hour < 5
   const keptAll = tally.selected > 0 && tally.delivered === tally.selected && !tally.hasAnyUncertainToday
@@ -429,7 +429,7 @@ export function SparkCover({
           </div>
         </div>
 
-        <SparkMascot ref={mascotRef} mood={mood} onLand={onLand} />
+        <SparkCast ref={mascotRef} mood={mood} onLand={onLand} />
       </section>
 
       <div className="sp-plan-line">
