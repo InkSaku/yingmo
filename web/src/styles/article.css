@@ -91,6 +91,41 @@
   letter-spacing: 0;
   text-wrap: pretty;
 }
+/* 上次读到哪里（D-144）：和眉行同一档小字，只有「接着读」是实墨。 */
+.article-resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  margin-block-start: clamp(12px, 1.8vw, 20px);
+  color: var(--mono-muted);
+  font-size: .82rem;
+  line-height: 1.6;
+  letter-spacing: .025em;
+}
+.article-resume-place { color: var(--mono-body); overflow-wrap: anywhere; }
+.article-resume-go {
+  display: inline-flex;
+  align-items: center;
+  gap: .42em;
+  min-block-size: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mono-ink);
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: underline 1px var(--mono-hairline-strong);
+  text-underline-offset: .32em;
+  cursor: pointer;
+  transition: opacity .2s var(--mono-ease-paper);
+}
+.article-resume-go > span { font-family: var(--ps-font-mono); text-decoration: none; }
+.article-resume-go[aria-disabled="true"] { cursor: default; }
+@media (hover: hover) {
+  .article-resume-go:not([aria-disabled="true"]):hover { opacity: .64; }
+}
+
 .article-lead {
   margin-block-start: clamp(21px, 3.3vw, 36px);
   color: var(--mono-body);

@@ -7,6 +7,7 @@ import { Header } from '../app/Shell.jsx'
 import { ArticlePhotoCaption, isPhotograph, renderMarkdown } from '../content/MarkdownContent.jsx'
 import { useSearchHitLanding } from '../content/searchHitLanding.js'
 import { chineseMonthDayLabel } from '../data/feedFormat.js'
+import { resumeReadingPlace, useReadingPlaceRecorder, useSavedReadingPlace } from '../data/readingPlace.js'
 import { usePost } from '../data/usePost.js'
 import { useReadingSettings } from '../data/useReadingSettings.js'
 import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
@@ -99,7 +100,23 @@ function hasOpeningLayout(preview) {
   return Boolean(articleSummary(preview)) || typeof preview?.opening_html === 'string'
 }
 
-function ArticleFront({ post, title, summary, lead, back, wide, waiting = false }) {
+// 长文再打开时，卷首末尾写一行上次读到哪里（D-144）。正文在路上时同样排出这一行，只是还不能点，卷首不因它跳动。
+function ArticleResume({ place, onResume }) {
+  if (!place) return null
+  const where = place.label || `全文约 ${Math.max(1, Math.round(place.progress * 100))}% 处`
+  return (
+    <p className="article-resume">
+      <span>上次读到</span>
+      <span className="article-resume-place">{where}</span>
+      <button type="button" className="article-resume-go" onClick={onResume}
+        aria-disabled={onResume ? undefined : 'true'}>
+        接着读<span aria-hidden="true">↓</span>
+      </button>
+    </p>
+  )
+}
+
+function ArticleFront({ post, title, summary, lead, back, wide, resume, waiting = false }) {
   return (
     <header className="article-front" id={FRONT_ID} tabIndex={-1}>
       {!wide && <ArticleBack back={back} />}
@@ -110,6 +127,7 @@ function ArticleFront({ post, title, summary, lead, back, wide, waiting = false 
           {lead}
         </div>
       )}
+      <ArticleResume {...resume} />
     </header>
   )
 }
@@ -135,6 +153,7 @@ function ArticleWaiting({ preview, back, shellRef }) {
   const lead = useMemo(() => !summary && opening
     ? renderMarkdown({ html: opening, title, promoteLead: true }).lead : null, [opening, summary, title])
   const cover = hasOpeningLayout(preview) ? preview?.cover_media : null
+  const place = useSavedReadingPlace(preview?.slug)
   return (
     <div className="article-reading">
       <Header navigation />
@@ -146,7 +165,8 @@ function ArticleWaiting({ preview, back, shellRef }) {
             <div className="article-column" data-font={settings.font} data-size={settings.size}>
               {preview ? (
                 <>
-                  <ArticleFront post={preview} title={title} summary={summary} lead={lead} back={back} wide={wide} waiting />
+                  <ArticleFront post={preview} title={title} summary={summary} lead={lead} back={back} wide={wide}
+                    resume={{ place }} waiting />
                   <div className="article-flow">
                     {cover && <OpeningImage cover={cover} waiting />}
                     <div className="wait-skel article-skel"><SkeletonLines /></div>
@@ -213,6 +233,9 @@ function Article({ post, title, articleRef, shellRef, back, arrival, searchHit, 
   const textRef = useRef(null)
   const settings = useReadingSettings()
   useSearchHitLanding(articleRef, searchHit, landingKey)
+  const place = useSavedReadingPlace(post.slug)
+  useReadingPlaceRecorder(articleRef, post, Boolean(place))
+  const resume = { place, onResume: () => resumeReadingPlace(articleRef.current, place) }
   const wide = useWideReadingLayout()
   const { cover_media: cover } = post
   const summary = articleSummary(post)
@@ -247,7 +270,7 @@ function Article({ post, title, articleRef, shellRef, back, arrival, searchHit, 
               backLink={<ArticleBack back={back} />}
             />
             <div className="article-column" ref={articleRef} data-font={settings.font} data-size={settings.size}>
-              <ArticleFront post={post} title={title} summary={summary} lead={lead} back={back} wide={wide} />
+              <ArticleFront post={post} title={title} summary={summary} lead={lead} back={back} wide={wide} resume={resume} />
 
               <div ref={textRef} className="article-flow" data-empty={!hasFlow || undefined}>
                 {cover && <OpeningImage cover={cover} plate={coverPlate} total={plateCount} />}
