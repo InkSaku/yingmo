@@ -1,10 +1,11 @@
 import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigationType, useParams } from 'react-router-dom'
 import { useFocusAfterPending, useReadingReturn, visitReadingAnchor } from '../app/readingPosition.js'
 import { Header } from '../app/Shell.jsx'
 import { renderMarkdown } from '../content/MarkdownContent.jsx'
+import { useSearchHitLanding } from '../content/searchHitLanding.js'
 import { clockTime, dateLabel, postTime } from '../data/feedFormat.js'
 import { isLongTitle, postPlaceLabel } from '../data/postsStream.js'
 import { useNote } from '../data/useNote.js'
@@ -79,8 +80,9 @@ function NoteWaiting({ preview, back }) {
   )
 }
 
-function NoteContent({ note, back, contentRef, titleRef, arrival }) {
+function NoteContent({ note, back, contentRef, titleRef, arrival, searchHit, landingKey }) {
   const [photoIndex, setPhotoIndex] = useState(0)
+  useSearchHitLanding(contentRef, searchHit, landingKey, '.note-copy')
   const gallery = note.gallery_media
   const { content, photos } = useMemo(() => {
     const markdown = renderMarkdown({ html: note.rendered_html, media: note.bound_media, title: note.title, paperCode: true })
@@ -124,7 +126,9 @@ function NoteContent({ note, back, contentRef, titleRef, arrival }) {
 
 export default function NotePage() {
   const { id } = useParams()
-  const { hash, key } = useLocation()
+  const { hash, key, state } = useLocation()
+  const navigationType = useNavigationType()
+  const searchHit = navigationType === 'PUSH' && !hash && typeof state?.searchHit === 'string' ? state.searchHit : null
   const back = useReadingReturn('/notes', '随记')
   const contentRef = useRef(null)
   const titleRef = useRef(null)
@@ -155,7 +159,10 @@ export default function NotePage() {
 
   if (note) {
     const arrival = waited?.id === id ? (waited.preview ? 'front' : 'all') : undefined
-    return <NoteContent key={note.id} note={note} back={back} contentRef={contentRef} titleRef={titleRef} arrival={arrival} />
+    return (
+      <NoteContent key={note.id} note={note} back={back} contentRef={contentRef} titleRef={titleRef}
+        arrival={arrival} searchHit={searchHit} landingKey={key} />
+    )
   }
   if (loading) return <NoteWaiting key={id} preview={preview} back={back} />
   return (

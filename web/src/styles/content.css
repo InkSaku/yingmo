@@ -267,6 +267,18 @@
   outline-offset: 3px;
 }
 
+/* 从搜索点进来时标出的命中处（D-143）：和搜索页的命中同一层淡墨底与下划线。 */
+::highlight(yingmo-search-hit) {
+  background-color: light-dark(rgb(18 18 16 / 10%), rgb(242 239 230 / 17%));
+  color: inherit;
+  text-decoration: underline 1px light-dark(rgb(18 18 16 / 42%), rgb(242 239 230 / 46%));
+  text-underline-offset: .24em;
+}
+:is(.article-lead, .markdown-content, .note-copy) :is(p, li, td, th, dt, dd, pre, blockquote, figcaption)[tabindex="-1"]:focus:not(:focus-visible),
+:is(.article-lead, .note-copy)[tabindex="-1"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
 /* 表格里的行内公式不再自己横滑，按原宽撑开列，整张表一起滑（D-141）。 */
 .content-table .content-math-inline { max-inline-size: none; overflow: visible; }
 

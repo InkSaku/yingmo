@@ -1987,6 +1987,34 @@ def test_search_matches_literal_terms_and_bounds_pagination(client, author, read
     assert client.get(SEARCH, headers=reader, query_string={"q": "cache", "page_size": 51}).status_code == 422
 
 
+def test_search_hit_points_at_visible_prose_and_its_section(client, author, reader):
+    body = (
+        "1. [位置编码](#3-顺序信息)\n\n"
+        "```mermaid\nflowchart TB\n  A[位置编码]\n```\n\n"
+        "公式 $\\text{位置编码}$ 只是记号。\n\n"
+        "## 3. 顺序信息\n\n"
+        + "前面铺垫一段很长的话，" * 6
+        + "接着把位置编码加到词向量上，模型才知道每个词排在第几位，"
+        + "后面还有很长的解释，" * 8
+    )
+    deep = create_article(client, author, "hit-deep", title="顺序", body=body)
+    title_only = create_article(client, author, "hit-title", title="位置编码速记", body="## 一段路\n\n午后散步。")
+    note = response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note", "body": "早上\n在地铁上想通了位置编码。", "content_format": "plain",
+    }), 201)
+    client.post(f"{POSTS}/{note['id']}/publish", headers=author, json={})
+
+    posts = response_data(client.get(SEARCH, headers=reader, query_string={"q": " 位置编码 "}))["posts"]
+    hits = {post["id"]: post["search_hit"] for post in posts}
+    assert hits[title_only["id"]] is None
+    deep_hit = hits[deep["id"]]
+    assert deep_hit["section"] == "3. 顺序信息"
+    assert "位置编码加到词向量上" in deep_hit["text"]
+    assert deep_hit["text"].startswith("…") and deep_hit["text"].endswith("…")
+    assert len(deep_hit["text"]) < 110
+    assert hits[note["id"]] == {"text": "在地铁上想通了位置编码。", "section": None}
+
+
 def test_post_continuations_lifecycle_and_reader_privacy(client, author, reader):
     # 游客无权调用接续管理接口
     assert client.post(f"{POSTS}/1/continuations", json={}).status_code == 401

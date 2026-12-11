@@ -122,27 +122,34 @@ def public_note_reference(post):
     return data
 
 
-def serialize_public_post_entry(post, slug):
+def serialize_public_post_entry(post, slug, *, hit=None):
+    """hit(post, rendered_html) 给搜索结果补上命中片段（D-143），与摘要共用同一次渲染。"""
     if post.post_type == PostType.ARTICLE.value:
         reference = public_article_reference(post, slug)
     else:
         reference = public_note_reference(post)
-    return {
+    rendered_html = None
+    if hit and post.body and post.content_format == "markdown":
+        rendered_html = render_safe_markdown_document(post.body)["html"]
+    data = {
         **reference,
         "post_type": post.post_type,
         "semantic_time": reference.get("semantic_time", reference["published_at"]),
-        "content_excerpt": plain_excerpt(post, BROWSE_EXCERPT_SOURCE_LIMIT),
+        "content_excerpt": plain_excerpt(post, BROWSE_EXCERPT_SOURCE_LIMIT, rendered_html=rendered_html),
     }
+    if hit:
+        data["search_hit"] = hit(post, rendered_html)
+    return data
 
 
-def serialize_public_post_page(statement, page, size, total, *, timestamp=Post.published_at):
+def serialize_public_post_page(statement, page, size, total, *, timestamp=Post.published_at, hit=None):
     offset = (page - 1) * size
     if offset >= total:
         return []
     rows = db.session.execute(
         statement.order_by(timestamp.desc(), Post.id.desc()).offset(offset).limit(size)
     )
-    return [serialize_public_post_entry(post, slug) for post, slug in rows]
+    return [serialize_public_post_entry(post, slug, hit=hit) for post, slug in rows]
 
 
 def serialize_public_note(post, photos, *, detail=False):

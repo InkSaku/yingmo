@@ -549,6 +549,19 @@
   font: 400 .88em / 1 var(--ps-font-mono);
 }
 
+/* 命中所在的小节（D-143）：和眉行同一档小字，贴在命中句上方。 */
+.search-row-section {
+  margin: 10px 0 0;
+  min-inline-size: 0;
+  color: var(--mono-muted);
+  font: 400 .76rem / 1.4 var(--mono-serif);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.search-row-section > span { margin-inline-end: .5em; }
+.search-row-section + .search-row-excerpt { margin-block-start: 4px; }
+
 .search-row-excerpt {
   margin: 8px 0 0;
   max-inline-size: 40em;

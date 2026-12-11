@@ -1,10 +1,11 @@
 import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigationType, useParams } from 'react-router-dom'
 import { scrollToTop, useReadingReturn, visitReadingAnchor } from '../app/readingPosition.js'
 import { Header } from '../app/Shell.jsx'
 import { ArticlePhotoCaption, isPhotograph, renderMarkdown } from '../content/MarkdownContent.jsx'
+import { useSearchHitLanding } from '../content/searchHitLanding.js'
 import { chineseMonthDayLabel } from '../data/feedFormat.js'
 import { usePost } from '../data/usePost.js'
 import { useReadingSettings } from '../data/useReadingSettings.js'
@@ -208,9 +209,10 @@ function ArticleColophon() {
   )
 }
 
-function Article({ post, title, articleRef, shellRef, back, arrival }) {
+function Article({ post, title, articleRef, shellRef, back, arrival, searchHit, landingKey }) {
   const textRef = useRef(null)
   const settings = useReadingSettings()
+  useSearchHitLanding(articleRef, searchHit, landingKey)
   const wide = useWideReadingLayout()
   const { cover_media: cover } = post
   const summary = articleSummary(post)
@@ -304,6 +306,9 @@ function ArticleStatus({ missing, error, retry, back }) {
 export default function PostPage() {
   const { slug } = useParams()
   const { pathname, search, hash, key, state } = useLocation()
+  const navigationType = useNavigationType()
+  // 从搜索结果点进来才找命中处；前进后退和页内跳转按原来的位置走（D-143）。
+  const searchHit = navigationType === 'PUSH' && !hash && typeof state?.searchHit === 'string' ? state.searchHit : null
   const back = useReadingReturn('/posts', '文章')
   const { post, error, loading, retry, preview } = usePost(slug)
   const articleRef = useRef(null)
@@ -357,7 +362,10 @@ export default function PostPage() {
   if (post && post.slug !== slug) return <Navigate to={{ pathname: post.url, search, hash }} state={state} replace />
   if (post) {
     const arrival = waited && (waited.slug === slug || waited.slug === post.slug) ? waited.arrival : undefined
-    return <Article key={post.slug} post={post} title={title} articleRef={articleRef} shellRef={shellRef} back={articleBack} arrival={arrival} />
+    return (
+      <Article key={post.slug} post={post} title={title} articleRef={articleRef} shellRef={shellRef}
+        back={articleBack} arrival={arrival} searchHit={searchHit} landingKey={key} />
+    )
   }
   if (loading) return <ArticleWaiting key={slug} preview={preview} back={articleBack} shellRef={shellRef} />
   return <ArticleStatus missing={missing} error={error} retry={retry} back={back} />

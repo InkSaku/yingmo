@@ -7,6 +7,7 @@ from app.common.responses import error_response, success_response
 from app.extensions import db
 from app.models import Category, Post, PostType, Tag, post_tags
 from app.posts.browsing import public_post_entries, serialize_public_post_page
+from app.search.hits import search_hit
 
 bp = Blueprint("search", __name__)
 
@@ -42,6 +43,7 @@ def search():
     if total:
         data["posts"] = serialize_public_post_page(
             post_stmt, page, size, total, timestamp=semantic_time_expression(),
+            hit=lambda post, rendered_html: search_hit(post, q, rendered_html=rendered_html),
         )
         count = func.count(matches.c.id).label("count")
         category_rows = db.session.execute(

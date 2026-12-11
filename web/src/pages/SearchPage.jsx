@@ -121,6 +121,10 @@ function SearchResultRow({ entry, indexNumber, query, onOpen, linkState }) {
   const isNote = entry.post_type === 'note'
   const titleInfo = entryDisplayTitle(entry, time)
   const excerpt = entryExcerpt(entry, titleInfo)
+  // 命中在正文里时，换成命中的那一句和所在小节（D-143）；无题随记的首行已经当了标题，不再重复。
+  const hit = entry.search_hit
+  const hitLine = hit?.text?.replace(/^…|…$/g, '')
+  const showHit = Boolean(hitLine) && !(titleInfo.isFallback && titleInfo.text.includes(hitLine))
   const dateText = chineseMonthDayLabel(time)
   const place = entry.show_location ? [entry.location, entry.mood].filter(Boolean).join(' · ') : ''
   const longTitle = searchQueryLength(titleInfo.text) > 42
@@ -131,8 +135,8 @@ function SearchResultRow({ entry, indexNumber, query, onOpen, linkState }) {
     <Link
       className="search-row"
       to={entry.url}
-      state={linkState}
-      aria-label={`${isNote ? '随记' : '文章'} ${titleInfo.text} · ${dateText}`}
+      state={showHit ? { ...linkState, searchHit: query } : linkState}
+      aria-label={`${isNote ? '随记' : '文章'} ${titleInfo.text} · ${dateText}${showHit && hit.section ? ` · 命中在「${hit.section}」` : ''}`}
       data-entry-id={entry.id}
       data-kind={entry.post_type}
       onClick={onOpen}
@@ -162,9 +166,12 @@ function SearchResultRow({ entry, indexNumber, query, onOpen, linkState }) {
           <HighlightText text={titleInfo.text} query={query} />
         </h3>
 
-        {excerpt && (
+        {showHit && hit.section && (
+          <p className="search-row-section"><span aria-hidden="true">§</span>{hit.section}</p>
+        )}
+        {(showHit || excerpt) && (
           <p className="search-row-excerpt">
-            <HighlightText text={excerpt} query={query} />
+            <HighlightText text={showHit ? hit.text : excerpt} query={query} />
           </p>
         )}
       </div>
