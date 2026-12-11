@@ -23,6 +23,13 @@ body {
   transition: background-color var(--dur-theme), color var(--dur-theme);
 }
 
+/* 中文与西文、数字之间由浏览器自动留出约八分之一字宽，作者手打过空格的地方不会再加（D-142）。
+   代码、公式、输入框和写作编辑器的镜像层照原样排，保证等宽对齐与光标位置。 */
+body { text-autospace: normal; }
+:is(pre, code, kbd, samp, textarea, input, [contenteditable], .katex, .canvas-body-mirror) {
+  text-autospace: no-autospace;
+}
+
 body::after {
   position: fixed;
   inset: 0;

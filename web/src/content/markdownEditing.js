@@ -221,6 +221,7 @@ const MIRROR_STYLES = [
   'fontVariant',
   'letterSpacing',
   'wordSpacing',
+  'textAutospace',
   'lineHeight',
   'textTransform',
   'textIndent',
