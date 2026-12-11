@@ -17,6 +17,25 @@ const ATTRIBUTES = {
 }
 const TABLE_STRUCTURE = new Set(['table', 'thead', 'tbody', 'tr'])
 const HEADINGS = 'h1, h2, h3, h4, h5, h6'
+const WIDE_CHARACTER = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/u
+
+function cellText(node) {
+  let text = ''
+  for (const child of node.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE) text += child.textContent
+    else if (child.nodeType === Node.ELEMENT_NODE && !child.hasAttribute('data-math')) text += cellText(child)
+  }
+  return text
+}
+
+// 窄屏表格按单元格长短给列宽（D-141）：短的不折行，长的留出能读的行宽。公式不计长度，按自身宽度撑开。
+function tableCellFit(cell) {
+  let width = 0
+  for (const character of cellText(cell).replace(/\s+/g, ' ').trim()) width += WIDE_CHARACTER.test(character) ? 1 : .55
+  if (width <= 8) return 'short'
+  if (width > 24) return 'long'
+  return undefined
+}
 const EMPTY_MEDIA = []
 
 function FragmentLink({ href, routeFragments, ...props }) {
@@ -141,6 +160,7 @@ function renderNode(node, key, context, parentTag) {
   for (const name of ATTRIBUTES[tag]) {
     if (node.hasAttribute(name)) props[name === 'class' ? 'className' : name] = node.getAttribute(name)
   }
+  if (tag === 'td' || tag === 'th') props['data-fit'] = tableCellFit(node)
   const children = node.hasChildNodes() ? renderChildren(node, key, context) : undefined
   if (tag === 'a') return renderLink(props, children, context.routeFragments)
   if (tag === 'table') {

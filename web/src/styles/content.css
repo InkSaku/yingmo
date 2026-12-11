@@ -267,6 +267,35 @@
   outline-offset: 3px;
 }
 
+/* 表格里的行内公式不再自己横滑，按原宽撑开列，整张表一起滑（D-141）。 */
+.content-table .content-math-inline { max-inline-size: none; overflow: visible; }
+
+/* 窄屏表格：短格不折行，其余格至少留出五六个字的行宽，放不下就整表横滑（D-141）。 */
+@media (max-width: 680px) {
+  .markdown-content .content-table :is(th, td) { min-inline-size: 6em; }
+  .markdown-content .content-table :is(th, td)[data-fit="short"] { min-inline-size: 0; white-space: nowrap; }
+  .markdown-content .content-table :is(th, td)[data-fit="long"] { min-inline-size: 8.5em; }
+}
+
+/* 表格和独立公式还能往哪边滑，就在哪边淡出一段（D-141）。不支持滚动时间线的浏览器不显示。 */
+@property --content-table-fade-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --content-table-fade-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes content-table-edges {
+  0% { --content-table-fade-start: 0px; --content-table-fade-end: 36px; }
+  12% { --content-table-fade-start: 36px; }
+  88% { --content-table-fade-end: 36px; }
+  100% { --content-table-fade-start: 36px; --content-table-fade-end: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  :is(.content-table, .content-math-block) {
+    mask-image: linear-gradient(to right, transparent, #000 var(--content-table-fade-start),
+      #000 calc(100% - var(--content-table-fade-end)), transparent);
+    animation: content-table-edges linear both;
+    animation-timeline: scroll(self inline);
+  }
+  :is(.content-table, .content-math-block):focus-visible { mask-image: none; }
+}
+
 .content-diagram { margin-block: 1.65em; min-inline-size: 0; }
 .content-diagram-view {
   inline-size: fit-content;
