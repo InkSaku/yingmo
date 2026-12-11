@@ -60,12 +60,13 @@
   filter: blur(28px);
 }
 
+/* 封面上没有按钮要托住，底部暗角只压到书名和图名能读清的程度（D-145）。 */
 .home-cover-media::after {
   z-index: 2;
   background:
-    linear-gradient(to bottom, rgb(10 9 7 / 69%), rgb(10 9 7 / 30%) 10%, transparent 29%),
-    linear-gradient(to top, rgb(10 9 7 / 95%), rgb(10 9 7 / 74%) 17%, rgb(10 9 7 / 42%) 34%, rgb(10 9 7 / 13%) 56%, transparent 72%),
-    linear-gradient(90deg, rgb(10 9 7 / 24%), transparent 69%);
+    linear-gradient(to bottom, rgb(10 9 7 / 64%), rgb(10 9 7 / 26%) 10%, transparent 27%),
+    linear-gradient(to top, rgb(10 9 7 / 86%), rgb(10 9 7 / 58%) 17%, rgb(10 9 7 / 26%) 34%, rgb(10 9 7 / 6%) 54%, transparent 66%),
+    linear-gradient(90deg, rgb(10 9 7 / 22%), transparent 62%);
 }
 
 .home-cover-brand-image,
@@ -113,19 +114,20 @@
   margin-inline: auto;
   padding: calc(var(--mono-cinema-header-height) + 42px) var(--home-gutter) clamp(47px, 7vh, 92px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem) auto;
+  grid-template-areas: "title meta down";
   column-gap: clamp(24px, 4vw, 64px);
   align-items: end;
 }
 
 .home-cover .home-cover-title {
+  grid-area: title;
   font-size: clamp(59px, 6.2vw, 95px);
   font-weight: 200;
   letter-spacing: .06em;
   line-height: 1.16;
 }
 
-.home-cover-actions,
 .home-reading-actions {
   display: flex;
   flex-wrap: wrap;
@@ -133,33 +135,8 @@
   gap: 8px 23px;
 }
 
-.home-cover-actions { margin-block-start: 23px; }
 .home-reading-actions { margin-block-start: 25px; }
 
-.home-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-block-size: 46px;
-  padding: 8px 16px;
-  border: 0;
-  background: var(--mono-ink);
-  color: var(--mono-paper);
-  font-family: inherit;
-  font-size: .875rem;
-  line-height: 1.35;
-  letter-spacing: .065em;
-  white-space: nowrap;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.home-page .home-action:focus-visible { outline-color: var(--mono-ink); }
-.home-cover .home-action { color: var(--mono-darkroom); background: var(--mono-on-photo); }
-.home-cover .home-action:focus-visible { outline-color: var(--mono-on-photo); }
-
-.home-action [aria-hidden],
 .home-text-link [aria-hidden] {
   font-family: Arial, sans-serif;
   font-size: 1.1em;
@@ -196,12 +173,11 @@
 .home-text-link[aria-disabled] { cursor: default; }
 
 @media (hover: hover) and (pointer: fine) {
-  .home-action:hover { background: var(--mono-body); }
-  .home-cover .home-action:hover { background: color-mix(in srgb, var(--mono-on-photo) 92%, var(--mono-darkroom)); }
   .home-text-link:hover::after { opacity: 1; }
 }
 
 .home-cover-meta {
+  grid-area: meta;
   display: grid;
   justify-items: end;
   gap: 4px;
@@ -219,6 +195,35 @@
 }
 
 .home-cover-caption:empty { display: none; }
+
+/* 往下的笔迹箭头：桌面立在最右边，笔尖对着图名的底线；手机放在书名同一行的右端（D-145）。 */
+.home-cover-down {
+  grid-area: down;
+  display: grid;
+  place-items: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  margin-inline: calc(14px - clamp(24px, 4vw, 64px)) -9px;
+  margin-block-end: -5px;
+  padding: 4px 9px;
+  border: 0;
+  background: none;
+  color: var(--mono-on-photo);
+  cursor: pointer;
+  transition: opacity .25s var(--mono-ease-paper);
+}
+
+.home-cover-pen {
+  display: block;
+  inline-size: 34px;
+  block-size: 74px;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px rgb(10 9 7 / 45%));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .home-cover-down:hover { opacity: .64; }
+}
 
 .home-plate-controls {
   display: flex;
@@ -495,18 +500,22 @@
   .home-page { --home-footer-height: 76px; }
 
   .home-cover-inner {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title down"
+      "meta meta";
     row-gap: 23px;
     padding-block: calc(var(--mono-cinema-header-height) + 37px) clamp(34px, 5.3vh, 52px);
   }
 
-  .home-cover-brand-image { object-position: 55% 49%; }
-  .home-cover-media::before { background-position: 55% 49%; }
+  /* 手机上把整扇海窗挪进画面，窗框竖梁不再压在正中（D-145）。 */
+  .home-cover-brand-image { object-position: 37% 50%; }
+  .home-cover-media::before { background-position: 37% 50%; }
 
   .home-cover-media::after {
     background:
-      linear-gradient(to bottom, rgb(10 9 7 / 66%), rgb(10 9 7 / 25%) 13%, transparent 30%),
-      linear-gradient(to top, rgb(10 9 7 / 94%), rgb(10 9 7 / 83%) 22%, rgb(10 9 7 / 69%) 41%, rgb(10 9 7 / 32%) 59%, transparent 76%);
+      linear-gradient(to bottom, rgb(10 9 7 / 62%), rgb(10 9 7 / 20%) 12%, transparent 26%),
+      linear-gradient(to top, rgb(10 9 7 / 84%), rgb(10 9 7 / 62%) 18%, rgb(10 9 7 / 26%) 36%, transparent 54%);
   }
 
   .home-cover .home-cover-title {
@@ -514,9 +523,11 @@
     line-height: 1.18;
   }
 
-  .home-cover-actions { margin-block-start: 19px; }
+  /* 箭头和书名同一行，笔尖落在「映墨」字身的底线上。 */
+  .home-cover-down { margin: 0 -9px 8px 0; }
+  .home-cover-pen { inline-size: 26px; block-size: 57px; }
 
-  /* 照片取到后才出现编号，预留这一行，避免顶起标题和按钮（D-119）。 */
+  /* 照片取到后才出现编号，预留这一行，避免顶起书名和箭头（D-119）。 */
   .home-cover-meta {
     display: flex;
     align-items: center;

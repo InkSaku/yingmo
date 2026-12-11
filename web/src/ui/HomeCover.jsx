@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import brandCover from '../assets/home/window-sea.webp'
 import { useImage } from '../data/useImage.js'
 import { preloadImage } from '../media/imageCache.js'
 import { publicImagePath } from '../media/PublicImage.jsx'
+import { PenArrow } from './PenArrow.jsx'
 
 const INITIAL_STAGE = { active: null, pending: null, slots: [null, null], failed: false }
 
@@ -92,14 +92,9 @@ export function HomeCover({ photos, onReadInner }) {
         ))}
       </div>
 
+      {/* 封面不放按钮，只在右侧留一支笔迹箭头，点它到「最近写的」（D-145）。 */}
       <div className="home-cover-inner">
-        <div>
-          <h1 className="home-cover-title">映墨</h1>
-          <div className="home-cover-actions">
-            <Link className="home-action" to="/posts">读文章 <span aria-hidden="true">→</span></Link>
-            <button type="button" className="home-text-link" onClick={onReadInner}>最近写的 <span aria-hidden="true">↓</span></button>
-          </div>
-        </div>
+        <h1 className="home-cover-title">映墨</h1>
 
         {(photos.length > 0 || caption) && (
           <div className="home-cover-meta">
@@ -128,6 +123,10 @@ export function HomeCover({ photos, onReadInner }) {
             <p className="home-cover-caption" role="status">{stage.failed ? '这张照片暂时打不开' : caption}</p>
           </div>
         )}
+
+        <button type="button" className="home-cover-down" aria-label="往下，最近写的" onClick={onReadInner}>
+          <PenArrow className="home-cover-pen" />
+        </button>
       </div>
     </>
   )
