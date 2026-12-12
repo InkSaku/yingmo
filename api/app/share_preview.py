@@ -20,10 +20,10 @@ from app.models import Media, Post
 bp = Blueprint("share_preview", __name__)
 
 WEB_ROOT = BASE_DIR.parent / "web"
-HOME_PHOTO = WEB_ROOT / "src/assets/home/window-sea.webp"
-HOME_PHOTO_SOURCE = "src/assets/home/window-sea.webp"
+HOME_PHOTO_SOURCE = "src/assets/home/waterside.webp"
+HOME_PHOTO = WEB_ROOT / HOME_PHOTO_SOURCE
 HOME_DESCRIPTION = "文章、随记和照片。"
-HOME_PHOTO_ALT = "从窗里看出去是海，深色窗帘垂在上方"
+HOME_PHOTO_ALT = "穿绿衣的孩子在岸边俯身望向水面"
 SHARE_IMAGE_SIZE = {"wide": (1200, 675), "square": (600, 600)}
 PAPER_COLOR = "#fbf9f7"
 TITLE_TAG = re.compile(r"<title\b[^>]*>.*?</title>", re.IGNORECASE | re.DOTALL)

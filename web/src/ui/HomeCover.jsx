@@ -1,81 +1,68 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import brandCover from '../assets/home/window-sea.webp'
-import { useImage } from '../data/useImage.js'
-import { peekImageUrl, preloadImage } from '../media/imageCache.js'
-import { publicImagePath } from '../media/PublicImage.jsx'
+import waterside from '../assets/home/waterside.webp'
+import sailboat from '../assets/home/sailboat.webp'
+import meadow from '../assets/home/meadow.webp'
 import { prefersReducedMotion } from '../motion/photoMotion.js'
 import { PenArrow } from './PenArrow.jsx'
 
+const BRAND = { id: 'waterside', src: waterside, caption: '水边' }
+const PHOTOS = [
+  { id: 'sailboat', src: sailboat, caption: '水面上的帆' },
+  { id: 'meadow', src: meadow, caption: '云隙下的草地' },
+]
 const INITIAL_STAGE = { active: null, overlay: null, pending: null, slots: [null, null], failed: false }
 
+// 普通图片请求可与切图共用浏览器缓存，失败后也能重试（WebKit 会保留失败的 preload）。
+function warmCover(photo) {
+  const image = new Image()
+  image.src = photo.src
+}
+
 function CoverPhoto({ photo, slot, active, overlay, pending, onSettled, onCovered }) {
-  const image = useImage(publicImagePath(photo))
   const element = useRef(null)
-  const url = image?.url
-  const failed = image?.failed
 
   useEffect(() => {
     if (!pending) return
-    if (failed) {
-      onSettled(slot, photo.id, false)
-      return
-    }
-    if (!url || !element.current) return
-
     let current = true
     element.current.decode().then(
       () => { if (current) onSettled(slot, photo.id, true) },
       () => { if (current) onSettled(slot, photo.id, false) },
     )
     return () => { current = false }
-  }, [failed, onSettled, pending, photo.id, slot, url])
+  }, [onSettled, pending, photo.id, slot])
 
-  if (!url) return null
   const underneath = overlay !== null && overlay !== slot
   return (
     <div
       className={active || underneath ? 'home-cover-photo is-visible' : 'home-cover-photo'}
+      data-photo={photo.id}
       data-layer={overlay === null ? undefined : underneath ? 'base' : 'overlay'}
       onTransitionEnd={(event) => {
         if (overlay === slot && event.propertyName === 'opacity') onCovered(slot)
       }}
     >
-      <img ref={element} src={url} alt="" decoding="async" draggable="false" />
+      <img ref={element} src={photo.src} alt="" decoding="async" draggable="false"
+        onError={() => onSettled(slot, photo.id, false)} />
     </div>
   )
 }
 
-function initialCover(photos, id) {
-  const photo = photos.find((item) => item.id === id)
+function initialCover(id) {
+  const photo = PHOTOS.find((item) => item.id === id)
   if (!photo) return INITIAL_STAGE
-  // 上次解码过且仍在缓存中的照片直接入版。缓存已释放时走正常加载与失败兜底。
-  const cached = peekImageUrl(publicImagePath(photo))
-  return { ...INITIAL_STAGE, slots: [photo, null], active: cached ? 0 : null, pending: cached ? null : 0 }
+  // 后退直接排上次的图，避免先闪首图再播放切换动画。
+  return { ...INITIAL_STAGE, slots: [photo, null], active: 0 }
 }
 
-export function HomeCover({ photos, loading, initialPhotoId, onPhotoChange, onReadInner }) {
-  const [stage, setStage] = useState(() => initialCover(photos, initialPhotoId))
-  const awaitingPhotos = useRef(loading && initialPhotoId != null)
+export function HomeCover({ initialPhotoId, onPhotoChange, onReadInner }) {
+  const [stage, setStage] = useState(() => initialCover(initialPhotoId))
   const [brandFailed, setBrandFailed] = useState(false)
-  // 照片是后到的（不是从缓存直接排出），编号就淡入（D-119）。
-  const [photosAtStart] = useState(() => photos.length > 0)
   const activePhoto = stage.slots[stage.active]
-  const caption = activePhoto ? activePhoto.caption : brandFailed ? '' : '窗外的海'
+  const caption = activePhoto ? activePhoto.caption : brandFailed ? '' : BRAND.caption
 
   useLayoutEffect(() => {
-    if (loading) return
-    if (awaitingPhotos.current) {
-      awaitingPhotos.current = false
-      setStage(initialCover(photos, initialPhotoId))
-      return
-    }
-    // 后台校验后，选中的照片可能已不在封面候选中。
-    if (activePhoto && !photos.some((photo) => photo.id === activePhoto.id)) {
-      setStage(INITIAL_STAGE)
-      return
-    }
     if (stage.pending === null) onPhotoChange(activePhoto?.id)
-  }, [loading, photos, initialPhotoId, onPhotoChange, activePhoto, stage.pending])
+  }, [onPhotoChange, activePhoto, stage.pending])
 
   function select(photo) {
     setStage((current) => {
@@ -96,7 +83,9 @@ export function HomeCover({ photos, loading, initialPhotoId, onPhotoChange, onRe
   const settlePhoto = useCallback((slot, photoId, ready) => {
     const reduce = prefersReducedMotion()
     setStage((current) => {
-      if (current.pending !== slot || current.slots[slot]?.id !== photoId) return current
+      if (current.slots[slot]?.id !== photoId) return current
+      if (!ready && current.active === slot) return { ...INITIAL_STAGE, failed: true }
+      if (current.pending !== slot) return current
       if (ready) {
         const overlay = current.active === null || reduce ? null : slot
         return { ...current, active: slot, overlay, pending: null }
@@ -108,7 +97,7 @@ export function HomeCover({ photos, loading, initialPhotoId, onPhotoChange, onRe
   function finishCover(slot) {
     setStage((current) => {
       if (current.overlay !== slot) return current
-      // 上层完全到位才释放旧图，避免两张相册照片之间透出海窗。
+      // 上层完全到位才释放旧图，避免 02、03 交接时透出首图。
       return { ...current, overlay: null, slots: current.slots.map((photo, i) => i === current.active ? photo : null) }
     })
   }
@@ -116,18 +105,20 @@ export function HomeCover({ photos, loading, initialPhotoId, onPhotoChange, onRe
   return (
     <>
       <div className="home-cover-media" aria-hidden="true">
-        {!brandFailed && (
-          <img
-            className="home-cover-brand-image"
-            src={brandCover}
-            width={2048}
-            height={1365}
-            alt=""
-            fetchPriority="high"
-            draggable="false"
-            onError={() => setBrandFailed(true)}
-          />
-        )}
+        <div className="home-cover-brand" data-photo={BRAND.id}>
+          {!brandFailed && (
+            <img
+              className="home-cover-brand-image"
+              src={BRAND.src}
+              width={2048}
+              height={1536}
+              alt=""
+              fetchPriority="high"
+              draggable="false"
+              onError={() => setBrandFailed(true)}
+            />
+          )}
+        </div>
         {stage.slots.map((photo, slot) => photo && (
           <CoverPhoto
             key={photo.id}
@@ -146,34 +137,29 @@ export function HomeCover({ photos, loading, initialPhotoId, onPhotoChange, onRe
       <div className="home-cover-inner">
         <h1 className="home-cover-title">映墨</h1>
 
-        {(photos.length > 0 || caption) && (
-          <div className="home-cover-meta">
-            {photos.length > 0 && (
-              <div className="home-plate-controls" role="group" aria-label="封面照片" aria-busy={stage.pending !== null}
-                data-late={!photosAtStart || undefined}>
-                <button type="button" className="home-plate-tick" aria-label={brandFailed ? '首张封面' : '窗外的海'} aria-pressed={!activePhoto} onClick={() => select(null)}>
-                  01
-                </button>
-                {photos.map((photo, index) => (
-                  <button
-                    key={photo.id}
-                    type="button"
-                    className="home-plate-tick"
-                    aria-label={photo.caption || photo.alt_text || `封面照片 ${index + 2}`}
-                    aria-pressed={activePhoto?.id === photo.id}
-                    data-pending={stage.slots[stage.pending]?.id === photo.id || undefined}
-                    onFocus={() => preloadImage(publicImagePath(photo))}
-                    onPointerEnter={() => preloadImage(publicImagePath(photo))}
-                    onClick={() => select(photo)}
-                  >
-                    {String(index + 2).padStart(2, '0')}
-                  </button>
-                ))}
-              </div>
-            )}
-            <p className="home-cover-caption" role="status">{stage.failed ? '这张照片暂时打不开' : caption}</p>
+        <div className="home-cover-meta">
+          <div className="home-plate-controls" role="group" aria-label="封面照片" aria-busy={stage.pending !== null}>
+            <button type="button" className="home-plate-tick" aria-label={brandFailed ? '首张封面' : BRAND.caption} aria-pressed={!activePhoto} onClick={() => select(null)}>
+              01
+            </button>
+            {PHOTOS.map((photo, index) => (
+              <button
+                key={photo.id}
+                type="button"
+                className="home-plate-tick"
+                aria-label={photo.caption}
+                aria-pressed={activePhoto === photo}
+                data-pending={stage.slots[stage.pending] === photo || undefined}
+                onFocus={() => warmCover(photo)}
+                onPointerEnter={(event) => { if (event.pointerType === 'mouse') warmCover(photo) }}
+                onClick={() => select(photo)}
+              >
+                {String(index + 2).padStart(2, '0')}
+              </button>
+            ))}
           </div>
-        )}
+          <p className="home-cover-caption" role="status">{stage.failed ? '这张照片暂时打不开' : caption}</p>
+        </div>
 
         <button type="button" className="home-cover-down" aria-label="往下，最近写的" onClick={onReadInner}>
           <PenArrow className="home-cover-pen" />

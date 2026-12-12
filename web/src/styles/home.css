@@ -27,6 +27,9 @@
 }
 
 .home-cover {
+  --home-cover-width: 1600px;
+  --home-cover-bottom: clamp(47px, 7vh, 92px);
+  --home-title-size: clamp(59px, 6.2vw, 95px);
   isolation: isolate;
   position: relative;
   min-block-size: 100svh;
@@ -44,32 +47,58 @@
   pointer-events: none;
 }
 
-.home-cover-media::after,
+/* 封面原图到达之前，先用同一张照片的 40px 缩样柔焦铺底，首屏不再整片发黑。 */
+.home-cover-brand::before {
+  content: '';
+  position: absolute;
+  inset: -48px;
+  background: url('../assets/home/waterside-blur.webp') var(--home-position) / cover no-repeat;
+  filter: blur(28px);
+}
+
+/* 书眉的暗角跟随照片，帆船上方有深色山林，只需轻压（D-155）。 */
+.home-cover-brand::after,
 .home-cover-photo::after {
   content: '';
   position: absolute;
   inset: 0;
+  background: linear-gradient(to bottom,
+    rgb(10 9 7 / var(--home-top, 74%)), rgb(10 9 7 / var(--home-rim, 63%)) 44px, transparent max(16%, 96px));
 }
 
-/* 封面原图到达之前，先用同一张照片的 40px 缩样柔焦铺底，首屏不再整片发黑。 */
-.home-cover-media::before {
+/* 下方只压一次，暗角中心对准书名和编号，宽屏也跟随版心收拢。 */
+.home-cover-media::after {
+  --edge: calc(max(0px, 50% - var(--home-cover-width) / 2) + var(--home-gutter));
   content: '';
   position: absolute;
-  inset: -48px;
-  background: url('../assets/home/window-sea-blur.webp') 50% 51% / cover no-repeat;
-  filter: blur(28px);
-}
-
-/* 封面上没有按钮要托住，底部暗角只压到书名和图名能读清的程度（D-145）。 */
-.home-cover-media::after {
+  inset: 0;
   z-index: 2;
   background:
-    linear-gradient(to bottom, rgb(10 9 7 / 64%), rgb(10 9 7 / 26%) 10%, transparent 27%),
-    linear-gradient(to top, rgb(10 9 7 / 86%), rgb(10 9 7 / 58%) 17%, rgb(10 9 7 / 26%) 34%, rgb(10 9 7 / 6%) 54%, transparent 66%),
-    linear-gradient(90deg, rgb(10 9 7 / 22%), transparent 62%);
+    radial-gradient(ellipse max(284px, 24vw) max(156px, 19vh)
+      at calc(var(--edge) + var(--home-title-size)) calc(100% - var(--home-cover-bottom) - var(--home-title-size) * .52),
+      rgb(10 9 7 / 62%) 35%, transparent),
+    radial-gradient(ellipse max(310px, 24vw) max(150px, 20vh)
+      at calc(100% - var(--edge) - 97px) calc(100% - var(--home-cover-bottom) - 35px),
+      rgb(10 9 7 / 59%) 36%, transparent),
+    linear-gradient(to top, rgb(10 9 7 / 25%), transparent max(21%, 170px));
 }
 
-.home-cover-brand-image,
+@media (min-width: 721px) and (max-height: 520px) {
+  .home-cover-media::after {
+    background: linear-gradient(to top, rgb(10 9 7 / 67%), rgb(10 9 7 / 64%) 104px, transparent 190px);
+  }
+}
+
+/* 窄屏的水平焦点留住孩子与帆船，宽屏只裁上下，保留 09 的码头。 */
+.home-cover-brand { --home-position: 78% 54%; }
+.home-cover-photo[data-photo="sailboat"] {
+  --home-position: 57% 47%;
+  --home-top: 26%;
+  --home-rim: 14%;
+}
+
+.home-cover-brand,
+.home-cover-brand > img,
 .home-cover-photo,
 .home-cover-photo > img {
   position: absolute;
@@ -78,10 +107,10 @@
   block-size: 100%;
 }
 
-.home-cover-brand-image,
+.home-cover-brand > img,
 .home-cover-photo > img {
   object-fit: cover;
-  object-position: 50% 51%;
+  object-position: var(--home-position, 50% 50%);
 }
 
 .home-cover-photo {
@@ -108,18 +137,11 @@
   transition: transform .95s var(--mono-ease-lens);
 }
 
-/* 明亮的相册照片也要能承住不透明的反白字。 */
-.home-cover-photo::after {
-  background:
-    linear-gradient(to bottom, rgb(10 9 7 / 64%) 0 var(--mono-cinema-header-height), transparent 26%),
-    linear-gradient(to top, rgb(10 9 7 / 63%) 0 min(54%, 390px), transparent 77%);
-}
-
 .home-cover-inner {
   inline-size: 100%;
-  max-inline-size: 1600px;
+  max-inline-size: var(--home-cover-width);
   margin-inline: auto;
-  padding: calc(var(--mono-cinema-header-height) + 42px) var(--home-gutter) clamp(47px, 7vh, 92px);
+  padding: calc(var(--mono-cinema-header-height) + 42px) var(--home-gutter) var(--home-cover-bottom);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 18rem) auto;
   grid-template-areas: "title meta down";
@@ -129,7 +151,7 @@
 
 .home-cover .home-cover-title {
   grid-area: title;
-  font-size: clamp(59px, 6.2vw, 95px);
+  font-size: var(--home-title-size);
   font-weight: 200;
   letter-spacing: .06em;
   line-height: 1.16;
@@ -292,13 +314,6 @@
 .home-plate-tick[data-pending]::after {
   opacity: .85;
   transition: opacity .18s var(--mono-ease-paper) .18s;
-}
-
-/* 相册照片后到时，封面编号淡入，不一下子冒出来（D-119）。 */
-.home-plate-controls[data-late] { animation: home-plate-in .3s var(--mono-ease-paper) backwards; }
-@keyframes home-plate-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .home-plate-controls[data-late] { animation: none; }
 }
 
 .home-inner {
@@ -536,6 +551,10 @@
 
 @media (max-width: 720px) {
   .home-page { --home-footer-height: 76px; }
+  .home-cover {
+    --home-cover-bottom: clamp(34px, 5.3vh, 52px);
+    --home-title-size: clamp(50px, 15vw, 66px);
+  }
 
   .home-cover-inner {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -543,21 +562,18 @@
       "title title"
       "meta down";
     gap: 23px clamp(18px, 24vw - 59px, 48px);
-    padding-block: calc(var(--mono-cinema-header-height) + 37px) clamp(34px, 5.3vh, 52px);
+    padding-block-start: calc(var(--mono-cinema-header-height) + 37px);
   }
-
-  /* 手机上把整扇海窗挪进画面，窗框竖梁不再压在正中（D-145）。 */
-  .home-cover-brand-image { object-position: 37% 50%; }
-  .home-cover-media::before { background-position: 37% 50%; }
 
   .home-cover-media::after {
     background:
-      linear-gradient(to bottom, rgb(10 9 7 / 62%), rgb(10 9 7 / 20%) 12%, transparent 26%),
-      linear-gradient(to top, rgb(10 9 7 / 84%), rgb(10 9 7 / 62%) 18%, rgb(10 9 7 / 26%) 36%, transparent 54%);
+      radial-gradient(ellipse max(208px, 55vw) 126px at 86px calc(100% - var(--home-cover-bottom) - 102px),
+        rgb(10 9 7 / 63%) 37%, transparent),
+      linear-gradient(to top, rgb(10 9 7 / 72%), rgb(10 9 7 / 60%) calc(var(--home-cover-bottom) + 40px),
+        transparent calc(var(--home-cover-bottom) + 145px));
   }
 
   .home-cover .home-cover-title {
-    font-size: clamp(50px, 15vw, 66px);
     line-height: 1.18;
   }
 
@@ -565,7 +581,6 @@
   .home-cover-down { min-inline-size: 44px; margin-block-end: 0; padding-block: 0; }
   .home-cover-pen { inline-size: 20px; block-size: 42px; opacity: 1; }
 
-  /* 照片取到后才出现编号，预留这一行，避免顶起书名和箭头（D-119）。 */
   .home-cover-meta {
     display: flex;
     align-items: center;

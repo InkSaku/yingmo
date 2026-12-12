@@ -26,7 +26,7 @@ export YINGMO_SITE_ADDRESS=blog.example.com
 caddy validate --config deploy/Caddyfile --adapter caddyfile
 ```
 
-部署时保留 `web/dist`、`web/public/mark.svg` 和 `web/src/assets/home/window-sea.webp`。Caddy 进程需要读取 `deploy/Caddyfile` 及 `YINGMO_SITE_ADDRESS`。上游端口变化时，同步设置 `YINGMO_UPSTREAM` 与 Gunicorn 的 `BIND`。
+部署时保留 `web/dist`、`web/public/mark.svg` 和 `web/src/assets/home/waterside.webp`。Caddy 进程需要读取 `deploy/Caddyfile` 及 `YINGMO_SITE_ADDRESS`。上游端口变化时，同步设置 `YINGMO_UPSTREAM` 与 Gunicorn 的 `BIND`。
 
 在 Gunicorn 和迁移命令的进程环境中设置以下配置。
 

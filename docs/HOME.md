@@ -2,7 +2,7 @@
 
 ## 暗房扉页（D-076）
 
-首屏在实拍封面上排站名「映墨」与阅读入口。封面用 `web/src/assets/home/window-sea.webp`，首页分享图同源。个人宣言放在关于页（D-087）。
+首屏在实拍封面上排站名「映墨」与阅读入口。三张封面固定为「水边」「水面上的帆」（宽取景）和「云隙下的草地」（D-155）。照片放在 `web/src/assets/home/`，首页预加载与分享图同用首张 `waterside.webp`。个人宣言放在关于页（D-087）。
 
 滚过封面，书眉切到浅纸或夜纸。内页直接展示「最近写的」与「照片」（D-139）。实现见 `web/src/pages/WelcomePage.jsx`、`web/src/ui/HomeCover.jsx`、`web/src/data/useHomeShowcase.js` 和 `web/src/styles/home.css`。验收截图见 [D-139](../qa-output/d139-public-reading/after/)。
 

@@ -82,6 +82,6 @@ function useShowcaseSection(getPage, pageSize, cacheKey) {
 
 export function useHomeShowcase() {
   const latest = useShowcaseSection(getLatestPosts, 1, 'home:latest')
-  const album = useShowcaseSection(getAlbumPhotos, 5, 'home:album')
+  const album = useShowcaseSection(getAlbumPhotos, 3, 'home:album')
   return { latest, album }
 }

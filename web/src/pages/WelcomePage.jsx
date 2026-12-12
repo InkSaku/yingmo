@@ -263,8 +263,7 @@ export default function WelcomePage() {
       <Header variant="cinema" navigation pastCover={pastCover} scrolled={scrolledCover} />
       <main id="top" tabIndex={-1}>
         <section className="home-cover" ref={cover} aria-label="映墨封面">
-          <HomeCover photos={photos.slice(3, 5)} loading={album.loading} initialPhotoId={savedCover}
-            onPhotoChange={rememberCover} onReadInner={readInner} />
+          <HomeCover initialPhotoId={savedCover} onPhotoChange={rememberCover} onReadInner={readInner} />
         </section>
         <div className="home-inner" id="inner" ref={inner} tabIndex={-1}>
           <div className="home-wrap">
