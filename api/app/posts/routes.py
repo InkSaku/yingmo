@@ -1003,7 +1003,8 @@ def my_posts():
     for p in rows:
         item = p.to_dict(include_body=False, include_inactive_taxonomy=True)
         item["slug"] = current_article_slug(p.id) if p.post_type == PostType.ARTICLE.value else None
-        if p.post_type == PostType.NOTE.value:
+        # 随记和没写标题的文章用正文开头认出来。
+        if p.post_type == PostType.NOTE.value or not (p.title or "").strip():
             item["content_excerpt"] = plain_excerpt(p, 120)
         if item.get("cover_media"):
             item["cover_media"] = p.cover_media.to_dict(include_manage_paths=True)

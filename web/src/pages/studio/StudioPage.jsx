@@ -41,13 +41,15 @@ function StudioListSkeleton() {
   )
 }
 
+function openingLine(post) {
+  const excerpt = post?.content_excerpt?.split('\n')[0]?.trim()
+  return excerpt ? `${excerpt.slice(0, 58)}${excerpt.length > 58 ? '…' : ''}` : ''
+}
+
+/** 没写标题时用正文开头认出这一篇，正文也空着才写「无标题」。 */
 function entryTitle(post) {
   if (post?.title) return post.title
-  if (post?.post_type === 'note') {
-    const excerpt = post.content_excerpt?.split('\n')[0]?.trim()
-    return excerpt ? `${excerpt.slice(0, 58)}${excerpt.length > 58 ? '…' : ''}` : '无标题随记'
-  }
-  return '无标题草稿'
+  return openingLine(post) || (post?.post_type === 'note' ? '无标题随记' : '无标题草稿')
 }
 
 /** 公开发布的稿件在博客上的地址；草稿和仅自己的没有。 */
@@ -417,6 +419,7 @@ function StudioPageInner({ notes }) {
                   <div className="studio-entry-main">
                     <Link className="studio-entry-title" to={`${base}/${post.id}`}>
                       <span>{title}</span>
+                      {!notes && !post.title && openingLine(post) && <span className="lp-stamp is-dashed">无标题</span>}
                       {post.status === 'archived' && <span className="lp-stamp is-dashed">已归档</span>}
                       {post.in_continuation_chain && <span className="lp-stamp">串联</span>}
                       {page.unsavedIds.has(post.id) && (

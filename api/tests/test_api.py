@@ -1161,6 +1161,19 @@ def test_studio_list_uses_first_note_photo_as_thumbnail(client, author):
     assert article["thumbnail_media"] is None
 
 
+def test_studio_list_names_untitled_articles_by_opening_text(client, author):
+    response_data(client.post(POSTS, headers=author, json={
+        "post_type": "article", "body": "## 小节\n\n先记下实验跑通的那一步。\n\n第二段。",
+    }), 201)
+    create_article(client, author, "studio-titled", published=False)
+
+    items = response_data(client.get(f"{POSTS}/me?post_type=article&group=draft", headers=author))
+    untitled = next(item for item in items if not item["title"])
+    titled = next(item for item in items if item["title"])
+    assert untitled["content_excerpt"].startswith("先记下实验跑通的那一步。")
+    assert "content_excerpt" not in titled
+
+
 def test_studio_draft_creation_can_be_retried_without_restoring_deleted_article(client, author):
     key = str(uuid4())
     draft = response_data(client.post(POSTS, headers=author, json={
