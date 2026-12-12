@@ -31,7 +31,8 @@ from app.posts.service import (
     update_article_slug, validate_publish,
 )
 from app.posts.browsing import (
-    estimate_reading_minutes, serialize_browse_posts, serialize_public_article, serialize_public_note,
+    estimate_reading_minutes, first_display_media, serialize_browse_posts, serialize_public_article,
+    serialize_public_note,
 )
 from app.posts.continuations import (
     CANDIDATE_DIRECTIONS, can_manage_continuations, chain_post_ids, continuation_chains, continuation_detail,
@@ -996,6 +997,8 @@ def my_posts():
     ).all()
     previews = continuation_previews(rows, actor.id)
     chained = posts_in_chains([p.id for p in rows])
+    # 没设题图的随记在列表里用第一张配图当缩略图。
+    note_photos = first_display_media(rows)
     result = []
     for p in rows:
         item = p.to_dict(include_body=False, include_inactive_taxonomy=True)
@@ -1004,6 +1007,8 @@ def my_posts():
             item["content_excerpt"] = plain_excerpt(p, 120)
         if item.get("cover_media"):
             item["cover_media"] = p.cover_media.to_dict(include_manage_paths=True)
+        photo = note_photos.get(p.id)
+        item["thumbnail_media"] = photo.to_dict(include_manage_paths=True) if photo else None
         item["continues"] = previews.get(p.id)
         item["in_continuation_chain"] = p.id in chained
         result.append(item)

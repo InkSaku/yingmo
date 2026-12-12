@@ -57,10 +57,12 @@ function publicPath(post) {
   return post.slug ? `/posts/${post.slug}` : null
 }
 
+const hasManagedImage = (media) => Boolean(media?.manage_thumbnail_path || media?.manage_display_path)
+
+/** 有题图用题图；随记没设题图时，后端带来第一张配图。 */
 function pickThumbnail(post) {
-  if (post?.cover_media?.manage_thumbnail_path || post?.cover_media?.manage_display_path) {
-    return post.cover_media
-  }
+  if (hasManagedImage(post?.cover_media)) return post.cover_media
+  if (hasManagedImage(post?.thumbnail_media)) return post.thumbnail_media
   return null
 }
 

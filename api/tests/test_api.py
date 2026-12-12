@@ -1143,6 +1143,24 @@ def test_studio_groups_only_author_articles_and_filters_before_pagination(client
     assert searched["group_totals"] == {"draft": 0, "published": 0, "private": 0}
 
 
+def test_studio_list_uses_first_note_photo_as_thumbnail(client, author):
+    first, _ = upload_jpeg(client, author, filename="first.jpg")
+    second, _ = upload_jpeg(client, author, filename="second.jpg")
+    response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note", "body": "雨后", "attach_image_ids": [first["id"], second["id"]],
+    }), 201)
+    response_data(client.post(POSTS, headers=author, json={"post_type": "note", "body": "只有字"}), 201)
+    create_article(client, author, "studio-no-cover", published=False)
+
+    notes = response_data(client.get(f"{POSTS}/me?post_type=note&group=draft", headers=author))
+    thumbs = {item["content_excerpt"]: item["thumbnail_media"] for item in notes}
+    assert thumbs["只有字"] is None
+    assert thumbs["雨后"]["id"] == first["id"]
+    assert thumbs["雨后"]["manage_thumbnail_path"].endswith("/thumbnail")
+    article, = response_data(client.get(f"{POSTS}/me?post_type=article&group=draft", headers=author))
+    assert article["thumbnail_media"] is None
+
+
 def test_studio_draft_creation_can_be_retried_without_restoring_deleted_article(client, author):
     key = str(uuid4())
     draft = response_data(client.post(POSTS, headers=author, json={
