@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { cacheGeneration, peekCached, writeCached } from './readerCache.js'
 
 // 长文记住上次读到的地方（D-144）。只存在这台设备的浏览器里，不上传。
 // 位置记成「正文第几段 + 段内比例」，另存段首几个字和所在小节，作者改过文章也能找回来。
@@ -108,14 +109,56 @@ function measurePlace(text, outline) {
   }
 }
 
+// 同一篇文章可以在不同历史条目里读到不同段落。屏内位置只留在本次会话，不写进「接着读」。
+const historyKey = (slug, key) => `reading:${slug}:${key}`
+
+export function articleHistoryPlace(slug, key) {
+  return peekCached(historyKey(slug, key))
+}
+
+function measureHistoryPlace(article) {
+  const text = article.querySelector('.markdown-content')
+  if (!text || window.scrollY <= 0) return null
+  const line = readingLine()
+  if (text.getBoundingClientRect().top > line) return { scroll: window.scrollY }
+  // 同一段公式排版前后的文字不同，按正文节点序号和它到屏幕顶端的距离还原。
+  const blocks = [...text.children]
+  const index = blocks.findIndex(block => block.getBoundingClientRect().bottom > line)
+  if (index < 0) return { bottom: article.getBoundingClientRect().bottom }
+  return { index, top: blocks[index].getBoundingClientRect().top }
+}
+
+function restoreHistoryPlace(article, place, release) {
+  const block = article.querySelector('.markdown-content')?.children[place.index]
+  return holdPosition(article, () => {
+    if (block) return block.isConnected ? block.getBoundingClientRect().top - place.top : 0
+    if (place.bottom != null) return article.getBoundingClientRect().bottom - place.bottom
+    return (place.scroll ?? 0) - window.scrollY
+  }, release)
+}
+
 // 记下读者读到哪里。打开时已有记录的，读者真正往下读之前不覆盖，免得停在卷首就把上次的位置冲掉。
-export function useReadingPlaceRecorder(articleRef, post, hadPlace) {
+export function useReadingPlaceRecorder(articleRef, post, hadPlace, key, returning) {
   const slug = post?.slug
   const enabled = Boolean(slug && post.rendered_html && post.reading_minutes >= RESUME_MIN_MINUTES)
-  useEffect(() => {
+  const restoring = useRef(false)
+  useLayoutEffect(() => {
+    const article = articleRef.current
+    if (!article || !slug) return
+    const generation = cacheGeneration()
+    restoring.current = Boolean(returning)
+    const stop = returning && restoreHistoryPlace(article, returning, () => { restoring.current = false })
+    return () => {
+      // 在 React 拆掉正文之前量最后一帧，包括滚动后立即离开的情形。
+      writeCached(historyKey(slug, key), measureHistoryPlace(article), generation)
+      stop?.()
+    }
+  }, [articleRef, slug, key, returning])
+
+  useLayoutEffect(() => {
     const article = articleRef.current
     if (!enabled || !article) return undefined
-    let armed = !hadPlace
+    let armed = !hadPlace || Boolean(returning)
     let timer = 0
 
     function save() {
@@ -134,7 +177,7 @@ export function useReadingPlaceRecorder(articleRef, post, hadPlace) {
       }
     }
     function schedule() {
-      if (!timer) timer = window.setTimeout(save, SAVE_DELAY_MS)
+      if (!restoring.current && !timer) timer = window.setTimeout(save, SAVE_DELAY_MS)
     }
     function flush() {
       if (!timer) return
@@ -152,7 +195,7 @@ export function useReadingPlaceRecorder(articleRef, post, hadPlace) {
       window.removeEventListener('pagehide', flush)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [articleRef, enabled, slug, post?.outline, hadPlace])
+  }, [articleRef, enabled, slug, post?.outline, hadPlace, key, returning])
 }
 
 function findBlock(text, place) {
@@ -168,31 +211,39 @@ function findBlock(text, place) {
   return guess ? { block: guess, within: 0 } : null
 }
 
-// 「接着读」：把上次那一段放回读的位置。图片、公式和图表随后撑开时继续对齐，读者一动就交还滚动。
+// 图片、公式和图表随后撑开时继续对齐，读者一动就交还滚动。
+function holdPosition(article, distance, release) {
+  const align = () => {
+    if (!article.isConnected) return
+    const shift = distance()
+    if (Math.abs(shift) >= 1) window.scrollBy({ top: shift, behavior: 'instant' })
+  }
+  align()
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(align)
+  const timer = window.setTimeout(stop, HOLD_MS)
+  function stop() {
+    observer?.disconnect()
+    window.clearTimeout(timer)
+    for (const event of READER_TAKEOVER_EVENTS) window.removeEventListener(event, stop, true)
+    release?.()
+  }
+  for (const event of READER_TAKEOVER_EVENTS) window.addEventListener(event, stop, { capture: true, passive: true })
+  observer?.observe(article)
+  return stop
+}
+
+// 「接着读」：把上次那一段放回读的位置。
 export function resumeReadingPlace(article, place) {
   const text = article?.querySelector('.markdown-content')
   const found = text && findBlock(text, place)
   if (!found) return false
   const { block, within } = found
-  const align = () => {
-    if (!block.isConnected) return
-    const rect = block.getBoundingClientRect()
-    const shift = rect.top + within * rect.height - readingLine()
-    if (Math.abs(shift) >= 1) window.scrollBy({ top: shift, behavior: 'instant' })
-  }
   if (!block.hasAttribute('tabindex')) block.setAttribute('tabindex', '-1')
   block.focus({ preventScroll: true })
-  align()
-
-  if (typeof ResizeObserver === 'undefined') return true
-  const observer = new ResizeObserver(align)
-  const timer = window.setTimeout(stop, HOLD_MS)
-  function stop() {
-    observer.disconnect()
-    window.clearTimeout(timer)
-    for (const event of READER_TAKEOVER_EVENTS) window.removeEventListener(event, stop, true)
-  }
-  for (const event of READER_TAKEOVER_EVENTS) window.addEventListener(event, stop, { capture: true, passive: true })
-  observer.observe(article)
+  holdPosition(article, () => {
+    if (!block.isConnected) return 0
+    const rect = block.getBoundingClientRect()
+    return rect.top + within * rect.height - readingLine()
+  })
   return true
 }

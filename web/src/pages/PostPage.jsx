@@ -7,7 +7,7 @@ import { Header } from '../app/Shell.jsx'
 import { ArticlePhotoCaption, isPhotograph, renderMarkdown } from '../content/MarkdownContent.jsx'
 import { useSearchHitLanding } from '../content/searchHitLanding.js'
 import { chineseMonthDayLabel } from '../data/feedFormat.js'
-import { resumeReadingPlace, useReadingPlaceRecorder, useSavedReadingPlace } from '../data/readingPlace.js'
+import { articleHistoryPlace, resumeReadingPlace, useReadingPlaceRecorder, useSavedReadingPlace } from '../data/readingPlace.js'
 import { usePost } from '../data/usePost.js'
 import { useReadingSettings } from '../data/useReadingSettings.js'
 import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
@@ -229,12 +229,12 @@ function ArticleColophon() {
   )
 }
 
-function Article({ post, title, articleRef, shellRef, back, arrival, searchHit, landingKey }) {
+function Article({ post, title, articleRef, shellRef, back, arrival, searchHit, landingKey, returning }) {
   const textRef = useRef(null)
   const settings = useReadingSettings()
   useSearchHitLanding(articleRef, searchHit, landingKey)
   const place = useSavedReadingPlace(post.slug)
-  useReadingPlaceRecorder(articleRef, post, Boolean(place))
+  useReadingPlaceRecorder(articleRef, post, Boolean(place), landingKey, returning)
   const resume = { place, onResume: () => resumeReadingPlace(articleRef.current, place) }
   const wide = useWideReadingLayout()
   const { cover_media: cover } = post
@@ -330,6 +330,8 @@ export default function PostPage() {
   const { slug } = useParams()
   const { pathname, search, hash, key, state } = useLocation()
   const navigationType = useNavigationType()
+  const returning = useMemo(() => navigationType === 'POP' && !hash
+    ? articleHistoryPlace(slug, key) : null, [navigationType, hash, slug, key])
   // 从搜索结果点进来才找命中处；前进后退和页内跳转按原来的位置走（D-143）。
   const searchHit = navigationType === 'PUSH' && !hash && typeof state?.searchHit === 'string' ? state.searchHit : null
   const back = useReadingReturn('/posts', '文章')
@@ -359,6 +361,7 @@ export default function PostPage() {
   useLayoutEffect(() => {
     const previous = previousLocation.current
     previousLocation.current = { slug, hash, post }
+    if (returning && post) return
     const sameArticle = previous?.slug === slug && previous?.post === post
 
     if (sameArticle && hash && !isWideReadingLayout()) {
@@ -374,7 +377,7 @@ export default function PostPage() {
     if (previous?.slug !== slug || (previous?.hash && !hash)) {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
-  }, [slug, hash, key, post])
+  }, [slug, hash, key, post, returning])
 
   useLayoutEffect(() => {
     arriveAtArticlePhoto(pathname, key, hash, shellRef.current)
@@ -387,7 +390,7 @@ export default function PostPage() {
     const arrival = waited && (waited.slug === slug || waited.slug === post.slug) ? waited.arrival : undefined
     return (
       <Article key={post.slug} post={post} title={title} articleRef={articleRef} shellRef={shellRef}
-        back={articleBack} arrival={arrival} searchHit={searchHit} landingKey={key} />
+        back={articleBack} arrival={arrival} searchHit={searchHit} landingKey={key} returning={returning} />
     )
   }
   if (loading) return <ArticleWaiting key={slug} preview={preview} back={articleBack} shellRef={shellRef} />
