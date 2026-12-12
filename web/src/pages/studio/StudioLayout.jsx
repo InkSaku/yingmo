@@ -1,11 +1,56 @@
 import '@fontsource/instrument-serif/latin-400-italic.css'
+import '@fontsource/noto-serif-sc/200.css'
 import '@fontsource/noto-serif-sc/300.css'
-import { Suspense, useLayoutEffect } from 'react'
+import '@fontsource/instrument-serif/latin-400.css'
+import { Suspense, useLayoutEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { SignOutButton, ThemeToggle } from '../../app/Shell.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import '../../styles/studio.css'
 import '../../styles/studio-letterpress.css'
+
+const sections = [
+  ['/studio', '文章'],
+  ['/studio/notes', '随记'],
+  ['/studio/taxonomy', '主题'],
+  ['/studio/profile', '资料'],
+]
+
+function StudioHeader({ pathname }) {
+  const menu = useRef(null)
+  const current = sections.find(([path]) => pathname === path)?.[1] ?? '文章'
+  const navigation = (
+    <nav className="studio-navigation" aria-label="写作后台">
+      {sections.map(([path, label]) => <NavLink key={path} to={path} end>{label}</NavLink>)}
+    </nav>
+  )
+
+  return (
+    <header className="studio-header">
+      <Link className="studio-brand" to="/studio" aria-label="映墨写作后台首页">
+        <span className="site-brand-mark" aria-hidden="true" />
+        <span className="studio-brand-cn">映墨</span>
+        <i lang="en">Yingmo.</i>
+        <span className="studio-brand-context">写作</span>
+      </Link>
+      {navigation}
+      <ThemeToggle className="lp-btn is-square" iconVariant="editorial" />
+      <button type="button" className="studio-index-trigger" popoverTarget="studio-index">
+        <span>作者</span><span>{current}</span><span className="ps-sr-only">后台菜单</span>
+        <StudioEditorMark name="more" size={18} />
+      </button>
+      <div id="studio-index" ref={menu} className="studio-index" popover="auto"
+        onClick={event => {
+          if (event.target.closest('a')) menu.current.hidePopover()
+        }}
+      >
+        {navigation}
+        <Link to="/">回到博客</Link>
+        <SignOutButton className="studio-signout" label="退出登录" />
+      </div>
+    </header>
+  )
+}
 
 export default function StudioLayout() {
   const { pathname, state } = useLocation()
@@ -18,29 +63,7 @@ export default function StudioLayout() {
   return (
     <div className={isEditorCanvas ? 'paper studio studio--canvas' : 'paper studio'}>
       <a className="skip-link" href="#main">跳到主要内容</a>
-      {!isEditorCanvas && (
-        <header className="studio-header">
-          <Link className="studio-brand" to="/studio" aria-label="写作后台首页">
-            <span className="studio-brand-cn">映墨</span>
-            <span className="studio-brand-en" lang="en">Yingmo.</span>
-            <span className="lp-stamp">STUDIO</span>
-          </Link>
-          <nav className="studio-navigation" aria-label="写作后台">
-            <NavLink className="studio-nav-link" to="/studio" end>文章</NavLink>
-            <NavLink className="studio-nav-link" to="/studio/notes">随记</NavLink>
-            <NavLink className="studio-nav-link" to="/studio/taxonomy" end>主题</NavLink>
-            <NavLink className="studio-nav-link" to="/studio/profile" end>资料</NavLink>
-          </nav>
-          <div className="studio-utilities">
-            <Link className="lp-btn studio-blog-link" to="/" aria-label="回到博客">
-              <span><span className="studio-blog-prefix">回到</span>博客</span>
-              <StudioEditorMark name="upRight" size={14} />
-            </Link>
-            <ThemeToggle className="lp-btn is-square" iconVariant="editorial" />
-            <SignOutButton className="lp-btn" />
-          </div>
-        </header>
-      )}
+      {!isEditorCanvas && <StudioHeader pathname={pathname} />}
       <Suspense fallback={<main id="main" className="ps-container studio-notice"><p role="status">正在打开写作后台…</p></main>}>
         <Outlet />
       </Suspense>

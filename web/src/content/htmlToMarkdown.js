@@ -1,3 +1,5 @@
+import { codeFence, codeSpan } from './markdownSpans.js'
+
 // 把粘贴进来的网页、文档片段转成映墨正文用的 Markdown。
 // 只认常见的几种格式：标题、段落、加粗、斜体、删除线、链接、行内代码、代码块、列表、引用、表格、分隔线和 KaTeX 公式。
 // 图片、脚本、样式和其余标签只留下文字。片段里没有任何格式时返回空串，交给浏览器按纯文字粘贴。
@@ -18,11 +20,6 @@ function heavy(style) {
 function light(style) {
   const weight = style.fontWeight
   return weight === 'normal' || weight === 'lighter' || (weight !== '' && Number(weight) < 600)
-}
-
-function fenceFor(code, least) {
-  const longest = (code.match(/`+/g) || []).reduce((size, run) => Math.max(size, run.length), 0)
-  return '`'.repeat(Math.max(least, longest + 1))
 }
 
 function texOf(element) {
@@ -92,17 +89,14 @@ class Converter {
   codeBlock(element) {
     const code = element.textContent.replace(/\n$/, '')
     const language = (element.querySelector('code')?.className || element.className).match(/language-([\w+-]+)/)?.[1] ?? ''
-    const fence = fenceFor(code, 3)
+    const fence = codeFence(code, 3)
     this.code.push(`${fence}${language}\n${code}\n${fence}`)
     return this.block(`${CODE}${this.code.length - 1}${CODE}`)
   }
 
   inlineCode(text) {
     const code = text.replace(/\s+/g, ' ')
-    if (!code.trim()) return code
-    const fence = fenceFor(code, 1)
-    const pad = code.startsWith('`') || code.endsWith('`') ? ' ' : ''
-    return `${fence}${pad}${code}${pad}${fence}`
+    return code.trim() ? codeSpan(code) : code
   }
 
   link(element) {

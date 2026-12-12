@@ -69,13 +69,29 @@ export function removeOfflineDraft(record) {
   } catch { /* The server save is already complete. */ }
 }
 
-export function removeDeletedDrafts(ownerId, postId) {
-  const start = prefix(ownerId, postId)
+/** 撤销期只处理删除当时的本机副本，不能误删另一窗口稍后写入的内容。 */
+export function pendingDeletedDrafts(ownerId, post) {
+  const start = prefix(ownerId, post.id)
+  const records = []
   try {
-    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+    for (let index = 0; index < localStorage.length; index += 1) {
       const key = localStorage.key(index)
-      if (key?.startsWith(start)) localStorage.removeItem(key)
+      if (key?.startsWith(start)) records.push({ key, raw: localStorage.getItem(key) })
     }
-    announce()
-  } catch { /* The server deletion is already complete. */ }
+  } catch { /* 存储暂不可用时保留原稿。 */ }
+  return {
+    expire() { records.forEach(removeOfflineDraft) },
+    restore(version) {
+      try {
+        for (const { key, raw } of records) {
+          const data = validDraft(raw)
+          if (data?.baseVersion !== post.edit_version || data.createdAt !== post.created_at) continue
+          if (localStorage.getItem(key) === raw) {
+            localStorage.setItem(key, JSON.stringify({ ...data, baseVersion: version }))
+          }
+        }
+        announce()
+      } catch { /* 保留原有版本，打开时由冲突对照核对。 */ }
+    },
+  }
 }

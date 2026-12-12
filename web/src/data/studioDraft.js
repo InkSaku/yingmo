@@ -29,6 +29,7 @@ export function studioPostForm(post, postType) {
     cover_media_id: post?.cover_media_id ?? null,
     // 作者在设置里改了题图是不是插画：{ media_id, value }，随保存提交（D-156）。
     cover_illustration: null,
+    image_alt_texts: {},
     category_id: post?.category?.id ?? null,
   }
 }
@@ -65,6 +66,7 @@ function postPayload(form) {
   delete payload.removedImageIds
   delete payload.imageOrder
   delete payload.cover_illustration
+  delete payload.image_alt_texts
   if (form.slug !== undefined) payload.slug = form.slug.trim().toLowerCase() || null
   if (form.summary !== undefined) payload.summary = form.summary.trim() || null
   if (form.category_id !== undefined) payload.category_id = form.category_id ?? null
@@ -107,6 +109,14 @@ export function studioPostChanges(post, form, uploads, { skipInvalidSlug = false
     const mark = pendingCoverMark(form, knownMedia(post, uploads, form.cover_media_id))
     if (mark !== null) changes.cover_is_illustration = mark
   }
+  if (type === 'article' && form.image_alt_texts) {
+    const edits = {}
+    for (const [id, text] of Object.entries(form.image_alt_texts)) {
+      const image = knownMedia(post, uploads, Number(id))
+      if (image && text.trim() !== (image.alt_text ?? '')) edits[id] = text.trim()
+    }
+    if (Object.keys(edits).length) changes.image_alt_texts = edits
+  }
   const imageIds = pendingImages(post, uploads).map(({ id }) => id)
   if (imageIds.length) changes.attach_image_ids = imageIds
   if (form.removedImageIds?.length) {
@@ -136,15 +146,17 @@ export function isTransientSaveError(error) {
  * 草稿会自己补存（retry）；已发布的文章只在作者再点保存时上线。其余错误照服务器原话。
  */
 export function studioSaveFailure(error, { draft, publishing = false, offline = false }) {
-  if (!offline && !isTransientSaveError(error)) return error
+  if (!offline && !isTransientSaveError(error)) {
+    return publishing ? { ...error, message: error.message, publishing } : error
+  }
   const retry = draft && !publishing
   const reason = offline ? '现在没有网络' : '暂时连不上服务器'
   const message = publishing
-    ? `${reason}，这一篇还没有发布。改动已存在这台电脑上，稍后再试一次。`
+    ? `${reason}，暂时无法确认发布结果。请在发布设置中核对后再试。`
     : retry
       ? `${reason}。改动已存在这台电脑上，连上后会自动补存。`
       : `${reason}，修改还没有保存到线上，已存在这台电脑上。稍后再保存一次。`
-  return { code: offline ? 'NETWORK_ERROR' : error.code, status: error?.status ?? 0, message, retry }
+  return { code: offline ? 'NETWORK_ERROR' : error.code, status: error?.status ?? 0, message, retry, publishing }
 }
 
 export function studioSaveTone(studio) {

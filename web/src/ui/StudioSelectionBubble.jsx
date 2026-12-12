@@ -25,8 +25,15 @@ const INLINE_ITEMS = [
 const BLOCK_ITEMS = [
   { action: 'heading', label: '二级标题', title: '二级标题 (##)' },
   { action: 'quote', label: '引用', title: '引用 (>)' },
-  { action: 'code', label: '代码块', title: '代码块' },
-  { action: 'math', label: '数学公式', title: '数学公式 ($$)' },
+]
+
+const SINGLE_LINE = [
+  { action: 'inlineCode', label: '行内代码', title: '行内代码 (`…`)' },
+  { action: 'inlineMath', label: '行内公式', title: '行内公式 ($…$)' },
+]
+const MULTI_LINE = [
+  { action: 'code', label: '代码块', title: '代码块 (```)' },
+  { action: 'math', label: '独立公式', title: '独立公式 ($$)' },
 ]
 
 export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }) {
@@ -58,11 +65,12 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
       const viewportWidth = window.innerWidth || 1024
       const margin = Math.min(180, viewportWidth / 2 - 12)
       const left = Math.max(margin, Math.min(viewportWidth - margin, measured.centerX))
-      const placement = measured.top < 78 ? 'bottom' : 'top'
+      const placement = measured.top < 120 ? 'bottom' : 'top'
       const top = placement === 'bottom'
         ? Math.min(window.innerHeight - 56, measured.bottom + 12)
         : Math.max(12, measured.top - 12)
-      setCoords({ left, top, placement })
+      const multiline = textarea.value.slice(selectionStart, selectionEnd).includes('\n')
+      setCoords({ left, top, placement, multiline })
     }
 
     function scheduleCompute() {
@@ -106,7 +114,7 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
 
   if (disabled || !finePointer || !coords) return null
 
-  function renderButton({ action, label, title }) {
+  function renderButton({ action, label, title }, showLabel = false) {
     return (
       <button
         key={action}
@@ -117,7 +125,7 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => onFormat(action)}
       >
-        <StudioEditorMark name={action} />
+        {showLabel ? <span>{label}</span> : <StudioEditorMark name={action} />}
       </button>
     )
   }
@@ -130,9 +138,11 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
       data-placement={coords.placement}
       style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
     >
-      {INLINE_ITEMS.map(renderButton)}
+      {INLINE_ITEMS.map(item => renderButton(item))}
       <span className="canvas-bubble-sep" aria-hidden="true" />
-      {BLOCK_ITEMS.map(renderButton)}
+      {BLOCK_ITEMS.map(item => renderButton(item))}
+      <span className="canvas-bubble-sep" aria-hidden="true" />
+      {(coords.multiline ? MULTI_LINE : SINGLE_LINE).map(item => renderButton(item, true))}
     </div>
   )
 }

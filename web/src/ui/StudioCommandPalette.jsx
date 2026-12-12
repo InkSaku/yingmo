@@ -17,7 +17,7 @@ function groupCommands(items) {
   return groups
 }
 
-function PaletteInner({ commands, onClose }) {
+function PaletteInner({ commands, outline, onJumpHeading, onClose }) {
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef(null)
@@ -31,11 +31,20 @@ function PaletteInner({ commands, onClose }) {
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase()
     if (!normalized) return commands
-    return commands.filter((item) => {
+    const matches = commands.filter((item) => {
       const haystack = `${item.label} ${item.group} ${item.keywords || ''}`.toLowerCase()
       return haystack.includes(normalized)
     })
-  }, [commands, query])
+    const headings = outline.filter(item => item.text.toLowerCase().includes(normalized))
+    return [...matches, ...headings.map(item => ({
+      id: item.id,
+      group: '跳到文章标题',
+      glyph: `H${item.level}`,
+      label: item.text,
+      note: `第 ${item.lineIndex + 1} 行`,
+      run: () => onJumpHeading(item),
+    }))]
+  }, [commands, query, outline, onJumpHeading])
 
   const safeIndex = Math.min(activeIndex, Math.max(0, filtered.length - 1))
   const grouped = useMemo(() => groupCommands(filtered), [filtered])
@@ -94,8 +103,8 @@ function PaletteInner({ commands, onClose }) {
           type="search"
           className="studio-palette-search"
           value={query}
-          placeholder="搜索指令、格式或设置…"
-          aria-label="搜索指令"
+          placeholder="搜索指令或文章内的标题…"
+          aria-label="搜索指令或文章内的标题"
           aria-controls={listboxId}
           aria-activedescendant={activeItem ? `${listboxId}-${activeItem.id}` : undefined}
           onChange={(event) => {
@@ -123,9 +132,9 @@ function PaletteInner({ commands, onClose }) {
         </button>
       </div>
 
-      <div className="studio-palette-list" id={listboxId} role="listbox" aria-label="可用指令">
+      <div className="studio-palette-list" id={listboxId} role="listbox" aria-label="指令与标题">
         {grouped.length === 0 ? (
-          <p className="studio-palette-empty ps-muted">没有匹配的指令。</p>
+          <p className="studio-palette-empty ps-muted">没有匹配的指令或标题。</p>
         ) : (
           grouped.map((group) => (
             <div key={group.name} className="studio-palette-group">
@@ -185,15 +194,22 @@ function PaletteInner({ commands, onClose }) {
   )
 }
 
-export function StudioCommandPalette({ open, onClose, commands }) {
+export function StudioCommandPalette({ open, onClose, commands, outline, onJumpHeading }) {
   const dialogRef = useRef(null)
 
   useLayoutEffect(() => {
     const element = dialogRef.current
     if (!element || !open) return
+    const previous = document.activeElement
     if (!element.open) element.showModal()
     return () => {
-      if (element.open) element.close()
+      if (!element.open) return
+      // Chrome 关闭模态框时有时把正文光标重置到篇首。只保护自动回焦的文本框，
+      // 格式命令和跳章仍可在下一帧主动选择新位置。
+      const range = previous instanceof HTMLTextAreaElement
+        ? [previous.selectionStart, previous.selectionEnd, previous.selectionDirection] : null
+      element.close()
+      if (range && document.activeElement === previous) previous.setSelectionRange(...range)
     }
   }, [open])
 
@@ -213,7 +229,7 @@ export function StudioCommandPalette({ open, onClose, commands }) {
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      {open && <PaletteInner commands={commands} onClose={onClose} />}
+      {open && <PaletteInner commands={commands} outline={outline} onJumpHeading={onJumpHeading} onClose={onClose} />}
     </dialog>
   )
 }

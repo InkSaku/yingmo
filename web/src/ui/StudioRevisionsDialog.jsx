@@ -54,7 +54,7 @@ function RevisionSnapshotBody({ snapshot }) {
   )
 }
 
-export function StudioRevisionsDialog({ open, post, dirty = false, online = true, onRestored, onClose }) {
+export function StudioRevisionsDialog({ open, post, dirty = false, saving = false, online = true, onRestored, onClose }) {
   const [page, setPage] = useState(1)
   const [listState, setListState] = useState({ items: [], pagination: null, loading: false, error: '' })
   const [selectedId, setSelectedId] = useState(null)
@@ -71,6 +71,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
   const detailRequest = useMemo(() => (open && postId && selectedId ? { postId, selectedId, detailAttempt } : null),
     [open, postId, selectedId, detailAttempt])
   const detail = detailResult?.request === detailRequest ? detailResult : null
+  const blocked = saving || (dirty && (post?.status === 'draft' || detail?.data?.draft_body))
   const detailLoading = Boolean(detailRequest && !detail)
 
   useEffect(() => {
@@ -97,7 +98,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
       active = false
       controller.abort()
     }
-  }, [open, postId, page, reloadKey])
+  }, [open, postId, page, reloadKey, post?.edit_version])
 
   useEffect(() => {
     if (!detailRequest) return undefined
@@ -138,7 +139,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
   }
 
   async function handleRestore() {
-    if (!post || !detail?.data || restoring || !online) return
+    if (!post || !detail?.data || blocked || restoring || !online) return
     setRestoring(true)
     setRestoreError('')
     setWarnings([])
@@ -161,6 +162,11 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
 
   const snapshot = detail?.data?.snapshot
   const pagination = listState.pagination
+  const body = snapshot && (
+    <div className="studio-revision-body" key={detail.data.id}>
+      <RevisionSnapshotBody snapshot={snapshot} />
+    </div>
+  )
 
   return (
     <Dialog
@@ -203,7 +209,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
       )}
 
       {!listState.loading && !listState.error && listState.items.length === 0 && (
-        <State>还没有历史修订。已发布内容在每次保存修改前会自动留存一份快照。</State>
+        <State>{post?.status === 'draft' ? '还没有草稿快照。大段删减前会保留原正文，最多保留 10 份。' : '还没有历史修订。每次保存修改前会自动留存一份快照。'}</State>
       )}
 
       {listState.items.length > 0 && (
@@ -227,7 +233,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
                           {dateLabel(item.created_at)} {clockTime(item.created_at)}
                         </time>
                       </div>
-                      <span className="studio-revision-reason">{revisionReasonLabel(item.reason)}</span>
+                      <span className="studio-revision-reason">{item.draft_body && item.reason !== 'restore' ? '草稿删减前' : revisionReasonLabel(item.reason)}</span>
                       {labels.length > 0 && (
                         <span className="studio-revision-fields">改了：{labels.join('、')}</span>
                       )}
@@ -276,7 +282,12 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
               <>
                 <header className="studio-revision-meta">
                   <h3>{snapshot.title || (snapshot.post_type === 'note' ? '无标题随记' : '无标题文章')}</h3>
-                  <dl className="studio-revision-meta-grid">
+                  {snapshot.draft_body ? (
+                    <p className="ps-muted">
+                      快照 {[...(snapshot.body || '')].length.toLocaleString('zh-CN')} 字符，当前已存正文 {[...(post.body || '')].length.toLocaleString('zh-CN')} 字符。
+                      仅恢复正文和格式，保留当前设置。
+                    </p>
+                  ) : <dl className="studio-revision-meta-grid">
                     <div>
                       <dt>可见范围</dt>
                       <dd>{snapshot.visibility === 'public' ? '公开' : '仅自己'}</dd>
@@ -305,30 +316,29 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
                         <dd>{snapshot.location}{snapshot.show_location ? '（公开显示）' : '（不公开）'}</dd>
                       </div>
                     )}
-                  </dl>
+                  </dl>}
                 </header>
 
-                <div className="studio-revision-body">
-                  <RevisionSnapshotBody snapshot={snapshot} />
-                </div>
+                {!snapshot.draft_body && body}
 
+                {blocked && <p role="status" className="ps-muted">请先保存当前改动或处理冲突，再恢复快照。</p>}
                 {restoreError && <State kind="error">{restoreError}</State>}
 
-                <footer className="studio-revision-actions">
+                <footer className={`studio-revision-actions${snapshot.draft_body ? ' is-draft' : ''}`}>
                   {!confirming ? (
                     <button
                       type="button"
                       className="lp-cta"
-                      disabled={restoring || !online}
+                      disabled={blocked || restoring || !online}
                       onClick={() => setConfirming(true)}
                     >
-                      <span>恢复到版本 #{detail.data.source_edit_version}</span>
+                      <span>{snapshot.draft_body ? '恢复这份正文' : `恢复到版本 #${detail.data.source_edit_version}`}</span>
                       <StudioEditorMark name="right" size={14} />
                     </button>
                   ) : (
                     <div className="studio-revision-confirm">
                       <p className="ps-muted">
-                        恢复前系统会先备份当前内容。{dirty ? '注意：你编辑器里有未保存的本机改动，恢复后会覆盖。' : ''}
+                        恢复前系统会先备份当前内容。{snapshot.draft_body && post.published_at && '这会立即替换已发布的正文。'}{dirty ? '注意：你编辑器里有未保存的本机改动，恢复后会覆盖。' : ''}
                       </p>
                       <div className="studio-revision-confirm-btns">
                         <button
@@ -342,7 +352,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
                         <button
                           type="button"
                           className="lp-cta"
-                          disabled={restoring || !online}
+                          disabled={blocked || restoring || !online}
                           onClick={() => void handleRestore()}
                         >
                           <span>{restoring ? '正在恢复…' : '确认恢复'}</span>
@@ -351,6 +361,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, online = true
                     </div>
                   )}
                 </footer>
+                {snapshot.draft_body && body}
               </>
             )}
           </section>

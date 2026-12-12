@@ -51,6 +51,7 @@ const ICONS = {
   article: <path d="M4 2.5h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM6 6h4M6 8.5h4M6 11h2.6" />,
   viewfinder: <path d="M2.5 3.5h11v9h-11zM8 3.5v9" />,
   check: <path d="M3.5 8.5l3 3 6-6.5" />,
+  more: <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth="2.2" />,
   plus: <path d="M8 3.2v9.6M3.2 8h9.6" />,
   upRight: <path d="M5 11L11 5M6 5h5v5" />,
   right: <path d="M3.5 8h9M9 4.5L12.5 8 9 11.5" />,

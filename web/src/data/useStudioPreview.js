@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { previewStudioMarkdown } from '../api/studio.js'
 
-export function useStudioPreview(form, savedPost, online) {
+export function useStudioPreview(form, savedPost, online, enabled) {
   const [result, setResult] = useState(null)
   const [lastPreview, setLastPreview] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const { body, content_format: format } = form
-  const hasMarkdown = format === 'markdown' && Boolean(body.trim())
+  const hasMarkdown = enabled && format === 'markdown' && Boolean(body.trim())
   const serverHtml = savedPost?.content_format === 'markdown' ? savedPost.rendered_html : undefined
   const savedHtml = body === savedPost?.body ? serverHtml : undefined
   const cachedHtml = lastPreview?.body === body ? lastPreview.html : undefined

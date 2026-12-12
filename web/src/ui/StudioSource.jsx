@@ -1,8 +1,9 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { htmlToMarkdown } from '../content/htmlToMarkdown.js'
 import { continueMarkdownBlock, markdownShortcut, measureTextareaRange, pasteIntoMarkdown } from '../content/markdownEditing.js'
 import { inkLines } from '../content/markdownInk.js'
 import { isNotebookFile } from '../data/notebookFile.js'
+import { revealWritingCaret } from './writingCaret.js'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
 import { StudioSelectionBubble } from './StudioSelectionBubble.jsx'
 
@@ -13,8 +14,10 @@ export const QUICK_INSERT_ITEMS = [
   { id: 'bold', label: '加粗', hint: '⌘B' },
   { id: 'italic', label: '斜体', hint: '⌘I' },
   { id: 'quote', label: '引用段落', hint: '>' },
+  { id: 'inlineCode', label: '行内代码', glyph: '<>', hint: '`…`', inline: true },
   { id: 'code', label: '代码块', hint: '```' },
-  { id: 'math', label: '数学公式', hint: '$$' },
+  { id: 'inlineMath', label: '行内公式', glyph: 'ƒ', hint: '$…$', inline: true },
+  { id: 'math', label: '独立公式', hint: '$$' },
   { id: 'list', label: '无序列表', hint: '- ' },
   { id: 'ordered', label: '有序列表', hint: '1.' },
   { id: 'link', label: '插入链接' },
@@ -22,9 +25,18 @@ export const QUICK_INSERT_ITEMS = [
 
 export function QuickInsertPopover({
   open, onClose, triggerRef, placement = 'gutter', busy, onAction,
-  label = '插入内容或区块', items = QUICK_INSERT_ITEMS, activeId,
+  label = '插入内容或区块', items = QUICK_INSERT_ITEMS, activeId, multiline,
 }) {
   const ref = useRef(null)
+
+  useLayoutEffect(() => {
+    if (!open || placement !== 'gutter') return
+    const picker = ref.current
+    const editor = picker.closest('.article-editor')
+    const limit = editor.querySelector('.studio-dock')?.getBoundingClientRect().top ?? window.innerHeight
+    const { bottom } = picker.getBoundingClientRect()
+    if (bottom > limit - 8) picker.style.top = `${limit - 8 - bottom}px`
+  }, [open, placement])
 
   useEffect(() => {
     if (!open) return undefined
@@ -62,7 +74,7 @@ export function QuickInsertPopover({
           type="button"
           className="editor-picker-item"
           aria-pressed={activeId ? activeId === item.id : undefined}
-          disabled={busy && item.media}
+          disabled={(busy && item.media) || (multiline && item.inline)}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             if (ref.current?.contains(document.activeElement)) triggerRef.current?.focus({ preventScroll: true })
@@ -116,6 +128,63 @@ const InkLayer = memo(function InkLayer({ lines, mediaLabels }) {
   )
 })
 
+function useWritingLine(input, writingFont) {
+  const [lineCenter, setLineCenter] = useState(16)
+  // 跳章、回焦和排版可能在同一帧内连续发生，统一测量最终的选区。
+  const frame = useRef(0)
+  const revealPending = useRef(false)
+  const lastLine = useRef(null)
+  const scheduleLine = useCallback((reveal = false) => {
+    if (reveal) revealPending.current = true
+    if (frame.current) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      const shouldReveal = revealPending.current
+      revealPending.current = false
+      const textarea = input.current
+      if (!textarea) return
+      const tip = textarea.selectionDirection === 'backward' ? textarea.selectionStart : textarea.selectionEnd
+      const measured = measureTextareaRange(textarea, tip)
+      if (!measured) return
+      const center = measured.localTop + measured.height / 2
+      const width = textarea.clientWidth
+      const previous = lastLine.current
+      lastLine.current = { width, tip, center, writingFont }
+      setLineCenter(Math.round(center))
+      if (shouldReveal) {
+        revealWritingCaret(textarea, measured)
+      } else if (previous?.tip === tip && (previous.width !== width || previous.writingFont !== writingFont)) {
+        revealWritingCaret(textarea, measured, previous.center)
+      }
+    })
+  }, [input, writingFont])
+
+  useLayoutEffect(() => {
+    const textarea = input.current
+    const align = () => scheduleLine()
+    let width
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width === width) return
+      width = entry.contentRect.width
+      align()
+    })
+    observer.observe(textarea)
+    // 跳章、从预览定位和格式命令会在 focus 之后再 setSelectionRange。
+    textarea.addEventListener('select', align)
+    document.fonts.addEventListener('loadingdone', align)
+    align()
+    return () => {
+      observer.disconnect()
+      textarea.removeEventListener('select', align)
+      document.fonts.removeEventListener('loadingdone', align)
+      cancelAnimationFrame(frame.current)
+      frame.current = 0
+    }
+  }, [input, scheduleLine])
+
+  return { lineCenter, scheduleLine }
+}
+
 export function StudioSource({
   form,
   edit,
@@ -129,8 +198,9 @@ export function StudioSource({
   onImportNotebook,
   onPickImages,
   onPickNotebook,
-  onOpenOutline,
   onCursorChange,
+  multiline,
+  onMultilineChange,
   insertOpen = false,
   onInsertOpenChange,
 }) {
@@ -138,22 +208,18 @@ export function StudioSource({
   const insertTrigger = useRef(null)
   const input = inputRef || localInput
   const [dragging, setDragging] = useState(false)
-  const [caretTop, setCaretTop] = useState(-6)
+  const { lineCenter, scheduleLine } = useWritingLine(input, writingFont)
   const plain = form.content_format === 'plain'
   const inkedLines = useMemo(() => (plain ? [] : inkLines(form.body)), [form.body, plain])
   const mediaLabels = useMemo(() => new Map(media.map((item) => [Number(item.id), item.caption || item.alt_text || undefined])), [media])
 
-  function syncCaretTop() {
-    const textarea = input.current
-    if (!textarea) return
-    const pos = textarea.selectionStart ?? 0
-    onCursorChange?.(pos)
-    const measured = measureTextareaRange(textarea, pos)
-    if (!measured) return
-    const maxTop = Math.max(-4, textarea.offsetHeight - 40)
-    const centered = measured.localTop + (measured.height - 44) / 2
-    const nextTop = Math.max(-6, Math.min(maxTop, Math.round(centered)))
-    setCaretTop(nextTop)
+  function syncCaretTop(reveal = false) {
+    onCursorChange?.(input.current.selectionStart)
+    scheduleLine(reveal)
+  }
+
+  function scheduleCaret() {
+    syncCaretTop(true)
   }
 
   function runQuickAction(actionId) {
@@ -205,14 +271,9 @@ export function StudioSource({
       onDragLeave={dragLeave}
       onDrop={drop}
     >
-      <div className="editor-source-head">
-        <label htmlFor="studio-source" id="studio-source-label">
-          {plain ? '纯文本正文' : '正文'}
-        </label>
-        <button type="button" className="editor-text-btn" onClick={onOpenOutline}>
-          大纲 <StudioEditorMark name="upRight" />
-        </button>
-      </div>
+      <label className="ps-sr-only" htmlFor="studio-source" id="studio-source-label">
+        {plain ? '纯文本正文' : '正文'}
+      </label>
 
       {plain && (
         <div className="canvas-plain-bar">
@@ -227,9 +288,10 @@ export function StudioSource({
         </div>
       )}
 
-      <div className="canvas-body-stage">
+      <div className="canvas-body-stage" style={{ '--editor-line-center': `${lineCenter}px` }}>
+        <span className="editor-line-mark" aria-hidden="true" />
         {!plain && (
-          <div className="canvas-gutter-handle" style={{ top: `${caretTop}px` }}>
+          <div className="canvas-gutter-handle">
             <button
               ref={insertTrigger}
               type="button"
@@ -251,6 +313,7 @@ export function StudioSource({
               triggerRef={insertTrigger}
               placement="gutter"
               busy={busy}
+              multiline={multiline}
               onAction={runQuickAction}
             />
           </div>
@@ -276,13 +339,21 @@ export function StudioSource({
             placeholder="从第一句话写起"
             spellCheck={false}
             autoCapitalize="none"
-            onFocus={syncCaretTop}
-            onClick={syncCaretTop}
+            onFocus={() => syncCaretTop()}
+            onClick={() => syncCaretTop()}
+            onSelect={({ currentTarget }) => {
+              const { value, selectionStart, selectionEnd } = currentTarget
+              onMultilineChange(value.slice(selectionStart, selectionEnd).includes('\n'))
+              scheduleLine()
+            }}
             onChange={(event) => {
               edit({ body: event.target.value })
-              requestAnimationFrame(syncCaretTop)
+              scheduleCaret()
             }}
-            onKeyUp={syncCaretTop}
+            onCompositionEnd={scheduleCaret}
+            onKeyUp={(event) => {
+              if (/^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/.test(event.key)) scheduleCaret()
+            }}
             onKeyDown={(event) => {
               if (plain) return
               const native = event.nativeEvent

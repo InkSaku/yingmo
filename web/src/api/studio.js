@@ -28,8 +28,12 @@ export function publishStudioPost(id, fields) {
   return api.post(`/posts/${id}/publish`, fields)
 }
 
-export function deleteStudioPost(id) {
-  return api.delete(`/posts/${id}`)
+export function deleteStudioPost(id, version) {
+  return api.delete(`/posts/${id}`, { body: { expected_version: version } })
+}
+
+export function undoStudioDeletion(id, token) {
+  return api.post(`/posts/${id}/undo-delete`, { undo_token: token })
 }
 
 export function getStudioArticlePins(signal) {

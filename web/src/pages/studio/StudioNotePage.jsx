@@ -126,7 +126,7 @@ function NoteEditor({ postId, editorKey }) {
 
   const hasSpecialStatus = !draft && (post?.visibility === 'private' || post?.status === 'archived')
   const specialStatusLabel = post?.status === 'archived' ? '已归档' : '仅自己'
-  const canOpenStatusAction = Boolean(conflict || (post?.published_at && online && !busy))
+  const canOpenStatusAction = Boolean(conflict || (post?.id && online && !busy))
 
   function change(field, value) {
     setValidation('')
@@ -213,14 +213,10 @@ function NoteEditor({ postId, editorKey }) {
       <header className="canvas-bar">
         <div className="canvas-bar-inner">
           <div className="canvas-bar-left">
-            <Link className="lp-btn is-square" to={listPath} aria-label="返回随记列表" title="返回随记列表">
+            <Link className="lp-btn note-back" to={listPath} aria-label="返回随记列表" title="返回随记列表">
               <StudioEditorMark name="back" />
+              <span>随记</span>
             </Link>
-            <span className="note-wordmark" aria-hidden="true">
-              <span>映墨</span>
-              <i lang="en">Yingmo.</i>
-            </span>
-            <span className="lp-stamp note-canvas-badge">随记画布</span>
           </div>
 
           <div className="canvas-bar-center">
@@ -229,11 +225,11 @@ function NoteEditor({ postId, editorKey }) {
                 type="button"
                 className="studio-status-colophon is-interactive"
                 data-tone={statusTone}
-                role="status"
+                aria-live="polite"
+                aria-haspopup="dialog"
                 title={conflict ? '点击处理版本冲突' : '点击查看修订历史'}
                 onClick={() => (conflict ? setShowConflict(true) : setShowRevisions(true))}
               >
-                <span className="editor-status-dot" aria-hidden="true" />
                 <span className="studio-status-main" title={statusMain}>
                   <span className="editor-status-wide">{statusMain}</span>
                   <span className="editor-status-compact">{compactStatus}</span>
@@ -242,7 +238,6 @@ function NoteEditor({ postId, editorKey }) {
               </button>
             ) : (
               <p className="studio-status-colophon" data-tone={statusTone} role="status">
-                <span className="editor-status-dot" aria-hidden="true" />
                 <span className="studio-status-main" title={statusMain}>
                   <span className="editor-status-wide">{statusMain}</span>
                   <span className="editor-status-compact">{compactStatus}</span>
@@ -279,7 +274,7 @@ function NoteEditor({ postId, editorKey }) {
             </div>
 
             <div className="canvas-bar-actions">
-              {post?.published_at && (
+              {post?.id && (
                 <button
                   type="button"
                   className="lp-btn note-rev-btn"
@@ -308,7 +303,6 @@ function NoteEditor({ postId, editorKey }) {
               {draft ? (
                 <button type="submit" form={formId} className="lp-cta" disabled={!canSave}>
                   <span>{submitting ? '正在提交…' : '发布随记'}</span>
-                  <StudioEditorMark name="upRight" size={14} />
                 </button>
               ) : dirty ? (
                 <button type="submit" form={formId} className="lp-cta" disabled={!canSave}>
@@ -557,6 +551,7 @@ function NoteEditor({ postId, editorKey }) {
         open={showRevisions}
         post={post}
         dirty={dirty}
+        saving={saving || conflict}
         online={online}
         onRestored={(restoredPost) => studio.replacePostFromServer(restoredPost)}
         onClose={() => setShowRevisions(false)}

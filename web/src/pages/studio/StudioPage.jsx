@@ -1,20 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { useFocusAfterPending } from '../../app/readingPosition.js'
 import { continuationLabel } from '../../data/continuations.js'
-import { dateLabel } from '../../data/feedFormat.js'
+import { dotDateLabel } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
 import { rememberStudioList } from '../../data/studioListReturn.js'
 import { useArticlePins } from '../../data/useArticlePins.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
-import { useStudioPosts } from '../../data/useStudioPosts.js'
+import { useDeletionScope, useStudioPosts } from '../../data/useStudioPosts.js'
 import { StudioImage } from '../../media/StudioImage.jsx'
 import { ContinuationLinkDialog } from '../../ui/ContinuationLinkDialog.jsx'
 import { Dialog } from '../../ui/ExtraControls.jsx'
 import { PaginationButton } from '../../ui/PaginationButton.jsx'
 import { State } from '../../ui/Primitives.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
+import { StudioEntryMore } from '../../ui/StudioEntryMore.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
 
 const groups = {
@@ -28,8 +29,7 @@ function StudioListSkeleton() {
     <div className="studio-list-skeleton" role="status" aria-label="正在读取列表">
       {[0, 1, 2, 3].map((idx) => (
         <div key={idx} className="studio-skeleton-row" aria-hidden="true">
-          <span className="studio-skeleton-bar is-date" />
-          <span className="studio-skeleton-bar is-thumb" />
+          <span className="studio-skeleton-bar is-number" />
           <div className="studio-skeleton-main">
             <span className="studio-skeleton-bar is-title" />
             <span className="studio-skeleton-bar is-sub" />
@@ -68,47 +68,66 @@ function pickThumbnail(post) {
   return null
 }
 
-function StudioArticlePins({ pins, onChange, headingRef }) {
+function StudioArticlePins({ pins, onChange, headingRef, toggleRef }) {
+  const [expanded, setExpanded] = useState(false)
   return (
-    <section className="studio-pins" aria-labelledby="studio-pins-title">
+    <section className="studio-pins" aria-label="大屏置顶">
       <h2 id="studio-pins-title" ref={headingRef} tabIndex={-1}>
         大屏置顶
         {pins.items && <span className="lp-seg-count">{pins.items.length} / 3</span>}
       </h2>
-      {pins.error && (
-        <div className="studio-list-state">
-          <State kind="error">置顶名单没加载出来。</State>
-          <button type="button" className="lp-btn" onClick={pins.reload}>重试</button>
-        </div>
-      )}
-      {pins.items?.length > 0 && (
-        <ol>
-          {pins.items.map((post) => {
-            const title = entryTitle(post)
-            return (
-              <li key={post.id}>
-                <div className="studio-pin-row">
-                  <Link to={`/studio/${post.id}`} title={title}>{title}</Link>
-                  <button
-                    type="button"
-                    className="lp-row-act studio-pin-action"
-                    aria-label={`取消置顶「${title}」`}
-                    aria-disabled={pins.pendingId !== null}
-                    onClick={(event) => void onChange(post.id, false, event.currentTarget)}
-                  >
-                    取消置顶
-                  </button>
-                </div>
-              </li>
-            )
-          })}
-        </ol>
-      )}
-      {pins.items?.length === 0 && <p>在文章旁点「置顶」，空位由最新文章补齐。</p>}
-      {!pins.items && !pins.error && <p role="status">正在读取置顶名单…</p>}
+      <button type="button" ref={toggleRef} className="studio-pins-toggle" aria-expanded={expanded}
+        aria-controls="studio-pin-list" onClick={() => setExpanded(!expanded)}>
+        置顶 {pins.error ? '！' : pins.items?.length}
+        <StudioEditorMark name="chevron" size={13} />
+      </button>
+      <div id="studio-pin-list">
+        {pins.error && (
+          <div className="studio-list-state">
+            <State kind="error">置顶名单没加载出来。</State>
+            <button type="button" className="lp-btn" onClick={pins.reload}>重试</button>
+          </div>
+        )}
+        {pins.items?.length > 0 && (
+          <ol>
+            {pins.items.map((post, index) => {
+              const thumb = pickThumbnail(post)
+              const title = entryTitle(post)
+              return (
+                <li key={post.id}>
+                  {thumb && (
+                    <Link to={`/studio/${post.id}`} className="studio-pin-photo" tabIndex={-1} aria-hidden="true">
+                      <StudioImage media={thumb} thumbnail={Boolean(thumb.manage_thumbnail_path)} alt="" />
+                    </Link>
+                  )}
+                  <div className="studio-pin-row">
+                    <EntryNumber index={index} />
+                    <Link to={`/studio/${post.id}`} title={title}>{title}</Link>
+                    <button
+                      type="button"
+                      className="lp-row-act studio-pin-action"
+                      aria-label={`取消置顶「${title}」`}
+                      aria-disabled={pins.pendingId !== null}
+                      onClick={(event) => void onChange(post.id, false, event.currentTarget)}
+                    >
+                      取消置顶
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+        {pins.items?.length === 0 && <p>在文章的「更多」里选择「置顶」，空位由最新文章补齐。</p>}
+        {!pins.items && !pins.error && <p role="status">正在读取置顶名单…</p>}
+      </div>
       {pins.changeError && <State kind="error">{pins.changeError}</State>}
     </section>
   )
+}
+
+function EntryNumber({ index }) {
+  return <span className="studio-entry-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}<span>/</span></span>
 }
 
 function StudioPageInner({ notes }) {
@@ -168,12 +187,24 @@ function StudioPageInner({ notes }) {
   const starter = useContinuationDraftStarter()
   const [target, setTarget] = useState(null)
   const [linkTarget, setLinkTarget] = useState(null)
-  const [deleting, setDeleting] = useState(false)
+  const scope = useDeletionScope(target)
+  const [deleting, setDeleting] = useState(null)
+  const [outcome, setOutcome] = useState(null)
+  const undoArea = useRef(null)
+  const focusAfterDelete = useRef(false)
   const [deleteError, setDeleteError] = useState('')
   const [notice, setNotice] = useState('')
   const pinsHeadingRef = useRef(null)
+  const pinsToggleRef = useRef(null)
   const showPins = !notes && group === 'published'
   const pins = useArticlePins(showPins)
+
+  useLayoutEffect(() => {
+    if (target || !focusAfterDelete.current) return
+    focusAfterDelete.current = false
+    const button = undoArea.current?.querySelector('.studio-undo-row:last-child button')
+    if (button) button.focus({ preventScroll: true })
+  }, [target])
 
   async function changePin(id, pinned, trigger) {
     setNotice('')
@@ -181,12 +212,15 @@ function StudioPageInner({ notes }) {
     setNotice(pinned ? '文章已置顶。' : '已取消置顶。')
     requestAnimationFrame(() => {
       if (!trigger.isConnected && document.activeElement === document.body) {
-        pinsHeadingRef.current?.focus({ preventScroll: true })
+        const toggle = pinsToggleRef.current
+        const target = toggle?.getClientRects().length ? toggle : pinsHeadingRef.current
+        target?.focus({ preventScroll: true })
       }
     })
   }
 
   function beginDelete(post) {
+    setOutcome(null)
     setTarget(post)
     setNotice('')
     setDeleteError('')
@@ -211,25 +245,47 @@ function StudioPageInner({ notes }) {
     await page.refresh()
   }
 
-  async function confirmDelete() {
+  async function confirmDelete(makePrivate = false) {
     if (deleting || !target) return
-    setDeleting(true)
+    setDeleting(makePrivate ? 'private' : 'delete')
     setDeleteError('')
     try {
-      await page.remove(target.id)
+      if (makePrivate) {
+        await page.makePrivate(target, scope.chain)
+        setOutcome({ message: scope.chain.length ? '同系列已改为仅自己。' : `${label}已改为仅自己。` })
+      } else {
+        await page.remove(target)
+      }
       if (showPins) pins.reload()
+      focusAfterDelete.current = true
       setTarget(null)
-      setNotice(`${label}已删除。`)
-      requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }))
     } catch (failure) {
-      setDeleteError(failure.message || '暂时无法删除，请重试。')
+      setDeleteError(failure.message || '操作失败，请重试。')
     } finally {
-      setDeleting(false)
+      setDeleting(null)
     }
   }
 
+  async function undoDelete(item) {
+    if (item.busy) return
+    try {
+      const warnings = await page.undo(item)
+      setOutcome({ message: [`已恢复「${entryTitle(item.post)}」。`, ...warnings].join('') })
+      if (showPins) pins.reload()
+    } catch (failure) {
+      setOutcome({ error: true, message: failure.message || '暂时无法撤销，请刷新列表核对。' })
+    }
+    requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }))
+  }
+
+  useEffect(() => {
+    if (!outcome || outcome.error) return
+    const timer = setTimeout(() => setOutcome(null), 5000)
+    return () => clearTimeout(timer)
+  }, [outcome])
+
   // 网址没指定分组、又一篇草稿都没有时，默认看已发布，免得一进后台先撞上空列表。
-  const noDraftsByDefault = !selected && group === 'draft' && !debouncedQuery
+  const noDraftsByDefault = !page.deletions.length && !selected && group === 'draft' && !debouncedQuery
     && !loading && !error && items.length === 0
   useEffect(() => {
     if (noDraftsByDefault) void navigate(`${base}?group=published`, { replace: true })
@@ -242,48 +298,13 @@ function StudioPageInner({ notes }) {
   const isSearching = Boolean(debouncedQuery)
   const isEmpty = !loading && !error && items.length === 0 && !noDraftsByDefault
 
+  const total = groupTotals && Object.keys(groups).reduce((sum, key) => sum + (groupTotals[key] ?? 0), 0)
   return (
-    <main className="ps-container studio-page" id="main" tabIndex={-1}>
-      <header className="studio-masthead">
-        <div className="studio-masthead-copy">
-          <h1 ref={titleRef} tabIndex={-1} className="studio-masthead-title">
-            <span>{notes ? '随记管理' : '文章管理'}</span>
-            <span className="editorial-italic-accent" lang="en">{notes ? 'Field Notes' : 'Studio'}</span>
-          </h1>
-          <p className="studio-masthead-sub">
-            {notes
-              ? '随记都在这里。发布后会出现在博客的随记里。'
-              : '文章按状态分开放，也可以直接导入 .ipynb。'}
-          </p>
-        </div>
-
-        {notes ? (
-          <div className="studio-list-actions">
-            <Link className="lp-cta" to="/studio/notes/new">
-              <span>写随记</span>
-              <StudioEditorMark name="upRight" size={14} />
-            </Link>
-          </div>
-        ) : (
-          <div className="studio-list-actions">
-            <button type="button" className="lp-btn studio-list-import" onClick={() => notebookInput.current?.click()}>
-              <StudioEditorMark name="notebook" size={15} />
-              <span>导入 .ipynb</span>
-            </button>
-            <Link className="lp-cta" to="/studio/new">
-              <span>写新文章</span>
-              <StudioEditorMark name="upRight" size={14} />
-            </Link>
-            <input ref={notebookInput} type="file" hidden accept={NOTEBOOK_ACCEPT} onChange={(event) => {
-              const chosen = event.currentTarget.files?.[0]
-              event.currentTarget.value = ''
-              if (chosen) void navigate('/studio/new', { state: { pendingNotebook: chosen } })
-            }} />
-          </div>
-        )}
-      </header>
-
-      <div className="ps-rule-head studio-list-tools">
+    <main className="studio-page studio-library" id="main" tabIndex={-1}>
+      <header className="studio-library-index">
+        <h1 ref={titleRef} tabIndex={-1} className="studio-masthead-title">
+          {label}{total != null && <sup>{total}</sup>}
+        </h1>
         <nav className="lp-seg studio-group" aria-label={`按${label}状态筛选`}>
           {Object.entries(groups).map(([key, { label: groupLabel }]) => {
             const active = group === key
@@ -300,7 +321,34 @@ function StudioPageInner({ notes }) {
             )
           })}
         </nav>
+        {showPins && <StudioArticlePins pins={pins} onChange={changePin} headingRef={pinsHeadingRef} toggleRef={pinsToggleRef} />}
+      </header>
 
+      <div className="studio-list-tools">
+        {notes ? (
+          <div className="studio-list-actions">
+            <Link className="lp-cta" to="/studio/notes/new">
+              <StudioEditorMark name="plus" size={14} />
+              <span>写随记</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="studio-list-actions">
+            <button type="button" className="lp-btn studio-list-import" onClick={() => notebookInput.current?.click()}>
+              <StudioEditorMark name="notebook" size={15} />
+              <span>导入<code> .ipynb</code></span>
+            </button>
+            <Link className="lp-cta" to="/studio/new">
+              <StudioEditorMark name="plus" size={14} />
+              <span>写新文章</span>
+            </Link>
+            <input ref={notebookInput} type="file" hidden accept={NOTEBOOK_ACCEPT} onChange={(event) => {
+              const chosen = event.currentTarget.files?.[0]
+              event.currentTarget.value = ''
+              if (chosen) void navigate('/studio/new', { state: { pendingNotebook: chosen } })
+            }} />
+          </div>
+        )}
         <div className="lp-search-wrap studio-list-search">
           <StudioEditorMark name="search" size={14} />
           <input
@@ -308,7 +356,7 @@ function StudioPageInner({ notes }) {
             type="search"
             maxLength={100}
             aria-label={`搜索${label}`}
-            placeholder={notes ? '筛选随记正文…' : '筛选文章标题或正文…'}
+            placeholder={notes ? '搜索随记正文' : '搜索标题或正文'}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -329,9 +377,24 @@ function StudioPageInner({ notes }) {
         </div>
       </div>
 
-      {showPins && <StudioArticlePins pins={pins} onChange={changePin} headingRef={pinsHeadingRef} />}
+      <div className="studio-undo" ref={undoArea} aria-live="polite">
+        {outcome && (
+          <div className="studio-undo-row" role={outcome.error ? 'alert' : 'status'}>
+            <span>{outcome.message}</span>
+            <button className="lp-btn" type="button" onClick={() => setOutcome(null)}>关闭</button>
+          </div>
+        )}
+        {page.deletions.map(item => (
+          <div className="studio-undo-row" key={item.token}>
+            <span>已删除「{entryTitle(item.post)}」</span>
+            <button type="button" className="lp-btn" disabled={item.busy} onClick={() => void undoDelete(item)}>
+              {item.busy ? '正在恢复…' : '撤销'}
+            </button>
+          </div>
+        ))}
+      </div>
 
-      <section ref={areaRef} aria-label={groups[group].label} aria-busy={loading}>
+      <section className="studio-results" ref={areaRef} aria-label={groups[group].label} aria-busy={loading}>
         <p className="ps-sr-only" role="status">{notice}</p>
         {starter.error && <div className="studio-list-state"><State kind="error">{starter.error}</State></div>}
         {(loading || noDraftsByDefault) && !error && !items.length && <StudioListSkeleton />}
@@ -396,115 +459,75 @@ function StudioPageInner({ notes }) {
         )}
         {items.length > 0 && (
           <ul className="studio-entries">
-            {items.map((post) => {
+            <li className="studio-entry-labels" aria-hidden="true">
+              <span>{notes ? '随记' : '篇名'}</span><span>最后修改</span>
+            </li>
+            {items.map((post, index) => {
               const title = entryTitle(post)
-              const thumb = pickThumbnail(post)
+              const thumb = notes && pickThumbnail(post)
               const livePath = publicPath(post)
               const pinned = pins.items?.some((item) => item.id === post.id) ?? false
+              const actions = []
+              if (showPins && post.moderation_status === 'active') {
+                actions.push({
+                  label: pinned ? '取消置顶' : '置顶',
+                  icon: pinned ? 'check' : 'viewfinder',
+                  disabled: !pins.items || pins.pendingId !== null,
+                  run: trigger => void changePin(post.id, !pinned, trigger),
+                })
+              }
+              if (!notes && group !== 'draft') {
+                actions.push({
+                  label: '写续篇',
+                  icon: 'continue',
+                  disabled: starter.startingId !== null,
+                  run: () => void beginContinuation(post),
+                })
+              }
+              if (!notes) actions.push({ label: '串前后篇', icon: 'link', run: () => openLinkDialog(post) })
+              actions.push({ label: '删除', icon: 'trash', danger: true, run: () => beginDelete(post) })
               const metaParts = []
               if (post.category?.name) metaParts.push(post.category.name)
-              if (post.slug) metaParts.push(`/${post.slug}`)
+              if (post.continues?.state === 'available') metaParts.push(`接《${continuationLabel(post.continues)}》`)
+              else if (post.continues?.state === 'unavailable') metaParts.push('前篇已不在')
+              else if (post.in_continuation_chain) metaParts.push('已串联')
+              else if (post.slug) metaParts.push(`/${post.slug}`)
+              if (notes && post.title && openingLine(post)) metaParts.push(openingLine(post))
               return (
                 <li key={post.id} className="studio-entry">
-                  <time dateTime={post.updated_at}>{dateLabel(post.updated_at)}</time>
-                  <Link className="studio-entry-thumb-link" to={`${base}/${post.id}`} tabIndex={-1} aria-hidden="true">
-                    {thumb ? (
-                      <span className="lp-print-frame studio-entry-thumb" data-illustration={thumb.is_illustration || undefined}>
-                        <StudioImage media={thumb} thumbnail={Boolean(thumb.manage_thumbnail_path)} alt="" />
-                      </span>
-                    ) : (
-                      <span className="studio-entry-thumb-empty">{notes ? '短注' : '纯字'}</span>
-                    )}
-                  </Link>
+                  <EntryNumber index={index} />
+                  {thumb && (
+                    <Link className="studio-entry-thumb-link" to={`${base}/${post.id}`} tabIndex={-1} aria-hidden="true">
+                      <StudioImage media={thumb} thumbnail={Boolean(thumb.manage_thumbnail_path)} alt="" />
+                    </Link>
+                  )}
                   <div className="studio-entry-main">
                     <Link className="studio-entry-title" to={`${base}/${post.id}`}>
                       <span>{title}</span>
                       {!notes && !post.title && openingLine(post) && <span className="lp-stamp is-dashed">无标题</span>}
                       {post.status === 'archived' && <span className="lp-stamp is-dashed">已归档</span>}
-                      {post.in_continuation_chain && <span className="lp-stamp">串联</span>}
                       {page.unsavedIds.has(post.id) && (
                         <span className="lp-stamp is-solid" title="这台电脑上还有没保存到线上的修改，打开后可以保存。">未保存</span>
                       )}
                     </Link>
                     {metaParts.length > 0 && (
-                      <p className="studio-entry-meta">{metaParts.join(' · ')}</p>
-                    )}
-                    {post.continues?.state === 'available' && (
-                      <p className="studio-entry-source">↳ 接着《{continuationLabel(post.continues)}》写</p>
-                    )}
-                    {post.continues?.state === 'unavailable' && (
-                      <p className="studio-entry-source is-unavailable">接着写的文章已不在</p>
+                      <p className="studio-entry-meta" title={metaParts.join(' · ')}>{metaParts.join(' · ')}</p>
                     )}
                   </div>
+                  <time dateTime={post.updated_at}><span>最后修改 </span>{dotDateLabel(post.updated_at)}</time>
                   <div className="studio-entry-actions">
                     {livePath && (
-                      <Link
-                        className="lp-row-act"
-                        to={livePath}
-                        target="_blank"
-                        rel="noopener"
-                        aria-label={`在新窗口查看「${title}」的公开页`}
-                      >
-                        <span className="lp-row-plate" aria-hidden="true">
-                          <StudioEditorMark name="upRight" size={14} />
-                        </span>
-                        <span>查看</span>
+                      <Link className="lp-row-act studio-public-link" to={livePath} target="_blank" rel="noopener"
+                        aria-label={`在新窗口查看「${title}」的公开页`}>
+                        查看
                       </Link>
                     )}
-                    {showPins && post.moderation_status === 'active' && (
-                      <button
-                        type="button"
-                        className="lp-row-act studio-pin-action"
-                        aria-label={pinned ? `取消置顶「${title}」` : `置顶「${title}」到文章大屏`}
-                        aria-disabled={pins.items === null || pins.pendingId !== null}
-                        onClick={(event) => void changePin(post.id, !pinned, event.currentTarget)}
-                      >
-                        <span className="lp-row-plate" aria-hidden="true">
-                          <StudioEditorMark name={pinned ? 'check' : 'viewfinder'} size={14} />
-                        </span>
-                        <span>{pinned ? '取消置顶' : '置顶'}</span>
-                      </button>
-                    )}
-                    {!notes && group !== 'draft' && (
-                      <button
-                        type="button"
-                        className="lp-row-act"
-                        disabled={starter.startingId === post.id}
-                        onClick={() => void beginContinuation(post)}
-                        aria-label={`为「${title}」写续篇`}
-                        title="新建一篇草稿，接着这篇写"
-                      >
-                        <span className="lp-row-plate" aria-hidden="true">
-                          <StudioEditorMark name="continue" size={14} />
-                        </span>
-                        <span>{starter.startingId === post.id ? '正在新建…' : '写续篇'}</span>
-                      </button>
-                    )}
-                    {!notes && (
-                      <button
-                        type="button"
-                        className="lp-row-act"
-                        onClick={() => openLinkDialog(post)}
-                        aria-label={`给「${title}」串前后篇`}
-                        title="把已有的文章串成前后篇"
-                      >
-                        <span className="lp-row-plate" aria-hidden="true">
-                          <StudioEditorMark name="link" size={14} />
-                        </span>
-                        <span>串前后篇</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="lp-row-act is-danger"
-                      onClick={() => beginDelete(post)}
-                      aria-label={`删除「${title}」`}
-                    >
-                      <span className="lp-row-plate" aria-hidden="true">
-                        <StudioEditorMark name="trash" size={14} />
-                      </span>
-                      <span>删除</span>
-                    </button>
+                    <StudioEntryMore
+                      title={title}
+                      livePath={livePath}
+                      actions={actions}
+                      busy={starter.startingId === post.id ? '正在新建…' : pins.pendingId === post.id ? '处理中…' : null}
+                    />
                   </div>
                 </li>
               )
@@ -542,11 +565,28 @@ function StudioPageInner({ notes }) {
           <p className="studio-dialog-copy">
             确定删除「{entryTitle(target)}」？{target?.status === 'published' && target.visibility === 'public' && '公开网址和配图将同时失效。'}
           </p>
+          {page.unsavedIds.has(target?.id) && (
+            <p className="studio-delete-caution">这台电脑上还有未保存的改动。撤销期结束后，这些改动也会删除。</p>
+          )}
+          <p className="studio-delete-hint">删除后 8 秒内可在本页撤销，之后无法在后台恢复。</p>
+          {scope.loading && <p role="status">正在核对系列范围…</p>}
+          {scope.error && <State kind="error">{scope.error}</State>}
+          {scope.chain?.length > 0 && (
+            <p className="studio-delete-hint">若改为仅自己，同系列共 {scope.chain.length + 1} 篇将一起隐藏，包括
+              {scope.chain.map(item => `《${entryTitle(item)}》`).join('、')}。
+            </p>
+          )}
           {deleteError && <State kind="error">{deleteError}</State>}
           <div className="studio-dialog-actions">
-            <button className="lp-btn" type="button" disabled={deleting} onClick={() => setTarget(null)}>取消</button>
-            <button className="lp-cta is-danger" type="button" disabled={deleting} onClick={confirmDelete}>
-              <span>{deleting ? '正在删除…' : '确认删除'}</span>
+            <button className="lp-btn" type="button" disabled={Boolean(deleting)} onClick={() => setTarget(null)}>取消</button>
+            {target?.status === 'published' && target.visibility === 'public' && (
+              <button className="lp-btn" type="button" disabled={Boolean(deleting || !scope.chain)}
+                onClick={() => void confirmDelete(true)}>
+                {deleting === 'private' ? '正在修改…' : '改为仅自己'}
+              </button>
+            )}
+            <button className="lp-cta is-danger" type="button" disabled={Boolean(deleting)} onClick={() => void confirmDelete()}>
+              <span>{deleting === 'delete' ? '正在删除…' : '确认删除'}</span>
             </button>
           </div>
         </Dialog>

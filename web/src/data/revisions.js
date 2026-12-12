@@ -14,6 +14,7 @@ export const revisionFieldLabels = {
   external_video_url: '外部视频',
   slug: '文章网址',
   note_media_ids: '配图',
+  image_alt_texts: '图片替代文字',
 }
 
 export function revisionReasonLabel(reason) {

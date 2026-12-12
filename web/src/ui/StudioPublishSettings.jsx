@@ -5,6 +5,9 @@ import { continuationLabel } from '../data/continuations.js'
 import { articleSlugFromTitle, validArticleSlug } from '../data/studioSlug.js'
 import { IMAGE_ACCEPT } from '../data/useStudioUpload.js'
 import { useCategoryOptions } from '../data/useTaxonomy.js'
+import { StudioDrawerOutline } from './StudioOutline.jsx'
+import { revealOutlineItem } from './useOutlineLocation.js'
+import { StudioPublishChecks } from './StudioPublishChecks.jsx'
 import { StudioImage } from '../media/StudioImage.jsx'
 import { KeyCombo, State } from './Primitives.jsx'
 import { StudioArticlePicker, StudioArticleSwitch } from './StudioArticleFields.jsx'
@@ -101,13 +104,16 @@ const SHORTCUT_LEGEND = [
 export function StudioPublishSettings({
   open,
   tab = 'settings',
+  initialSection,
   onTabChange,
   onClose,
   studio,
+  preview,
   media,
   cover,
   uploader,
   outline = [],
+  outlineOffset,
   onJumpHeading,
   writingFont = 'serif',
   onWritingFontChange,
@@ -129,6 +135,8 @@ export function StudioPublishSettings({
   const [quickCatError, setQuickCatError] = useState('')
   const categoryOptions = useCategoryOptions(open && online)
   const coverInput = useRef(null)
+  const drawerBody = useRef(null)
+  const coverHeading = useRef(null)
   const layerRef = useRef(null)
   const panelRef = useRef(null)
   const widenWarningRef = useRef(null)
@@ -196,6 +204,17 @@ export function StudioPublishSettings({
       if (layer.open) layer.close()
     }
   }, [open])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    if (showSettings && initialSection === 'cover') {
+      coverHeading.current?.focus({ preventScroll: true })
+      coverHeading.current?.scrollIntoView({ block: 'start' })
+    } else if (drawerBody.current) {
+      drawerBody.current.scrollTop = 0
+      if (!showSettings) revealOutlineItem(drawerBody.current)
+    }
+  }, [open, showSettings, initialSection])
 
   useLayoutEffect(() => {
     if (open && tab === 'settings' && saveError?.code === 'CONTINUATION_WIDEN_CONFIRM') widenWarningRef.current?.focus()
@@ -331,7 +350,7 @@ export function StudioPublishSettings({
               tabIndex={tab === 'settings' ? 0 : -1}
               onClick={() => onTabChange?.('settings')}
             >
-              <span>设置</span>
+              <span>发布设置</span>
             </button>
             <button
               id={outlineTabId}
@@ -359,7 +378,7 @@ export function StudioPublishSettings({
           </button>
         </header>
 
-        <div className="studio-drawer-body">
+        <div className="studio-drawer-body" ref={drawerBody}>
           <div
             id={settingsPanelId}
             role="tabpanel"
@@ -407,6 +426,11 @@ export function StudioPublishSettings({
                     </p>
                   )}
                 </section>
+
+                {showSettings && (
+                  <StudioPublishChecks form={form} preview={preview} media={media} cover={cover} edit={edit}
+                    leadId={leadId} onJumpHeading={onJumpHeading} outline={outline} />
+                )}
 
                 <div className="studio-setting-group">
                   <label className="studio-setting-field">
@@ -456,7 +480,7 @@ export function StudioPublishSettings({
 
                 <div className="studio-setting-group">
                   <div className="studio-setting-field">
-                    <span id={coverLabelId}>文章题图</span>
+                    <span id={coverLabelId} tabIndex={-1} ref={coverHeading} className="studio-cover-heading">文章题图</span>
                     <div className="editor-setting-content">
                       <div className="editor-setting-choices">
                         {showSettings && (
@@ -486,6 +510,8 @@ export function StudioPublishSettings({
                           <div className="lp-print-frame editor-setting-cover-image" data-illustration={cover.is_illustration || undefined}>
                             <StudioImage media={cover} thumbnail={Boolean(cover.manage_thumbnail_path)} />
                           </div>
+                          <button type="button" className="lp-btn is-danger" disabled={busy}
+                            onClick={() => change('cover_media_id', null)}>移除题图</button>
                           <StudioArticleSwitch
                             label="题图是插画"
                             description="打开后叠印在纸上显示，不进入相册。"
@@ -617,11 +643,11 @@ export function StudioPublishSettings({
                     </div>
                   )}
 
-                  {post?.published_at && onOpenRevisions && (
+                  {post?.id && onOpenRevisions && (
                     <div className="studio-setting-continuation">
                       <span className="studio-setting-sublabel">修订历史</span>
                       <div className="studio-continuation-row">
-                        <p className="ps-muted">已发布文章每次保存修改前都会自动留存一份快照。</p>
+                        <p className="ps-muted">{draft ? '大段删减前自动留下正文快照，最多保留 10 份。' : '每次保存修改前都会自动留存一份快照。'}</p>
                         <div className="studio-continuation-btns">
                           <button
                             type="button"
@@ -685,26 +711,13 @@ export function StudioPublishSettings({
           >
             <section className="studio-drawer-section" aria-label="文章大纲">
               <h3 className="studio-drawer-section-title">大纲目录</h3>
-              {outline.length === 0 ? (
+              {open && tab === 'outline' && (
+                <StudioDrawerOutline outline={outline} offset={outlineOffset} onJump={onJumpHeading} />
+              )}
+              {outline.length === 0 && (
                 <p className="studio-outline-empty ps-muted">
                   在正文中使用 <code>#</code>、<code>##</code>、<code>###</code> 划分章节，这里会自动生成可跳转的目录。
                 </p>
-              ) : (
-                <ul className="studio-outline-list">
-                  {outline.map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className="studio-outline-item"
-                        data-level={item.level}
-                        onClick={() => onJumpHeading?.(item)}
-                      >
-                        <span className="studio-outline-dot" aria-hidden="true" />
-                        <span className="studio-outline-text">{item.text}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
               )}
             </section>
 

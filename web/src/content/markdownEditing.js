@@ -1,3 +1,5 @@
+import { CODE_SPAN, MATH_SPAN, codeFence, codeSpan } from './markdownSpans.js'
+
 function blankLineBefore(text) {
   if (!text || text.endsWith('\n\n')) return ''
   return text.endsWith('\n') ? '\n' : '\n\n'
@@ -109,8 +111,47 @@ export function markdownShortcut(event) {
   return { b: 'bold', i: 'italic' }[event.key.toLowerCase()]
 }
 
+// 只认同一对记号。选区可以包含记号，也可以只选中记号内的文字。
+function toggleInline(source, start, end, code) {
+  const selection = source.slice(start, end)
+  if (/[\r\n]/.test(selection)) return null
+  const text = selection.trim()
+  if (selection && !text) return null
+  start += selection.length - selection.trimStart().length
+  end = start + text.length
+
+  if (text) {
+    const lineStart = source.slice(0, start).lastIndexOf('\n') + 1
+    const newline = source.indexOf('\n', end)
+    const line = source.slice(lineStart, newline < 0 ? undefined : newline)
+    const spans = new RegExp(code ? CODE_SPAN : MATH_SPAN, 'g')
+    for (const match of line.matchAll(spans)) {
+      const span = match[0]
+      const size = code ? match[1].length : span.startsWith('$') ? 1 : 2
+      const raw = span.slice(size, -size)
+      const from = lineStart + match.index
+      const to = from + span.length
+      const pad = code && raw.startsWith(' ') && raw.endsWith(' ') && (raw[1] === '`' || raw.at(-2) === '`')
+      const inset = size + Number(pad)
+      if ((start === from && end === to) || (start === from + inset && end === to - inset)) {
+        return replace(source, from, to, pad ? raw.slice(1, -1) : raw)
+      }
+    }
+  }
+
+  const content = text || (code ? '代码' : 'x')
+  // 右侧紧跟数字时，美元符会被当成金额。这里沿用渲染器支持的另一种行内写法。
+  const parens = /[$\d]/.test(source[end] || '') || /[$\\]/.test(source[start - 1] || '') || /(?<!\\)\$/.test(content)
+  const wrapped = code ? codeSpan(content) : parens ? `\\(${content}\\)` : `$${content}$`
+  const offset = (wrapped.length - content.length) / 2
+  return replace(source, start, end, wrapped, offset, offset + content.length)
+}
+
 export function applyMarkdownFormat(source, start, end, action) {
   const selected = source.slice(start, end)
+  if (action === 'inlineCode' || action === 'inlineMath') {
+    return toggleInline(source, start, end, action === 'inlineCode')
+  }
   if (action === 'bold' || action === 'italic') {
     const marker = action === 'bold' ? '**' : '*'
     const size = marker.length
@@ -131,8 +172,7 @@ export function applyMarkdownFormat(source, start, end, action) {
   }
   if (action === 'code') {
     const text = selected || '代码'
-    const longestRun = (text.match(/`+/g) || []).reduce((size, run) => Math.max(size, run.length), 2)
-    const fence = '`'.repeat(longestRun + 1)
+    const fence = codeFence(text, 3)
     const offset = fence.length + 1
     return insertBlock(source, start, end, `${fence}\n${text}\n${fence}`, offset, offset + text.length)
   }
@@ -188,7 +228,7 @@ export function extractMarkdownOutline(body) {
         fence = null
       }
     } else if (!fence) {
-      const headingMatch = line.match(/^ {0,3}(#{1,4})\s+(.+?)\s*#*\s*$/)
+      const headingMatch = line.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/)
       if (headingMatch) {
         const text = cleanHeadingText(headingMatch[2])
         if (text) {
@@ -211,97 +251,46 @@ export function extractMarkdownOutline(body) {
   return outline
 }
 
-const MIRROR_STYLES = [
-  'direction',
-  'boxSizing',
-  'fontFamily',
-  'fontSize',
-  'fontWeight',
-  'fontStyle',
-  'fontVariant',
-  'letterSpacing',
-  'wordSpacing',
-  'textAutospace',
-  'lineHeight',
-  'textTransform',
-  'textIndent',
-  'overflowWrap',
-  'wordBreak',
-  'paddingTop',
-  'paddingRight',
-  'paddingBottom',
-  'paddingLeft',
-  'borderTopWidth',
-  'borderRightWidth',
-  'borderBottomWidth',
-  'borderLeftWidth',
-  'tabSize',
-  'MozTabSize',
-]
-
-let sharedMirror = null
-
-function getMirror() {
-  if (sharedMirror) return sharedMirror
-  const mirror = document.createElement('div')
-  mirror.setAttribute('aria-hidden', 'true')
-  Object.assign(mirror.style, {
-    position: 'fixed',
-    top: '0px',
-    left: '-9999px',
-    visibility: 'hidden',
-    pointerEvents: 'none',
-    whiteSpace: 'pre-wrap',
-    wordBreak: 'break-word',
-    overflowWrap: 'break-word',
-    overflow: 'hidden',
-  })
-  sharedMirror = mirror
-  return mirror
-}
-
+// 直接读已经排好的着墨层。另造一份长文会让小数行高的舍入误差逐行累积。
+// Markdown 每个源码行独占一块，行内可能还有多个着墨片段。纯文本共用一个文本节点。
 export function measureTextareaRange(textarea, start, end = start) {
-  if (!textarea || typeof window === 'undefined') return null
-  const rect = textarea.getBoundingClientRect()
-  if (!rect.width) return null
-  const computed = window.getComputedStyle(textarea)
-  const mirror = getMirror()
-  for (const prop of MIRROR_STYLES) {
-    if (computed[prop] !== undefined) mirror.style[prop] = computed[prop]
-  }
-  mirror.style.width = `${rect.width}px`
+  const mirror = textarea?.parentElement.querySelector('.canvas-body-mirror')
+  if (!mirror) return null
+  const box = textarea.getBoundingClientRect()
+  if (!box.width) return null
 
-  const value = textarea.value || ''
-  const clampedStart = Math.max(0, Math.min(start, value.length))
-  const clampedEnd = Math.max(clampedStart, Math.min(end, value.length))
-  const before = document.createTextNode(value.slice(0, clampedStart))
-  const marker = document.createElement('span')
-  marker.textContent = value.slice(clampedStart, clampedEnd) || '\u200b'
-  const after = document.createTextNode(value.slice(clampedEnd) || '\u200b')
-
-  mirror.textContent = ''
-  mirror.append(before, marker, after)
-  if (!mirror.isConnected) {
-    document.body.appendChild(mirror)
+  let root = mirror
+  let offset = start
+  if (mirror.classList.contains('canvas-ink-layer')) {
+    const before = textarea.value.slice(0, start)
+    root = mirror.children[before.split('\n').length - 1]
+    if (!root) return null
+    offset -= before.lastIndexOf('\n') + 1
   }
-  try {
-    const mirrorRect = mirror.getBoundingClientRect()
-    const firstRect = marker.getClientRects()[0]
-    const lineHeight = parseFloat(computed.lineHeight) || 24
-    const localTop = firstRect
-      ? firstRect.top - mirrorRect.top - textarea.scrollTop
-      : marker.offsetTop - textarea.scrollTop
-    const localLeft = firstRect
-      ? firstRect.left - mirrorRect.left - textarea.scrollLeft
-      : marker.offsetLeft - textarea.scrollLeft
-    const width = firstRect?.width ?? marker.offsetWidth ?? 0
-    const height = firstRect?.height ?? marker.offsetHeight ?? lineHeight
-    const top = rect.top + localTop
-    const bottom = top + height
-    const left = rect.left + localLeft
-    const centerX = left + width / 2
-    return { top, bottom, left, centerX, width, height, localTop, localLeft }
-  } finally {
-    mirror.textContent = ''
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+  while (node && offset >= node.length) {
+    const next = walker.nextNode()
+    if (!next) break
+    offset -= node.length
+    node = next
+  }
+  if (!node || offset > node.length) return null
+  const range = document.createRange()
+  range.setStart(node, offset)
+  let remaining = offset + end - start
+  while (remaining > node.length) {
+    const next = walker.nextNode()
+    if (!next) break
+    remaining -= node.length
+    node = next
+  }
+  range.setEnd(node, Math.min(remaining, node.length))
+  const first = range.getClientRects()[0]
+  if (!first) return null
+  const { top, bottom, left, width, height } = first
+  return {
+    top, bottom, left, width, height, centerX: left + width / 2,
+    localTop: top - box.top, localLeft: left - box.left,
   }
 }

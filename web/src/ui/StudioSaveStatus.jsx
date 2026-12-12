@@ -1,0 +1,83 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { articleSaveStatus } from '../data/articleSaveStatus.js'
+import { StudioEditorMark } from './StudioEditorMark.jsx'
+
+export function StudioSaveStatus({ studio, validation, busy, onSave, onDialog, onSettings }) {
+  const { label, compact, tone, action, detail } = articleSaveStatus(studio, validation)
+  const [expanded, setExpanded] = useState(false)
+  const trigger = useRef(null)
+  const panel = useRef(null)
+  const panelId = useId()
+  const open = expanded && Boolean(detail)
+
+  useEffect(() => {
+    if (!open) {
+      setExpanded(false)
+      return
+    }
+    const outside = event => {
+      if (!trigger.current?.contains(event.target) && !panel.current?.contains(event.target)) setExpanded(false)
+    }
+    const escape = event => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      setExpanded(false)
+      trigger.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+
+  const interactive = detail || (action && (!busy || action === 'conflict'))
+  const title = detail ? '查看保存情况' : action === 'conflict' ? '处理版本冲突'
+    : action === 'revisions' ? '查看修订历史' : '保存修改'
+  return <>
+    <button
+      ref={trigger}
+      type="button"
+      className={`studio-status-colophon${interactive ? ' is-interactive' : ''}`}
+      data-tone={tone}
+      aria-live="polite"
+      aria-label={interactive ? `${label}，${title}` : label}
+      aria-disabled={!interactive}
+      tabIndex={interactive ? 0 : -1}
+      aria-haspopup={action === 'conflict' || action === 'revisions' ? 'dialog' : undefined}
+      aria-expanded={detail ? open : undefined}
+      aria-controls={open ? panelId : undefined}
+      title={interactive ? title : undefined}
+      onClick={() => {
+        if (!interactive) return
+        if (detail) setExpanded(!open)
+        else if (action === 'save') void onSave()
+        else onDialog(action)
+      }}
+    >
+      {tone === 'ok' && <StudioEditorMark name="check" size={14} />}
+      <span className="studio-status-main">
+        <span className="editor-status-wide">{label}</span>
+        <span className="editor-status-compact">{compact}</span>
+      </span>
+    </button>
+    {open && (
+      <div ref={panel} id={panelId} className="editor-save-feedback" role="group" aria-label="保存情况">
+        <p role="status">{detail}</p>
+        {action && (
+          <button type="button" className="lp-btn" disabled={busy} onClick={() => {
+            setExpanded(false)
+            trigger.current?.focus({ preventScroll: true })
+            if (action === 'settings') onSettings()
+            else void onSave()
+          }}>
+            {action === 'settings' ? '打开发布设置' : '重试保存'}
+          </button>
+        )}
+      </div>
+    )}
+  </>
+}

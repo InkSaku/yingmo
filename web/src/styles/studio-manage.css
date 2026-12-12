@@ -1,25 +1,25 @@
 /* ==========================================================================
-   studio-manage.css：写作后台管理子页共用样式（活字工坊 · D-083）
+   studio-manage.css：写作后台管理子页共用样式（D-159）
    覆盖作者资料、分类与标签、标签选择器、修订历史弹窗。
    ========================================================================== */
 
 .studio-manage-page {
-  max-inline-size: min(var(--ps-max), 70rem);
   padding-block-end: clamp(64px, 9vw, 112px);
 }
 
-.studio-manage-bar {
-  margin-block-end: clamp(20px, 2.8vw, 30px);
-  padding-block-start: 12px;
-  border-block-start: 1px solid var(--lp-line);
+.studio-profile .studio-masthead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-block-end: clamp(28px, 5vw, 64px);
 }
 
-.studio-manage-summary {
-  font-family: var(--ps-font-mono);
-  font-size: .8rem;
-  line-height: 1.55;
+.studio-profile .studio-masthead-sub {
+  margin: 16px 0 0;
+  font-size: 14px;
   color: var(--lp-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .studio-manage-status {
@@ -29,26 +29,24 @@
   margin-block: 16px;
 }
 
-/* ---------- 1. 作者资料双栏：左活字表单 + 右实时关于页扉页预览 ---------- */
+/* ---------- 1. 作者资料双栏：左侧表单 + 右实时关于页扉页预览 ---------- */
 .studio-profile-split {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
-  gap: clamp(20px, 3vw, 32px);
+  gap: clamp(48px, 9vw, 140px);
   align-items: start;
 }
 
 .studio-profile-form {
   display: grid;
   gap: 20px;
-  padding: clamp(18px, 2.4vw, 24px);
-  border: 1.25px solid var(--lp-line-mid);
-  border-radius: var(--lp-r);
-  background: var(--lp-card);
+  min-inline-size: 0;
 }
 
 .studio-profile-fieldset {
   display: grid;
-  gap: 18px;
+  min-inline-size: 0;
+  gap: 24px;
   border: 0;
   margin: 0;
   padding: 0;
@@ -174,11 +172,7 @@
 .studio-profile-preview {
   position: sticky;
   top: 84px;
-  padding: clamp(20px, 2.8vw, 26px);
-  border: 1px solid var(--lp-line-mid);
-  border-radius: var(--lp-r);
-  background: var(--lp-paper);
-  box-shadow: var(--lp-plate-shadow);
+  min-inline-size: 0;
   display: grid;
   gap: 18px;
 }
@@ -430,30 +424,35 @@
 }
 
 /* ---------- 3. 后台主题管理页（/studio/taxonomy） ---------- */
-.studio-manage-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.studio-taxonomy-pane {
+  grid-area: 1 / 2 / 3 / 3;
+  min-inline-size: 0;
 }
 
 .studio-manage-notice {
   margin-block-end: 18px;
 }
 
-.studio-taxonomy-section {
+.studio-taxonomy-section:not([hidden]) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  padding-block: clamp(20px, 2.8vw, 30px);
-  border-block-start: 1px solid var(--lp-line);
 }
 
-.studio-taxonomy-section:first-of-type {
-  border-block-start: 0;
-  padding-block-start: 0;
+.studio-taxonomy-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-block-start: 28px;
+  font-size: 13px;
+  color: var(--lp-muted);
 }
 
 .studio-taxonomy-head {
   display: flex;
+  min-block-size: 64px;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
@@ -463,8 +462,8 @@
 .studio-manage-section-title {
   margin: 0;
   font-family: var(--mono-serif);
-  font-size: clamp(1.22rem, 1.8vw, 1.44rem);
-  font-weight: 400;
+  font-size: clamp(24px, 2vw, 30px);
+  font-weight: 300;
   letter-spacing: .015em;
   color: var(--lp-ink);
 }
@@ -480,7 +479,15 @@
   inline-size: min(260px, 100%);
 }
 
-.studio-cat-create {
+.studio .studio-cat-toggle {
+  min-block-size: 44px;
+}
+
+.studio-cat-toggle[aria-expanded="true"] .editor-mark {
+  transform: rotate(180deg);
+}
+
+.studio-cat-create:not([hidden]) {
   display: grid;
   gap: 14px;
   padding: clamp(16px, 2.2vw, 22px);
@@ -524,25 +531,21 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border-block-start: 1px solid var(--lp-line);
 }
 
 .studio-taxonomy-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 20px;
-  padding: 15px 6px;
-  border-block-end: 1px solid var(--lp-line);
-  transition: background-color .14s ease;
+  gap: 12px 20px;
+  padding-block: 14px;
 }
 
 .studio-taxonomy-main {
   display: grid;
   gap: 4px;
   min-inline-size: 0;
-  flex: 1 1 16rem;
+  flex: 1;
 }
 
 .studio-taxonomy-title {
@@ -554,8 +557,8 @@
 
 .studio-taxonomy-title strong {
   font-family: var(--mono-serif);
-  font-size: 1.06rem;
-  font-weight: 400;
+  font-size: 20px;
+  font-weight: 300;
   color: var(--lp-ink);
   overflow-wrap: anywhere;
 }
@@ -929,6 +932,11 @@
   border-block-start: 1px solid var(--lp-line);
 }
 
+.studio-revision-actions.is-draft {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
 .studio-revision-confirm {
   display: grid;
   gap: 10px;
@@ -947,10 +955,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .studio-taxonomy-row:hover {
-    background: var(--lp-card);
-  }
-
   .studio-tag-remove:hover:not(:disabled) {
     background: var(--lp-danger-bg);
     color: var(--lp-danger);
@@ -991,6 +995,11 @@
   .studio-merge-option {
     min-block-size: 46px;
   }
+}
+
+@media (max-width: 980px) {
+  .studio-taxonomy { display: block; }
+  .studio-taxonomy-pane { margin-block-start: 28px; }
 }
 
 @media (max-width: 860px) {
@@ -1051,15 +1060,16 @@
     inline-size: 100%;
   }
 
-  .studio-taxonomy-row {
-    align-items: flex-start;
-  }
-
-  .studio-taxonomy-actions {
-    inline-size: 100%;
-    justify-content: flex-end;
-    padding-block-start: 2px;
-  }
+  .studio-taxonomy-row { gap: 10px; }
+  .studio-taxonomy-title strong { flex-basis: 100%; font-size: 19px; }
+  .studio-taxonomy-actions { gap: 10px; }
+  .studio-taxonomy-actions .lp-row-plate { display: none; }
+  .studio-taxonomy-actions .lp-row-act { min-inline-size: 36px; }
+  .studio-taxonomy-desc { margin-block-start: 4px; }
+  .studio-profile .studio-masthead { display: grid; grid-template-columns: 1fr auto; }
+  .studio-profile .studio-masthead-copy { display: contents; }
+  .studio-profile .studio-masthead-sub { grid-area: 2 / 1 / 3 / 3; margin: 0; }
+  .studio-profile .studio-masthead-title { font-size: clamp(30px, 9vw, 36px); }
 
   .studio-profile-avatar-row {
     flex-direction: column;

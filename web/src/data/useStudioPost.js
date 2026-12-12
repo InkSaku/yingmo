@@ -6,10 +6,11 @@ import {
   saveStudioPost,
 } from '../api/studio.js'
 import {
-  AUTOSAVE_DELAY, hasInvalidDraftSlug, hasStudioPostChanges, pendingImages, studioPostChanges, studioPostForm,
+  AUTOSAVE_DELAY, hasInvalidDraftSlug, hasStudioPostChanges, isTransientSaveError, pendingImages, studioPostChanges, studioPostForm,
   studioSaveFailure,
 } from './studioDraft.js'
 import { readOfflineDraft, removeOfflineDraft, writeOfflineDraft } from './offlineStudioDraft.js'
+import { confirmWritingPosition } from './writingPosition.js'
 
 function newSession(ownerId, postId, postType) {
   const storageId = postId ?? (postType === 'note' ? 'new-note' : null)
@@ -135,10 +136,16 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
   const edit = useCallback((fields, images = []) => {
     const previous = current.current
     const partial = typeof fields === 'function' ? fields(previous.form) : fields
-    const next = { ...previous, form: { ...previous.form, ...partial }, uploads: [...previous.uploads, ...images] }
+    // 纯文字修改不改变媒体列表，否则会让分栏校样逐键重排。
+    const uploads = images.length ? [...previous.uploads, ...images] : previous.uploads
+    const next = { ...previous, form: { ...previous.form, ...partial }, uploads }
     const savedAt = remember(next)
     show({ ...next, localSavedAt: savedAt ?? previous.localSavedAt })
-    if (!previous.conflict) setSaveError(null)
+    if (!previous.conflict) {
+      // 已发布稿件没有自动补存，继续写也不能让上次的网络失败看起来已解决。
+      setSaveError(error => previous.post?.post_type === 'article' && previous.post.status === 'published' && isTransientSaveError(error)
+        && hasStudioPostChanges(next.post, next.form, next.uploads) ? error : null)
+    }
   }, [remember, show])
 
   function removeNoteImage(id) {
@@ -156,6 +163,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
 
   const acknowledge = useCallback((post, submitted, preservedFields = new Set()) => {
     const previous = current.current
+    if (session.postType === 'article' && submitted.post) confirmWritingPosition(session.ownerId, submitted.post, post)
     const form = studioPostForm(post, session.postType)
     for (const field of Object.keys(form)) {
       if (preservedFields.has(field) || previous.form[field] !== submitted.form[field]) form[field] = previous.form[field]
@@ -172,7 +180,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     const savedAt = remember(next, { settled: true })
     show({ ...next, localSavedAt: savedAt })
     if (!previous.post && mounted.current) onPostAssigned(post.id)
-  }, [onPostAssigned, remember, session.postType, show])
+  }, [onPostAssigned, remember, session.ownerId, session.postType, show])
 
   const syncPostFromServer = useCallback((serverPost) => {
     if (!serverPost || !mounted.current) return null
@@ -357,7 +365,9 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     retryLoad,
     online,
     saving,
-    saveError,
+    saveError: dirty && !localAvailable && isTransientSaveError(saveError)
+      ? { ...saveError, message: '暂时连不上服务器，本机也未能保存。离开前请先复制正文。' }
+      : saveError,
     localAvailable,
     dirty,
     edit,

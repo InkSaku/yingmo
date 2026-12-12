@@ -1,3 +1,5 @@
+import { CODE_SPAN, MATH_SPAN } from './markdownSpans.js'
+
 // 写作后台的「着墨层」：把 Markdown 源码按行切成带语义的片段，
 // 垫在透明文本框下面显示。只给颜色和底色，不改字体、字号与字重，
 // 所以每个字的位置和文本框完全一致。各片段的文字拼起来必须等于原行。
@@ -14,9 +16,9 @@ const MATH_LINE = /^\s*\$\$.+\$\$\s*$/
 
 // 行内记号：按出现顺序挑最早、最长的一个
 const INLINE = [
-  { kind: 'code', re: /`[^`\n]+`/g },
+  { kind: 'code', re: CODE_SPAN },
   { kind: 'media', re: /\[\[ym-media:\d+\]\]/g },
-  { kind: 'math', re: /\$[^$\n]+\$/g },
+  { kind: 'math', re: MATH_SPAN },
   { kind: 'link', re: /!?\[[^\]\n]*\]\([^)\n]*\)/g },
   { kind: 'strong', re: /\*\*[^*\n]+\*\*|__[^_\n]+__/g },
 ]

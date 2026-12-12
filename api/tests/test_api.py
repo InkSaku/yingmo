@@ -2464,6 +2464,21 @@ def test_featured_articles_follow_pin_order_and_fill_from_each_latest_list(clien
     assert original["updated_at"] == posts[0]["updated_at"]
 
 
+def test_studio_pins_include_cover_thumbnail_independently_of_post_list(client, author):
+    photo, _ = upload_jpeg(client, author)
+    post = create_article(client, author, "pinned-cover", cover_media_id=photo["id"])
+    path = f"{POSTS}/me/article-pins"
+    pins = response_data(client.put(f"{path}/{post['id']}", headers=author))
+    assert pins == response_data(client.get(path, headers=author))
+    assert pins[0]["cover_media"] == {
+        "width": photo["width"],
+        "height": photo["height"],
+        "manage_thumbnail_path": photo["manage_thumbnail_path"],
+    }
+    response_data(client.patch(f"{POSTS}/{post['id']}", headers=author, json={"cover_media_id": None}))
+    assert "cover_media" not in response_data(client.get(path, headers=author))[0]
+
+
 def test_article_pins_require_author_and_clear_when_articles_leave_publication(client, author, reader):
     pin_path = f"{POSTS}/me/article-pins"
     public = [
@@ -2780,3 +2795,159 @@ def test_home_contents_gives_guests_counts_and_dates_only(app, client, author):
     }
     body = response.get_data(as_text=True)
     assert "访客首页不该出现的标题" not in body and "home-late" not in body
+
+
+def test_studio_delete_receipt_restores_pin_and_cannot_be_replayed(client, author, reader, monkeypatch):
+    article = create_article(client, author, "undo-first")
+    second = create_article(client, author, "undo-second")
+    edit = f"{POSTS}/{article['id']}"
+    undo = f"{edit}/undo-delete"
+    pins = f"{POSTS}/me/article-pins"
+    for post in [article, second]:
+        response_data(client.put(f"{pins}/{post['id']}", headers=author))
+    previous = response_data(client.get(pins, headers=author))
+    assert client.delete(edit, headers=author, json={"expected_version": 999}).status_code == 409
+    token = response_data(client.delete(edit, headers=author, json={"expected_version": article["edit_version"]}))
+    assert client.get(f"{POSTS}/slug/undo-first").status_code == 404
+    assert response_data(client.get(pins, headers=author)) == previous[1:]
+    assert client.post(undo, json=token).status_code == 401
+    assert client.post(undo, headers=reader, json=token).status_code == 403
+    assert client.post(f"{POSTS}/{second['id']}/undo-delete", headers=author, json=token).status_code == 404
+    assert client.post(undo, headers=author, json={"undo_token": "invalid"}).status_code == 409
+    restored = response_data(client.post(undo, headers=author, json=token))
+    assert restored["edit_version"] > article["edit_version"]
+    assert response_data(client.get(pins, headers=author)) == previous
+    assert client.get(f"{POSTS}/slug/undo-first").status_code == 200
+    token2 = response_data(client.delete(edit, headers=author))
+    assert client.post(undo, headers=author, json=token).status_code == 409
+    from itsdangerous import TimestampSigner
+    timestamp = TimestampSigner.get_timestamp
+    monkeypatch.setattr(TimestampSigner, "get_timestamp", lambda self: timestamp(self) + 30)
+    assert client.post(undo, headers=author, json=token2).status_code == 409
+    assert client.get(f"{POSTS}/slug/undo-first").status_code == 404
+
+
+def test_studio_undo_draft_and_private_series(client, author):
+    first = create_article(client, author, "undo-series")
+    source = f"{POSTS}/{first['id']}"
+    draft = response_data(client.post(f"{source}/continuations", headers=author), 201)
+    edit = f"{POSTS}/{draft['id']}"
+    token = response_data(client.delete(edit, headers=author))
+    response_data(client.post(f"{edit}/undo-delete", headers=author, json=token))
+    assert response_data(client.post(f"{source}/continuations", headers=author))["id"] == draft["id"]
+    second = create_article(client, author, "undo-next")
+    response_data(client.post(f"{POSTS}/{second['id']}/continuation-links", headers=author,
+                              json={"target_post_id": first["id"]}))
+    fields = {"expected_version": first["edit_version"], "sync_chain_visibility": True, "visibility": "private"}
+    assert client.patch(source, headers=author, json={**fields, "expected_chain_ids": []}).status_code == 409
+    token = response_data(client.delete(source, headers=author))
+    response_data(client.patch(f"{POSTS}/{second['id']}", headers=author, json={"visibility": "private"}))
+    result = response_data(client.post(f"{source}/undo-delete", headers=author, json=token))
+    assert result["warnings"]
+    assert client.get(f"{POSTS}/slug/undo-series").status_code == 404
+    assert response_data(client.get(f"{POSTS}/me/{first['id']}", headers=author))["visibility"] == "private"
+
+
+@pytest.mark.parametrize("kind", ["article", "note"])
+def test_draft_cut_snapshot_and_restore_only_body(client, author, reader, kind):
+    original = "原文。" * 500
+    post = response_data(client.post(POSTS, headers=author, json={
+        "post_type": kind, "body": original, "title": "旧标题",
+    }), 201)
+    edit = f"{POSTS}/{post['id']}/autosave"
+    history = f"{POSTS}/me/{post['id']}/revisions"
+
+    def save(post, **changes):
+        return response_data(client.patch(edit, headers=author, json={"expected_version": post["edit_version"], **changes}))
+
+    post = save(post, body=original + "。")
+    assert response_data(client.get(history, headers=author)) == []
+    before = post
+    post = save(post, body="保留。" * 200)
+    post = save(post, body="保留。" * 90)
+    post = save(post, body="保留。", title="新标题", visibility="private")
+    revision, = response_data(client.get(history, headers=author))
+    assert revision["draft_body"] and revision["source_edit_version"] == before["edit_version"]
+    path = f"{history}/{revision['id']}"
+    assert client.get(path, headers=reader).status_code == 403
+    assert client.get(path).status_code == 401
+    assert client.post(f"{path}/restore", headers=author, json={"expected_version": 1}).status_code == 409
+    data = response_data(client.post(f"{path}/restore", headers=author, json={"expected_version": post["edit_version"]}))
+    assert data["post"]["body"] == before["body"]
+    assert data["post"]["title"] == "新标题"
+    assert data["post"]["status"] == "draft" and data["post"]["visibility"] == "private"
+    backup, old = response_data(client.get(history, headers=author))
+    assert old == revision and backup["reason"] == "restore"
+    assert response_data(client.get(f"{history}/{backup['id']}", headers=author))["snapshot"]["body"] == "保留。"
+
+
+def test_draft_snapshots_bounded_and_transactional(client, author):
+    original = "段" * 1000
+    post = create_article(client, author, "cuts", body=original, published=False)
+    edit = f"{POSTS}/{post['id']}"
+    history = f"{POSTS}/me/{post['id']}/revisions"
+    invalid = {"expected_version": post["edit_version"], "body": "短稿", "show_location": 1}
+    assert client.patch(edit, headers=author, json=invalid).status_code == 422
+    assert response_data(client.get(history, headers=author)) == []
+    for i in range(12):
+        for body in ("短稿", original + str(i)):
+            post = response_data(client.patch(edit, headers=author, json={
+                "expected_version": post["edit_version"], "body": body,
+            }))
+    assert len(response_data(client.get(history, headers=author))) == 10
+    post = response_data(client.post(f"{edit}/publish", headers=author, json={
+        "expected_version": post["edit_version"], "body": "发表正文",
+    }))
+    snapshots = response_data(client.get(history, headers=author))
+    assert len(snapshots) == 10
+    assert snapshots[0]["draft_body"] and snapshots[0]["source_edit_version"] < post["edit_version"]
+
+
+def test_empty_draft_backup_cannot_erase_a_published_article(client, author):
+    original = "正文。" * 100
+    draft = create_article(client, author, "draft-backup", body=original, published=False)
+    edit = f"{POSTS}/{draft['id']}"
+    history = f"{POSTS}/me/{draft['id']}/revisions"
+    empty = response_data(client.patch(f"{edit}/autosave", headers=author, json={
+        "expected_version": draft["edit_version"], "body": None,
+    }))
+    snapshot, = response_data(client.get(history, headers=author))
+    response_data(client.post(f"{history}/{snapshot['id']}/restore", headers=author,
+                              json={"expected_version": empty["edit_version"]}))
+    backup, _ = response_data(client.get(history, headers=author))
+    published = response_data(client.post(f"{edit}/publish", headers=author, json={}))
+    refused = client.post(f"{history}/{backup['id']}/restore", headers=author,
+                          json={"expected_version": published["edit_version"]})
+    assert refused.status_code == 422
+    assert response_data(client.get(f"{POSTS}/me/{draft['id']}", headers=author))["body"] == original
+
+
+def test_article_alt_text_follows_save_version_and_image_ownership(client, author, reader):
+    image, _ = upload_jpeg(client, author)
+    key = str(image["id"])
+    post = create_article(client, author, "alt-draft", published=False, cover_media_id=image["id"],
+                          image_alt_texts={key: " 初稿题图 "})
+    assert post["cover_media"]["alt_text"] == "初稿题图"
+    edit = f"{POSTS}/{post['id']}"
+    post = response_data(client.patch(f"{edit}/autosave", headers=author, json={
+        "expected_version": post["edit_version"], "image_alt_texts": {key: "原说明"},
+    }))
+    response_data(client.post(f"{edit}/publish", headers=author, json={"expected_version": post["edit_version"]}))
+    current = response_data(client.get(f"{POSTS}/me/{post['id']}", headers=author))
+    payload = {"image_alt_texts": {key: "河边的台阶"}}
+    assert client.patch(edit, headers=reader, json=payload).status_code == 403
+    other = create_article(client, author, "other-alt")
+    assert client.patch(f"{POSTS}/{other['id']}", headers=author, json=payload).status_code == 404
+    assert client.patch(edit, headers=author, json={**payload, "expected_version": 1}).status_code == 409
+    assert client.patch(edit, headers=author, json={"image_alt_texts": {key: "长" * 301}}).status_code == 422
+    assert response_data(client.get(f"{POSTS}/slug/alt-draft"))["cover_media"]["alt_text"] == "原说明"
+    saved = response_data(client.patch(edit, headers=author, json={**payload, "expected_version": current["edit_version"]}))
+    assert response_data(client.get(f"{POSTS}/slug/alt-draft"))["cover_media"]["alt_text"] == "河边的台阶"
+    history = f"{POSTS}/me/{post['id']}/revisions"
+    revision, = response_data(client.get(history, headers=author))
+    assert revision["changed_fields"] == ["image_alt_texts"]
+    snapshot = response_data(client.get(f"{history}/{revision['id']}", headers=author))["snapshot"]
+    assert snapshot["bound_media"][0]["alt_text"] == "原说明"
+    restored = response_data(client.post(f"{history}/{revision['id']}/restore", headers=author,
+                                         json={"expected_version": saved["edit_version"]}))
+    assert restored["post"]["cover_media"]["alt_text"] == "原说明"

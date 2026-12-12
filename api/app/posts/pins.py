@@ -2,7 +2,7 @@ from sqlalchemy import case, event, inspect
 
 from app.access import can_read_post, readable_post_predicate
 from app.extensions import db
-from app.models import ArticlePin, Post, PostType
+from app.models import ArticlePin, Media, Post, PostType
 from app.posts.service import DomainError
 
 
@@ -25,9 +25,11 @@ def featured_article_rows(statement):
 
 
 def article_pins(author_id):
+    # 名单独立于右侧的搜索结果和分页。只带回题图小样需要的字段。
     rows = db.session.execute(
-        db.select(Post.id, Post.title)
+        db.select(Post.id, Post.title, Media)
         .join(ArticlePin, ArticlePin.post_id == Post.id)
+        .outerjoin(Media, Media.id == Post.cover_media_id)
         .where(
             Post.author_id == author_id,
             Post.post_type == PostType.ARTICLE.value,
@@ -35,7 +37,14 @@ def article_pins(author_id):
         )
         .order_by(ArticlePin.position)
     )
-    return [{"id": row.id, "title": row.title} for row in rows]
+    pins = []
+    for post_id, title, cover in rows:
+        item = {"id": post_id, "title": title}
+        if cover and cover.owner_id == author_id and cover.status == "active" and cover.deleted_at is None:
+            data = cover.to_dict(include_manage_paths=True)
+            item["cover_media"] = {key: data[key] for key in ("width", "height", "manage_thumbnail_path")}
+        pins.append(item)
+    return pins
 
 
 def pin_article(post_id):

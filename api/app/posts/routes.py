@@ -36,13 +36,14 @@ from app.posts.browsing import (
 )
 from app.posts.continuations import (
     CANDIDATE_DIRECTIONS, can_manage_continuations, chain_post_ids, continuation_chains, continuation_detail,
-    continuation_management, continuation_previews, create_continuation_draft, discard_draft_link,
+    continuation_management, continuation_previews, create_continuation_draft,
     guard_continuation_patch, link_candidates, link_existing, posts_in_chains,
     prepare_continuation_publish, set_chain_visibility, unlink_source,
 )
+from app.posts.deletion import delete_with_receipt, undo_deletion
 from app.posts.revisions import (
     changed_snapshot_fields, create_revision, restore_revision_snapshot,
-    revision_detail, snapshot_post,
+    revision_detail, save_draft_body, snapshot_before_cut, snapshot_post,
 )
 from app.posts.related import related_articles
 from app.posts.note_experience import note_experience
@@ -130,16 +131,21 @@ def _apply_versioned_patch(post, actor, data, *, require_version=False):
         raise DomainError("VALIDATION_ERROR", "confirm_widen_chain 必须是布尔值。", 422)
 
     post_id = post.id
-    begin_post_write()
     if sync_chain:
         planned_ids = chain_post_ids(post_id)
-        post = lock_posts(planned_ids).get(post_id)
+        members = lock_posts(planned_ids)
+        post = members.get(post_id)
         if post is None or post.author_id != actor.id or post.deleted_at is not None:
             return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
         if post.post_type != PostType.ARTICLE.value or not post.was_published:
             raise DomainError("VALIDATION_ERROR", "整串保存仅适用于已发布过的文章。", 422)
-        if chain_post_ids(post_id) - planned_ids:
+        if chain_post_ids(post_id) != planned_ids:
             return _edit_conflict(post, expected_version)
+        if "expected_chain_ids" in payload:
+            expected = payload.pop("expected_chain_ids")
+            actual = sorted(p.id for p in members.values() if p.id != post_id and p.was_published and not p.deleted_at)
+            if expected != actual:
+                raise DomainError("CHAIN_CHANGED", "系列成员已改变，请重新打开确认框。", 409)
 
     if expected_version is not None and expected_version != post.edit_version:
         return _edit_conflict(post, expected_version)
@@ -147,6 +153,7 @@ def _apply_versioned_patch(post, actor, data, *, require_version=False):
     before = snapshot_post(post) if post.was_published else None
     chain_visibility = payload.pop("visibility") if sync_chain else None
     try:
+        snapshot_before_cut(post, payload)
         _apply_patch(post, actor, payload)
         if sync_chain:
             set_chain_visibility(
@@ -207,7 +214,7 @@ def _apply_patch(post, actor, data):
         "post_type", "title", "summary", "body", "content_format", "cover_media_id", "cover_is_illustration",
         "category_id", "tag_names", "visibility", "occurred_at",
         "location", "mood", "show_location", "external_video_url", "slug", "attach_image_ids", "detach_image_ids",
-        "image_order",
+        "image_order", "image_alt_texts",
     }
     unknown = sorted(set(data) - allowed)
     if unknown:
@@ -306,10 +313,31 @@ def _apply_patch(post, actor, data):
     if "cover_is_illustration" in data:
         _mark_cover_illustration(post, actor, data["cover_is_illustration"])
 
+    if "image_alt_texts" in data:
+        _update_image_alt_texts(post, actor, data["image_alt_texts"])
+
     if "slug" in data and post.was_published:
         update_article_slug(post, actor.id, data["slug"])
     elif "slug" in data:
         post.slug_candidate = normalize_article_slug(data["slug"])
+
+
+def _update_image_alt_texts(post, actor, edits):
+    if post.post_type != PostType.ARTICLE.value or not isinstance(edits, dict) or len(edits) > 100:
+        raise DomainError("VALIDATION_ERROR", "图片替代文字格式不正确。", 422)
+    for key, text in edits.items():
+        if (not key.isascii() or not key.isdigit() or key.startswith("0") or len(key) > 19 or not 0 < int(key) < 1 << 63
+                or not isinstance(text, str) or len(text) > 300):
+            raise DomainError("VALIDATION_ERROR", "请检查图片编号和替代文字（限 300 字）。", 422)
+    images = db.session.scalars(db.select(Media).where(
+        Media.id.in_([int(key) for key in edits]), Media.kind == MediaKind.IMAGE,
+        Media.owner_id == actor.id, Media.bound_type == "post", Media.bound_id == post.id,
+        Media.status == "active", Media.deleted_at.is_(None),
+    ).order_by(Media.id).with_for_update()).all()
+    if len(images) != len(edits):
+        raise DomainError("RESOURCE_NOT_FOUND", "只能修改本篇已绑定图片的替代文字。", 404)
+    for image in images:
+        image.alt_text = edits[str(image.id)].strip() or None
 
 
 def _mark_cover_illustration(post, actor, marked):
@@ -790,6 +818,7 @@ def _replayed_draft(post):
 def update_post(post_id):
     actor = current_user()
     data = request.get_json(silent=True)
+    begin_post_write()
     post = db.session.get(Post, post_id)
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
@@ -811,6 +840,7 @@ def update_post(post_id):
 def autosave_post(post_id):
     actor = current_user()
     data = request.get_json(silent=True)
+    begin_post_write()
     post = db.session.get(Post, post_id)
     if actor is None:
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
@@ -862,6 +892,7 @@ def publish(post_id):
         if payload:
             if post.status != PostStatus.DRAFT.value:
                 raise DomainError("VALIDATION_ERROR", "已发布的文章请使用保存修改。", 422)
+            snapshot_before_cut(post, payload)
             _apply_patch(post, actor, payload)
         prepare_continuation_publish(post, confirm_widen=confirm_widen)
         publish_post(post, actor.id, slug)
@@ -902,25 +933,52 @@ def archive(post_id):
 @bp.delete("/<int:post_id>")
 @jwt_required(locations=["headers"])
 def delete_post(post_id):
-    actor = current_user()
-    post = lock_post(post_id)
-    if actor is None:
+    begin_post_write()
+    actor = current_account(for_update=True)
+    if not is_author(actor):
         return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    post = lock_post(post_id)
     if post is None or post.author_id != actor.id or post.deleted_at is not None:
-        return error_response("RESOURCE_NOT_FOUND", "Post 不存在。", 404)
-    if post.status == PostStatus.DRAFT.value:
-        discard_draft_link(post.id)
-    # Retain the ID and retry key so a delayed save cannot recreate a deleted draft.
-    post.deleted_at = utcnow()
+        return error_response("RESOURCE_NOT_FOUND", "稿件不存在。", 404)
     try:
+        data = request.get_json(silent=True)
+        if request.data and not isinstance(data, dict):
+            return error_response("VALIDATION_ERROR", "请求体必须是 JSON 对象。", 422)
+        _, expected = _extract_expected_version(data or {})
+        if expected is not None and expected != post.edit_version:
+            return _edit_conflict(post, expected)
+        token = delete_with_receipt(post, utcnow())
         db.session.commit()
+        return success_response({"undo_token": token})
+    except DomainError as error:
+        db.session.rollback()
+        return _handle_domain(error)
     except StaleDataError:
         db.session.rollback()
-        current = db.session.get(Post, post_id)
-        if current is None or current.deleted_at is not None:
-            return success_response(None)
-        return _edit_conflict(current)
-    return success_response(None)
+        return error_response("EDIT_CONFLICT", "稿件已变更，请刷新列表。", 409)
+
+
+@bp.post("/<int:post_id>/undo-delete")
+@jwt_required(locations=["headers"])
+def undo_delete_post(post_id):
+    begin_post_write()
+    actor = current_account(for_update=True)
+    if not is_author(actor):
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("undo_token"), str):
+        return error_response("VALIDATION_ERROR", "缺少撤销凭据。", 422)
+    try:
+        post, warnings = undo_deletion(post_id, actor.id, data["undo_token"])
+        result = {"edit_version": post.edit_version, "warnings": warnings}
+        db.session.commit()
+        return success_response(result)
+    except DomainError as error:
+        db.session.rollback()
+        return _handle_domain(error)
+    except (StaleDataError, IntegrityError):
+        db.session.rollback()
+        return error_response("UNDO_CONFLICT", "稿件状态已变更，请刷新列表。", 409)
 
 
 @bp.get("/me/article-pins")
@@ -1263,16 +1321,16 @@ def restore_post_revision(post_id, revision_id):
         warnings = restore_revision_snapshot(post, revision, actor)
         post.updated_at = utcnow()
         db.session.flush()
-        if post.post_type == PostType.NOTE.value and post.was_published:
+        if post.was_published and (post.post_type == PostType.NOTE.value or revision.snapshot.get("draft_body")):
             validate_publish(post)
         changed_fields = changed_snapshot_fields(before, snapshot_post(post))
         if not changed_fields:
             db.session.rollback()
             return error_response("REVISION_NO_CHANGES", "当前内容已经与该历史版本一致。", 409)
-        create_revision(
-            post, before, changed_fields, reason="restore",
-            source_edit_version=source_edit_version,
-        )
+        if post.was_published:
+            create_revision(post, before, changed_fields, reason="restore", source_edit_version=source_edit_version)
+        else:
+            save_draft_body(post, before, source_edit_version, "restore")
         db.session.commit()
     except (DomainError, IntegrityError, StaleDataError) as error:
         db.session.rollback()

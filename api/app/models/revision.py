@@ -36,6 +36,7 @@ class PostRevision(db.Model):
             "post_id": self.post_id,
             "source_edit_version": self.source_edit_version,
             "reason": self.reason,
+            "draft_body": bool(snapshot.get("draft_body")),
             "changed_fields": list(self.changed_fields or []),
             "title": snapshot.get("title"),
             "post_type": snapshot.get("post_type"),

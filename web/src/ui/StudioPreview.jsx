@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useMemo, useRef, useState } from 'react'
 import { findReadingAnchor, isPlainLinkClick } from '../app/readingPosition.js'
 import { ArticlePhotoCaption, renderMarkdown } from '../content/MarkdownContent.jsx'
 import { applyLayout, diagramBlocks } from '../content/studioDiagramBlocks.js'
 import { StudioDiagram } from './StudioDiagram.jsx'
 import { dateLabel } from '../data/feedFormat.js'
-import { useStudioPreview } from '../data/useStudioPreview.js'
+import { alignPreview, previewSection, usePreviewPosition } from './usePreviewPosition.js'
 import { StudioImage } from '../media/StudioImage.jsx'
 import { ContinuationSource } from './ContinuationViews.jsx'
 import { FolioMark } from './FolioMark.jsx'
@@ -16,32 +16,42 @@ const PROOF_SIZES = [
   { id: 'lg', label: '大' },
 ]
 
-export function StudioPreview({ edit, form, post, media, cover, online, stats, isNarrow = false, onLocate }) {
-  const { html, isCurrent, message, pending, retry } = useStudioPreview(form, post, online)
+// 等待新校样时只暂停图表编辑，不为切换编辑权限重新解析整篇旧 HTML。
+const DiagramEditing = createContext(null)
+
+function PreviewDiagram({ code, index, count }) {
+  const editing = useContext(DiagramEditing)
+  const block = editing?.blocks.length === count ? editing.blocks[index] : null
+  function apply(settings) {
+    editing.edit(current => current.body === editing.body
+      ? { body: applyLayout(current.body, block, settings) } : {})
+  }
+  return <StudioDiagram source={code} onApply={block?.source === code ? apply : null} />
+}
+
+export function StudioPreview({ edit, form, post, media, cover, preview, outline, cursorOffset, locatedFromProof, stats, isNarrow = false, onLocate }) {
+  const { html, isCurrent, message, pending, retry } = preview
   const [proofSize, setProofSize] = useState('md')
   const headingRef = useRef(null)
   const proofRef = useRef(null)
   const title = form.title.trim()
   // 校样跟着抽屉里正在写的导语走，不等保存。
   const summary = (form.summary ?? post?.summary)?.trim()
-  const editableBody = isCurrent ? form.body : null
-  const { content, lead, coverPlate, plateCount } = useMemo(() => renderMarkdown({
-    html, title, media, cover, imageComponent: StudioImage, articleLayout: true, promoteLead: !summary,
+  const promoteLead = !summary
+  const editableBody = isCurrent && edit && /language-mermaid/i.test(html) ? form.body : null
+  const editing = useMemo(() => editableBody === null ? null
+    : { edit, body: editableBody, blocks: diagramBlocks(editableBody) }, [edit, editableBody])
+  const { content, lead, coverPlate, plateCount, sourceHeadings } = useMemo(() => renderMarkdown({
+    html, title, media, cover, imageComponent: StudioImage, articleLayout: true, promoteLead,
     showMathErrors: true,
     diagramRenderer(count) {
-      if (!count || !edit) return
-      if (editableBody === null) return (code, index, key) => <StudioDiagram key={key + code} source={code} />
-      const blocks = diagramBlocks(editableBody)
-      if (blocks.length !== count) return
-      return (code, index, key) => {
-        const block = blocks[index]
-        const apply = settings => edit(current => current.body === editableBody
-          ? { body: applyLayout(current.body, block, settings) } : {})
-        return <StudioDiagram key={key + code} source={code} onApply={block?.source === code ? apply : null} />
-      }
+      return (code, index, key) => <PreviewDiagram key={key + code} code={code} index={index} count={count} />
     },
-  }), [html, title, media, cover, summary, edit, editableBody])
+  }), [html, title, media, cover, promoteLead])
   const plain = form.content_format === 'plain'
+  const section = useMemo(() => previewSection(outline, sourceHeadings, cursorOffset),
+    [outline, sourceHeadings, cursorOffset])
+  usePreviewPosition(proofRef, section, isNarrow, isCurrent || plain || !form.body.trim(), locatedFromProof)
   const source = form.body.replace(/\r\n?/g, '\n')
   const category = post?.category?.id === form.category_id ? post?.category?.name : undefined
   const hasText = Boolean(form.body.trim())
@@ -70,12 +80,8 @@ export function StudioPreview({ edit, form, post, media, cover, online, stats, i
     const target = hash === '#' ? headingRef.current : findReadingAnchor(prose, hash)
     const pane = prose.closest('.canvas-proof-col')
     if (!target || !pane) return
-    const bar = pane.closest('.article-editor')?.querySelector('.canvas-bar')
-    const visibleTop = Math.max(bar?.getBoundingClientRect().bottom ?? 0,
-      isNarrow ? 0 : pane.getBoundingClientRect().top)
     target.focus({ preventScroll: true })
-    const scroller = isNarrow ? window : pane
-    scroller.scrollBy({ top: target.getBoundingClientRect().top - visibleTop - 16, behavior: 'instant' })
+    alignPreview(pane, target, isNarrow)
   }
 
   return (
@@ -146,7 +152,9 @@ export function StudioPreview({ edit, form, post, media, cover, online, stats, i
           {hasText && (plain
             ? <p className="studio-preview-plain" data-studio-preview-source>{source}</p>
             : <div className="markdown-content article-prose studio-preview-prose" data-studio-preview-source
-              onClickCapture={jumpWithinPreview}>{content}</div>)}
+              onClickCapture={jumpWithinPreview}>
+              <DiagramEditing.Provider value={editing}>{content}</DiagramEditing.Provider>
+            </div>)}
           <ContinuationSource post={post} preview />
           <footer className="studio-preview-colophon" aria-hidden="true">
             <span>映墨 · 预览</span>

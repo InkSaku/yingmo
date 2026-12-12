@@ -38,6 +38,10 @@ export default function StudioTaxonomyPage() {
   const [catError, setCatError] = useState('')
   const [notice, setNotice] = useState('')
 
+  const [showTags, setShowTags] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const createToggle = useRef(null)
+  const nameInput = useRef(null)
   const [newName, setNewName] = useState('')
   const [newSlug, setNewSlug] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)
@@ -175,6 +179,15 @@ export default function StudioTaxonomyPage() {
     }
   }, [mergeTarget, mergeTerm])
 
+  useEffect(() => {
+    if (createOpen) nameInput.current?.focus()
+  }, [createOpen])
+
+  function closeCreate() {
+    setCreateOpen(false)
+    createToggle.current?.focus()
+  }
+
   async function handleCreateCategory(event) {
     event.preventDefault()
     if (creating) return
@@ -203,6 +216,7 @@ export default function StudioTaxonomyPage() {
       setSlugTouched(false)
       setNewDesc('')
       setNotice(`已新建分类「${data.name}」。`)
+      closeCreate()
     } catch (error) {
       setCreateError(error.message || '暂时无法新建分类。')
     } finally {
@@ -347,252 +361,157 @@ export default function StudioTaxonomyPage() {
   const tabbableMergeOption = mergeOptions.find((item) => item.id === mergeFocusedId) ?? mergeOptions[0]
 
   return (
-    <main className="ps-container studio-page studio-manage-page" id="main" tabIndex={-1}>
-      <header className="studio-masthead">
-        <div className="studio-masthead-copy">
-          <h1 ref={titleRef} tabIndex={-1} className="studio-masthead-title">
-            <span>主题管理</span>
-            <span className="editorial-italic-accent" lang="en">Taxonomy</span>
-          </h1>
-          <p className="studio-masthead-sub">
-            管理文章分类与常用标签；首次随发布内容使用后，分类和标签的网址标识会固定下来。
-          </p>
-        </div>
-
-        <div className="studio-manage-links">
-          <Link className="lp-btn" to="/categories" target="_blank" rel="noopener">
-            <StudioEditorMark name="archive" size={14} />
-            <span>查看分类</span>
-            <StudioEditorMark name="upRight" size={13} />
-          </Link>
-          <Link className="lp-btn" to="/tags" target="_blank" rel="noopener">
-            <StudioEditorMark name="tag" size={14} />
-            <span>查看标签</span>
-            <StudioEditorMark name="upRight" size={13} />
-          </Link>
+    <main className="studio-page studio-manage-page studio-taxonomy" id="main" tabIndex={-1}>
+      <header className="studio-library-index">
+        <h1 ref={titleRef} tabIndex={-1} className="studio-masthead-title">主题</h1>
+        <div className="lp-seg studio-group" role="group" aria-label="主题类型">
+          <button type="button" className="lp-seg-btn" aria-pressed={!showTags} onClick={() => setShowTags(false)}>
+            文章分类 <span className="lp-seg-count">{categories.length}</span>
+          </button>
+          <button type="button" className="lp-seg-btn" aria-pressed={showTags} onClick={() => setShowTags(true)}>
+            标签 <span className="lp-seg-count">{allActiveTags.length}{allActiveTags.length >= 20 ? '+' : ''}</span>
+          </button>
         </div>
       </header>
 
-      <div className="ps-rule-head studio-manage-bar">
-        <p className="studio-manage-summary">
-          {categories.length} 个启用分类 · {allActiveTags.length}{allActiveTags.length >= 20 ? '+' : ''} 个启用标签
-        </p>
-      </div>
+      <div className="studio-taxonomy-pane">
+        {notice && <div className="studio-manage-notice"><State kind="ok">{notice}</State></div>}
 
-      {notice && <div className="studio-manage-notice"><State kind="ok">{notice}</State></div>}
-
-      <section className="studio-taxonomy-section" aria-labelledby="studio-categories-heading">
-        <div className="studio-taxonomy-head">
-          <h2 id="studio-categories-heading" className="studio-manage-section-title">文章分类</h2>
-          <span className="studio-manage-section-count">{categories.length} 个启用中</span>
-        </div>
-
-        <form className="studio-cat-create" onSubmit={handleCreateCategory}>
-          <div className="studio-cat-create-grid">
-            <label className="studio-setting-field">
-              <span>新分类名称</span>
-              <input
-                maxLength={100}
-                value={newName}
-                placeholder="例如：系统与网络"
-                disabled={creating}
-                onChange={(event) => {
-                  setNewName(event.target.value)
-                  setCreateError('')
-                }}
-              />
-            </label>
-            <label className="studio-setting-field">
-              <span>网址标识（Slug）</span>
-              <input
-                maxLength={120}
-                value={newSlug}
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="例如：systems"
-                disabled={creating}
-                onChange={(event) => {
-                  setNewSlug(event.target.value)
-                  setSlugTouched(Boolean(event.target.value.trim()))
-                  setCreateError('')
-                }}
-              />
-            </label>
-          </div>
-          <label className="studio-setting-field">
-            <span>简介（选填）</span>
-            <input
-              maxLength={500}
-              value={newDesc}
-              placeholder="一句话说明这个分类收哪些文章"
-              disabled={creating}
-              onChange={(event) => setNewDesc(event.target.value)}
-            />
-          </label>
-          {createError && <State kind="error">{createError}</State>}
-          <div className="studio-cat-create-actions">
-            <button type="submit" className="lp-cta" disabled={creating || !newName.trim()}>
-              <span>{creating ? '正在创建…' : '新建分类'}</span>
-              <StudioEditorMark name="right" size={14} />
+        <section className="studio-taxonomy-section" hidden={showTags} aria-labelledby="studio-categories-heading">
+          <div className="studio-taxonomy-head">
+            <h2 id="studio-categories-heading" className="studio-manage-section-title">文章分类</h2>
+            <button
+              type="button"
+              ref={createToggle}
+              className="lp-cta studio-cat-toggle"
+              aria-expanded={createOpen}
+              aria-controls="studio-create-category"
+              aria-disabled={creating}
+              onClick={() => {
+                if (creating) return
+                if (createOpen) closeCreate()
+                else setCreateOpen(true)
+              }}
+            >
+              <StudioEditorMark name={createOpen ? 'chevron' : 'plus'} size={14} />
+              {createOpen ? '收起表单' : '新建分类'}
             </button>
           </div>
-        </form>
 
-        {catLoading && <TaxonomyRowsSkeleton count={3} />}
-        {!catLoading && catError && (
-          <StudioEmptyState
-            tone="error"
-            compact
-            title="分类没加载出来"
-            description={catError}
-            actions={(
-              <button type="button" className="lp-btn" onClick={() => void loadCategories()}>
-                再试一次
+          <form
+            id="studio-create-category"
+            className="studio-cat-create"
+            hidden={!createOpen}
+            onSubmit={handleCreateCategory}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && !creating && !event.nativeEvent.isComposing) closeCreate()
+            }}
+          >
+            <div className="studio-cat-create-grid">
+              <label className="studio-setting-field">
+                <span>新分类名称</span>
+                <input
+                  ref={nameInput}
+                  maxLength={100}
+                  value={newName}
+                  placeholder="例如：系统与网络"
+                  disabled={creating}
+                  onChange={(event) => {
+                    setNewName(event.target.value)
+                    setCreateError('')
+                  }}
+                />
+              </label>
+              <label className="studio-setting-field">
+                <span>网址标识（Slug）</span>
+                <input
+                  maxLength={120}
+                  value={newSlug}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="例如：systems"
+                  disabled={creating}
+                  onChange={(event) => {
+                    setNewSlug(event.target.value)
+                    setSlugTouched(Boolean(event.target.value.trim()))
+                    setCreateError('')
+                  }}
+                />
+              </label>
+            </div>
+            <label className="studio-setting-field">
+              <span>简介（选填）</span>
+              <input
+                maxLength={500}
+                value={newDesc}
+                placeholder="一句话说明这个分类收哪些文章"
+                disabled={creating}
+                onChange={(event) => setNewDesc(event.target.value)}
+              />
+            </label>
+            {createError && <State kind="error">{createError}</State>}
+            <div className="studio-cat-create-actions">
+              <button type="submit" className="lp-cta" disabled={creating || !newName.trim()}>
+                <span>{creating ? '正在创建…' : '新建分类'}</span>
+                <StudioEditorMark name="right" size={14} />
               </button>
-            )}
-          />
-        )}
-        {!catLoading && !catError && categories.length === 0 && (
-          <StudioEmptyState
-            compact
-            title="还没有启用中的分类"
-            description="在上面填名称和网址就能新建。"
-          />
-        )}
-        {!catLoading && categories.length > 0 && (
-          <ul className="studio-taxonomy-list">
-            {categories.map((category) => (
-              <li key={category.id} className="studio-taxonomy-row">
-                <div className="studio-taxonomy-main">
-                  <div className="studio-taxonomy-title">
-                    <strong>{category.name}</strong>
-                    <code lang="en">/{category.slug}</code>
-                    {category.first_used_at && <span className="lp-stamp">已固定网址</span>}
-                  </div>
-                  {category.description && <p className="studio-taxonomy-desc">{category.description}</p>}
-                </div>
-                <div className="studio-taxonomy-actions">
-                  <button
-                    type="button"
-                    className="lp-row-act"
-                    onClick={() => startEditCategory(category)}
-                    aria-label={`编辑分类「${category.name}」`}
-                  >
-                    <span className="lp-row-plate" aria-hidden="true">
-                      <StudioEditorMark name="settings" size={14} />
-                    </span>
-                    <span>编辑</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="lp-row-act is-danger"
-                    onClick={() => {
-                      setDeactivateTarget({ kind: 'category', item: category })
-                      setDeactivateReason('')
-                      setDeactivateError('')
-                    }}
-                    aria-label={`停用分类「${category.name}」`}
-                  >
-                    <span className="lp-row-plate" aria-hidden="true">
-                      <StudioEditorMark name="trash" size={14} />
-                    </span>
-                    <span>停用</span>
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+            </div>
+          </form>
 
-      <section className="studio-taxonomy-section" aria-labelledby="studio-tags-heading">
-        <div className="studio-taxonomy-head">
-          <h2 id="studio-tags-heading" className="studio-manage-section-title">标签整理</h2>
-          <div className="lp-search-wrap studio-taxonomy-search">
-            <StudioEditorMark name="search" size={14} />
-            <input
-              type="search"
-              aria-label="筛选标签"
-              placeholder="搜索标签名…"
-              maxLength={80}
-              value={tagQuery}
-              onChange={(event) => setTagQuery(event.target.value)}
+          {catLoading && <TaxonomyRowsSkeleton count={3} />}
+          {!catLoading && catError && (
+            <StudioEmptyState
+              tone="error"
+              compact
+              title="分类没加载出来"
+              description={catError}
+              actions={(
+                <button type="button" className="lp-btn" onClick={() => void loadCategories()}>
+                  再试一次
+                </button>
+              )}
             />
-            {tagQuery && (
-              <button
-                type="button"
-                className="lp-search-clear"
-                aria-label="清空标签搜索"
-                onClick={() => setTagQuery('')}
-              >
-                <StudioEditorMark name="close" size={13} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {tagLoading && <TaxonomyRowsSkeleton count={4} />}
-        {!tagLoading && tagError && (
-          <StudioEmptyState
-            tone="error"
-            compact
-            title="标签没加载出来"
-            description={tagError}
-            actions={(
-              <button type="button" className="lp-btn" onClick={() => setTagRefresh((v) => v + 1)}>
-                再试一次
-              </button>
-            )}
-          />
-        )}
-        {!tagLoading && !tagError && tags.length === 0 && (
-          <StudioEmptyState
-            compact
-            title={tagQuery.trim() ? `没有找到包含「${tagQuery.trim()}」的标签` : '还没有标签'}
-            description={tagQuery.trim() ? '换个关键词试试。' : '写东西时输入标签名会自动创建。'}
-            actions={tagQuery.trim() ? (
-              <button type="button" className="lp-btn" onClick={() => setTagQuery('')}>
-                查看全部标签
-              </button>
-            ) : null}
-          />
-        )}
-        {!tagLoading && tags.length > 0 && (
-          <ul className="studio-taxonomy-list">
-            {tags.map((tag) => (
-              <li key={tag.id} className="studio-taxonomy-row">
-                <div className="studio-taxonomy-main">
-                  <div className="studio-taxonomy-title">
-                    <strong>#{tag.name}</strong>
-                    <code lang="en">/{tag.slug}</code>
-                    <span className="studio-taxonomy-count">{tag.visible_post_count ?? 0} 条公开</span>
-                    {tag.is_active === false && <span className="lp-stamp is-dashed">已停用</span>}
+          )}
+          {!catLoading && !catError && categories.length === 0 && (
+            <StudioEmptyState
+              compact
+              title="还没有启用中的分类"
+              description={createOpen ? '填好分类名称和网址标识即可创建。' : '点「新建分类」添加第一个分类。'}
+            />
+          )}
+          {!catLoading && categories.length > 0 && (
+            <ul className="studio-taxonomy-list">
+              {categories.map((category) => (
+                <li key={category.id} className="studio-taxonomy-row">
+                  <div className="studio-taxonomy-main">
+                    <div className="studio-taxonomy-title">
+                      <strong>{category.name}</strong>
+                      <code lang="en">/{category.slug}</code>
+                      {category.first_used_at && <span className="lp-stamp">已固定网址</span>}
+                    </div>
+                    {category.description && <p className="studio-taxonomy-desc">{category.description}</p>}
                   </div>
-                </div>
-                {tag.is_active !== false && (
                   <div className="studio-taxonomy-actions">
-                    {canMergeTags && (
-                      <button
-                        type="button"
-                        className="lp-row-act"
-                        onClick={() => openMergeDialog(tag)}
-                        aria-label={`合并标签「#${tag.name}」`}
-                      >
-                        <span className="lp-row-plate" aria-hidden="true">
-                          <StudioEditorMark name="continue" size={14} />
-                        </span>
-                        <span>合并到…</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="lp-row-act"
+                      onClick={() => startEditCategory(category)}
+                      aria-label={`编辑分类「${category.name}」`}
+                    >
+                      <span className="lp-row-plate" aria-hidden="true">
+                        <StudioEditorMark name="settings" size={14} />
+                      </span>
+                      <span>编辑</span>
+                    </button>
                     <button
                       type="button"
                       className="lp-row-act is-danger"
                       onClick={() => {
-                        setDeactivateTarget({ kind: 'tag', item: tag })
+                        setDeactivateTarget({ kind: 'category', item: category })
                         setDeactivateReason('')
                         setDeactivateError('')
                       }}
-                      aria-label={`停用标签「#${tag.name}」`}
+                      aria-label={`停用分类「${category.name}」`}
                     >
                       <span className="lp-row-plate" aria-hidden="true">
                         <StudioEditorMark name="trash" size={14} />
@@ -600,12 +519,122 @@ export default function StudioTaxonomyPage() {
                       <span>停用</span>
                     </button>
                   </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="studio-taxonomy-section" hidden={!showTags} aria-labelledby="studio-tags-heading">
+          <div className="studio-taxonomy-head">
+            <h2 id="studio-tags-heading" className="studio-manage-section-title">标签整理</h2>
+            <div className="lp-search-wrap studio-taxonomy-search">
+              <StudioEditorMark name="search" size={14} />
+              <input
+                type="search"
+                aria-label="筛选标签"
+                placeholder="搜索标签名…"
+                maxLength={80}
+                value={tagQuery}
+                onChange={(event) => setTagQuery(event.target.value)}
+              />
+              {tagQuery && (
+                <button
+                  type="button"
+                  className="lp-search-clear"
+                  aria-label="清空标签搜索"
+                  onClick={() => setTagQuery('')}
+                >
+                  <StudioEditorMark name="close" size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {tagLoading && <TaxonomyRowsSkeleton count={4} />}
+          {!tagLoading && tagError && (
+            <StudioEmptyState
+              tone="error"
+              compact
+              title="标签没加载出来"
+              description={tagError}
+              actions={(
+                <button type="button" className="lp-btn" onClick={() => setTagRefresh((v) => v + 1)}>
+                  再试一次
+                </button>
+              )}
+            />
+          )}
+          {!tagLoading && !tagError && tags.length === 0 && (
+            <StudioEmptyState
+              compact
+              title={tagQuery.trim() ? `没有找到包含「${tagQuery.trim()}」的标签` : '还没有标签'}
+              description={tagQuery.trim() ? '换个关键词试试。' : '写东西时输入标签名会自动创建。'}
+              actions={tagQuery.trim() ? (
+                <button type="button" className="lp-btn" onClick={() => setTagQuery('')}>
+                  查看全部标签
+                </button>
+              ) : null}
+            />
+          )}
+          {!tagLoading && tags.length > 0 && (
+            <ul className="studio-taxonomy-list">
+              {tags.map((tag) => (
+                <li key={tag.id} className="studio-taxonomy-row">
+                  <div className="studio-taxonomy-main">
+                    <div className="studio-taxonomy-title">
+                      <strong>#{tag.name}</strong>
+                      <code lang="en">/{tag.slug}</code>
+                      <span className="studio-taxonomy-count">{tag.visible_post_count ?? 0} 条公开</span>
+                      {tag.is_active === false && <span className="lp-stamp is-dashed">已停用</span>}
+                    </div>
+                  </div>
+                  {tag.is_active !== false && (
+                    <div className="studio-taxonomy-actions">
+                      {canMergeTags && (
+                        <button
+                          type="button"
+                          className="lp-row-act"
+                          onClick={() => openMergeDialog(tag)}
+                          aria-label={`合并标签「#${tag.name}」`}
+                        >
+                          <span className="lp-row-plate" aria-hidden="true">
+                            <StudioEditorMark name="continue" size={14} />
+                          </span>
+                          <span>合并到…</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="lp-row-act is-danger"
+                        onClick={() => {
+                          setDeactivateTarget({ kind: 'tag', item: tag })
+                          setDeactivateReason('')
+                          setDeactivateError('')
+                        }}
+                        aria-label={`停用标签「#${tag.name}」`}
+                      >
+                        <span className="lp-row-plate" aria-hidden="true">
+                          <StudioEditorMark name="trash" size={14} />
+                        </span>
+                        <span>停用</span>
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <footer className="studio-taxonomy-foot">
+          <span>分类和标签首次用于已发布的内容后，网址就会固定。</span>
+          <Link className="lp-btn" to={showTags ? '/tags' : '/categories'} target="_blank" rel="noopener">
+            {showTags ? '查看标签页' : '查看分类页'}
+            <StudioEditorMark name="upRight" size={13} />
+          </Link>
+        </footer>
+      </div>
 
       <Dialog
         open={Boolean(editingCat)}

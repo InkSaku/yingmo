@@ -6,14 +6,15 @@ import { useAuth } from '../../app/auth/use-auth.js'
 import { applyMarkdownFormat, extractMarkdownOutline, insertImagePlaceholders, measureTextareaRange } from '../../content/markdownEditing.js'
 import { typingElsewhere, writeTextareaUndoable } from '../../content/textareaUndo.js'
 import { continuationGapLabel, continuationLabel } from '../../data/continuations.js'
-import { clockTime } from '../../data/feedFormat.js'
+import { dotDateLabel } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
 import {
-  coverWithPendingMark, hasInvalidDraftSlug, studioDraftStats, studioSaveLabel, studioSaveTone,
+  coverWithPendingMark, hasInvalidDraftSlug, studioDraftStats,
 } from '../../data/studioDraft.js'
 import { studioListPath } from '../../data/studioListReturn.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
 import { useNotebookImport } from '../../data/useNotebookImport.js'
+import { useStudioPreview } from '../../data/useStudioPreview.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
 import { IMAGE_ACCEPT, useStudioUpload } from '../../data/useStudioUpload.js'
 import { StudioImage } from '../../media/StudioImage.jsx'
@@ -21,11 +22,16 @@ import { ContinuationLinkDialog } from '../../ui/ContinuationLinkDialog.jsx'
 import { State } from '../../ui/Primitives.jsx'
 import { StudioCommandPalette } from '../../ui/StudioCommandPalette.jsx'
 import { StudioConflict } from '../../ui/StudioConflict.jsx'
+import { StudioOutlineRail } from '../../ui/StudioOutline.jsx'
+import { useOutlineLocation } from '../../ui/useOutlineLocation.js'
+import { useWritingPosition } from '../../ui/useWritingPosition.js'
+import { revealWritingCaret } from '../../ui/writingCaret.js'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
 import { StudioPreview } from '../../ui/StudioPreview.jsx'
 import { StudioPublishSettings, validateArticle } from '../../ui/StudioPublishSettings.jsx'
 import { StudioRevisionsDialog } from '../../ui/StudioRevisionsDialog.jsx'
+import { StudioSaveStatus } from '../../ui/StudioSaveStatus.jsx'
 import { QUICK_INSERT_ITEMS, QuickInsertPopover, StudioSource } from '../../ui/StudioSource.jsx'
 import '../../styles/studio-article.css'
 
@@ -51,7 +57,7 @@ const DOCK_FORMAT_TOOLS = [
   { id: 'italic', label: '斜体', tip: '斜体 ⌘I' },
   { id: 'quote', label: '引用段落', tip: '引用段落', wide: true },
   { id: 'code', label: '代码块', tip: '代码块', wide: true },
-  { id: 'math', label: '数学公式', tip: '数学公式 $$', wide: true },
+  { id: 'math', label: '独立公式', tip: '独立公式 $$', wide: true },
 ]
 
 const DOCK_INSERT_ITEMS = [...QUICK_INSERT_ITEMS, { id: 'command', label: '指令面板', hint: '⌘K' }]
@@ -97,14 +103,6 @@ function mediaDisplayName(item, fallbackIndex) {
   return `图片 ${item?.id ?? fallbackIndex + 1}`
 }
 
-function mediaSpecLabel(item) {
-  const parts = []
-  parts.push(item?.is_illustration ? '插画题图' : '实拍题图')
-  if (item?.width && item?.height) parts.push(`${item.width} × ${item.height}`)
-  parts.push('自动剥离 EXIF')
-  return parts.join(' · ')
-}
-
 function EditorStatus({ message, retry }) {
   const [listPath] = useState(() => studioListPath('/studio'))
   return (
@@ -125,22 +123,6 @@ function EditorStatus({ message, retry }) {
       />
     </main>
   )
-}
-
-function editorSaveStatus(studio, draft) {
-  const { post, conflict, saving, dirty, online, localAvailable, saveError, recovered } = studio
-  if (conflict) return ['版本冲突待处理', '冲突']
-  if (saving) return ['正在保存…', '保存中']
-  if (dirty) {
-    if (!localAvailable) return ['尚未保存', '未保存']
-    if (!online) return ['离线 · 已存本机', '离线']
-    if (saveError) return ['已存本机', '已存本机']
-    if (recovered) return ['已恢复本机草稿', '本机稿']
-    return [draft ? '草稿有改动' : '有待保存的修改', '待保存']
-  }
-  if (post?.updated_at) return [`已保存 ${clockTime(post.updated_at)}`, '已保存']
-  const label = studioSaveLabel(studio)
-  return [label, label]
 }
 
 function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
@@ -169,6 +151,10 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const footerInsertTrigger = useRef(null)
   const fontMenuTrigger = useRef(null)
   const writingScroll = useRef(0)
+  const writingAnchor = useRef(null)
+  const writingSelection = useRef(null)
+  const resumeWriting = useRef(false)
+  const locatedFromProof = useRef(null)
   const wasNarrowPreview = useRef(false)
 
   const isNarrow = useIsNarrow()
@@ -178,26 +164,31 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const [gutterInsertOpen, setGutterInsertOpen] = useState(false)
   const [dockMenu, setDockMenu] = useState(null)
   const [dialog, setDialog] = useState(null)
-  const [validation, setValidation] = useState('')
+  const [checkSave, setCheckSave] = useState(false)
   const [writingFont, setWritingFont] = useState(readWritingFont)
   const [railVisible, setRailVisible] = useState(readRailVisible)
   const [zenMode, setZenMode] = useState(false)
   const [scrolledPastTitle, setScrolledPastTitle] = useState(false)
   const [cursorOffset, setCursorOffset] = useState(0)
+  const [multiline, setMultiline] = useState(false)
   const mobilePreviewOnly = isNarrow && proofOpen
 
+  const preview = useStudioPreview(form, post, online, proofOpen || (drawer.open && drawer.tab === 'settings'))
   const draft = !post || post.status === 'draft'
   const plain = form.content_format === 'plain'
   const media = useMemo(() => {
     const result = new Map([...(post?.bound_media ?? []), ...uploads].map((photo) => [photo.id, photo]))
     if (post?.cover_media) result.set(post.cover_media.id, post.cover_media)
-    return [...result.values()]
-  }, [post, uploads])
+    return [...result.values()].map(photo => {
+      const alt = form.image_alt_texts?.[photo.id]
+      return alt === undefined ? photo : { ...photo, alt_text: alt }
+    })
+  }, [post, uploads, form.image_alt_texts])
   const photoMedia = useMemo(() => media.filter(isPhotoMedia), [media])
-  const cover = useMemo(
-    () => coverWithPendingMark(media.find((photo) => photo.id === form.cover_media_id) || null, form),
-    [media, form],
-  )
+  const { cover_media_id, cover_illustration } = form
+  const cover = useMemo(() => coverWithPendingMark(
+    media.find((photo) => photo.id === cover_media_id) || null, { cover_media_id, cover_illustration },
+  ), [media, cover_media_id, cover_illustration])
   const uploadBusy = Boolean(uploader.progress || notebook.progress)
   const stats = useMemo(() => studioDraftStats(form.body), [form.body])
   const outline = useMemo(() => (plain ? [] : extractMarkdownOutline(form.body)), [form.body, plain])
@@ -219,22 +210,10 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     return list
   }, [form.body, photoMedia, plain])
 
-  const activeOutlineId = useMemo(() => {
-    if (!outline.length) return '__top__'
-    let current = '__top__'
-    for (const item of outline) {
-      if (cursorOffset >= item.charOffset) current = item.id
-    }
-    return current
-  }, [outline, cursorOffset])
+  const [allHeadings, setAllHeadings] = useState(false)
+  const { reading, followCursor } = useOutlineLocation(bodyRef, outline, cursorOffset, mobilePreviewOnly)
 
-  const saveTone = studioSaveTone(studio)
-  const statusTone = dirty && !online ? 'error' : saveTone
-  const [statusMain, compactStatus] = editorSaveStatus(studio, draft)
-  const statusSubParts = []
-  if (stats.count > 0) statusSubParts.push(`${stats.count.toLocaleString('zh-CN')} 字`)
-  if (post?.edit_version != null) statusSubParts.push(`v${post.edit_version}`)
-  const statusSub = statusSubParts.join(' · ')
+  const statusSub = stats.count > 0 ? `${stats.count.toLocaleString('zh-CN')} 字` : ''
 
   const postStatusTag = draft
     ? '草稿'
@@ -244,17 +223,31 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         ? '仅自己'
         : '已发布'
 
-  const statusCode = draft
-    ? 'DRAFT'
-    : post?.status === 'archived'
-      ? 'ARCHIVED'
-      : post?.visibility === 'private'
-        ? 'PRIVATE'
-        : 'PUBLIC'
+  // pointerdown 时正文仍有焦点，等到 click 则已经交给页签了。
+  const rememberSelection = useCallback(() => {
+    const input = bodyRef.current
+    if (input && document.activeElement === input) {
+      writingSelection.current = [input.selectionStart, input.selectionEnd, input.selectionDirection]
+    } else if (!proofOpen) {
+      writingSelection.current = null
+    }
+  }, [proofOpen])
 
-  const showProof = useCallback((next) => {
+  const showProof = useCallback((next, resume = false) => {
     if (next === proofOpen) return
-    if (isNarrow && next) writingScroll.current = window.scrollY
+    const input = bodyRef.current
+    resumeWriting.current = !next && resume
+    if (next && input) {
+      locatedFromProof.current = null
+      setCursorOffset(input.selectionStart)
+      if (isNarrow) writingScroll.current = window.scrollY
+    }
+    if (!isNarrow && input) {
+      const caret = measureTextareaRange(input, input.selectionStart)
+      if (caret && caret.bottom > 60 && caret.top < window.innerHeight) {
+        writingAnchor.current = { offset: input.selectionStart, top: caret.top }
+      }
+    }
     setGutterInsertOpen(false)
     setDockMenu(null)
     setProofOpen(next)
@@ -286,6 +279,10 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     resizeTitle()
   }, [loading, loadError, form.title, proofOpen, isNarrow, writingFont, railVisible, resizeTitle])
 
+  const { suggestion, dismiss } = useWritingPosition({
+    ownerId: user.id, studio, outline, bodyRef, setCursorOffset,
+  })
+
   // 新稿打开就能写：标题空着先落在标题上，否则接在正文末尾。作者已经点进别处时不抢。
   const focusedNew = useRef(false)
   useEffect(() => {
@@ -304,9 +301,25 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   useLayoutEffect(() => {
     const previous = wasNarrowPreview.current
     wasNarrowPreview.current = mobilePreviewOnly
-    if (!isNarrow || previous === mobilePreviewOnly) return
-    window.scrollTo({ top: mobilePreviewOnly ? 0 : writingScroll.current, behavior: 'instant' })
-  }, [isNarrow, mobilePreviewOnly])
+    if (isNarrow && previous && !mobilePreviewOnly) {
+      window.scrollTo({ top: writingScroll.current, behavior: 'instant' })
+    }
+    const anchor = writingAnchor.current
+    writingAnchor.current = null
+    const input = bodyRef.current
+    if (anchor && !isNarrow && input) {
+      const caret = measureTextareaRange(input, anchor.offset)
+      if (caret) window.scrollBy({ top: caret.top - anchor.top, behavior: 'instant' })
+    }
+    if (!proofOpen && input && resumeWriting.current && writingSelection.current) {
+      // 双栏里可能已改过左栏或从校样定位到另一句，优先使用最新选区。
+      const range = previous ? writingSelection.current : [input.selectionStart, input.selectionEnd, input.selectionDirection]
+      input.focus({ preventScroll: true })
+      input.setSelectionRange(...range)
+    }
+    resumeWriting.current = false
+    if (!proofOpen) writingSelection.current = null
+  }, [isNarrow, mobilePreviewOnly, proofOpen])
 
   useEffect(() => {
     if (loading || loadError) return undefined
@@ -335,15 +348,27 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     const editor = editorRef.current
     const viewport = window.visualViewport
     if (!editor || !viewport || !isNarrow) return undefined
+    let frame = 0
     function alignDock() {
       const inset = viewport.scale === 1 ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
       editor.style.setProperty('--editor-keyboard-inset', inset + 'px')
     }
+    function resizeViewport() {
+      alignDock()
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const input = bodyRef.current
+        if (input && input === document.activeElement && viewport.scale === 1 && viewport.height < window.innerHeight) {
+          revealWritingCaret(input, measureTextareaRange(input, input.selectionStart))
+        }
+      })
+    }
     alignDock()
-    viewport.addEventListener('resize', alignDock)
+    viewport.addEventListener('resize', resizeViewport)
     viewport.addEventListener('scroll', alignDock)
     return () => {
-      viewport.removeEventListener('resize', alignDock)
+      cancelAnimationFrame(frame)
+      viewport.removeEventListener('resize', resizeViewport)
       viewport.removeEventListener('scroll', alignDock)
       editor.style.removeProperty('--editor-keyboard-inset')
     }
@@ -406,6 +431,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     if (!textarea) return
     const { value, selectionStart, selectionEnd } = textarea
     const result = applyMarkdownFormat(value, selectionStart, selectionEnd, action)
+    if (!result) return
     writeBody(result.body)
     selectBodyRange(result)
   }, [plain, mobilePreviewOnly, showProof, writeBody, selectBodyRange])
@@ -469,26 +495,23 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     if (photo) edit({ cover_media_id: photo.id }, [photo])
   }, [uploader, edit])
 
+  const saveProblem = draft
+    ? (hasInvalidDraftSlug(form) ? '文章网址需使用小写字母、数字和连字符。' : '')
+    : validateArticle(form, form.slug)
+  const validation = checkSave && dirty ? saveProblem : ''
   const saveEdits = useCallback(async () => {
-    const reason = draft
-      ? (hasInvalidDraftSlug(form) ? '文章网址需使用小写字母、数字和连字符。' : '')
-      : validateArticle(form, form.slug)
-    if (reason) {
-      setValidation(reason)
-      return
-    }
-    setValidation('')
-    await save('manual')
-  }, [draft, form, save])
+    setCheckSave(Boolean(saveProblem))
+    if (!saveProblem) await save('manual')
+  }, [saveProblem, save])
 
-  const openDrawer = useCallback((nextTab = 'settings') => {
-    setValidation('')
+  const openDrawer = useCallback((nextTab = 'settings', section = null) => {
+    setCheckSave(false)
     uploader.clearError()
     notebook.clearMessages()
     starter.clearError()
     setGutterInsertOpen(false)
     setDockMenu(null)
-    setDrawer({ open: true, tab: nextTab })
+    setDrawer({ open: true, tab: nextTab, section })
   }, [uploader, notebook, starter])
 
   const closeDrawer = useCallback(() => {
@@ -499,7 +522,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   }, [])
 
   const openContinuation = useCallback(() => {
-    setValidation('')
+    setCheckSave(false)
     starter.clearError()
     setDrawer((prev) => ({ ...prev, open: false }))
     setDialog('continuation')
@@ -519,7 +542,9 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       if (!textarea || (source !== undefined && textarea.value !== source)) return
       textarea.focus({ preventScroll: true })
       textarea.setSelectionRange(start, end)
+      locatedFromProof.current = source !== undefined ? start : null
       setCursorOffset(start)
+      followCursor()
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
       const behavior = source !== undefined || reduced ? 'instant' : 'smooth'
       if (start === 0 && source === undefined) {
@@ -530,19 +555,44 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       if (!measured) return
       window.scrollTo({ top: Math.max(0, window.scrollY + measured.top - 110), behavior })
     })
-  }, [closeDrawer, mobilePreviewOnly, showProof])
+  }, [closeDrawer, mobilePreviewOnly, showProof, followCursor])
 
   const jumpFromPreview = useCallback((range, source) => {
     jumpToBodyRange(range, { source })
   }, [jumpToBodyRange])
 
   const jumpToHeading = useCallback((item) => {
-    jumpToBodyRange({ start: item.charOffset, end: item.charOffset }, { closeSide: true })
-  }, [jumpToBodyRange])
+    jumpToBodyRange({ start: item.charOffset, end: item.charOffset }, { closeSide: drawer.open })
+  }, [jumpToBodyRange, drawer.open])
+
+  const toggleZen = useCallback(() => {
+    const input = bodyRef.current
+    const range = input && [input.selectionStart, input.selectionEnd, input.selectionDirection]
+    setGutterInsertOpen(false)
+    setDockMenu(null)
+    setZenMode(value => !value)
+    // 键盘启动或从指令面板切换时，原按钮会隐藏。保留正在写的标题与正文选区。
+    requestAnimationFrame(() => {
+      if (document.activeElement === titleRef.current || document.querySelector('dialog[open]')) return
+      if (mobilePreviewOnly) {
+        editorRef.current?.querySelector('.canvas-proof-col')?.focus({ preventScroll: true })
+      } else if (input && input === bodyRef.current) {
+        input.focus({ preventScroll: true })
+        // 移动 Chrome 关闭指令面板、回焦时可能把选区重置到篇首。
+        if (input.selectionStart !== range[0] || input.selectionEnd !== range[1]) input.setSelectionRange(...range)
+      }
+    })
+  }, [mobilePreviewOnly])
 
   useEffect(() => {
     if (loading || loadError) return undefined
     function handleKeyDown(event) {
+      if (event.key === 'Escape' && zenMode && !event.defaultPrevented && !event.isComposing &&
+          !event.repeat && !document.querySelector('dialog[open]')) {
+        event.preventDefault()
+        toggleZen()
+        return
+      }
       if (event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return
       const key = event.key.toLowerCase()
       if (key === 's' && !event.shiftKey) {
@@ -563,18 +613,20 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       if (key === '\\' || event.code === 'Backslash') {
         if (dialog) return
         event.preventDefault()
-        showProof(!proofOpen)
+        rememberSelection()
+        showProof(!proofOpen, true)
         return
       }
       if (key === '.' || event.code === 'Period') {
         if (dialog) return
         event.preventDefault()
-        setDrawer((prev) => ({ ...prev, open: !prev.open }))
+        if (drawer.open) closeDrawer()
+        else openDrawer()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [loading, loadError, dialog, dirty, online, saving, conflict, uploadBusy, saveEdits, proofOpen, showProof])
+  }, [loading, loadError, dialog, dirty, online, saving, conflict, uploadBusy, saveEdits, proofOpen, showProof, rememberSelection, drawer.open, closeDrawer, openDrawer, zenMode, toggleZen])
 
   const pickBodyImages = useCallback(() => {
     bodyFilesInputRef.current?.click()
@@ -633,8 +685,10 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       { id: 'fmt-italic', group: '格式', mark: 'italic', label: '斜体', keywords: 'italic xieti', keys: ['⌘', 'I'], disabled: plain, run: () => formatBody('italic') },
       { id: 'fmt-quote', group: '格式', mark: 'quote', label: '引用段落', keywords: 'quote yinyong', disabled: plain, run: () => formatBody('quote') },
       { id: 'fmt-link', group: '格式', mark: 'link', label: '插入链接', keywords: 'link lianjie url', keys: ['Shift', '⌘', 'K'], disabled: plain, run: () => formatBody('link') },
+      { id: 'fmt-inline-code', group: '格式', glyph: '<>', label: '行内代码', keywords: 'inline code daima 句内代码', disabled: plain || multiline, run: () => formatBody('inlineCode') },
       { id: 'fmt-code', group: '格式', mark: 'code', label: '代码块', keywords: 'code daima', disabled: plain, run: () => formatBody('code') },
-      { id: 'fmt-math', group: '格式', mark: 'math', label: '数学公式 ($$)', keywords: 'math latex gongshi', disabled: plain, run: () => formatBody('math') },
+      { id: 'fmt-inline-math', group: '格式', glyph: 'ƒ', label: '行内公式', keywords: 'inline math latex gongshi 数学公式', disabled: plain || multiline, run: () => formatBody('inlineMath') },
+      { id: 'fmt-math', group: '格式', mark: 'math', label: '独立公式 ($$)', keywords: 'math latex gongshi 数学公式', disabled: plain, run: () => formatBody('math') },
       { id: 'fmt-list', group: '格式', mark: 'list', label: '无序列表', keywords: 'bullet list liebiao', keys: ['Shift', '⌘', '8'], disabled: plain, run: () => formatBody('list') },
       { id: 'fmt-ordered', group: '格式', mark: 'ordered', label: '有序列表', keywords: 'ordered list liebiao', keys: ['Shift', '⌘', '7'], disabled: plain, run: () => formatBody('ordered') },
       {
@@ -654,13 +708,13 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         label: zenMode ? '退出专注打字模式' : '开启专注打字模式',
         keywords: 'focus zen zhuanzhu',
         active: zenMode,
-        run: () => setZenMode((v) => !v),
+        run: toggleZen,
       },
       {
         id: 'toggle-rail',
         group: '视图与排版',
         mark: 'rail',
-        label: railVisible ? '收起左页边检片轨' : '显示左页边检片轨',
+        label: railVisible ? '收起页边栏' : '显示页边栏',
         keywords: 'rail outline sidebar jianpian',
         active: railVisible,
         run: () => toggleRailVisible(!railVisible),
@@ -724,7 +778,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       },
     ]
 
-    if (post?.published_at) {
+    if (post?.id) {
       items.push({
         id: 'open-revisions',
         group: '文章与发布',
@@ -780,6 +834,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     return items
   }, [
     plain,
+    multiline,
     uploadBusy,
     pickBodyImages,
     pickNotebook,
@@ -791,6 +846,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     showProof,
     isNarrow,
     zenMode,
+    toggleZen,
     railVisible,
     toggleRailVisible,
     openDrawer,
@@ -826,8 +882,10 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       : `↳ 后续接着写了 ${laterCount} 篇`)
     : ''
   const categoryLabel = post?.category?.id === form.category_id ? post?.category?.name : null
-  const canOpenStatusAction = Boolean(conflict || (post?.published_at && online && !uploadBusy))
   const railPhotos = photoMedia.slice(0, 4)
+  const showMargins = !isNarrow && !proofOpen && railVisible
+  const canView = post?.status === 'published' && post.visibility === 'public'
+  const openCover = () => openDrawer('settings', 'cover')
 
   return (
     <main
@@ -869,54 +927,35 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       <header className="canvas-bar">
         <div className="canvas-bar-inner">
           <div className="canvas-bar-left">
-            <Link className="lp-btn is-square editor-back-btn" to={listPath} aria-label="返回文章列表" title="返回文章列表">
-              <StudioEditorMark name="back" />
+            <Link className="lp-btn editor-back-btn" to={listPath} aria-label="返回文章列表" title="返回文章列表">
+              <StudioEditorMark name="left" size={18} /><span>文章</span>
             </Link>
-            <span className="editor-wordmark" aria-hidden="true">
-              <span>映墨</span>
-              <i lang="en">Yingmo.</i>
-            </span>
+            <StudioSaveStatus
+              studio={studio}
+              validation={validation}
+              busy={uploadBusy}
+              onSave={saveEdits}
+              onDialog={setDialog}
+              onSettings={() => openDrawer()}
+            />
+            {!showMargins && scrolledPastTitle && !mobilePreviewOnly && (
+              <button type="button" className="lp-btn editor-quick-outline" aria-label="打开文章大纲"
+                title="文章大纲" aria-haspopup="dialog" onClick={() => openDrawer('outline')}>
+                <StudioEditorMark name="list" size={18} />
+              </button>
+            )}
             <span className={`editor-scroll-title${scrolledPastTitle ? ' is-shown' : ''}`} aria-hidden={!scrolledPastTitle}>
               {form.title.trim() || (draft ? '无标题草稿' : '未命名文章')}
             </span>
           </div>
 
           <div className="canvas-bar-center">
-            {canOpenStatusAction ? (
-              <button
-                type="button"
-                className="studio-status-colophon is-interactive"
-                data-tone={statusTone}
-                role="status"
-                title={conflict ? '点击处理版本冲突' : '点击查看修订历史'}
-                onClick={() => setDialog(conflict ? 'conflict' : 'revisions')}
-              >
-                <span className="editor-status-dot" aria-hidden="true" />
-                <span className="studio-status-main" title={statusMain}>
-                  <span className="editor-status-wide">{statusMain}</span>
-                  <span className="editor-status-compact">{compactStatus}</span>
-                </span>
-                {statusSub && <span className="studio-status-sub">{statusSub}</span>}
-              </button>
-            ) : (
-              <p className="studio-status-colophon" data-tone={statusTone} role="status">
-                <span className="editor-status-dot" aria-hidden="true" />
-                <span className="studio-status-main" title={statusMain}>
-                  <span className="editor-status-wide">{statusMain}</span>
-                  <span className="editor-status-compact">{compactStatus}</span>
-                </span>
-                {statusSub && <span className="studio-status-sub">{statusSub}</span>}
-              </p>
-            )}
-          </div>
-
-          <div className="canvas-bar-right">
-            <div className="lp-seg editor-tabs" role="group" aria-label="写作与校样">
+            <div className="lp-seg editor-tabs" role="group" aria-label="写作与校样" onPointerDown={rememberSelection}>
               <button
                 type="button"
                 className="lp-seg-btn"
                 aria-pressed={!proofOpen}
-                onClick={() => showProof(false)}
+                onClick={(event) => showProof(false, event.detail > 0)}
               >
                 写作
               </button>
@@ -926,40 +965,39 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 data-qa="toggle-proof"
                 aria-pressed={proofOpen}
                 title={isNarrow ? '预览' : '预览 (⌘\\)'}
-                onClick={() => showProof(!proofOpen)}
+                onClick={(event) => showProof(!proofOpen, event.detail > 0)}
               >
                 预览
               </button>
             </div>
+          </div>
 
-            <div className="canvas-bar-actions">
-              <button
-                ref={settingsTriggerRef}
-                type="button"
-                className="lp-btn editor-settings-btn"
-                data-qa="toggle-drawer"
-                aria-expanded={drawer.open}
-                aria-label="设置与大纲"
-                title="设置与大纲 (⌘.)"
-                onClick={() => openDrawer(drawer.open && drawer.tab === 'outline' ? 'outline' : 'settings')}
-              >
-                <StudioEditorMark name="settings" />
-                <span className="editor-btn-label">设置</span>
+          <div className="canvas-bar-right">
+            {zenMode && (
+              <button type="button" className="lp-btn editor-exit-zen" aria-keyshortcuts="Escape"
+                onMouseDown={event => event.preventDefault()} onClick={toggleZen}>
+                <StudioEditorMark name="focus" size={15} />
+                退出专注 <kbd aria-hidden="true">Esc</kbd>
               </button>
-
+            )}
+            <div className="canvas-bar-actions">
+              {canView && (
+                <Link className="lp-btn editor-view" to={`/posts/${post.slug}`} target="_blank" rel="noopener">
+                  查看 <StudioEditorMark name="upRight" size={13} />
+                </Link>
+              )}
+              <ThemeToggle className="lp-btn is-square editor-theme-btn" iconVariant="editorial" />
               <button
                 type="button"
                 className="lp-btn editor-palette-trigger"
                 data-qa="open-palette"
                 title="打开指令面板 (⌘K)"
-                aria-label="打开指令面板 (⌘K)"
+                aria-label="稿件工具 (⌘K)"
                 onClick={() => setPaletteOpen(true)}
               >
-                <kbd>⌘K</kbd>
+                <StudioEditorMark name="settings" />
+                <span>工具</span>
               </button>
-
-              <ThemeToggle className="lp-btn is-square editor-theme-btn" iconVariant="editorial" />
-
               {draft && dirty && (
                 <button
                   type="button"
@@ -971,39 +1009,26 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 </button>
               )}
 
-              {draft ? (
-                <button
-                  type="button"
-                  className="lp-cta editor-primary"
-                  data-qa="open-publish"
-                  onClick={() => openDrawer('settings')}
-                  disabled={uploadBusy}
-                >
-                  <span>发布</span>
-                  <StudioEditorMark name="upRight" size={14} />
+              <button
+                ref={settingsTriggerRef}
+                type="button"
+                className={!draft && dirty ? 'lp-btn editor-settings-btn' : 'lp-cta editor-primary'}
+                data-qa="toggle-drawer"
+                aria-expanded={drawer.open}
+                aria-haspopup="dialog"
+                aria-label="发布设置与大纲"
+                title="发布设置与大纲 (⌘.)"
+                onClick={() => openDrawer('settings')}
+              >
+                <span data-qa={draft ? 'open-publish' : undefined}>
+                  {draft ? '发布…' : dirty ? '设置' : '发布设置'}
+                </span>
+              </button>
+              {!draft && dirty && (
+                <button type="button" className="lp-cta editor-primary" onClick={() => void saveEdits()}
+                  disabled={!online || saving || conflict || uploadBusy}>
+                  保存修改
                 </button>
-              ) : dirty ? (
-                <button
-                  type="button"
-                  className="lp-cta editor-primary"
-                  onClick={() => void saveEdits()}
-                  disabled={!online || saving || conflict || uploadBusy}
-                >
-                  <span>保存修改</span>
-                  <StudioEditorMark name="right" size={14} />
-                </button>
-              ) : (
-                post?.status === 'published' && post.visibility === 'public' && (
-                  <Link
-                    to={`/posts/${post.slug}`}
-                    className="lp-cta editor-primary"
-                    target="_blank"
-                    rel="noopener"
-                  >
-                    <span>查看</span>
-                    <StudioEditorMark name="upRight" size={14} />
-                  </Link>
-                )
               )}
             </div>
           </div>
@@ -1011,122 +1036,42 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       </header>
 
       <div className="canvas-stage" data-proof={proofOpen ? 'open' : 'closed'} data-rail={railVisible ? 'shown' : 'hidden'}>
-        {!proofOpen && railVisible && !isNarrow && (
-          <aside className="editor-margin-rail" aria-label="稿件检片大纲轨" tabIndex={0}>
-            <div className="rail-section">
-              <div className="rail-section-head rail-outline-head">
-                <span className="rail-section-title">稿件章节</span>
-                <button type="button" className="rail-mini-action" onClick={() => toggleRailVisible(false)}>
-                  收起
-                </button>
-              </div>
-              <ul className="rail-outline-list">
-                <li>
-                  <button
-                    type="button"
-                    className={`rail-outline-btn${activeOutlineId === '__top__' ? ' is-active' : ''}`}
-                    onClick={() => jumpToBodyRange({ start: 0, end: 0 })}
-                  >
-                    <span className="rail-tick">00</span>
-                    <span>标题</span>
-                  </button>
-                </li>
-                {outline.map((item, idx) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className={`rail-outline-btn${activeOutlineId === item.id ? ' is-active' : ''}`}
-                      data-level={item.level}
-                      onClick={() => jumpToBodyRange({ start: item.charOffset, end: item.charOffset })}
-                    >
-                      <span className="rail-tick">{String(idx + 1).padStart(2, '0')}</span>
-                      <span>{item.text}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {!plain && (
-              <div className="rail-section">
-                <div className="rail-section-head">
-                  <span className="rail-section-title">
-                    图片{photoMedia.length > 0 ? ` · ${photoMedia.length}` : ''}
-                  </span>
-                  <button type="button" className="rail-mini-action" disabled={uploadBusy} onClick={pickBodyImages}>
-                    上传
-                  </button>
-                </div>
-                {railPhotos.length > 0 ? (
-                  <div className="rail-contact-grid">
-                    {railPhotos.map((item, idx) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className="rail-contact-frame"
-                        title={`在光标处插入「${mediaDisplayName(item, idx)}」`}
-                        onClick={() => insertExistingMedia(item)}
-                      >
-                        <StudioImage media={item} thumbnail={Boolean(item.manage_thumbnail_path)} alt="" />
-                        <span className="rail-contact-cap">
-                          #{String(item.id).padStart(2, '0')} {mediaDisplayName(item, idx)}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="rail-contact-empty"
-                    disabled={uploadBusy}
-                    onClick={pickBodyImages}
-                  >
-                    <StudioEditorMark name="image" size={16} />
-                    <span>上传图片</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            <dl className="rail-spec-list">
-              <div className="rail-spec-row">
-                <dt>状态</dt>
-                <span className="rail-spec-dots" aria-hidden="true" />
-                <dd>{statusCode}</dd>
-              </div>
-              <div className="rail-spec-row">
-                <dt>字数</dt>
-                <span className="rail-spec-dots" aria-hidden="true" />
-                <dd>{stats.count.toLocaleString('zh-CN')}</dd>
-              </div>
-              <div className="rail-spec-row">
-                <dt>阅读</dt>
-                <span className="rail-spec-dots" aria-hidden="true" />
-                <dd>~{Math.max(1, stats.readingMinutes || 1)} min</dd>
-              </div>
-              <div className="rail-spec-row">
-                <dt>版次</dt>
-                <span className="rail-spec-dots" aria-hidden="true" />
-                <dd>v{post?.edit_version ?? 1}</dd>
-              </div>
-            </dl>
-          </aside>
+        {showMargins && (
+          <StudioOutlineRail
+            inert={zenMode}
+            outline={outline}
+            cursorOffset={cursorOffset}
+            reading={reading}
+            all={allHeadings}
+            onToggle={() => setAllHeadings(value => !value)}
+            onHide={() => toggleRailVisible(false)}
+            onJump={jumpToHeading}
+          />
         )}
 
         <div className="canvas-writing-col" hidden={mobilePreviewOnly}>
           <div className="canvas-alerts">
+            {suggestion && (
+              <div className="editor-resume">
+                <span>文章已更新</span>
+                <button className="lp-btn" type="button" title={suggestion.text} onClick={() => {
+                  dismiss()
+                  jumpToHeading(suggestion)
+                }}>
+                  <span>继续写 {suggestion.text}</span>
+                </button>
+                <button className="lp-btn is-square" type="button" aria-label="关闭续写提示" onClick={dismiss}>
+                  <StudioEditorMark name="close" />
+                </button>
+              </div>
+            )}
             {conflict && (
               <div className="studio-conflict-bar">
                 <p role="status">文章已在另一处修改，本机内容仍在。</p>
                 <button type="button" className="lp-btn is-sm is-danger" onClick={() => setDialog('conflict')}>处理冲突</button>
               </div>
             )}
-            {(!studio.localAvailable && dirty) && (
-              <State kind="error">本机存储暂不可用。离开前请先保存或复制正文。</State>
-            )}
-            {!drawer.open && (validation || starter.error || studio.saveError) && (
-              <State kind="error">{validation || starter.error || studio.saveError.message}</State>
-            )}
+            {!drawer.open && starter.error && <State kind="error">{starter.error}</State>}
             {uploader.progress?.target === 'body' && (
               <p className="studio-upload-progress ps-muted" role="status">
                 正在上传图片 {uploader.progress.current} / {uploader.progress.total}
@@ -1159,38 +1104,22 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
           </div>
 
           <div className="canvas-editorial">
-            <div className="editor-kicker">
-              <div className="editor-kicker-left">
-                {!proofOpen && !railVisible && !isNarrow && (
-                  <button type="button" className="lp-btn is-sm editor-rail-restore" onClick={() => toggleRailVisible(true)}>
-                    <StudioEditorMark name="rail" size={14} />
-                    <span>检片轨</span>
-                  </button>
-                )}
-                <span className="lp-stamp">{categoryLabel || postStatusTag}</span>
-                {hasContinuationInfo && (
-                  <button
-                    type="button"
-                    className="lp-stamp editor-chain-stamp"
-                    disabled={!online || uploadBusy}
-                    onClick={openContinuation}
-                    title="串前后篇"
-                  >
-                    {continuationText}
-                  </button>
-                )}
-                {!cover && (
-                  <button type="button" className="lp-row-act" disabled={uploadBusy} onClick={pickCoverImage}>
-                    <span className="lp-row-plate" aria-hidden="true"><StudioEditorMark name="image" size={14} /></span>
-                    <span>添加题图</span>
-                  </button>
-                )}
-              </div>
-
-              {!plain && (
-                <button type="button" className="lp-row-act editor-import-btn" disabled={uploadBusy} onClick={pickNotebook}>
-                  <span className="lp-row-plate" aria-hidden="true"><StudioEditorMark name="notebook" size={14} /></span>
-                  <span>导入 <code>.ipynb</code></span>
+            <div className="editor-kicker" inert={zenMode}>
+              {!showMargins && (
+                <button className="lp-btn editor-outline-trigger" type="button"
+                  onClick={() => isNarrow || proofOpen ? openDrawer('outline') : toggleRailVisible(true)}>
+                  <StudioEditorMark name="list" />大纲
+                </button>
+              )}
+              <span>{postStatusTag}</span>
+              {showMargins && post?.updated_at && (
+                <span className="editor-modified">最后修改 <time dateTime={post.updated_at}>{dotDateLabel(post.updated_at)}</time></span>
+              )}
+              {!showMargins && statusSub && <span className="editor-quick-count">{statusSub}</span>}
+              {!showMargins && (
+                <button type="button" className="lp-btn editor-cover-trigger" aria-haspopup="dialog" onClick={openCover}>
+                  {cover && <StudioImage media={cover} alt="" thumbnail={Boolean(cover.manage_thumbnail_path)} />}
+                  题图
                 </button>
               )}
             </div>
@@ -1205,7 +1134,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 placeholder="写下标题"
                 data-long={form.title.length > 26 || undefined}
                 onChange={(event) => {
-                  setValidation('')
+                  setCheckSave(false)
                   edit({ title: event.target.value.replace(/[\r\n]+/g, ' ') })
                 }}
                 onKeyDown={(event) => {
@@ -1216,26 +1145,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 }}
               />
             </label>
-
-            {cover && (
-              <div className="editor-cover-card" data-illustration={cover.is_illustration || undefined}>
-                <div className="lp-print-frame editor-cover-matte">
-                  <StudioImage media={cover} alt="" thumbnail={Boolean(cover.manage_thumbnail_path)} />
-                </div>
-                <div className="editor-cover-meta">
-                  <strong>{mediaDisplayName(cover, 0)}</strong>
-                  <span>{mediaSpecLabel(cover)}</span>
-                </div>
-                <div className="editor-cover-btns">
-                  <button type="button" className="lp-btn is-sm" disabled={uploadBusy} onClick={pickCoverImage}>
-                    更换
-                  </button>
-                  <button type="button" className="lp-btn is-sm is-danger" onClick={() => edit({ cover_media_id: null })}>
-                    移除
-                  </button>
-                </div>
-              </div>
-            )}
 
             <StudioSource
               form={form}
@@ -1250,14 +1159,19 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               onImportNotebook={notebook.importFile}
               onPickImages={pickBodyImages}
               onPickNotebook={pickNotebook}
-              onOpenOutline={() => openDrawer('outline')}
-              onCursorChange={setCursorOffset}
+              multiline={multiline}
+              onMultilineChange={setMultiline}
+              onCursorChange={(offset) => {
+                locatedFromProof.current = null
+                followCursor()
+                setCursorOffset(offset)
+              }}
               insertOpen={gutterInsertOpen}
               onInsertOpenChange={setGutterInsertOpen}
             />
 
             {usedBodyMedia.length > 0 && (
-              <section className="editor-used-media" aria-label="正文已引用图版">
+              <section className="editor-used-media" aria-label="正文已引用图版" inert={zenMode}>
                 <div className="editor-used-media-head">
                   <span>正文里用到的图片（{usedBodyMedia.length}）</span>
                   <code>[[ym-media:ID]]</code>
@@ -1298,7 +1212,10 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               post={post}
               media={media}
               cover={cover}
-              online={online}
+              preview={preview}
+              outline={outline}
+              cursorOffset={cursorOffset}
+              locatedFromProof={locatedFromProof}
               stats={stats}
               isNarrow={isNarrow}
               onLocate={jumpFromPreview}
@@ -1306,11 +1223,97 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
           </section>
         )}
 
-        {!proofOpen && railVisible && !isNarrow && <div className="editor-rail-spacer" aria-hidden="true" />}
+        {showMargins && (
+          <aside className="editor-margin-rail editor-details" aria-label="稿件信息" inert={zenMode}>
+            <section className="rail-section">
+              <div className="rail-section-head">
+                <span className="rail-section-title">文章题图</span>
+                <button type="button" className="rail-mini-action" disabled={uploadBusy} onClick={pickCoverImage}>
+                  {cover ? '更换' : '上传'}
+                </button>
+              </div>
+              {cover && (
+                <button type="button" className="editor-cover-photo" aria-label="管理题图" aria-haspopup="dialog"
+                  title={mediaDisplayName(cover, 0)} onClick={openCover}>
+                  <StudioImage media={cover} alt="" thumbnail={!cover.manage_display_path} />
+                </button>
+              )}
+            </section>
+            <dl className="rail-spec-list">
+              <div><dt>字数</dt><dd>{stats.count.toLocaleString('zh-CN')} 字</dd></div>
+              {stats.readingMinutes > 0 && <div><dt>阅读</dt><dd>约 {stats.readingMinutes} 分钟</dd></div>}
+              {categoryLabel && <div><dt>分类</dt><dd>{categoryLabel}</dd></div>}
+            </dl>
+            <div className="rail-links">
+              {post && (
+                <button type="button" onClick={() => setDialog('revisions')}>
+                  修订历史 <StudioEditorMark name="right" size={14} />
+                </button>
+              )}
+              {hasContinuationInfo && (
+                <button
+                  type="button"
+                  className="lp-stamp editor-chain-stamp"
+                  disabled={!online || uploadBusy}
+                  onClick={openContinuation}
+                  title="串前后篇"
+                >
+                  {continuationText}
+                </button>
+              )}
+              {!plain && (
+                <button type="button" disabled={uploadBusy} onClick={pickNotebook}>
+                  导入 .ipynb <StudioEditorMark name="notebook" size={14} />
+                </button>
+              )}
+            </div>
+            {!plain && (
+              <details className="rail-media">
+                <summary>稿件图片 · {photoMedia.length}</summary>
+                <div className="rail-section-head">
+                  <span className="rail-section-title">
+                    图片{photoMedia.length > 0 ? ` · ${photoMedia.length}` : ''}
+                  </span>
+                  <button type="button" className="rail-mini-action" disabled={uploadBusy} onClick={pickBodyImages}>
+                    上传
+                  </button>
+                </div>
+                {railPhotos.length > 0 ? (
+                  <div className="rail-contact-grid">
+                    {railPhotos.map((item, idx) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="rail-contact-frame"
+                        title={`在光标处插入「${mediaDisplayName(item, idx)}」`}
+                        onClick={() => insertExistingMedia(item)}
+                      >
+                        <StudioImage media={item} thumbnail={Boolean(item.manage_thumbnail_path)} alt="" />
+                        <span className="rail-contact-cap">
+                          #{String(item.id).padStart(2, '0')} {mediaDisplayName(item, idx)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="rail-contact-empty"
+                    disabled={uploadBusy}
+                    onClick={pickBodyImages}
+                  >
+                    <StudioEditorMark name="image" size={16} />
+                    <span>上传图片</span>
+                  </button>
+                )}
+              </details>
+            )}
+          </aside>
+        )}
       </div>
 
       {!plain && !mobilePreviewOnly && (
-        <nav className="studio-dock" data-proof={proofOpen ? 'open' : 'closed'} aria-label="活字写作工具盘">
+        <nav className="studio-dock" data-proof={proofOpen ? 'open' : 'closed'} aria-label="写作工具" inert={zenMode}>
           {DOCK_MEDIA_TOOLS.map((tool) => (
             <button
               key={tool.id}
@@ -1361,6 +1364,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               triggerRef={footerInsertTrigger}
               placement="colophon"
               items={DOCK_INSERT_ITEMS}
+              multiline={multiline}
               busy={uploadBusy}
               onAction={runQuickAction}
             />
@@ -1388,9 +1392,9 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
             type="button"
             className="studio-dock-btn studio-dock-zen"
             aria-pressed={zenMode}
-            data-tip="减弱顶栏与左轨，沉浸打字"
+            data-tip="专注写作，按 Esc 退出"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setZenMode((v) => !v)}
+            onClick={toggleZen}
           >
             <StudioEditorMark name="focus" size={14} />
             <span>专注</span>
@@ -1425,13 +1429,16 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       <StudioPublishSettings
         open={drawer.open}
         tab={drawer.tab}
-        onTabChange={(nextTab) => setDrawer((prev) => ({ ...prev, tab: nextTab }))}
+        initialSection={drawer.section}
+        onTabChange={(nextTab) => setDrawer((prev) => ({ ...prev, tab: nextTab, section: null }))}
         onClose={closeDrawer}
         studio={studio}
+        preview={preview}
         media={media}
         cover={cover}
         uploader={uploader}
         outline={outline}
+        outlineOffset={reading ?? cursorOffset}
         onJumpHeading={jumpToHeading}
         writingFont={writingFont}
         onWritingFontChange={changeWritingFont}
@@ -1451,6 +1458,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         commands={commands}
+        outline={outline}
+        onJumpHeading={jumpToHeading}
       />
 
       {dialog === 'conflict' && <StudioConflict onClose={() => setDialog(null)} studio={studio} />}
@@ -1464,6 +1473,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         open={dialog === 'revisions'}
         post={post}
         dirty={dirty}
+        saving={saving || conflict}
         online={online}
         onRestored={(restoredPost) => studio.replacePostFromServer(restoredPost)}
         onClose={() => setDialog(null)}

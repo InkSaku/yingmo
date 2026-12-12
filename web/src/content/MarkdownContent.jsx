@@ -261,15 +261,7 @@ function renderChildren(parent, prefix, context, repeatedTitle = null) {
   return children
 }
 
-export function renderMarkdown({
-  html, media = EMPTY_MEDIA, title, cover, imageComponent, articleLayout, promoteLead, paperCode = articleLayout, diagramRenderer,
-  routeFragments, showMathErrors = false,
-}) {
-  const photos = new Map()
-  if (!imageComponent && publicImagePath(cover)) photos.set(cover.id, { media: cover })
-  const coverPlate = articleLayout && isPhotograph(cover) ? 1 : undefined
-  if (!html) return { content: null, lead: null, photos: [...photos.values()], coverPlate, plateCount: coverPlate ?? 0, photoStops: [] }
-
+export function prepareArticle(html, cover, title) {
   // 模板的内容保持离线，直到 React 渲染允许的节点。
   const template = document.createElement('template')
   template.innerHTML = html
@@ -283,6 +275,22 @@ export function renderMarkdown({
       else if (parent === template.content) image.remove()
     }
   }
+
+  const first = template.content.firstElementChild
+  const repeatedTitle = title && first?.localName === 'h1' && headingText(first.textContent) === headingText(title) ? first : null
+  return { template, first, repeatedTitle }
+}
+
+export function renderMarkdown({
+  html, media = EMPTY_MEDIA, title, cover, imageComponent, articleLayout, promoteLead, paperCode = articleLayout, diagramRenderer,
+  routeFragments, showMathErrors = false,
+}) {
+  const photos = new Map()
+  if (!imageComponent && publicImagePath(cover)) photos.set(cover.id, { media: cover })
+  const coverPlate = articleLayout && isPhotograph(cover) ? 1 : undefined
+  if (!html) return { content: null, lead: null, photos: [...photos.values()], coverPlate, plateCount: coverPlate ?? 0, photoStops: [] }
+
+  const { template, first, repeatedTitle } = prepareArticle(html, cover, title)
 
   const mediaById = new Map(media.map((item) => [Number(item.id), item]))
   const plates = new Map()
@@ -300,8 +308,6 @@ export function renderMarkdown({
   } : null
   const renderDiagram = diagramRenderer?.(template.content.querySelectorAll('pre > code[class="language-mermaid" i]').length)
   const context = { mediaById, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0, routeFragments, showMathErrors }
-  const first = template.content.firstElementChild
-  const repeatedTitle = title && first?.localName === 'h1' && headingText(first.textContent) === headingText(title) ? first : null
   let lead = null
   if (promoteLead) {
     const paragraph = repeatedTitle ? repeatedTitle.nextElementSibling : first
@@ -313,5 +319,10 @@ export function renderMarkdown({
     }
   }
   const content = renderChildren(template.content, 'body', context, repeatedTitle)
-  return { content, lead, photos: [...photos.values()], coverPlate, plateCount, photoStops }
+  const sourceHeadings = imageComponent && articleLayout
+    ? Array.from(template.content.children).filter(node => node.matches(HEADINGS)).map(node => ({
+        level: Number(node.localName[1]), id: node === repeatedTitle ? null : node.id, text: headingText(node.textContent),
+      }))
+    : undefined
+  return { content, lead, sourceHeadings, photos: [...photos.values()], coverPlate, plateCount, photoStops }
 }

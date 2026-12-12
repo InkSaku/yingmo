@@ -147,20 +147,16 @@ export default function StudioProfilePage() {
   }
 
   return (
-    <main className="ps-container studio-page studio-manage-page" id="main" tabIndex={-1}>
+    <main className="studio-page studio-manage-page studio-profile" id="main" tabIndex={-1}>
       <header className="studio-masthead">
         <div className="studio-masthead-copy">
-          <h1 ref={titleRef} tabIndex={-1} className="studio-masthead-title">
-            <span>作者资料</span>
-            <span className="editorial-italic-accent" lang="en">Author Profile</span>
-          </h1>
+          <h1 ref={titleRef} tabIndex={-1} className="studio-masthead-title">作者资料</h1>
           <p className="studio-masthead-sub">
             昵称、简介和头像会显示在「关于」页。
           </p>
         </div>
 
         <Link className="lp-btn" to="/about" target="_blank" rel="noopener">
-          <StudioEditorMark name="article" size={14} />
           <span>预览关于页</span>
           <StudioEditorMark name="upRight" size={13} />
         </Link>
@@ -191,7 +187,7 @@ export default function StudioProfilePage() {
               <section className="studio-profile-avatar-row" aria-label="作者头像">
                 <AvatarPrint media={avatarMedia} nickname={trimmedNickname} />
                 <div className="studio-profile-avatar-controls">
-                  <p className="studio-profile-avatar-title">派生头像</p>
+                  <p className="studio-profile-avatar-title">头像</p>
                   <p className="ps-muted">上传后会去掉拍摄信息。换掉或清除后，旧头像马上不再显示。</p>
                   <div className="studio-profile-avatar-actions">
                     <button
@@ -285,7 +281,7 @@ export default function StudioProfilePage() {
           </form>
 
           <aside className="studio-profile-preview" aria-label="关于页实时扉页预览">
-            <span className="studio-profile-preview-eyebrow" lang="en">ABOUT · 实时扉页预览</span>
+            <span className="studio-profile-preview-eyebrow">关于页预览</span>
             <AvatarPrint media={avatarMedia} nickname={trimmedNickname} className="studio-profile-preview-photo" />
             <div className="studio-profile-preview-body">
               <div className="studio-profile-preview-name">
