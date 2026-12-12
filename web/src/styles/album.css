@@ -114,7 +114,7 @@
   box-shadow: var(--album-print-shadow);
   transform: translate(-50%, -50%)
     translate(
-      calc(var(--album-offset) * var(--album-step) + var(--album-drag, 0px)),
+      calc(var(--album-offset) * var(--album-step)),
       calc(var(--album-distance) * var(--album-drop))
     )
     rotate(calc(var(--album-offset) * 5deg))
@@ -126,7 +126,11 @@
 .album-print[data-slot="away"] { z-index: 1; opacity: 0; pointer-events: none; }
 .album-print[data-slot="side"] .public-image { opacity: .87; }
 .album-wheel[data-dragging], .album-wheel[data-dragging] .album-print { cursor: grabbing; }
-.album-wheel[data-dragging] .album-print { transition: none; }
+.album-wheel[data-held] .album-print {
+  transition: none;
+  transform: translateX(var(--album-drag, 0px)) var(--album-pose);
+  opacity: var(--album-alpha);
+}
 .album-shell .album-print:focus-visible { outline-offset: -5px; outline-color: var(--mono-darkroom); }
 
 .album-print .public-image {
