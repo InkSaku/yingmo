@@ -533,7 +533,7 @@ function NoteEditor({ postId, editorKey }) {
                   <label className="studio-switch-row">
                     <span className="studio-switch-copy">
                       <span>显示地点</span>
-                      <small>打开后，登录的读者能在公开随记中看到地点。</small>
+                      <small>打开后，读者能在公开随记里看到地点。</small>
                     </span>
                     <input
                       type="checkbox"

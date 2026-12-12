@@ -181,7 +181,7 @@ export function StudioPublishSettings({
     ? {
         title: draft ? '发布后公开' : (visibilityPending ? '保存后公开' : '已公开'),
         slug: shownSlug,
-        note: '登录的读者可以在文章列表里读到这一篇。',
+        note: '读者不用登录，就能在文章列表里读到这一篇。',
       }
     : {
         title: draft ? '发布后仅自己可见' : (visibilityPending ? '保存后仅自己可见' : '仅自己可见'),
@@ -660,7 +660,7 @@ export function StudioPublishSettings({
                   </label>
                   <StudioArticleSwitch
                     label="显示地点"
-                    description="登录的读者可在公开文章中看到地点。"
+                    description="读者可在这篇公开文章里看到地点。"
                     checked={form.show_location}
                     onChange={(checked) => change('show_location', checked)}
                   />
