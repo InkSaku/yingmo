@@ -86,10 +86,10 @@ D-139 恢复公开阅读。下文的「公开」对应数据库里的 `public`�
 
 | 路径 | 用途 |
 |---|---|
-| `GET /posts/me?post_type=article&group=<group>`、`GET /posts/me/<id>` | 按 `draft`、`published`、`private` 分组，分页读取作者文章列表与详情 |
+| `GET /posts/me?post_type=article&group=<group>`、`GET /posts/me/<id>` | 按 `draft`、`published`、`private` 分组，分页读取作者文章列表与详情。可带 `q` 筛选，没写标题的文章带 `content_excerpt` |
 | `GET /posts/me/article-pins`、`PUT /posts/me/article-pins/<id>`、`DELETE /posts/me/article-pins/<id>` | 读取、加入或撤下置顶文章，响应给出按置顶顺序排列的文章 ID 与标题。已满三篇时加入另一篇返回 409 `ARTICLE_PIN_LIMIT` |
-| `POST /posts`、`PATCH /posts/<id>/autosave`、`PATCH /posts/<id>` | 首次保存传 `client_draft_key`，后续写入用 `expected_version` 核对版本。可随正文提交新图的 `attach_image_ids` |
-| `GET /posts/me?post_type=note&group=<group>`、`POST /posts`（`post_type=note`） | 读取与创建随记草稿，沿用共同的保存和发布端点。随记可用 `detach_image_ids` 随修改撤下照片 |
+| `POST /posts`、`PATCH /posts/<id>/autosave`、`PATCH /posts/<id>` | 首次保存传 `client_draft_key`，后续写入用 `expected_version` 核对版本。可随正文提交新图的 `attach_image_ids`，文章可随题图提交 `cover_is_illustration`（D-156） |
+| `GET /posts/me?post_type=note&group=<group>`、`POST /posts`（`post_type=note`） | 读取与创建随记草稿，沿用共同的保存和发布端点。列表里没设题图的随记带 `thumbnail_media`（第一张配图）。随记可用 `detach_image_ids` 随修改撤下照片 |
 | `GET /categories/options`、`GET /tags/options/search` | 作者读取启用分类和搜索写作标签。保存草稿、保存修改或首次发布时，文章可提交 `category_id` 与 `tag_names`，随记可提交 `tag_names` |
 | `POST /posts/<id>/publish`、`DELETE /posts/<id>` | 发布时一并写入正文与设置，并核对版本。删除后公开文章、分享图和配图随即失效 |
 | `POST /posts/preview`、`POST /uploads/images`、`GET /uploads/manage/images/<public_id>/display` | 安全 Markdown 渲染、上传原图、读取需要作者权限的 WebP 展示图 |
