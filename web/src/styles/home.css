@@ -263,7 +263,10 @@
   color: var(--mono-on-photo);
   font: 400 .75rem/1 var(--ps-font-mono);
   font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
 }
+
+.home-plate-tick:active { opacity: .64; }
 
 .home-plate-tick::before {
   content: '';
