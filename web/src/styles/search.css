@@ -385,8 +385,34 @@
 
 /* ---------- 4. 主体容器与结果布局 ---------- */
 .search-body {
+  --search-index-width: 3.1rem;
+  --search-row-gap: 10px;
   flex: 1;
   margin-block-start: clamp(36px, 4.4vw, 56px);
+}
+
+.search-refresh-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-block-end: 12px;
+  color: var(--mono-muted);
+  font: 400 .86rem / 1.6 var(--mono-serif);
+}
+
+.search-list .search-refresh-notice {
+  margin: 6px 0 0 calc(var(--search-index-width) + var(--search-row-gap));
+}
+
+.search-refresh-notice .search-text-link {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  justify-content: center;
+}
+
+.search-refresh-notice .search-text-link[aria-disabled="true"] {
+  cursor: progress;
 }
 
 .search-results-layout {
@@ -485,9 +511,9 @@
 
 .search-row {
   display: grid;
-  grid-template-columns: 3.1rem minmax(0, 1fr);
+  grid-template-columns: var(--search-index-width) minmax(0, 1fr);
   align-items: start;
-  column-gap: 10px;
+  column-gap: var(--search-row-gap);
   text-decoration: none;
   color: var(--mono-ink);
   scroll-margin-block: 5.5rem 1.5rem;
@@ -646,8 +672,8 @@
 
 .search-skeleton-row {
   display: grid;
-  grid-template-columns: 3.1rem minmax(0, 1fr);
-  column-gap: 10px;
+  grid-template-columns: var(--search-index-width) minmax(0, 1fr);
+  column-gap: var(--search-row-gap);
   align-items: start;
 }
 
@@ -1194,19 +1220,14 @@
   .search-suggest-item { padding-inline: 14px; }
   .search-suggest-foot { padding-inline: 14px; }
 
-  .search-row {
-    grid-template-columns: 2.35rem minmax(0, 1fr);
-    column-gap: 6px;
+  .search-body {
+    --search-index-width: 2.35rem;
+    --search-row-gap: 6px;
   }
 
   .search-row-lead {
     font-size: 1.26rem;
     padding-block-start: 1.48rem;
-  }
-
-  .search-skeleton-row {
-    grid-template-columns: 2.35rem minmax(0, 1fr);
-    column-gap: 6px;
   }
 
   .search-facets-inline {

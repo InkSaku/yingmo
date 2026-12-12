@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { subscribeSession } from '../api/client.js'
 import { MAX_SEARCH_LENGTH, SEARCH_PAGE_SIZE, getSearchSuggestions, searchPosts } from '../api/search.js'
+import { cacheGeneration, peekCached, sameContent, writeCached } from './readerCache.js'
 
 const EMPTY_PAGINATION = {
   page: 1,
@@ -15,7 +17,6 @@ const EMPTY_RESULTS = {
   categoryFacets: [],
   tagFacets: [],
   pagination: EMPTY_PAGINATION,
-  error: null,
 }
 
 export function searchQueryLength(query) {
@@ -25,7 +26,8 @@ export function searchQueryLength(query) {
 export function useSearchResults({ q = '', page = 1, enabled = false } = {}) {
   const [state, setState] = useState(null)
   const [attempt, setAttempt] = useState(0)
-  const requestKey = JSON.stringify([q, page, attempt])
+  const generation = useSyncExternalStore(subscribeSession, cacheGeneration)
+  const cacheKey = `search:${JSON.stringify([q, page])}`
   const canLoad = enabled && Boolean(q)
 
   const retry = useCallback(() => setAttempt((v) => v + 1), [])
@@ -37,27 +39,39 @@ export function useSearchResults({ q = '', page = 1, enabled = false } = {}) {
     searchPosts({ q, page, pageSize: SEARCH_PAGE_SIZE, signal: controller.signal })
       .then(({ data, meta }) => {
         if (!active || controller.signal.aborted) return
-        setState({
-          requestKey,
+        const result = {
           posts: data?.posts ?? [],
           categoryFacets: data?.category_facets ?? [],
           tagFacets: data?.tag_facets ?? [],
           pagination: meta?.pagination ?? { ...EMPTY_PAGINATION, page },
-          error: null,
-        })
+        }
+        const cached = peekCached(cacheKey)
+        const value = sameContent(cached, result) ? cached : result
+        writeCached(cacheKey, value, generation)
+        setState({ cacheKey, generation, attempt, value })
       })
       .catch((error) => {
         if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
-        setState({ ...EMPTY_RESULTS, requestKey, error })
+        setState({ cacheKey, generation, attempt, error })
       })
     return () => {
       active = false
       controller.abort()
     }
-  }, [q, page, canLoad, requestKey])
+  }, [q, page, canLoad, cacheKey, attempt, generation])
 
-  const result = canLoad && state?.requestKey === requestKey ? state : null
-  return { ...(result ?? EMPTY_RESULTS), loading: canLoad && !result, retry }
+  // 返回时第一帧就能排出原列表。已有结果时，校验与重试都不占用整页的等待态。
+  const current = canLoad && state?.cacheKey === cacheKey && state.generation === generation ? state : null
+  const settled = current?.attempt === attempt
+  const result = canLoad ? current?.value ?? peekCached(cacheKey) : null
+  return {
+    ...(result ?? EMPTY_RESULTS),
+    loading: canLoad && !result && !settled,
+    error: !result && settled ? current.error : null,
+    refreshError: result ? current?.error : null,
+    retrying: Boolean(result && current?.error && !settled),
+    retry,
+  }
 }
 
 export function useSearchSuggestions(input, active) {

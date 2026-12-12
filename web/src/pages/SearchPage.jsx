@@ -348,7 +348,7 @@ export default function SearchPage() {
   const listboxId = useId()
   const noticeId = useId()
   const navigate = useNavigate()
-  const { search } = useLocation()
+  const { search, key } = useLocation()
   const [searchParams] = useSearchParams()
 
   const parsed = useMemo(() => {
@@ -382,8 +382,11 @@ export default function SearchPage() {
     document.title = parsed.q ? `搜索：${parsed.q} · 映墨` : '搜索 · 映墨'
   }, [parsed.q])
 
-  const [savedPosition] = useState(() => window.history.state?.yingmoSearch)
-  const pendingReturn = useRef(savedPosition?.search === search ? savedPosition : null)
+  const savedPosition = useMemo(() => {
+    const entry = window.history.state
+    return (entry?.key ?? 'default') === key && entry?.yingmoSearch?.search === search ? entry.yingmoSearch : null
+  }, [key, search])
+  const pendingReturn = useRef(null)
   const linkState = readingListLinkState('/search', search)
 
   const results = useSearchResults({
@@ -391,8 +394,10 @@ export default function SearchPage() {
     page: parsed.page,
     enabled: parsed.valid && Boolean(parsed.q),
   })
-  const { posts, categoryFacets, tagFacets, pagination, loading, error, retry } = results
+  const { posts, categoryFacets, tagFacets, pagination, loading, error, refreshError, retrying, retry } = results
   const rememberFocus = useFocusAfterPending(loading, titleRef)
+  const refreshTarget = useRef(null)
+  const rememberRefreshFocus = useFocusAfterPending(retrying, refreshTarget)
 
   const tagIndex = useTaxonomyIndex('tags')
   const topTags = useMemo(
@@ -407,10 +412,9 @@ export default function SearchPage() {
   const showDropdown = suggestions.length > 0
 
   useLayoutEffect(() => {
-    if (!pendingReturn.current) {
-      window.scrollTo({ top: 0, behavior: 'instant' })
-    }
-  }, [search])
+    pendingReturn.current = savedPosition
+    if (!savedPosition) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [search, savedPosition])
 
   useLayoutEffect(() => {
     const saved = pendingReturn.current
@@ -419,7 +423,7 @@ export default function SearchPage() {
     const target = listRef.current?.querySelector(`[data-entry-id="${saved.entryId}"][data-kind="${saved.kind}"]`)
     if (target) restoreReadingPosition(target, saved.offset)
     else titleRef.current?.focus({ preventScroll: true })
-  }, [loading, error])
+  }, [loading, error, savedPosition])
 
   useLayoutEffect(() => {
     const rail = facetRowRef.current
@@ -544,6 +548,26 @@ export default function SearchPage() {
   const emptyClueTags = topTags.slice(0, 5)
   const inlineQuery = searchQueryLength(parsed.q) <= 32 ? parsed.q : ''
   const pageOffset = (Math.max(1, pagination.page) - 1) * (pagination.page_size || 20)
+  // 将重试放在刚读的那条下面，提示出现时不推走原来的条目。
+  const refreshIndex = refreshError && savedPosition
+    ? posts.findIndex(entry => String(entry.id) === savedPosition.entryId && entry.post_type === savedPosition.kind)
+    : -1
+  const refreshNotice = refreshError && (
+    <div className="search-refresh-notice">
+      <span role="status">{retrying ? '正在更新搜索结果…' : '更新失败，仍显示上次的结果。'}</span>
+      <button
+        type="button"
+        className="search-text-link"
+        aria-disabled={retrying}
+        onClick={(event) => {
+          if (retrying) return
+          refreshTarget.current = event.currentTarget.closest('li')?.querySelector('.search-row') ?? titleRef.current
+          rememberRefreshFocus(event)
+          retry()
+        }}
+      >重试</button>
+    </div>
+  )
 
   return (
     <div className="search-shell">
@@ -651,6 +675,7 @@ export default function SearchPage() {
         </div>
 
         <div className="search-body" ref={listRef} aria-busy={loading}>
+          {refreshIndex < 0 && refreshNotice}
           {!parsed.valid && (
             <SearchFolioState
               tone="error"
@@ -856,6 +881,7 @@ export default function SearchPage() {
                           onOpen={rememberEntry}
                           linkState={linkState}
                         />
+                        {idx === refreshIndex && refreshNotice}
                       </li>
                     ))}
                   </ol>
