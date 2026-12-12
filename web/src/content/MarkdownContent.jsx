@@ -153,7 +153,8 @@ function renderNode(node, key, context, parentTag) {
   const math = node.getAttribute('data-math')
   if (math !== null && ((tag === 'span' && node.classList.contains('math-inline'))
     || (tag === 'div' && node.classList.contains('math-block')))) {
-    return <MathExpression key={key} expression={math} displayMode={tag === 'div'} articleLayout={Boolean(context.article)} />
+    return <MathExpression key={key} expression={math} displayMode={tag === 'div'}
+      articleLayout={Boolean(context.article)} showError={context.showMathErrors} />
   }
 
   const props = { key }
@@ -262,7 +263,7 @@ function renderChildren(parent, prefix, context, repeatedTitle = null) {
 
 export function renderMarkdown({
   html, media = EMPTY_MEDIA, title, cover, imageComponent, articleLayout, promoteLead, paperCode = articleLayout, diagramRenderer,
-  routeFragments,
+  routeFragments, showMathErrors = false,
 }) {
   const photos = new Map()
   if (!imageComponent && publicImagePath(cover)) photos.set(cover.id, { media: cover })
@@ -298,7 +299,7 @@ export function renderMarkdown({
     makeStops: !template.content.querySelector('h2[id], h3[id], h4[id]'),
   } : null
   const renderDiagram = diagramRenderer?.(template.content.querySelectorAll('pre > code[class="language-mermaid" i]').length)
-  const context = { mediaById, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0, routeFragments }
+  const context = { mediaById, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0, routeFragments, showMathErrors }
   const first = template.content.firstElementChild
   const repeatedTitle = title && first?.localName === 'h1' && headingText(first.textContent) === headingText(title) ? first : null
   let lead = null

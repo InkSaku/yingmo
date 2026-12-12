@@ -27,6 +27,7 @@ export function StudioPreview({ edit, form, post, media, cover, online, stats, i
   const editableBody = isCurrent ? form.body : null
   const { content, lead, coverPlate, plateCount } = useMemo(() => renderMarkdown({
     html, title, media, cover, imageComponent: StudioImage, articleLayout: true, promoteLead: !summary,
+    showMathErrors: true,
     diagramRenderer(count) {
       if (!count || !edit) return
       if (editableBody === null) return (code, index, key) => <StudioDiagram key={key + code} source={code} />

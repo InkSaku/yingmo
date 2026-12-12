@@ -1255,6 +1255,15 @@
   grid-template-columns: 1.7em minmax(0, 1fr);
 }
 
+.studio-preview-prose .content-math-error {
+  display: block;
+  flex: none;
+  color: var(--lp-danger);
+  font: 400 .8rem/1.6 var(--ps-font-sans);
+  user-select: none;
+}
+.studio-preview-prose .content-math-inline .content-math-error { margin-inline-end: .5em; }
+
 .article-editor .studio-preview-prose .content-code {
   border-radius: 0;
   background: var(--lp-card);

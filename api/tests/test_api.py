@@ -574,6 +574,23 @@ def test_author_fragment_anchors_survive_preview_and_published_rendering(client,
     assert article["outline"] == [{"id": "ym-h-decoder", "level": 2, "label": "7. 解码器"}]
 
 
+def test_math_text_underscores_survive_preview_and_reading(client, author):
+    projection = r"Q=XW_Q,\qquad K=\text{key\_values}\,W_K,\qquad V=\text{key\_values}\,W_V."
+    body = (
+        f"$$\n{projection}\n$$\n\n"
+        r"行内 $x\_i+\text {a\_{b\_c}\}d\_e}+y\_j$" "\n\n"
+        r"\[ z\_k+\text{key\_values} \]"
+    )
+    preview = response_data(client.post(f"{POSTS}/preview", headers=author, json={"body": body}))
+    create_article(client, author, "math-text", body=body)
+    article = response_data(article_detail(client, "math-text", {}))
+    html = article["rendered_html"]
+    assert html == preview["rendered_html"]
+    assert f'data-math="{projection}"' in html
+    assert r'data-math="x_i+\text {a\_{b\_c}\}d\_e}+y_j"' in html
+    assert r'data-math="z_k+\text{key\_values}"' in html
+
+
 def test_share_images_use_the_public_display_and_crop_the_center(app, client, author):
     # Three colored bands distinguish a centered square crop from stretching or edge cropping.
     image = Image.new("RGB", (800, 450), "red")

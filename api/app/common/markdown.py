@@ -115,15 +115,36 @@ PANDOC_RAW_TEX_FENCE_RE = re.compile(
     r"(?ms)^[ \t]*(?:`{3,}|~{3,})\{=(?:tex|latex)\}[ \t]*\n"
     r"(.*?)\n[ \t]*(?:`{3,}|~{3,})[ \t]*$"
 )
+MATH_TEXT_TOKEN_RE = re.compile(r"\\text\s*\{|\\.|[{}]")
+
+
+def _normalize_math_subscripts(expression):
+    # Pandoc escapes subscripts as \_. Inside \text{...} that escape is
+    # intentional. Count nested groups, treating \{ and \} as single tokens.
+    if r"\text" not in expression or r"\_" not in expression:
+        return expression.replace(r"\_", "_")
+    text_depth = 0
+
+    def normalize_token(match):
+        nonlocal text_depth
+        token = match.group()
+        if token.startswith(r"\text") or (text_depth and token == "{"):
+            text_depth += 1
+        elif text_depth and token == "}":
+            text_depth -= 1
+        elif not text_depth and token == r"\_":
+            return "_"
+        return token
+
+    return MATH_TEXT_TOKEN_RE.sub(normalize_token, expression)
 
 
 def normalize_math_expression(expression):
     """Remove Markdown/Pandoc wrappers introduced while converting LaTeX."""
     normalized = PANDOC_RAW_TEX_FENCE_RE.sub(lambda match: match.group(1), expression)
     normalized = PANDOC_RAW_TEX_INLINE_RE.sub(lambda match: match.group(1), normalized)
-    # Pandoc escapes Markdown punctuation outside raw TeX spans. Once the whole
-    # region is known to be math, those escapes must become LaTeX operators.
-    normalized = normalized.replace(r"\_", "_").replace(r"\^", "^")
+    # Restore Pandoc's escaped subscript and superscript operators.
+    normalized = _normalize_math_subscripts(normalized).replace(r"\^", "^")
     # Converted documents sometimes escape literal interval brackets inside
     # an outer display region (for example ``\[ \[-1,1\] \]``).
     normalized = normalized.replace(r"\[", "[").replace(r"\]", "]")

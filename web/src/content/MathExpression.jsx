@@ -10,7 +10,7 @@ const OPTIONS = {
   maxSize: 10,
 }
 
-export function MathExpression({ expression, displayMode, articleLayout }) {
+export function MathExpression({ expression, displayMode, articleLayout, showError }) {
   const [result, setResult] = useState(null)
   const [canScroll, setCanScroll] = useState(false)
   const frame = useRef(null)
@@ -37,7 +37,8 @@ export function MathExpression({ expression, displayMode, articleLayout }) {
 
   const current = result?.source === source && result.displayMode === displayMode ? result : null
   const html = current?.html
-  const trackOverflow = displayMode && articleLayout
+  // 等公式或原文兜底确定后再测宽，跳过校样刚挂载时的临时占位。
+  const trackOverflow = displayMode && articleLayout && (!validLength || Boolean(current))
 
   useEffect(() => {
     const block = frame.current
@@ -59,7 +60,15 @@ export function MathExpression({ expression, displayMode, articleLayout }) {
     : undefined
 
   // 已关闭 KaTeX 的 trust，仅挂载它生成的 HTML 与 MathML。
-  return html
-    ? <Tag ref={trackOverflow ? frame : undefined} className={className} {...region} dangerouslySetInnerHTML={{ __html: html }} />
-    : <Tag ref={trackOverflow ? frame : undefined} className={className} {...region}><code title={!validLength || current ? '这条公式无法排版' : undefined}>{expression}</code></Tag>
+  const props = { ref: trackOverflow ? frame : undefined, className, ...region }
+  if (html) return <Tag {...props} dangerouslySetInnerHTML={{ __html: html }} />
+
+  // 等待 KaTeX 时也会暂显原文，只在本条确实失败后提示作者。
+  const error = !validLength || current ? '这条公式无法排版' : undefined
+  return (
+    <Tag {...props}>
+      {showError && error && <span className="content-math-error" role="status">{error}</span>}
+      <code title={error}>{expression}</code>
+    </Tag>
+  )
 }
