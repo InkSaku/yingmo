@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { useFocusAfterPending } from '../../app/readingPosition.js'
 import { continuationLabel } from '../../data/continuations.js'
 import { dateLabel } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
+import { rememberStudioList } from '../../data/studioListReturn.js'
 import { useArticlePins } from '../../data/useArticlePins.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
 import { useStudioPosts } from '../../data/useStudioPosts.js'
@@ -108,9 +109,11 @@ function StudioArticlePins({ pins, onChange, headingRef }) {
 
 function StudioPageInner({ notes }) {
   const { user } = useAuth()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const location = useLocation()
   const navigate = useNavigate()
   const selected = params.get('group')
+  const urlQuery = (params.get('q') ?? '').trim().slice(0, 100)
   const group = Object.hasOwn(groups, selected) ? selected : 'draft'
   const titleRef = useRef(null)
   const notebookInput = useRef(null)
@@ -119,14 +122,40 @@ function StudioPageInner({ notes }) {
   const base = notes ? '/studio/notes' : '/studio'
   const label = notes ? '随记' : '文章'
 
-  const [query, setQuery] = useState('')
-  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [query, setQuery] = useState(urlQuery)
+  const [debouncedQuery, setDebouncedQuery] = useState(urlQuery)
+
+  // 搜索词写在网址里：刷新、从稿件返回时都还在。网址被前进后退换掉时，输入框跟着网址走。
+  const [syncedQuery, setSyncedQuery] = useState(urlQuery)
+  if (urlQuery !== syncedQuery) {
+    setSyncedQuery(urlQuery)
+    if (urlQuery !== debouncedQuery) {
+      setQuery(urlQuery)
+      setDebouncedQuery(urlQuery)
+    }
+  }
 
   useEffect(() => {
     const trimmed = query.trim()
     const timer = window.setTimeout(() => setDebouncedQuery(trimmed), trimmed ? 220 : 0)
     return () => window.clearTimeout(timer)
   }, [query])
+
+  useEffect(() => {
+    if (debouncedQuery === urlQuery) return
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      if (debouncedQuery) next.set('q', debouncedQuery)
+      else next.delete('q')
+      return next
+    }, { replace: true })
+  }, [debouncedQuery, urlQuery, setParams])
+
+  useEffect(() => {
+    rememberStudioList(base, location.search)
+  }, [base, location.search])
+
+  const groupLink = (key) => `${base}?group=${key}${debouncedQuery ? `&q=${encodeURIComponent(debouncedQuery)}` : ''}`
 
   const page = useStudioPosts(user.id, group, notes ? 'note' : 'article', debouncedQuery)
   const { items, loading, error } = page
@@ -258,7 +287,7 @@ function StudioPageInner({ notes }) {
               <Link
                 key={key}
                 className="lp-seg-btn"
-                to={`${base}?group=${key}`}
+                to={groupLink(key)}
                 aria-current={active ? 'page' : undefined}
               >
                 <span>{groupLabel}</span>

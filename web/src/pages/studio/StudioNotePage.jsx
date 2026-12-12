@@ -4,6 +4,7 @@ import { ThemeToggle } from '../../app/Shell.jsx'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { clockTime } from '../../data/feedFormat.js'
 import { notePhotos, studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
+import { studioListPath } from '../../data/studioListReturn.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
 import { IMAGE_ACCEPT, useStudioUpload } from '../../data/useStudioUpload.js'
 import { StudioImage } from '../../media/StudioImage.jsx'
@@ -19,6 +20,7 @@ const noteStudio = '/studio/notes'
 const PHOTO_DRAG_TYPE = 'application/x-yingmo-note-photo'
 
 function EditorStatus({ error, retry }) {
+  const [listPath] = useState(() => studioListPath(noteStudio))
   return (
     <main className="studio-note-loading" id="main" tabIndex={-1}>
       <StudioEmptyState
@@ -27,7 +29,7 @@ function EditorStatus({ error, retry }) {
         description={error || ''}
         actions={(
           <>
-            <Link className="lp-btn" to={noteStudio}>
+            <Link className="lp-btn" to={listPath}>
               <StudioEditorMark name="back" />
               <span>返回随记列表</span>
             </Link>
@@ -43,6 +45,7 @@ function NoteEditor({ postId, editorKey }) {
   const { user } = useAuth()
   const navigate = useNavigate()
   const formId = useId()
+  const [listPath] = useState(() => studioListPath(noteStudio))
   const assignPost = useCallback((id) => {
     void navigate(`${noteStudio}/${id}`, { replace: true, state: { studioEditorKey: editorKey } })
   }, [editorKey, navigate])
@@ -210,7 +213,7 @@ function NoteEditor({ postId, editorKey }) {
       <header className="canvas-bar">
         <div className="canvas-bar-inner">
           <div className="canvas-bar-left">
-            <Link className="lp-btn is-square" to={noteStudio} aria-label="返回随记列表" title="返回随记列表">
+            <Link className="lp-btn is-square" to={listPath} aria-label="返回随记列表" title="返回随记列表">
               <StudioEditorMark name="back" />
             </Link>
             <span className="note-wordmark" aria-hidden="true">

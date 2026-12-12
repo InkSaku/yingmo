@@ -9,6 +9,7 @@ import { continuationGapLabel, continuationLabel } from '../../data/continuation
 import { clockTime } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
 import { hasInvalidDraftSlug, studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
+import { studioListPath } from '../../data/studioListReturn.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
 import { useNotebookImport } from '../../data/useNotebookImport.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
@@ -104,6 +105,7 @@ function mediaSpecLabel(item) {
 }
 
 function EditorStatus({ message, retry }) {
+  const [listPath] = useState(() => studioListPath('/studio'))
   return (
     <main className="article-editor editor-loading" id="main" tabIndex={-1}>
       <StudioEmptyState
@@ -112,7 +114,7 @@ function EditorStatus({ message, retry }) {
         description={message || ''}
         actions={(
           <>
-            <Link className="lp-btn" to="/studio">
+            <Link className="lp-btn" to={listPath}>
               <StudioEditorMark name="back" />
               <span>返回文章列表</span>
             </Link>
@@ -144,6 +146,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const { user } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
+  const [listPath] = useState(() => studioListPath('/studio'))
   const assignPost = useCallback((id) => {
     void navigate(`/studio/${id}`, { replace: true, state: { studioEditorKey: editorKey } })
   }, [navigate, editorKey])
@@ -768,7 +771,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       mark: 'back',
       label: '回到文章列表',
       keywords: 'back studio articles',
-      run: () => { void navigate('/studio') },
+      run: () => { void navigate(listPath) },
     })
     return items
   }, [
@@ -802,6 +805,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     starter.startingId,
     startContinuation,
     navigate,
+    listPath,
   ])
 
   if (loading || loadError) return <EditorStatus message={loadError} retry={loadError && retryLoad} />
@@ -861,7 +865,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       <header className="canvas-bar">
         <div className="canvas-bar-inner">
           <div className="canvas-bar-left">
-            <Link className="lp-btn is-square editor-back-btn" to="/studio" aria-label="返回文章列表" title="返回文章列表">
+            <Link className="lp-btn is-square editor-back-btn" to={listPath} aria-label="返回文章列表" title="返回文章列表">
               <StudioEditorMark name="back" />
             </Link>
             <span className="editor-wordmark" aria-hidden="true">
