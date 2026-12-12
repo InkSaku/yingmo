@@ -5,6 +5,7 @@ import '@fontsource/noto-serif-sc/300.css'
 import { Header } from '../app/Shell.jsx'
 import {
   clearReadingPosition,
+  replaceReadingPosition,
   readingListLinkState,
   restoreReadingPosition,
   saveReadingPosition,
@@ -149,6 +150,12 @@ function PhotoPrints({ photos, album, linkState, onOpen }) {
   )
 }
 
+// 与「最近写的」的位置分开保存，回到顶部时仍停在读者选过的封面。
+function rememberCover(id) {
+  if (id == null) clearReadingPosition('yingmoHomeCover')
+  else if (window.history.state?.yingmoHomeCover !== id) replaceReadingPosition('yingmoHomeCover', id)
+}
+
 export default function WelcomePage() {
   const { hash, key } = useLocation()
   const navigate = useNavigate()
@@ -159,6 +166,7 @@ export default function WelcomePage() {
   const [pastCover, setPastCover] = useState(false)
   const [scrolledCover, setScrolledCover] = useState(false)
   const [savedPosition] = useState(() => window.history.state?.yingmoHome)
+  const [savedCover] = useState(() => navigationType === 'POP' ? window.history.state?.yingmoHomeCover : null)
   const pendingReturn = useRef(navigationType === 'POP' ? savedPosition : null)
   const { latest, album } = useHomeShowcase()
   const photos = album.items.filter(publicImagePath)
@@ -255,7 +263,8 @@ export default function WelcomePage() {
       <Header variant="cinema" navigation pastCover={pastCover} scrolled={scrolledCover} />
       <main id="top" tabIndex={-1}>
         <section className="home-cover" ref={cover} aria-label="映墨封面">
-          <HomeCover photos={photos.slice(3, 5)} onReadInner={readInner} />
+          <HomeCover photos={photos.slice(3, 5)} loading={album.loading} initialPhotoId={savedCover}
+            onPhotoChange={rememberCover} onReadInner={readInner} />
         </section>
         <div className="home-inner" id="inner" ref={inner} tabIndex={-1}>
           <div className="home-wrap">

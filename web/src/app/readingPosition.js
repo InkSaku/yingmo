@@ -23,7 +23,11 @@ export function isPlainLinkClick(event) {
 
 export function saveReadingPosition(event, key, position) {
   if (!isPlainLinkClick(event)) return
-  // 历史条目只记录列表篇数和位置，内容由后端重新读取。
+  replaceReadingPosition(key, position)
+}
+
+// 只替换当前历史条目的定位信息，保留路由状态和同页其他位置，不额外压栈。
+export function replaceReadingPosition(key, position) {
   window.history.replaceState({ ...window.history.state, [key]: position }, '')
 }
 

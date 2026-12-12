@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import brandCover from '../assets/home/window-sea.webp'
 import { useImage } from '../data/useImage.js'
-import { preloadImage } from '../media/imageCache.js'
+import { peekImageUrl, preloadImage } from '../media/imageCache.js'
 import { publicImagePath } from '../media/PublicImage.jsx'
 import { prefersReducedMotion } from '../motion/photoMotion.js'
 import { PenArrow } from './PenArrow.jsx'
@@ -45,13 +45,37 @@ function CoverPhoto({ photo, slot, active, overlay, pending, onSettled, onCovere
   )
 }
 
-export function HomeCover({ photos, onReadInner }) {
-  const [stage, setStage] = useState(INITIAL_STAGE)
+function initialCover(photos, id) {
+  const photo = photos.find((item) => item.id === id)
+  if (!photo) return INITIAL_STAGE
+  // 上次解码过且仍在缓存中的照片直接入版。缓存已释放时走正常加载与失败兜底。
+  const cached = peekImageUrl(publicImagePath(photo))
+  return { ...INITIAL_STAGE, slots: [photo, null], active: cached ? 0 : null, pending: cached ? null : 0 }
+}
+
+export function HomeCover({ photos, loading, initialPhotoId, onPhotoChange, onReadInner }) {
+  const [stage, setStage] = useState(() => initialCover(photos, initialPhotoId))
+  const awaitingPhotos = useRef(loading && initialPhotoId != null)
   const [brandFailed, setBrandFailed] = useState(false)
   // 照片是后到的（不是从缓存直接排出），编号就淡入（D-119）。
   const [photosAtStart] = useState(() => photos.length > 0)
   const activePhoto = stage.slots[stage.active]
   const caption = activePhoto ? activePhoto.caption : brandFailed ? '' : '窗外的海'
+
+  useLayoutEffect(() => {
+    if (loading) return
+    if (awaitingPhotos.current) {
+      awaitingPhotos.current = false
+      setStage(initialCover(photos, initialPhotoId))
+      return
+    }
+    // 后台校验后，选中的照片可能已不在封面候选中。
+    if (activePhoto && !photos.some((photo) => photo.id === activePhoto.id)) {
+      setStage(INITIAL_STAGE)
+      return
+    }
+    if (stage.pending === null) onPhotoChange(activePhoto?.id)
+  }, [loading, photos, initialPhotoId, onPhotoChange, activePhoto, stage.pending])
 
   function select(photo) {
     setStage((current) => {

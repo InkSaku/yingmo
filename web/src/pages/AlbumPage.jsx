@@ -1,7 +1,10 @@
 import '@fontsource/noto-serif-sc/300.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { readingListLinkState, restoreReadingPosition, saveReadingPosition, scrollToTop } from '../app/readingPosition.js'
+import {
+  clearReadingPosition, readingListLinkState, replaceReadingPosition,
+  restoreReadingPosition, saveReadingPosition, scrollToTop,
+} from '../app/readingPosition.js'
 import { Header } from '../app/Shell.jsx'
 import { groupAlbumByMonth } from '../data/albumLayout.js'
 import { useAlbum } from '../data/useAlbum.js'
@@ -81,15 +84,18 @@ export default function AlbumPage() {
   const [returnPosition] = useState(() => window.history.state?.yingmoAlbum)
   const pendingReturn = useRef(returnPosition)
   const [view, setView] = useState(() => readInitialView(returnPosition?.view))
-  const [selected, setSelected] = useState(null)
+  const [selectedId, setSelectedId] = useState(returnPosition?.photoId)
   const [focusOpen, setFocusOpen] = useState(false)
   const page = useAlbum(returnPosition?.count)
   const { items, error, loading, hasMore, loadNextPage } = page
   const waiting = loading && !error && items.length === 0
   const arrived = useArrival(waiting)
 
-  const returnIndex = returnPosition ? items.findIndex((item) => String(item.id) === String(returnPosition.photoId)) : -1
-  const activeIndex = Math.max(0, Math.min(selected ?? returnIndex, items.length - 1))
+  // 序号会随新照片加入而改变，按照片本身定位。原图已撤下时回到第一张。
+  const selectedIndex = selectedId == null ? -1 : items.findIndex((item) => String(item.id) === selectedId)
+  const activeIndex = Math.max(0, selectedIndex)
+  const activeId = items[activeIndex]?.id
+  const selectPhoto = useCallback((index) => setSelectedId(String(items[index].id)), [items])
   const loop = !hasMore && items.length >= 5
   const photos = useMemo(() => items.map((media) => ({ media, post: media.post })), [items])
   const months = useMemo(() => groupAlbumByMonth(items), [items])
@@ -98,6 +104,18 @@ export default function AlbumPage() {
   useLayoutEffect(() => {
     if (!returnPosition) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [returnPosition])
+
+  // 书眉、索引和浏览器前进后退均可离开相册，选图时就替换当前历史条目。
+  useLayoutEffect(() => {
+    if (activeId == null) {
+      if (!loading && !error) clearReadingPosition('yingmoAlbum')
+      return
+    }
+    const saved = window.history.state?.yingmoAlbum
+    const photoId = String(activeId)
+    if (saved?.photoId === photoId && saved.count === items.length && saved.view === view && saved.offset == null) return
+    replaceReadingPosition('yingmoAlbum', { photoId, count: items.length, view })
+  }, [activeId, items.length, view, loading, error])
 
   // 翻看需要取齐照片元数据。图像仍从相邻相纸或可见画墙按需加载。
   useEffect(() => {
@@ -109,15 +127,16 @@ export default function AlbumPage() {
     if (!position || loading || error) return undefined
     const frame = requestAnimationFrame(() => {
       pendingReturn.current = null
-      const target = returnIndex >= 0 ? main.current?.querySelector('[data-index="' + returnIndex + '"]') : null
-      if (target) restoreReadingPosition(target, position.offset)
+      const target = selectedIndex >= 0 ? main.current?.querySelector('[data-index="' + selectedIndex + '"]') : null
+      if (target && Number.isFinite(position.offset)) restoreReadingPosition(target, position.offset)
+      else if (target) target.focus({ preventScroll: true })
       else {
         window.scrollTo({ top: 0, behavior: 'instant' })
         title.current?.focus({ preventScroll: true })
       }
     })
     return () => cancelAnimationFrame(frame)
-  }, [loading, error, returnIndex])
+  }, [loading, error, selectedIndex])
 
   useLayoutEffect(() => {
     if (loading || !focusAfterRetry.current) return
@@ -136,7 +155,7 @@ export default function AlbumPage() {
   }
 
   function openPhoto(index) {
-    setSelected(index)
+    selectPhoto(index)
     setFocusOpen(true)
   }
 
@@ -150,9 +169,8 @@ export default function AlbumPage() {
   }
 
   const syncLightboxPhoto = useCallback((photoId) => {
-    const index = items.findIndex((item) => String(item.id) === String(photoId))
-    if (index >= 0) setSelected(index)
-  }, [items])
+    if (photoId != null) setSelectedId(String(photoId))
+  }, [])
 
   const rememberPhoto = useCallback((event, photoId) => {
     const index = items.findIndex((item) => item.id === photoId)
@@ -207,7 +225,7 @@ export default function AlbumPage() {
                     items={items}
                     loop={loop}
                     activeIndex={activeIndex}
-                    onActiveChange={setSelected}
+                    onActiveChange={selectPhoto}
                     onOpen={openPhoto}
                     paused={focusOpen}
                   />
@@ -217,7 +235,7 @@ export default function AlbumPage() {
                     items={items}
                     index={activeIndex}
                     loop={loop}
-                    onIndexChange={setSelected}
+                    onIndexChange={selectPhoto}
                     onClosed={closePhoto}
                     onOpenSource={rememberPhoto}
                     sourceLinkState={sourceLinkState}

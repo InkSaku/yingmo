@@ -469,6 +469,7 @@ B4 在隔离演示库用 Chrome 走通注册、重发邮件、用名称和邮箱
 ## 阅读体验审查 · 第二轮
 
 - [x] 首页 02、03 切换时保留完整底图，加载慢时在目标编号下提示（D-150）。Chromium 与 WebKit 复验连续切换、反向、失败后重试与减少动态。[切图对照](../qa-output/d150-photo-continuity/index.html#cover)
+- [x] 首页与相册前进后退保留照片及视图（D-151）。两种浏览器的桌面与手机复验书眉搜索、最近文章、全览、灯箱、读原文、历史长度及照片撤下后的回退。[返回对照](../qa-output/d150-photo-continuity/index.html#history)
 
 ## 续火花（D-068）
 
