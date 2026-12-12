@@ -13,9 +13,9 @@
     <link rel="apple-touch-icon" href="/assets/pwa/yingmo-reflection-180.png" sizes="180x180" />
     <style nonce="__YINGMO_THEME_NONCE__">
       /* 冷打开显影页（D-115）：主脚本到达前先铺纸色、浮出映墨标记，页面主区出现后淡出，页面显影。 */
-      .boot { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: #fbfaf6; color: #121210; transition: opacity .22s cubic-bezier(.22, 1, .36, 1); }
-      :root[data-theme="dark"] .boot { background: #141413; color: #f2efe6; }
-      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .boot { background: #141413; color: #f2efe6; } }
+      .boot { --boot-paper: #fbfaf6; --boot-ink: #121210; position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: var(--boot-paper); color: var(--boot-ink); transition: opacity .22s cubic-bezier(.22, 1, .36, 1); }
+      :root[data-theme="dark"] .boot { --boot-paper: #141413; --boot-ink: #f2efe6; }
+      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .boot { --boot-paper: #141413; --boot-ink: #f2efe6; } }
       .boot.is-leaving { opacity: 0; }
       .boot-mark { display: flex; flex-direction: column; align-items: center; gap: 16px; opacity: 0; animation: boot-in .45s cubic-bezier(.22, 1, .36, 1) .18s forwards; }
       .boot svg { display: block; inline-size: 86px; block-size: 86px; overflow: visible; }
@@ -27,6 +27,15 @@
       .boot-rule { position: relative; display: block; inline-size: 42px; block-size: 1px; background: color-mix(in srgb, currentColor 20%, transparent); overflow: hidden; }
       .boot-rule::after { content: ""; position: absolute; inset: 0; background: currentColor; transform-origin: left; animation: boot-scan 2.6s cubic-bezier(.22, 1, .36, 1) infinite; }
       .boot-note { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .boot.is-failed .boot-mark, .boot.is-failed .boot-note { display: none; }
+      .boot-recovery { padding: 24px; font: 400 15px / 1.7 var(--mono-serif, "Songti SC", serif); }
+      .boot-recovery:focus { outline: none; }
+      .boot-recovery h1 { margin: 0; font: 300 clamp(28px, 3vw, 40px) / 1.2 var(--mono-serif, "Songti SC", serif); }
+      .boot-recovery p { margin: 14px 0 24px; }
+      .boot-recovery button, .boot-recovery a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font: inherit; cursor: pointer; }
+      .boot-recovery button { border: 0; border-radius: 0; padding: 0 24px; color: var(--boot-paper); background: var(--boot-ink); margin-right: 22px; }
+      .boot-recovery a { text-underline-offset: .32em; }
+      .boot-recovery :focus-visible { outline: 2px solid var(--boot-ink); outline-offset: 4px; }
       .boot-develop #root { opacity: 0; filter: blur(4px); }
       .boot-flat #root { filter: none; }
       .boot-developing #root { transition: opacity .42s cubic-bezier(.16, 1, .3, 1), filter .42s cubic-bezier(.16, 1, .3, 1); }
@@ -60,6 +69,7 @@
           done = true;
           observer.disconnect();
           clearTimeout(failSafe);
+          removeEventListener('error', onScriptError, true);
           const boot = document.getElementById('boot');
           boot?.classList.add('is-leaving');
           // 已经滚动过（比如刷新后回到原处）就只淡入不模糊，免得模糊期间吸顶的书眉错位。
@@ -78,22 +88,44 @@
           if (main && !main.classList.contains('status-loading-main') && main.getAttribute('aria-busy') !== 'true') finish();
         });
         observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
-        // 主脚本或样式表取不到时不一直盖着；20 秒还没有页面也揭开。
-        addEventListener('error', (event) => {
-          if (event.target instanceof HTMLScriptElement || event.target instanceof HTMLLinkElement) finish();
-        }, true);
-        failSafe = setTimeout(finish, 20000);
+        // 入口模块还没启动时 React 无法接手。保留观察器，慢到的主区仍能正常揭开。
+        const recover = () => {
+          if (done) return;
+          if (document.querySelector('#root main')) return finish();
+          const recovery = document.getElementById('boot-recovery');
+          if (!recovery) {
+            document.addEventListener('DOMContentLoaded', recover, { once: true });
+            return;
+          }
+          if (!recovery.hidden) return;
+          document.getElementById('boot').classList.add('is-failed');
+          recovery.hidden = false;
+          const retry = recovery.querySelector('button');
+          retry.addEventListener('click', () => location.reload());
+          recovery.focus({ preventScroll: true });
+        };
+        const onScriptError = (event) => {
+          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') recover();
+        };
+        addEventListener('error', onScriptError, true);
+        failSafe = setTimeout(recover, 20000);
       })();
     </script>
   </head>
   <body>
     <div id="root"></div>
-    <div class="boot" id="boot" role="status">
+    <div class="boot" id="boot">
       <div class="boot-mark" aria-hidden="true">
         <!-- yingmo:boot-mark -->
         <span class="boot-rule"></span>
       </div>
-      <span class="boot-note">正在打开映墨…</span>
+      <span class="boot-note" role="status">正在打开映墨…</span>
+      <div class="boot-recovery" id="boot-recovery" role="group" tabindex="-1" aria-labelledby="boot-title" hidden>
+        <h1 id="boot-title">映墨没能打开。</h1>
+        <p>请检查网络连接，再试一次。</p>
+        <button type="button">重新加载</button>
+        <a href="/">返回首页</a>
+      </div>
     </div>
     <!-- yingmo:boot-styles -->
     <script type="module" src="/src/main.jsx"></script>

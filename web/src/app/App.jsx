@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, useEffect } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { MailLinkRoute } from './auth/MailLinkRoute.jsx'
@@ -7,6 +7,7 @@ import { SPARK_PATH, sparkAccountPath } from './auth/spark-account.js'
 import { watchReaderLinks } from './linkPrefetch.js'
 import { LegacyAccountAccess, LoginAccess, SessionRecoveryFocus, SparkAccess, StudioAccess } from './auth/RouteGuards.jsx'
 import { Header } from './Shell.jsx'
+import { PageBoundary } from './PageBoundary.jsx'
 import { LoginPage } from '../pages/LoginPage.jsx'
 import { NotFoundPage } from '../pages/NotFoundPage.jsx'
 
@@ -49,7 +50,7 @@ function ReaderPrefetch() {
 }
 
 export function App() {
-  const { pathname } = useLocation()
+  const { pathname, key } = useLocation()
   useEffect(() => {
     const path = pathname.replace(/\/+$/, '') || '/'
     if (/^\/(?:posts|notes|categories|tags)\/[^/]+$/.test(path)) return
@@ -71,7 +72,7 @@ export function App() {
 
   return (
     <AuthProvider>
-      <Suspense fallback={null}>
+      <PageBoundary locationKey={key}>
         <Routes>
           <Route path="/" element={<WelcomePage />} />
           <Route path="/posts" caseSensitive element={<PostsPage />} />
@@ -108,7 +109,7 @@ export function App() {
         </Routes>
         <SessionRecoveryFocus />
         <ReaderPrefetch />
-      </Suspense>
+      </PageBoundary>
     </AuthProvider>
   )
 }
