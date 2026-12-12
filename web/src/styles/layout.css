@@ -112,8 +112,6 @@
   transition-timing-function: var(--mono-ease-paper);
 }
 
-.site-header--cinema .site-tool-btn { min-inline-size: 40px; min-block-size: 40px; }
-
 /* 对开画册通顶书眉（/archive 等全出血左图右纸页面） */
 .ps-header.site-header--split {
   --site-header-h: 56px;
@@ -249,8 +247,12 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  min-block-size: 40px;
-  padding: 4px 0;
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  /* 从相邻文字至少 18px 的留白里各取 8px，字的位置不变。 */
+  margin-inline: -8px;
+  padding: 4px 8px;
   font-family: var(--mono-serif);
   font-size: .85rem;
   font-weight: 400;
@@ -285,9 +287,14 @@
 .site-header-utils {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex: none;
 }
+
+.site-header :is(.site-nav-link, .site-tool-btn, .site-sheet-link, label) {
+  -webkit-tap-highlight-color: transparent;
+}
+.site-header :is(.site-nav-link, .site-tool-btn, .site-sheet-link, label):active { opacity: .64; }
 
 .site-tool-btn {
   position: relative;
@@ -295,8 +302,8 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-inline-size: 34px;
-  min-block-size: 36px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
   padding: 4px 2px;
   border: 0;
   background: none;
@@ -398,10 +405,12 @@
 /* 书签纸签弹层：收纳站内入口、主题状态和作者后台入口 */
 .site-index-sheet {
   position: absolute;
-  inset: calc(100% + 8px) 0 auto auto;
+  inset: calc(100% + 6px) 0 auto auto;
   inline-size: 224px;
   max-block-size: calc(100dvh - var(--site-header-h) - 16px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 6px;
   padding: 18px 20px 15px;
   background: var(--hdr-sheet-bg);
   color: var(--ps-text);
@@ -430,8 +439,9 @@
 
 .site-sheet-link {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
+  min-block-size: 44px;
   padding: 7px 0;
   font-family: var(--mono-serif);
   font-size: .88rem;
@@ -467,8 +477,6 @@
 .site-sheet-studio {
   padding-block-start: 10px;
   border-block-start: 1px solid var(--ps-hairline);
-  align-items: center;
-  min-block-size: 40px;
 }
 
 /* 退出失败会话提示 */
@@ -873,30 +881,17 @@
 /* 手机 720px 以下：单行 54px 书眉（左侧字标 + 右侧搜索/主题/索引，全部 7 入口在索引纸签中） */
 @media (max-width: 720px) {
   .ps-header.site-header--cinema { padding-inline: 21px; gap: 8px; }
-  .site-header--cinema .site-header-utils { gap: 6px; }
-  .site-header--cinema .site-tool-btn { min-block-size: 44px; }
 
   .site-header--paper[data-has-nav="true"] .public-nav {
     display: none;
   }
 
-  .site-header-utils {
-    gap: 10px;
-  }
-
-  .site-tool-btn {
-    min-inline-size: 38px;
-    min-block-size: 40px;
-  }
+  .site-header-utils { gap: 6px; }
 
   .paper { --paper-content-start: 80px; }
   .paper:has(.site-header--paper[data-has-nav="true"]) :is(.posts-page, .notes-page, .note-page, .album-page, .article-page, .taxonomy-page, .about-page, .search-page, .not-found-page, .status-page--poster, .auth-page) {
     padding-block-start: var(--paper-content-start);
   }
-}
-
-@media (pointer: coarse) {
-  .site-tool-btn { min-block-size: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useHeaderChrome } from '../motion/usePaperMotion.js'
@@ -212,6 +212,78 @@ export function SignOutButton({ onError, className = 'ps-nav-link', label = '退
   )
 }
 
+const HeaderSheets = createContext(null)
+
+// 索引和排版共用一个打开位置。Tab 出去时不抢回焦点，Esc 则回到自己的按钮。
+export function HeaderSheet({ className, buttonClass, panelClass, label, children, scrollOrigin }) {
+  const { activeId, setActiveId } = useContext(HeaderSheets)
+  const id = useId()
+  const open = activeId === id
+  const wrap = useRef(null)
+  const button = useRef(null)
+  const panel = useRef(null)
+  const keyboard = useRef(false)
+
+  useLayoutEffect(() => {
+    if (!open) return
+    panel.current.scrollTop = 0
+    if (scrollOrigin) scrollOrigin.current = window.scrollY
+    if (keyboard.current) panel.current.querySelector('a[href], input:checked')?.focus({ preventScroll: true })
+  }, [open, scrollOrigin])
+
+  useEffect(() => {
+    if (!open) return undefined
+    function close() {
+      setActiveId((current) => current === id ? null : current)
+    }
+    function dismissOutside(event) {
+      if (!wrap.current?.contains(event.target)) close()
+    }
+    function escape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      event.preventDefault()
+      close()
+      button.current?.focus({ preventScroll: true })
+    }
+    function dismissAfterPage() {
+      if (Math.abs(window.scrollY - scrollOrigin.current) < window.innerHeight) return
+      close()
+      if (wrap.current?.contains(document.activeElement)) button.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('focusin', dismissOutside)
+    window.addEventListener('blur', close)
+    window.addEventListener('keydown', escape)
+    if (scrollOrigin) window.addEventListener('scroll', dismissAfterPage, { passive: true })
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('focusin', dismissOutside)
+      window.removeEventListener('blur', close)
+      window.removeEventListener('keydown', escape)
+      if (scrollOrigin) window.removeEventListener('scroll', dismissAfterPage)
+    }
+  }, [open, id, setActiveId, scrollOrigin])
+
+  return (
+    <div className={className} ref={wrap}>
+      <button
+        type="button"
+        ref={button}
+        className={`site-tool-btn ${buttonClass}`}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={(event) => {
+          keyboard.current = event.detail === 0
+          setActiveId(open ? null : id)
+        }}
+      >
+        {label}
+      </button>
+      <div id={id} ref={panel} className={panelClass} hidden={!open}>{children}</div>
+    </div>
+  )
+}
+
 function HeaderContent({
   navigation = false,
   variant = 'paper',
@@ -226,37 +298,14 @@ function HeaderContent({
   const cinema = variant === 'cinema'
   const isHome = pathname === '/'
   const isAuthor = navigation && status === 'authenticated' && user?.role === 'system_admin'
-  const [sheetOpen, setSheetOpen] = useState(false)
+  const [activeId, setActiveId] = useState(null)
   const [themePref, setThemePref] = useState(readTheme)
-  const sheetId = useId()
-  const indexWrapRef = useRef(null)
-  const indexBtnRef = useRef(null)
   const context = `${pathname}:${isAuthor}`
   const [previousContext, setPreviousContext] = useState(context)
   if (previousContext !== context) {
     setPreviousContext(context)
-    if (sheetOpen) setSheetOpen(false)
+    setActiveId(null)
   }
-
-  useEffect(() => {
-    if (!sheetOpen) return undefined
-    function handlePointerDown(event) {
-      if (!indexWrapRef.current?.contains(event.target)) {
-        setSheetOpen(false)
-      }
-    }
-    function handleKeyDown(event) {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
-      setSheetOpen(false)
-      indexBtnRef.current?.focus({ preventScroll: true })
-    }
-    document.addEventListener('pointerdown', handlePointerDown)
-    window.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [sheetOpen])
 
   const brandMarkup = (
     <>
@@ -285,7 +334,7 @@ function HeaderContent({
         ref={headerRef}
         data-has-nav={navigation || undefined}
         data-header-variant={variant}
-        data-sheet-open={sheetOpen ? 'true' : undefined}
+        data-sheet-open={activeId ? 'true' : undefined}
       >
         <div className="site-header-lead">
           {cinema && isHome
@@ -318,34 +367,30 @@ function HeaderContent({
             </nav>
           )}
 
-          <div className="site-header-utils">
-            {navigation && (
-              <NavLink className="site-tool-btn site-search-link" to="/search" end caseSensitive aria-label="搜索" title="搜索">
-                <EditorialSearchIcon />
-              </NavLink>
-            )}
-            <ThemeToggle
-              className="site-tool-btn"
-              iconVariant="editorial"
-              onThemeChange={setThemePref}
-            />
-            {(navigation || cinema) && (
-              <>
-                <span className="site-tool-sep" aria-hidden="true" />
-                <div className="site-index-wrap" ref={indexWrapRef}>
-                  <button
-                    type="button"
-                    ref={indexBtnRef}
-                    className="site-tool-btn site-index-btn"
-                    aria-expanded={sheetOpen}
-                    aria-controls={sheetId}
-                    onClick={() => setSheetOpen((open) => !open)}
+          <HeaderSheets.Provider value={{ activeId, setActiveId }}>
+            <div className="site-header-utils">
+              {navigation && (
+                <NavLink className="site-tool-btn site-search-link" to="/search" end caseSensitive aria-label="搜索" title="搜索">
+                  <EditorialSearchIcon />
+                </NavLink>
+              )}
+              <ThemeToggle
+                className="site-tool-btn"
+                iconVariant="editorial"
+                onThemeChange={setThemePref}
+              />
+              {(navigation || cinema) && (
+                <>
+                  <span className="site-tool-sep" aria-hidden="true" />
+                  <HeaderSheet
+                    className="site-index-wrap"
+                    buttonClass="site-index-btn"
+                    panelClass="site-index-sheet"
+                    label={<>
+                      <span>索引</span>
+                      <span className="site-index-dots" aria-hidden="true"><i /><i /><i /></span>
+                    </>}
                   >
-                    <span>索引</span>
-                    <span className="site-index-dots" aria-hidden="true"><i /><i /><i /></span>
-                  </button>
-
-                  <div className="site-index-sheet" id={sheetId} hidden={!sheetOpen}>
                     <div className="site-sheet-head">
                       <span>索引</span>
                       <span>{themeLabel[themePref]}</span>
@@ -358,7 +403,7 @@ function HeaderContent({
                           end={item.end}
                           caseSensitive
                           className="site-sheet-link"
-                          onClick={() => setSheetOpen(false)}
+                          onClick={() => setActiveId(null)}
                         >
                           <span>{item.label}</span>
                           {item.path && <span className="site-sheet-path">{item.path}</span>}
@@ -369,18 +414,18 @@ function HeaderContent({
                       <Link
                         className="site-sheet-link site-sheet-studio"
                         to="/studio"
-                        onClick={() => setSheetOpen(false)}
+                        onClick={() => setActiveId(null)}
                       >
                         <span>写作后台</span>
                         <span aria-hidden="true">→</span>
                       </Link>
                     )}
-                  </div>
-                </div>
-              </>
-            )}
-            {children}
-          </div>
+                  </HeaderSheet>
+                </>
+              )}
+              {children}
+            </div>
+          </HeaderSheets.Provider>
         </div>
 
       </header>

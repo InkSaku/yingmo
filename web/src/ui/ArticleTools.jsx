@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { HeaderSheet } from '../app/Shell.jsx'
 import { continuationLabel } from '../data/continuations.js'
 import { isLongTitle } from '../data/postsStream.js'
 import { READING_FONTS, READING_SIZES } from '../data/useReadingSettings.js'
@@ -78,44 +79,6 @@ function closeOnEscape(event) {
   event.preventDefault()
   details.open = false
   details.querySelector('summary')?.focus({ preventScroll: true })
-}
-
-function useDismissOnOutsidePress(ref) {
-  useEffect(() => {
-    function dismiss(event) {
-      const details = ref.current
-      if (details?.open && !details.contains(event.target)) details.open = false
-    }
-    document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
-  }, [ref])
-}
-
-// 排版浮层打开后，读者已经往下读了一屏还没关，就自己收起，免得一直压着正文。
-// 返回浮层打开时的滚动位置，换字号把正文放回原处后由调用方改记新位置。
-function useDismissAfterScroll(ref) {
-  const openedAt = useRef(null)
-  useEffect(() => {
-    const details = ref.current
-    if (!details) return undefined
-    function track() {
-      openedAt.current = details.open ? window.scrollY : null
-    }
-    function dismiss() {
-      if (openedAt.current === null || !details.open) return
-      if (Math.abs(window.scrollY - openedAt.current) < window.innerHeight) return
-      const hadFocus = details.contains(document.activeElement)
-      details.open = false
-      if (hadFocus) details.querySelector('summary')?.focus({ preventScroll: true })
-    }
-    details.addEventListener('toggle', track)
-    window.addEventListener('scroll', dismiss, { passive: true })
-    return () => {
-      details.removeEventListener('toggle', track)
-      window.removeEventListener('scroll', dismiss)
-    }
-  }, [ref])
-  return openedAt
 }
 
 const READING_BLOCKS = 'h1, h2, h3, h4, h5, h6, p, li, dt, dd, blockquote, pre, figure, table, tr, hr, .katex-display'
@@ -531,15 +494,14 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
 }
 
 export function ArticleReadingSettings({ size, font, setSize, setFont, articleRef }) {
-  const panel = useRef(null)
   const anchor = useRef(null)
   const fontGroup = useId()
   const sizeGroup = useId()
-  useDismissOnOutsidePress(panel)
-  const openedAt = useDismissAfterScroll(panel)
+  const openedAt = useRef(null)
 
   function keepReadingPlace(update, value) {
-    anchor.current = readingAnchor(articleRef?.current, panel.current?.closest('.site-header'))
+    const column = articleRef.current
+    anchor.current = readingAnchor(column, column?.closest('.article-reading')?.querySelector('.site-header'))
     update(value)
   }
 
@@ -549,51 +511,54 @@ export function ArticleReadingSettings({ size, font, setSize, setFont, articleRe
     if (!saved || !articleRef?.current) return undefined
     // 正文移回原处不算读者往下读，排版浮层照常开着。
     return holdReadingAnchor(saved, articleRef.current, () => {
-      if (openedAt.current !== null) openedAt.current = window.scrollY
+      openedAt.current = window.scrollY
     })
   }, [size, font, articleRef, openedAt])
 
   return (
-    <details className="article-typeset" ref={panel} onKeyDown={closeOnEscape}>
-      <summary className="site-tool-btn article-typeset-toggle">
+    <HeaderSheet
+      className="article-typeset"
+      buttonClass="article-typeset-toggle"
+      panelClass="article-typeset-sheet"
+      scrollOrigin={openedAt}
+      label={<>
         <span aria-hidden="true" className="article-typeset-glyph">Aa</span>
         <span>排版</span>
-      </summary>
-      <div className="article-typeset-sheet">
-        <fieldset className="article-typeset-field">
-          <legend>字体</legend>
-          {READING_FONTS.map(({ value, label }) => (
-            <label key={value} className="article-typeset-opt">
-              <input
-                type="radio"
-                name={fontGroup}
-                value={value}
-                checked={font === value}
-                className="ps-sr-only"
-                onChange={() => keepReadingPlace(setFont, value)}
-              />
-              <span>{label}</span>
-            </label>
-          ))}
-        </fieldset>
+      </>}
+    >
+      <fieldset className="article-typeset-field">
+        <legend>字体</legend>
+        {READING_FONTS.map(({ value, label }) => (
+          <label key={value} className="article-typeset-opt">
+            <input
+              type="radio"
+              name={fontGroup}
+              value={value}
+              checked={font === value}
+              className="ps-sr-only"
+              onChange={() => keepReadingPlace(setFont, value)}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+      </fieldset>
 
-        <fieldset className="article-typeset-field">
-          <legend>字号</legend>
-          {READING_SIZES.map(({ value, label }) => (
-            <label key={value} className="article-typeset-opt">
-              <input
-                type="radio"
-                name={sizeGroup}
-                value={value}
-                checked={size === value}
-                className="ps-sr-only"
-                onChange={() => keepReadingPlace(setSize, value)}
-              />
-              <span>{label}</span>
-            </label>
-          ))}
-        </fieldset>
-      </div>
-    </details>
+      <fieldset className="article-typeset-field">
+        <legend>字号</legend>
+        {READING_SIZES.map(({ value, label }) => (
+          <label key={value} className="article-typeset-opt">
+            <input
+              type="radio"
+              name={sizeGroup}
+              value={value}
+              checked={size === value}
+              className="ps-sr-only"
+              onChange={() => keepReadingPlace(setSize, value)}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+      </fieldset>
+    </HeaderSheet>
   )
 }

@@ -279,9 +279,8 @@
 
 .article-reading summary { list-style: none; cursor: pointer; }
 .article-reading summary::-webkit-details-marker { display: none; }
-.article-typeset { position: relative; }
+.article-typeset { position: relative; display: inline-flex; }
 .article-typeset .article-typeset-toggle {
-  min-block-size: 44px;
   gap: 6px;
   color: var(--mono-muted);
 }
@@ -297,6 +296,9 @@
   position: absolute;
   inset: calc(100% + 6px) 0 auto auto;
   inline-size: 13.8rem;
+  max-block-size: calc(100dvh - var(--site-header-h) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 11px 16px;
 }
 .article-typeset-field {
@@ -305,7 +307,7 @@
   justify-content: flex-end;
   gap: 4px;
   margin: 0;
-  padding: 0 0 0 3.3rem;
+  padding: 0 0 0 3rem;
   border: 0;
   min-inline-size: 0;
   font-size: .83rem;
@@ -321,7 +323,7 @@
   display: grid;
   place-items: center;
   min-block-size: 44px;
-  min-inline-size: 40px;
+  min-inline-size: 44px;
   cursor: pointer;
 }
 .article-typeset-opt input:checked + span { border-block-end: 1px solid var(--mono-ink); }
@@ -710,8 +712,6 @@
 
 @media (max-width: 720px) {
   .article-reading .site-header--paper { gap: 7px; }
-  .article-reading .site-header-utils { gap: 7px; }
-  .article-reading .site-tool-btn { min-inline-size: 34px; }
   .article-cover[data-portrait] { max-inline-size: min(100%, 300px); }
   .article-text .content-photo-grid[data-article-plates] .content-photo-row { display: grid; grid-template-columns: minmax(0, 1fr); }
   .article-text .content-photo-row > .content-photo[data-portrait][data-article-plate] { max-inline-size: min(100%, 285px); }
@@ -724,9 +724,23 @@
   :where(.article-text) .article-prose > :is(.content-photo, .content-photo-grid) + p { margin-block-start: 1.8em; }
 }
 
-@media (max-width: 374px) {
+/* 多一个排版入口时，先收英文副标，给工具保留完整的点按区域。 */
+@media (min-width: 390px) and (max-width: 409px) {
+  .article-reading .site-header-utils { gap: 2px; }
+  .article-typeset { margin-inline-start: 5px; }
+}
+
+@media (max-width: 389px) {
+  .article-reading .site-brand-en { display: none; }
+}
+
+@media (max-width: 344px) {
+  .article-reading .site-header--paper { padding-inline: 16px; }
   .article-reading .site-header-utils { gap: 4px; }
   .article-typeset-glyph { display: none; }
+}
+
+@media (max-width: 374px) {
   .article-meta { gap: 3px 6px; }
 }
 
