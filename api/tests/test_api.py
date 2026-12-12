@@ -360,6 +360,38 @@ def test_author_can_mark_a_public_cover_as_an_illustration(client, author, reade
         assert [photo["id"] for photo in photos] == ([] if mark else [cover["id"]])
 
 
+def test_cover_illustration_mark_is_saved_with_the_article(client, author, reader):
+    cover, _ = upload_jpeg(client, author)
+    post = create_article(client, author, "ink-save", cover_media_id=cover["id"])
+    path = f"{POSTS}/{post['id']}"
+
+    def reader_sees():
+        detail = response_data(article_detail(client, "ink-save", reader))
+        album = [photo["id"] for photo in response_data(client.get(ALBUM, headers=reader))]
+        return detail["cover_media"]["is_illustration"], album
+
+    assert reader_sees() == (False, [cover["id"]])
+    for mark, album in ((True, []), (False, [cover["id"]])):
+        saved = response_data(client.patch(path, headers=author, json={
+            "cover_is_illustration": mark, "expected_version": post["edit_version"],
+        }))
+        assert saved["cover_media"]["is_illustration"] is mark
+        assert saved["edit_version"] > post["edit_version"]
+        assert reader_sees() == (mark, album)
+        post = saved
+
+    assert client.patch(path, headers=author, json={"cover_is_illustration": "yes"}).status_code == 422
+    plain = create_article(client, author, "no-cover")
+    assert client.patch(f"{POSTS}/{plain['id']}", headers=author,
+                        json={"cover_is_illustration": True}).status_code == 422
+    draft = response_data(client.post(POSTS, headers=author, json={"title": "换题图"}), 201)
+    other, _ = upload_jpeg(client, author, filename="other.jpg")
+    marked = response_data(client.patch(f"{POSTS}/{draft['id']}/autosave", headers=author, json={
+        "cover_media_id": other["id"], "cover_is_illustration": True, "expected_version": draft["edit_version"],
+    }))
+    assert marked["cover_media"]["id"] == other["id"] and marked["cover_media"]["is_illustration"] is True
+
+
 def test_excerpt_is_the_prose_a_reader_sees(client, author, reader):
     photo, _ = upload_jpeg(client, author)
     body = (

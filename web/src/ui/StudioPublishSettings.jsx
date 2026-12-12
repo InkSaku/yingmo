@@ -119,11 +119,9 @@ export function StudioPublishSettings({
   startingContinuation = false,
   onOpenRevisions,
 }) {
-  const { form, post, edit, save, updateMedia, saving, saveError, online, conflict } = studio
+  const { form, post, edit, save, saving, saveError, online, conflict } = studio
   const [suggestion, setSuggestion] = useState(null)
   const [validation, setValidation] = useState('')
-  const [mediaError, setMediaError] = useState('')
-  const [markingIllustration, setMarkingIllustration] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [quickCatOpen, setQuickCatOpen] = useState(false)
   const [quickCatName, setQuickCatName] = useState('')
@@ -144,7 +142,7 @@ export function StudioPublishSettings({
   const categoryLabelId = useId()
 
   const draft = !post || post.status === 'draft'
-  const busy = submitting || markingIllustration || Boolean(uploader.progress)
+  const busy = submitting || Boolean(uploader.progress)
   const autoSlug = draft && !form.slug.trim()
   const { title } = form
   const showSettings = open && tab === 'settings'
@@ -214,7 +212,6 @@ export function StudioPublishSettings({
 
   function change(field, value) {
     setValidation('')
-    if (field === 'cover_media_id') setMediaError('')
     edit({ [field]: value })
   }
 
@@ -222,22 +219,15 @@ export function StudioPublishSettings({
     const { files } = event.currentTarget
     const chosen = Array.from(files)
     event.currentTarget.value = ''
-    setMediaError('')
     const [photo] = await uploader.upload(chosen, 'cover')
     if (photo) edit({ cover_media_id: photo.id }, [photo])
   }
 
-  async function toggleIllustration(checked) {
-    if (!cover || markingIllustration || submitting || !online) return
-    setMarkingIllustration(true)
-    setMediaError('')
-    try {
-      await updateMedia(cover.id, { is_illustration: checked })
-    } catch (failure) {
-      setMediaError(failure.message || '暂时无法更新题图插画标记，请重试。')
-    } finally {
-      setMarkingIllustration(false)
-    }
+  // 只改表单，随「保存修改」或发布一起提交；改回原样就不算改动（D-156）。
+  function toggleIllustration(checked) {
+    if (!cover) return
+    const saved = Boolean(media.find((item) => item.id === cover.id)?.is_illustration)
+    change('cover_illustration', checked === saved ? null : { media_id: cover.id, value: checked })
   }
 
   async function handleQuickCreateCategory() {
@@ -497,11 +487,10 @@ export function StudioPublishSettings({
                             <StudioImage media={cover} thumbnail={Boolean(cover.manage_thumbnail_path)} />
                           </div>
                           <StudioArticleSwitch
-                            label="设为题图"
-                            description="按插画叠印显示，不进入相册。"
+                            label="题图是插画"
+                            description="打开后叠印在纸上显示，不进入相册。"
                             checked={Boolean(cover.is_illustration)}
-                            disabled={markingIllustration || !online}
-                            onChange={(checked) => void toggleIllustration(checked)}
+                            onChange={toggleIllustration}
                           />
                         </div>
                       )}
@@ -669,7 +658,6 @@ export function StudioPublishSettings({
 
               {uploader.progress?.target === 'cover' && <p className="ps-muted" role="status">正在上传题图…</p>}
               {uploader.error && <State kind="error">{uploader.error}</State>}
-              {mediaError && <State kind="error">{mediaError}</State>}
               {conflict && <State kind="error">请先处理版本冲突。</State>}
               {!online && <p className="ps-muted" role="status">联网后可以提交发布设置。</p>}
               {widenPosts && (

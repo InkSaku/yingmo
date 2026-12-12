@@ -8,7 +8,9 @@ import { typingElsewhere, writeTextareaUndoable } from '../../content/textareaUn
 import { continuationGapLabel, continuationLabel } from '../../data/continuations.js'
 import { clockTime } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
-import { hasInvalidDraftSlug, studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
+import {
+  coverWithPendingMark, hasInvalidDraftSlug, studioDraftStats, studioSaveLabel, studioSaveTone,
+} from '../../data/studioDraft.js'
 import { studioListPath } from '../../data/studioListReturn.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
 import { useNotebookImport } from '../../data/useNotebookImport.js'
@@ -97,8 +99,7 @@ function mediaDisplayName(item, fallbackIndex) {
 
 function mediaSpecLabel(item) {
   const parts = []
-  if (item?.is_illustration) parts.push('题图')
-  else parts.push('实拍题图')
+  parts.push(item?.is_illustration ? '插画题图' : '实拍题图')
   if (item?.width && item?.height) parts.push(`${item.width} × ${item.height}`)
   parts.push('自动剥离 EXIF')
   return parts.join(' · ')
@@ -193,7 +194,10 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     return [...result.values()]
   }, [post, uploads])
   const photoMedia = useMemo(() => media.filter(isPhotoMedia), [media])
-  const cover = media.find((photo) => photo.id === form.cover_media_id) || null
+  const cover = useMemo(
+    () => coverWithPendingMark(media.find((photo) => photo.id === form.cover_media_id) || null, form),
+    [media, form],
+  )
   const uploadBusy = Boolean(uploader.progress || notebook.progress)
   const stats = useMemo(() => studioDraftStats(form.body), [form.body])
   const outline = useMemo(() => (plain ? [] : extractMarkdownOutline(form.body)), [form.body, plain])

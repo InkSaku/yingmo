@@ -204,7 +204,7 @@ def _detail(post,actor):
 
 def _apply_patch(post, actor, data):
     allowed = {
-        "post_type", "title", "summary", "body", "content_format", "cover_media_id",
+        "post_type", "title", "summary", "body", "content_format", "cover_media_id", "cover_is_illustration",
         "category_id", "tag_names", "visibility", "occurred_at",
         "location", "mood", "show_location", "external_video_url", "slug", "attach_image_ids", "detach_image_ids",
         "image_order",
@@ -303,10 +303,26 @@ def _apply_patch(post, actor, data):
             _attach_image(post, actor, cover_id)
         post.cover_media_id = cover_id
 
+    if "cover_is_illustration" in data:
+        _mark_cover_illustration(post, actor, data["cover_is_illustration"])
+
     if "slug" in data and post.was_published:
         update_article_slug(post, actor.id, data["slug"])
     elif "slug" in data:
         post.slug_candidate = normalize_article_slug(data["slug"])
+
+
+def _mark_cover_illustration(post, actor, marked):
+    """插画题图标记跟着文章一起保存，已发布的文章不会先于「保存修改」变样（D-156）。"""
+    if not isinstance(marked, bool):
+        raise DomainError("VALIDATION_ERROR", "cover_is_illustration 必须是布尔值。", 422)
+    cover = db.session.get(Media, post.cover_media_id) if post.cover_media_id is not None else None
+    if (
+        post.post_type != PostType.ARTICLE.value or cover is None or cover.owner_id != actor.id
+        or cover.status != "active" or cover.deleted_at is not None
+    ):
+        raise DomainError("VALIDATION_ERROR", "只有设了题图的文章能标记插画题图。", 422)
+    cover.is_illustration = marked
 
 
 def _image_ids(data, field):

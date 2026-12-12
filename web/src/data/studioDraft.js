@@ -27,8 +27,27 @@ export function studioPostForm(post, postType) {
     slug: post?.slug ?? '',
     summary: post?.summary ?? '',
     cover_media_id: post?.cover_media_id ?? null,
+    // 作者在设置里改了题图是不是插画：{ media_id, value }，随保存提交（D-156）。
+    cover_illustration: null,
     category_id: post?.category?.id ?? null,
   }
+}
+
+function knownMedia(post, uploads, id) {
+  if (post?.cover_media?.id === id) return post.cover_media
+  return post?.bound_media?.find((item) => item.id === id) ?? uploads.find((item) => item.id === id) ?? null
+}
+
+function pendingCoverMark(form, cover) {
+  const mark = form.cover_illustration
+  if (!cover || !mark || mark.media_id !== cover.id || mark.media_id !== form.cover_media_id) return null
+  return Boolean(cover.is_illustration) === mark.value ? null : mark.value
+}
+
+/** 题图加上还没保存的插画标记，编辑页、校样和设置按作者选的样子显示。 */
+export function coverWithPendingMark(cover, form) {
+  const mark = pendingCoverMark(form, cover)
+  return mark === null ? cover : { ...cover, is_illustration: mark }
 }
 
 export function hasInvalidDraftSlug(form) {
@@ -45,6 +64,7 @@ function postPayload(form) {
   }
   delete payload.removedImageIds
   delete payload.imageOrder
+  delete payload.cover_illustration
   if (form.slug !== undefined) payload.slug = form.slug.trim().toLowerCase() || null
   if (form.summary !== undefined) payload.summary = form.summary.trim() || null
   if (form.category_id !== undefined) payload.category_id = form.category_id ?? null
@@ -83,6 +103,10 @@ export function studioPostChanges(post, form, uploads, { skipInvalidSlug = false
     return value !== baseline[field]
   })
   const changes = Object.fromEntries(fields)
+  if (type === 'article' && form.cover_media_id != null) {
+    const mark = pendingCoverMark(form, knownMedia(post, uploads, form.cover_media_id))
+    if (mark !== null) changes.cover_is_illustration = mark
+  }
   const imageIds = pendingImages(post, uploads).map(({ id }) => id)
   if (imageIds.length) changes.attach_image_ids = imageIds
   if (form.removedImageIds?.length) {

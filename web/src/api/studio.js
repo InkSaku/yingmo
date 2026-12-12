@@ -51,10 +51,6 @@ export function uploadStudioImage(file, signal) {
   return api.post('/uploads/images', body, { signal })
 }
 
-export function updateStudioMedia(id, fields) {
-  return api.patch(`/uploads/manage/media/${id}`, fields)
-}
-
 export function createContinuationDraft(id) {
   return api.post(`/posts/${id}/continuations`, {})
 }
