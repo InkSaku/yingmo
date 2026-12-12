@@ -94,11 +94,18 @@
     transform .95s var(--mono-ease-lens);
 }
 
-.home-cover-photo.is-visible {
+.home-cover-photo[data-layer="overlay"] {
   z-index: 1;
+}
+
+.home-cover-photo.is-visible {
   opacity: 1;
   transform: none;
   filter: none;
+}
+
+.home-cover-photo[data-layer="base"] {
+  transition: transform .95s var(--mono-ease-lens);
 }
 
 /* 明亮的相册照片也要能承住不透明的反白字。 */
@@ -243,6 +250,7 @@
 }
 
 .home-plate-tick {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
@@ -266,6 +274,22 @@
 }
 
 .home-plate-tick[aria-pressed="true"]::before { inline-size: 23px; opacity: 1; }
+
+/* 只给等了 180ms 的编号加一条短线，原来的选中刻度保持到新图解码完成。 */
+.home-plate-tick::after {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(50% + .7em);
+  inset-inline-end: 0;
+  inline-size: 2ch;
+  block-size: 1px;
+  background: currentColor;
+  opacity: 0;
+}
+.home-plate-tick[data-pending]::after {
+  opacity: .85;
+  transition: opacity .18s var(--mono-ease-paper) .18s;
+}
 
 /* 相册照片后到时，封面编号淡入，不一下子冒出来（D-119）。 */
 .home-plate-controls[data-late] { animation: home-plate-in .3s var(--mono-ease-paper) backwards; }
@@ -549,6 +573,7 @@
   .home-cover-caption { order: -1; min-inline-size: 0; }
   .home-plate-controls { flex: none; margin-inline-start: auto; gap: 0; }
   .home-plate-tick { min-block-size: 44px; padding-inline-end: 3px; }
+  .home-plate-tick::after { inset-inline-end: 3px; }
   .home-plate-tick[aria-pressed="true"]::before { inline-size: 17px; }
   .home-text-link { min-block-size: 44px; }
 
@@ -584,6 +609,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .home-plate-tick[data-pending]::after { transition-duration: 0s; }
   .home-cover-down,
   .home-cover-photo,
   .home-print-image .public-image__img { transition: none; }

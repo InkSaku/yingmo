@@ -3,11 +3,12 @@ import brandCover from '../assets/home/window-sea.webp'
 import { useImage } from '../data/useImage.js'
 import { preloadImage } from '../media/imageCache.js'
 import { publicImagePath } from '../media/PublicImage.jsx'
+import { prefersReducedMotion } from '../motion/photoMotion.js'
 import { PenArrow } from './PenArrow.jsx'
 
-const INITIAL_STAGE = { active: null, pending: null, slots: [null, null], failed: false }
+const INITIAL_STAGE = { active: null, overlay: null, pending: null, slots: [null, null], failed: false }
 
-function CoverPhoto({ photo, slot, visible, pending, onSettled }) {
+function CoverPhoto({ photo, slot, active, overlay, pending, onSettled, onCovered }) {
   const image = useImage(publicImagePath(photo))
   const element = useRef(null)
   const url = image?.url
@@ -30,8 +31,15 @@ function CoverPhoto({ photo, slot, visible, pending, onSettled }) {
   }, [failed, onSettled, pending, photo.id, slot, url])
 
   if (!url) return null
+  const underneath = overlay !== null && overlay !== slot
   return (
-    <div className={visible ? 'home-cover-photo is-visible' : 'home-cover-photo'}>
+    <div
+      className={active || underneath ? 'home-cover-photo is-visible' : 'home-cover-photo'}
+      data-layer={overlay === null ? undefined : underneath ? 'base' : 'overlay'}
+      onTransitionEnd={(event) => {
+        if (overlay === slot && event.propertyName === 'opacity') onCovered(slot)
+      }}
+    >
       <img ref={element} src={url} alt="" decoding="async" draggable="false" />
     </div>
   )
@@ -47,23 +55,39 @@ export function HomeCover({ photos, onReadInner }) {
 
   function select(photo) {
     setStage((current) => {
-      if (!photo) return { ...current, active: null, pending: null, failed: false }
+      if (!photo) return { ...current, active: null, overlay: null, pending: null, failed: false }
       if (current.slots[current.active]?.id === photo.id) {
         return { ...current, pending: null, failed: false }
       }
       const existing = current.slots.findIndex((item) => item?.id === photo.id)
+      // 交接途中反向，保持上下层顺序，只反转上层的过渡。
+      if (current.overlay !== null && existing >= 0) {
+        return { ...current, active: existing, pending: null, failed: false }
+      }
       const slot = existing >= 0 ? existing : current.active === 0 ? 1 : 0
       return { ...current, slots: current.slots.with(slot, photo), pending: slot, failed: false }
     })
   }
 
   const settlePhoto = useCallback((slot, photoId, ready) => {
+    const reduce = prefersReducedMotion()
     setStage((current) => {
       if (current.pending !== slot || current.slots[slot]?.id !== photoId) return current
-      if (ready) return { ...current, active: slot, pending: null }
+      if (ready) {
+        const overlay = current.active === null || reduce ? null : slot
+        return { ...current, active: slot, overlay, pending: null }
+      }
       return { ...current, slots: current.slots.with(slot, null), pending: null, failed: true }
     })
   }, [])
+
+  function finishCover(slot) {
+    setStage((current) => {
+      if (current.overlay !== slot) return current
+      // 上层完全到位才释放旧图，避免两张相册照片之间透出海窗。
+      return { ...current, overlay: null, slots: current.slots.map((photo, i) => i === current.active ? photo : null) }
+    })
+  }
 
   return (
     <>
@@ -85,9 +109,11 @@ export function HomeCover({ photos, onReadInner }) {
             key={photo.id}
             photo={photo}
             slot={slot}
-            visible={stage.active === slot}
+            active={stage.active === slot}
+            overlay={stage.overlay}
             pending={stage.pending === slot}
             onSettled={settlePhoto}
+            onCovered={finishCover}
           />
         ))}
       </div>
@@ -111,6 +137,7 @@ export function HomeCover({ photos, onReadInner }) {
                     className="home-plate-tick"
                     aria-label={photo.caption || photo.alt_text || `封面照片 ${index + 2}`}
                     aria-pressed={activePhoto?.id === photo.id}
+                    data-pending={stage.slots[stage.pending]?.id === photo.id || undefined}
                     onFocus={() => preloadImage(publicImagePath(photo))}
                     onPointerEnter={() => preloadImage(publicImagePath(photo))}
                     onClick={() => select(photo)}
