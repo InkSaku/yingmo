@@ -46,8 +46,8 @@ export function setStudioArticlePin(id, pinned) {
   return pinned ? api.put(path) : api.delete(path)
 }
 
-export function previewStudioMarkdown(body, signal) {
-  return api.post('/posts/preview', { body }, { signal })
+export function previewStudioMarkdown(body, signal, postType) {
+  return api.post('/posts/preview', { body, post_type: postType }, { signal })
 }
 
 export function uploadStudioImage(file, signal) {

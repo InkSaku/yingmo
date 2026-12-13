@@ -12,6 +12,7 @@ import { useNoteUploads } from '../../data/useNoteUploads.js'
 import { IMAGE_ACCEPT } from '../../data/useStudioUpload.js'
 import { Dialog } from '../../ui/ExtraControls.jsx'
 import { StudioNotePhotos } from '../../ui/StudioNotePhotos.jsx'
+import { StudioNoteReview } from '../../ui/StudioNoteReview.jsx'
 import { StudioConflict } from '../../ui/StudioConflict.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
@@ -81,6 +82,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
   const caretFrame = useRef(0)
   const [validation, setValidation] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [review, setReview] = useState(null)
   const [showConflict, setShowConflict] = useState(false)
   const [showRevisions, setShowRevisions] = useState(false)
   const photoList = useRef(null)
@@ -246,37 +248,62 @@ function NoteEditor({ postId, editorKey, draftKey }) {
     uploader.add(selected)
   }
 
-  const saveOrPublish = useCallback(async () => {
-    if (!canSave) return
-    if (verifyPublish) {
-      await save('verify')
-      return
-    }
+  const verifyResult = useCallback(async () => {
+    if (await save('verify')) setReview('published')
+  }, [save])
+
+  const openReview = useCallback(() => {
+    if (busy || conflict) return
+    if (verifyPublish) return void verifyResult()
     if (!noteForm.current.reportValidity()) return
     if (!form.body.trim() && !photos.length && !post?.external_video_url) {
       setValidation('请写一点正文，或添加一张照片。')
       text.current?.focus()
       return
     }
-    setSubmitting(true)
     setValidation('')
+    setReview('preview')
+  }, [busy, conflict, form.body, photos.length, post?.external_video_url, verifyPublish, verifyResult])
+
+  async function confirmReview() {
+    if (!canSave || review !== 'preview' || (!draft && !dirty)) return
+    setSubmitting(true)
     try {
-      if (await save(draft ? 'publish' : 'manual')) setRemoved([])
+      const saved = await save(draft ? 'publish' : 'manual')
+      if (saved) setRemoved([])
+      setReview(saved && draft ? 'published' : null)
     } finally {
       setSubmitting(false)
     }
-  }, [canSave, draft, form.body, photos.length, post?.external_video_url, save, verifyPublish])
+  }
+
+  function resumeEditing() {
+    setReview(null)
+    requestAnimationFrame(() => {
+      text.current?.focus({ preventScroll: true })
+      revealCaret()
+    })
+  }
 
   const saveEdits = useCallback(async () => {
     if (!canSave || !dirty || verifyPublish) return
-    if (!draft) return saveOrPublish()
+    if (!draft) {
+      const audienceChanged = post.visibility !== form.visibility || Boolean(post.show_location) !== form.show_location
+        || (form.show_location && (post.location ?? '') !== form.location.trim())
+      if (audienceChanged || (!form.body.trim() && !photos.length && !post.external_video_url)) return openReview()
+      if (!noteForm.current.reportValidity()) return
+    }
     if (await save('manual')) setRemoved(current => current.filter(item => !removed.includes(item)))
-  }, [canSave, dirty, draft, removed, save, saveOrPublish, verifyPublish])
+  }, [canSave, dirty, draft, post, form, photos.length, removed, save, openReview, verifyPublish])
 
   useEffect(() => {
     if (loading || loadError) return undefined
     function handleKeyDown(event) {
       if (event.isComposing || composing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return
+      if (review) {
+        if (event.key.toLowerCase() === 's') event.preventDefault()
+        return
+      }
       if (lastRemoved && !submitting && !saving && !event.repeat && event.key.toLowerCase() === 'z'
         && (photoList.current?.contains(event.target) || event.target === addButton.current)) {
         event.preventDefault()
@@ -290,7 +317,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [loading, loadError, showConflict, showRevisions, leaving, composing, saveEdits, lastRemoved, submitting, saving])
+  }, [loading, loadError, showConflict, showRevisions, leaving, review, composing, saveEdits, lastRemoved, submitting, saving])
 
   if (loading || loadError) return <EditorStatus error={loadError} retry={loadError ? studio.retryLoad : undefined} />
 
@@ -321,7 +348,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
                 target?.closest('li')?.scrollIntoView({ block: 'nearest' })
               }}
               onSave={saveEdits}
-              onVerify={() => void save('verify')}
+              onVerify={verifyResult}
               onDialog={action => action === 'conflict' ? setShowConflict(true) : setShowRevisions(true)}
             />
           </div>
@@ -374,15 +401,19 @@ function NoteEditor({ postId, editorKey, draftKey }) {
               <ThemeToggle className="lp-btn is-square note-theme-btn" iconVariant="editorial" />
 
               <div className="note-submit-slot">
-                {!readable || dirty || composing ? (
-                  <button type="button" onClick={saveOrPublish} className="lp-cta" disabled={!canSave || (!draft && !dirty)}>
-                    {submitting ? '提交中…' : verifyPublish ? '核对结果' : draft ? '发布随记' : '保存修改'}
+                {draft || dirty || composing || verifyPublish ? (
+                  <button type="button" onClick={openReview} className="lp-cta" aria-haspopup="dialog"
+                    disabled={busy || conflict || (verifyPublish && !canSave)}>
+                    {submitting ? '提交中…' : verifyPublish ? '核对结果' : draft ? '预览发布' : '预览修改'}
                   </button>
-                ) : (
+                ) : readable ? (
                   <Link className="lp-cta" to={`/notes/${post.id}`} target="_blank" rel="noopener">
                     <span>查看</span>
                     <StudioEditorMark name="upRight" size={14} />
                   </Link>
+                ) : (
+                  <button type="button" className="lp-cta" disabled={busy || conflict}
+                    onClick={() => setReview('read')}>查看成稿</button>
                 )}
               </div>
             </div>
@@ -550,7 +581,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
                   <label className="studio-switch-row">
                     <span className="studio-switch-copy">
                       <span>显示地点</span>
-                      <small>打开后，读者能在公开随记里看到地点。</small>
+                      <small>{form.visibility === 'private' ? '仅自己可见。改为公开后，按此开关显示地点。' : '打开后，读者能在公开随记里看到地点。'}</small>
                     </span>
                     <input
                       type="checkbox"
@@ -573,6 +604,12 @@ function NoteEditor({ postId, editorKey, draftKey }) {
             <button type="button" className="lp-btn" disabled={submitting || saving} onClick={undoRemoval}>撤销</button>
           </div>
         </div>
+      )}
+      {review && (
+        <StudioNoteReview key={review} mode={review} studio={studio} photos={photos} submitting={submitting}
+          onClose={() => setReview(null)} onEdit={resumeEditing} onRead={() => setReview('read')}
+          onConfirm={confirmReview} canSave={canSave && (draft || dirty)}
+          onNew={() => navigate(`${noteStudio}/new`, { state: { draftKey: crypto.randomUUID(), readingList: state?.readingList } })} />
       )}
       {leaving && (
         <Dialog open title={pending ? '离开随记编辑器？' : '照片已传完'} onClose={() => setLeaving(false)}

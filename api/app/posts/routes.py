@@ -431,7 +431,9 @@ def preview_markdown():
         return error_response("VALIDATION_ERROR", "body 必须是字符串或 null。", 422)
     if len(body.encode("utf-8")) > MAX_POST_BODY_BYTES:
         return error_response("VALIDATION_ERROR", "正文超过 16 MB，请拆分为多篇后保存。", 422)
-    markdown_document = render_safe_markdown_document(body)
+    markdown_document = render_safe_markdown_document(
+        body, preserve_line_breaks=data.get("post_type") == "note",
+    )
     return success_response({
         "rendered_html": markdown_document["html"],
         "outline": markdown_document["outline"],

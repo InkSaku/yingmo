@@ -3,19 +3,19 @@ import { GalleryPhoto } from './PhotoGallery.jsx'
 import { preloadImage } from './imageCache.js'
 import { PublicImage, publicImageAspectRatio, publicImagePath } from './PublicImage.jsx'
 
-function NotePhoto({ media, index }) {
+function NotePhoto({ media, index, imageComponent: Image = GalleryPhoto }) {
   return (
-    <GalleryPhoto media={media} eager
+    <Image media={media} eager
       style={{ '--note-photo-ratio': publicImageAspectRatio(media) }}
       alt={media.alt_text || media.caption || `随记照片 ${index + 1}`} />
   )
 }
 
-export function NotePhotoSequence({ media, index, onSelect }) {
+export function NotePhotoSequence({ media, index, onSelect, imageComponent: Image }) {
   const count = media.length
   const active = media[index]
   const neighbor = (index + 1) % count
-  const nextPath = count > 1 ? publicImagePath(media[neighbor]) : null
+  const nextPath = count > 1 && !Image ? publicImagePath(media[neighbor]) : null
 
   useEffect(() => {
     if (nextPath) preloadImage(nextPath)
@@ -24,7 +24,7 @@ export function NotePhotoSequence({ media, index, onSelect }) {
   if (count === 1) {
     return (
       <figure className="note-photo-single">
-        <NotePhoto media={active} index={index} />
+        <NotePhoto media={active} index={index} imageComponent={Image} />
         {active.caption && <figcaption className="note-photo-caption">{active.caption}</figcaption>}
       </figure>
     )
@@ -40,11 +40,11 @@ export function NotePhotoSequence({ media, index, onSelect }) {
 
   return (
     <figure className="note-photo-sequence" aria-label="随记照片" onKeyDown={handleKey}>
-      <div className="note-photo-stage"><NotePhoto media={active} index={index} /></div>
+      <div className="note-photo-stage"><NotePhoto media={active} index={index} imageComponent={Image} /></div>
       <button type="button" className="note-photo-neighbor" aria-label={`切换到第 ${neighbor + 1} 张照片`}
         style={{ '--note-photo-ratio': publicImageAspectRatio(media[neighbor]) }}
         onClick={() => onSelect(neighbor)}>
-        <PublicImage media={media[neighbor]} alt="" thumbnailOnly />
+        {Image ? <Image media={media[neighbor]} alt="" thumbnail /> : <PublicImage media={media[neighbor]} alt="" thumbnailOnly />}
       </button>
       <div className="note-photo-steps" role="group" aria-label="选择照片">
         {media.map((photo, step) => (

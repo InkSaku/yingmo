@@ -1256,3 +1256,78 @@
   inline-size: 44px;
   block-size: 44px;
 }
+
+/* 预览只滚动成稿，首尾保留可见范围和确认操作。 */
+.studio .studio-note-canvas :is(.note-review, .note-published) .ui-dialog__close {
+  inline-size: 44px;
+  block-size: 44px;
+}
+.studio .note-review.ui-dialog {
+  inline-size: min(54.25rem, 100%);
+  max-inline-size: 100%;
+  max-block-size: 100dvh;
+  overflow: hidden;
+}
+.studio .note-review .ui-dialog__body {
+  --review-inset: clamp(16px, 4vw, 32px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  max-block-size: min(94dvh, 64rem);
+  padding: 0;
+}
+.studio .note-review .ui-dialog__header {
+  padding: max(8px, env(safe-area-inset-top)) var(--review-inset) 0;
+  margin: 0;
+  border: 0;
+}
+.studio .note-review-audience {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 1.2em;
+  margin: 0;
+  color: var(--lp-muted);
+  font: 400 .92rem/1.7 var(--mono-serif);
+  overflow-wrap: anywhere;
+}
+.studio .note-review-audience strong { color: var(--lp-ink); font-weight: 400; }
+.studio .note-review .note-review-audience {
+  padding: 0 var(--review-inset) 12px;
+  max-block-size: 18dvh;
+  overflow: auto;
+  border-block-end: 1px solid var(--lp-line);
+}
+.studio .note-review .note-proof {
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline-offset: -3px;
+}
+.studio .note-proof .note-page {
+  min-block-size: 0;
+  padding-block: clamp(24px, 4vw, 50px);
+}
+.studio .note-proof :is(.note-proof-message, .note-taxonomy) {
+  color: var(--lp-muted);
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+}
+.studio .note-review .studio-dialog-actions {
+  align-items: center;
+  margin: 0;
+  padding: 10px var(--review-inset) max(10px, env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--lp-line);
+}
+.studio .note-review .studio-dialog-actions [role="status"] {
+  margin-inline-end: auto;
+  color: var(--lp-danger);
+  font-size: .85rem;
+}
+@media (max-width: 600px) {
+  .studio .note-review .ui-dialog__body { max-block-size: 100dvh; }
+  .studio .note-published .studio-dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .studio .note-published .lp-cta { grid-column: 1 / -1; grid-row: 1; }
+}

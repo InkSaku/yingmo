@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { previewStudioMarkdown } from '../api/studio.js'
 
-export function useStudioPreview(form, savedPost, online, enabled) {
+export function useStudioPreview(form, savedPost, online, enabled, postType) {
   const [result, setResult] = useState(null)
   const [lastPreview, setLastPreview] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const { body, content_format: format } = form
   const hasMarkdown = enabled && format === 'markdown' && Boolean(body.trim())
-  const serverHtml = savedPost?.content_format === 'markdown' ? savedPost.rendered_html : undefined
+  // 管理接口的文章 HTML 不保留段内单次换行，随记始终按阅读页规则排版。
+  const serverHtml = postType !== 'note' && savedPost?.content_format === 'markdown' ? savedPost.rendered_html : undefined
   const savedHtml = body === savedPost?.body ? serverHtml : undefined
   const cachedHtml = lastPreview?.body === body ? lastPreview.html : undefined
   const knownHtml = savedHtml ?? cachedHtml
@@ -31,17 +32,17 @@ export function useStudioPreview(form, savedPost, online, enabled) {
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
-        const { data } = await previewStudioMarkdown(request.body, controller.signal)
+        const { data } = await previewStudioMarkdown(request.body, controller.signal, postType)
         if (!controller.signal.aborted) setResult({ request, html: data.rendered_html })
       } catch (error) {
         if (!controller.signal.aborted) setResult({ request, error })
       }
-    }, 350)
+    }, postType === 'note' ? 0 : 350)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [request])
+  }, [request, postType])
 
   if (!hasMarkdown) return { html: '' }
   if (currentHtml !== undefined) return { html: currentHtml, isCurrent: true }
