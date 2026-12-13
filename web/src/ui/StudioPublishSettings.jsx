@@ -221,13 +221,13 @@ export function StudioPublishSettings({
   }, [open, tab, saveError])
 
   useEffect(() => {
-    if (!autoSlug || !title.trim()) return undefined
+    if (!online || !autoSlug || !title.trim()) return undefined
     let active = true
     articleSlugFromTitle(title).then((slug) => {
       if (active) setSuggestion({ title, slug })
     }).catch(() => {})
     return () => { active = false }
-  }, [autoSlug, title])
+  }, [online, autoSlug, title])
 
   function change(field, value) {
     setValidation('')

@@ -1,6 +1,7 @@
 import '@fontsource/noto-serif-sc/300.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useReadingListReturn } from '../../app/readingPosition.js'
 import { ThemeToggle } from '../../app/Shell.jsx'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { applyMarkdownFormat, extractMarkdownOutline, insertImagePlaceholders, measureTextareaRange } from '../../content/markdownEditing.js'
@@ -105,6 +106,7 @@ function mediaDisplayName(item, fallbackIndex) {
 
 function EditorStatus({ message, retry }) {
   const [listPath] = useState(() => studioListPath('/studio'))
+  const returnToList = useReadingListReturn('/studio')
   return (
     <main className="article-editor editor-loading" id="main" tabIndex={-1}>
       <StudioEmptyState
@@ -113,7 +115,7 @@ function EditorStatus({ message, retry }) {
         description={message || ''}
         actions={(
           <>
-            <Link className="lp-btn" to={listPath}>
+            <Link className="lp-btn" to={listPath} onClick={returnToList}>
               <StudioEditorMark name="back" />
               <span>返回文章列表</span>
             </Link>
@@ -130,17 +132,19 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const location = useLocation()
   const navigate = useNavigate()
   const [listPath] = useState(() => studioListPath('/studio'))
+  const returnToList = useReadingListReturn('/studio')
   const assignPost = useCallback((id) => {
-    void navigate(`/studio/${id}`, { replace: true, state: { studioEditorKey: editorKey } })
-  }, [navigate, editorKey])
+    void navigate(`/studio/${id}`, { replace: true, state: { studioEditorKey: editorKey, readingList: location.state?.readingList } })
+  }, [navigate, editorKey, location.state])
 
-  const studio = useStudioPost(user.id, postId, assignPost)
+  const studio = useStudioPost(user.id, postId, assignPost, { draftKey: location.state?.draftKey })
   const uploader = useStudioUpload()
   const { post, form, edit, save, uploads, loading, loadError, retryLoad, saving, dirty, online, conflict } = studio
   const notebook = useNotebookImport({ form, edit })
   const starter = useContinuationDraftStarter()
 
   const consumedNotebook = useRef(null)
+  const backRef = useRef(null)
   const editorRef = useRef(null)
   const settingsTriggerRef = useRef(null)
   const titleRef = useRef(null)
@@ -377,9 +381,9 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   useEffect(() => {
     if (loading || loadError || !pendingNotebook || consumedNotebook.current === pendingNotebook) return
     consumedNotebook.current = pendingNotebook
-    void navigate(location.pathname, { replace: true, state: { studioEditorKey: editorKey } })
+    void navigate(location.pathname, { replace: true, state: { studioEditorKey: editorKey, draftKey: location.state?.draftKey } })
     void notebook.importFile(pendingNotebook)
-  }, [loading, loadError, pendingNotebook, location.pathname, navigate, editorKey, notebook])
+  }, [loading, loadError, pendingNotebook, location.pathname, location.state, navigate, editorKey, notebook])
 
   const selectBodyRange = useCallback(({ start, end }, previousFocus) => {
     requestAnimationFrame(() => {
@@ -829,7 +833,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       mark: 'back',
       label: '回到文章列表',
       keywords: 'back studio articles',
-      run: () => { void navigate(listPath) },
+      run: () => backRef.current?.click(),
     })
     return items
   }, [
@@ -864,8 +868,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     continuation?.can_continue,
     starter.startingId,
     startContinuation,
-    navigate,
-    listPath,
   ])
 
   if (loading || loadError) return <EditorStatus message={loadError} retry={loadError && retryLoad} />
@@ -927,7 +929,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       <header className="canvas-bar">
         <div className="canvas-bar-inner">
           <div className="canvas-bar-left">
-            <Link className="lp-btn editor-back-btn" to={listPath} aria-label="返回文章列表" title="返回文章列表">
+            <Link ref={backRef} className="lp-btn editor-back-btn" to={listPath} onClick={returnToList} aria-label="返回文章列表" title="返回文章列表">
               <StudioEditorMark name="left" size={18} /><span>文章</span>
             </Link>
             <StudioSaveStatus

@@ -2,8 +2,11 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { measureTextareaRange } from '../content/markdownEditing.js'
 import { resumeWritingPosition, saveWritingPosition } from '../data/writingPosition.js'
 
-export function useWritingPosition({ ownerId, studio, outline, bodyRef, setCursorOffset }) {
-  const { post, form, conflict, loading, loadError } = studio
+const NO_HEADINGS = []
+
+export function useWritingPosition({ ownerId, studio, outline = NO_HEADINGS, bodyRef, setCursorOffset }) {
+  const { form, conflict, loading, loadError } = studio
+  const post = studio.post ?? studio.initialPosition
   const ready = !loading && !loadError
   const [suggestion, setSuggestion] = useState(null)
   const latest = useRef(null)
@@ -26,7 +29,7 @@ export function useWritingPosition({ ownerId, studio, outline, bodyRef, setCurso
     const { offset } = position
     input.setSelectionRange(offset, offset)
     input.focus({ preventScroll: true })
-    setCursorOffset(offset)
+    setCursorOffset?.(offset)
     function align() {
       if (document.activeElement !== input || input.selectionStart !== offset || input.value !== body) return
       const caret = measureTextareaRange(input, offset)
@@ -56,7 +59,8 @@ export function useWritingPosition({ ownerId, studio, outline, bodyRef, setCurso
       const { post, body, outline, conflict } = latest.current
       if (!pending || !post || conflict || input.value !== body) return
       pending = false
-      saveWritingPosition(ownerId, post, body, outline, input.selectionStart)
+      const offset = post.post_type === 'note' && input.selectionDirection !== 'backward' ? input.selectionEnd : input.selectionStart
+      saveWritingPosition(ownerId, post, body, outline, offset)
     }
     function record() {
       if (document.activeElement !== input) return
@@ -68,6 +72,7 @@ export function useWritingPosition({ ownerId, studio, outline, bodyRef, setCurso
     const controller = new AbortController()
     const options = { signal: controller.signal }
     for (const type of ['input', 'select', 'click', 'keyup']) input.addEventListener(type, record, options)
+    input.addEventListener('blur', flush, options)
     window.addEventListener('pagehide', flush, options)
     document.addEventListener('visibilitychange', flush, options)
     return () => {

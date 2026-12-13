@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/auth/use-auth.js'
-import { useFocusAfterPending } from '../../app/readingPosition.js'
+import { readingListLinkState, restoreReadingPosition, saveReadingPosition, useFocusAfterPending } from '../../app/readingPosition.js'
 import { continuationLabel } from '../../data/continuations.js'
-import { dotDateLabel } from '../../data/feedFormat.js'
+import { clockTime, dotDateLabel } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
 import { rememberStudioList } from '../../data/studioListReturn.js'
 import { useArticlePins } from '../../data/useArticlePins.js'
@@ -22,6 +22,12 @@ const groups = {
   draft: { label: '草稿', empty: '没有草稿', desc: '没写完的会放在这里。' },
   published: { label: '已发布', empty: '还没有发布的', desc: '发布后会出现在这里和博客上。' },
   private: { label: '仅自己', empty: '还没有仅自己可见的', desc: '设为「仅自己」的会放在这里。' },
+}
+
+function localLabel(post) {
+  if (post.received) return '待确认保存'
+  if (post.needsReview) return '需核对版本'
+  return post.id ? '本机有修改' : '仅存本机'
 }
 
 function StudioListSkeleton() {
@@ -43,13 +49,18 @@ function StudioListSkeleton() {
 
 function openingLine(post) {
   const excerpt = post?.content_excerpt?.split('\n')[0]?.trim()
-  return excerpt ? `${excerpt.slice(0, 58)}${excerpt.length > 58 ? '…' : ''}` : ''
+  if (!excerpt) return ''
+  const chars = Array.from(excerpt)
+  return chars.length > 58 ? chars.slice(0, 58).join('') + '…' : excerpt
 }
 
 /** 没写标题时用正文开头认出这一篇，正文也空着才写「无标题」。 */
 function entryTitle(post) {
   if (post?.title) return post.title
-  return openingLine(post) || (post?.post_type === 'note' ? '无标题随记' : '无标题草稿')
+  const opening = openingLine(post)
+  if (opening) return opening
+  if (post?.post_type !== 'note') return '无标题草稿'
+  return post.visual_count ? '照片随记' : '无标题随记'
 }
 
 /** 公开发布的稿件在博客上的地址；草稿和仅自己的没有。 */
@@ -180,8 +191,39 @@ function StudioPageInner({ notes }) {
 
   const groupLink = (key) => `${base}?group=${key}${debouncedQuery ? `&q=${encodeURIComponent(debouncedQuery)}` : ''}`
 
-  const page = useStudioPosts(user.id, group, notes ? 'note' : 'article', debouncedQuery)
+  const [newKey] = useState(() => crypto.randomUUID())
+  const [position] = useState(() => window.history.state?.studioRow)
+  const returning = position?.owner === user.id && position.path === base + location.search
+  const pendingReturn = useRef(returning ? position : null)
+  const page = useStudioPosts(user.id, group, notes ? 'note' : 'article', debouncedQuery, returning ? position.count : undefined)
   const { items, loading, error } = page
+  const linkState = readingListLinkState(base, location.search)
+
+  function rememberEntry(event, index, id) {
+    const entry = event.currentTarget.closest('li').querySelector('.studio-entry-title')
+    saveReadingPosition(event, 'studioRow', {
+      owner: user.id, path: base + location.search, count: page.serverCount || undefined,
+      id, index, offset: entry.getBoundingClientRect().top,
+    })
+  }
+
+  useLayoutEffect(() => {
+    const saved = pendingReturn.current
+    if (!saved || loading || (error && !items.length)) return
+    pendingReturn.current = null
+    if (!returning || document.activeElement !== document.body) return
+    const entries = areaRef.current.querySelectorAll('.studio-entry-title')
+    const entry = Array.from(entries).find(link =>
+      link.dataset.entry === String(saved.id) || link.dataset.draft === saved.id)
+      ?? entries[Math.min(saved.index, entries.length - 1)]
+    if (!entry) {
+      titleRef.current.focus({ preventScroll: true })
+      return
+    }
+    const header = document.querySelector('.studio-header')?.getBoundingClientRect().bottom ?? 0
+    restoreReadingPosition(entry, Math.max(saved.offset, header + 8))
+  }, [returning, loading, error, items])
+
   const initialError = Boolean(error) && items.length === 0
   const rememberRetryFocus = useFocusAfterPending(loading || initialError, titleRef)
   const starter = useContinuationDraftStarter()
@@ -293,7 +335,7 @@ function StudioPageInner({ notes }) {
 
   // 三个分组的篇数随每次读取一起回来；换组时先留着上一次的，免得数字闪一下。
   const [groupTotals, setGroupTotals] = useState(null)
-  const freshTotals = page.meta?.groupTotals
+  const freshTotals = page.groupTotals
   if (freshTotals && freshTotals !== groupTotals) setGroupTotals(freshTotals)
   const isSearching = Boolean(debouncedQuery)
   const isEmpty = !loading && !error && items.length === 0 && !noDraftsByDefault
@@ -327,7 +369,7 @@ function StudioPageInner({ notes }) {
       <div className="studio-list-tools">
         {notes ? (
           <div className="studio-list-actions">
-            <Link className="lp-cta" to="/studio/notes/new">
+            <Link className="lp-cta" to="/studio/notes/new" state={{ draftKey: newKey }}>
               <StudioEditorMark name="plus" size={14} />
               <span>写随记</span>
             </Link>
@@ -338,14 +380,14 @@ function StudioPageInner({ notes }) {
               <StudioEditorMark name="notebook" size={15} />
               <span>导入<code> .ipynb</code></span>
             </button>
-            <Link className="lp-cta" to="/studio/new">
+            <Link className="lp-cta" to="/studio/new" state={{ draftKey: newKey }}>
               <StudioEditorMark name="plus" size={14} />
               <span>写新文章</span>
             </Link>
             <input ref={notebookInput} type="file" hidden accept={NOTEBOOK_ACCEPT} onChange={(event) => {
               const chosen = event.currentTarget.files?.[0]
               event.currentTarget.value = ''
-              if (chosen) void navigate('/studio/new', { state: { pendingNotebook: chosen } })
+              if (chosen) void navigate('/studio/new', { state: { pendingNotebook: chosen, draftKey: newKey } })
             }} />
           </div>
         )}
@@ -458,13 +500,19 @@ function StudioPageInner({ notes }) {
           </div>
         )}
         {items.length > 0 && (
-          <ul className="studio-entries">
+          <ul className="studio-entries" data-notes={notes || undefined}>
             <li className="studio-entry-labels" aria-hidden="true">
               <span>{notes ? '随记' : '篇名'}</span><span>最后修改</span>
             </li>
             {items.map((post, index) => {
               const title = entryTitle(post)
               const thumb = notes && pickThumbnail(post)
+              const identity = post.id ?? post.draftKey
+              const editorLink = {
+                to: `${base}/${post.id ?? 'new'}`,
+                state: { ...linkState, draftKey: post.draftKey },
+                onClick: event => rememberEntry(event, index, identity),
+              }
               const livePath = publicPath(post)
               const pinned = pins.items?.some((item) => item.id === post.id) ?? false
               const actions = []
@@ -492,49 +540,61 @@ function StudioPageInner({ notes }) {
               else if (post.continues?.state === 'unavailable') metaParts.push('前篇已不在')
               else if (post.in_continuation_chain) metaParts.push('已串联')
               else if (post.slug) metaParts.push(`/${post.slug}`)
-              if (notes && post.title && openingLine(post)) metaParts.push(openingLine(post))
+              if ((notes || post.local) && post.title && openingLine(post)) metaParts.unshift(openingLine(post))
               return (
-                <li key={post.id} className="studio-entry">
+                <li key={identity} className="studio-entry">
                   <EntryNumber index={index} />
                   {thumb && (
-                    <Link className="studio-entry-thumb-link" to={`${base}/${post.id}`} tabIndex={-1} aria-hidden="true">
+                    <Link className="studio-entry-thumb-link" {...editorLink} tabIndex={-1} aria-hidden="true">
                       <StudioImage media={thumb} thumbnail={Boolean(thumb.manage_thumbnail_path)} alt="" />
                     </Link>
                   )}
                   <div className="studio-entry-main">
-                    <Link className="studio-entry-title" to={`${base}/${post.id}`}>
-                      <span>{title}</span>
+                    <Link className="studio-entry-title" data-entry={identity} data-draft={post.client_draft_key} {...editorLink}>
+                      <span className={notes && !post.title ? 'studio-entry-excerpt' : undefined}>{title}</span>
                       {!notes && !post.title && openingLine(post) && <span className="lp-stamp is-dashed">无标题</span>}
                       {post.status === 'archived' && <span className="lp-stamp is-dashed">已归档</span>}
-                      {page.unsavedIds.has(post.id) && (
-                        <span className="lp-stamp is-solid" title="这台电脑上还有没保存到线上的修改，打开后可以保存。">未保存</span>
-                      )}
+                      {post.local && <span className="lp-stamp is-solid">{localLabel(post)}</span>}
                     </Link>
                     {metaParts.length > 0 && (
-                      <p className="studio-entry-meta" title={metaParts.join(' · ')}>{metaParts.join(' · ')}</p>
+                      <p className="studio-entry-meta" data-local={post.local} title={metaParts.join(' · ')}>{metaParts.join(' · ')}</p>
                     )}
                   </div>
-                  <time dateTime={post.updated_at}><span>最后修改 </span>{dotDateLabel(post.updated_at)}</time>
-                  <div className="studio-entry-actions">
-                    {livePath && (
-                      <Link className="lp-row-act studio-public-link" to={livePath} target="_blank" rel="noopener"
-                        aria-label={`在新窗口查看「${title}」的公开页`}>
-                        查看
-                      </Link>
-                    )}
-                    <StudioEntryMore
-                      title={title}
-                      livePath={livePath}
-                      actions={actions}
-                      busy={starter.startingId === post.id ? '正在新建…' : pins.pendingId === post.id ? '处理中…' : null}
-                    />
-                  </div>
+                  <time dateTime={post.updated_at} title={`最后修改 ${dotDateLabel(post.updated_at)} ${clockTime(post.updated_at)}`}>
+                    <span className="studio-entry-modified">最后修改 </span>
+                    <span className="studio-entry-date">{dotDateLabel(post.updated_at)}</span>
+                    {(notes || post.local) && <span className="studio-entry-clock"> {clockTime(post.updated_at)}</span>}
+                    {notes && post.visual_count > 0 && <span className="studio-entry-count"> · {post.visual_count} 张</span>}
+                  </time>
+                  {post.id && (
+                    <div className="studio-entry-actions">
+                      {livePath && (
+                        <Link className="lp-row-act studio-public-link" to={livePath} target="_blank" rel="noopener"
+                          aria-label={`在新窗口查看「${title}」的公开页`}>
+                          查看
+                        </Link>
+                      )}
+                      <StudioEntryMore
+                        title={title}
+                        livePath={livePath}
+                        actions={actions}
+                        busy={starter.startingId === post.id ? '正在新建…' : pins.pendingId === post.id ? '处理中…' : null}
+                      />
+                    </div>
+                  )}
                 </li>
               )
             })}
           </ul>
         )}
-        {items.length > 0 && (
+        {error && items.length > 0 && !page.serverCount ? (
+          <p className="studio-local-retry" role="status">
+            暂时无法加载其他稿件
+            <button type="button" className="lp-btn" disabled={loading} onClick={() => void page.refresh()}>
+              {loading ? '正在重试…' : '重试'}
+            </button>
+          </p>
+        ) : items.length > 0 && (
           <PaginationButton
             page={page}
             count={items.length}
@@ -565,7 +625,7 @@ function StudioPageInner({ notes }) {
           <p className="studio-dialog-copy">
             确定删除「{entryTitle(target)}」？{target?.status === 'published' && target.visibility === 'public' && '公开网址和配图将同时失效。'}
           </p>
-          {page.unsavedIds.has(target?.id) && (
+          {page.drafts.has(target?.id) && (
             <p className="studio-delete-caution">这台电脑上还有未保存的改动。撤销期结束后，这些改动也会删除。</p>
           )}
           <p className="studio-delete-hint">删除后 8 秒内可在本页撤销，之后无法在后台恢复。</p>

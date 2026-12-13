@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { articleSaveStatus } from '../data/articleSaveStatus.js'
+import { studioSaveStatus } from '../data/studioSaveStatus.js'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
 
-export function StudioSaveStatus({ studio, validation, busy, onSave, onDialog, onSettings }) {
-  const { label, compact, tone, action, detail } = articleSaveStatus(studio, validation)
+export function StudioSaveStatus({ studio, validation, busy, onSave, onDialog, onSettings, onVerify, uploads, onPhotos }) {
+  const { label, compact, tone, action, detail } = studioSaveStatus(studio, validation, uploads)
   const [expanded, setExpanded] = useState(false)
   const trigger = useRef(null)
   const panel = useRef(null)
@@ -34,9 +34,9 @@ export function StudioSaveStatus({ studio, validation, busy, onSave, onDialog, o
     }
   }, [open])
 
-  const interactive = detail || (action && (!busy || action === 'conflict'))
-  const title = detail ? '查看保存情况' : action === 'conflict' ? '处理版本冲突'
-    : action === 'revisions' ? '查看修订历史' : '保存修改'
+  const interactive = detail || (action && (!busy || action === 'conflict' || action === 'photos'))
+  const title = action === 'photos' ? '查看照片上传情况' : detail ? '查看保存情况' : action === 'conflict' ? '处理版本冲突'
+    : action === 'revisions' ? '查看修订历史' : studio.post?.status === 'published' ? '保存修改' : '保存草稿'
   return <>
     <button
       ref={trigger}
@@ -54,6 +54,7 @@ export function StudioSaveStatus({ studio, validation, busy, onSave, onDialog, o
       onClick={() => {
         if (!interactive) return
         if (detail) setExpanded(!open)
+        else if (action === 'photos') onPhotos()
         else if (action === 'save') void onSave()
         else onDialog(action)
       }}
@@ -64,6 +65,7 @@ export function StudioSaveStatus({ studio, validation, busy, onSave, onDialog, o
         <span className="editor-status-compact">{compact}</span>
       </span>
     </button>
+    {studio.postType === 'note' && <span className="ps-sr-only" role="status">{detail}</span>}
     {open && (
       <div ref={panel} id={panelId} className="editor-save-feedback" role="group" aria-label="保存情况">
         <p role="status">{detail}</p>
@@ -72,9 +74,10 @@ export function StudioSaveStatus({ studio, validation, busy, onSave, onDialog, o
             setExpanded(false)
             trigger.current?.focus({ preventScroll: true })
             if (action === 'settings') onSettings()
+            else if (action === 'verify') onVerify()
             else void onSave()
           }}>
-            {action === 'settings' ? '打开发布设置' : '重试保存'}
+            {action === 'settings' ? '打开发布设置' : action === 'verify' ? '核对结果' : '重试保存'}
           </button>
         )}
       </div>

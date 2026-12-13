@@ -794,13 +794,14 @@ def _flatten_outline(tokens):
     return outline
 
 
-def render_safe_markdown_document(value):
+def render_safe_markdown_document(value, *, preserve_line_breaks=False):
     if not value:
         return {"html": "", "outline": []}
     renderer = markdown.Markdown(
         extensions=[
             InternalMediaExtension(), MathExtension(), HeadingAnchorExtension(), ListIndentExtension(), TaskListExtension(), StrikethroughExtension(),
             "fenced_code", "tables", "sane_lists", "footnotes", "toc",
+            *(["nl2br"] if preserve_line_breaks else []),
         ],
         extension_configs={
             "footnotes": {"BACKLINK_TITLE": "返回正文中的脚注 {}"},

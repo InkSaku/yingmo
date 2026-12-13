@@ -31,7 +31,7 @@ from app.posts.service import (
     update_article_slug, validate_publish,
 )
 from app.posts.browsing import (
-    estimate_reading_minutes, first_display_media, serialize_browse_posts, serialize_public_article,
+    estimate_reading_minutes, first_display_media, note_visual_counts, serialize_browse_posts, serialize_public_article,
     serialize_public_note,
 )
 from app.posts.continuations import (
@@ -1049,11 +1049,23 @@ def my_posts():
         if post_type not in {PostType.ARTICLE.value,PostType.NOTE.value}:
             return error_response("VALIDATION_ERROR","post_type 不合法。",422)
         stmt=stmt.where(Post.post_type==post_type)
-    q=(request.args.get("q") or "").strip()
+    # 本机稿可能尚未同步标题或正文。只接收匹配的编号，沿用作者、类型和分组限制。
+    local_param = request.args.get("local_ids")
+    local_ids = local_param.split(",") if local_param else []
+    if len(local_ids) > 100 or any(
+        not value.isascii() or not value.isdecimal() or len(value) > 18 or int(value) < 1 for value in local_ids
+    ):
+        return error_response("VALIDATION_ERROR", "稿件编号不合法。", 422)
+    local_ids = [int(value) for value in local_ids]
+    q = (request.args.get("q") or "").strip()
     if q:
-        if len(q)>100:
-            return error_response("VALIDATION_ERROR","q 长度不得超过 100。",422)
-        like=f"%{q}%"; stmt=stmt.where(or_(Post.title.ilike(like),Post.summary.ilike(like),Post.body.ilike(like)))
+        if len(q) > 100:
+            return error_response("VALIDATION_ERROR", "q 长度不得超过 100。", 422)
+        like = f"%{q}%"
+        terms = [Post.title.ilike(like), Post.summary.ilike(like), Post.body.ilike(like)]
+        if local_ids:
+            terms.append(Post.id.in_(local_ids))
+        stmt = stmt.where(or_(*terms))
     group = request.args.get("group")
     if group is not None and group not in _STUDIO_GROUPS:
         return error_response("VALIDATION_ERROR", "文章分组不合法。", 422)
@@ -1066,6 +1078,9 @@ def my_posts():
     if group is not None:
         stmt = stmt.where(_studio_group_expression() == group)
     total = db.session.scalar(db.select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+    if local_ids:
+        # 让很早创建、刚在本机修改的稿件也能出现在第一页。客户端再按本机时间合排。
+        stmt = stmt.order_by(case({key: index for index, key in enumerate(local_ids)}, value=Post.id, else_=len(local_ids)))
     rows = db.session.scalars(
         stmt.order_by(Post.updated_at.desc(), Post.id.desc()).offset((page - 1) * size).limit(size)
     ).all()
@@ -1073,9 +1088,13 @@ def my_posts():
     chained = posts_in_chains([p.id for p in rows])
     # 没设题图的随记在列表里用第一张配图当缩略图。
     note_photos = first_display_media(rows)
+    counts = note_visual_counts(rows)
     result = []
     for p in rows:
         item = p.to_dict(include_body=False, include_inactive_taxonomy=True)
+        # 仅作者的草稿列表使用，首存回执中断时可将本机副本与服务器记录对上。
+        if p.status == PostStatus.DRAFT.value and p.client_draft_key:
+            item["client_draft_key"] = p.client_draft_key
         item["slug"] = current_article_slug(p.id) if p.post_type == PostType.ARTICLE.value else None
         # 随记和没写标题的文章用正文开头认出来。
         if p.post_type == PostType.NOTE.value or not (p.title or "").strip():
@@ -1084,6 +1103,8 @@ def my_posts():
             item["cover_media"] = p.cover_media.to_dict(include_manage_paths=True)
         photo = note_photos.get(p.id)
         item["thumbnail_media"] = photo.to_dict(include_manage_paths=True) if photo else None
+        if p.post_type == PostType.NOTE.value:
+            item["visual_count"] = counts.get(p.id, 0)
         item["continues"] = previews.get(p.id)
         item["in_continuation_chain"] = p.id in chained
         result.append(item)

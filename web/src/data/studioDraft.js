@@ -127,7 +127,7 @@ export function studioPostChanges(post, form, uploads, { skipInvalidSlug = false
   if (form.imageOrder?.length) {
     const natural = notePhotos(post, { ...form, imageOrder: null }, uploads)
     const ordered = notePhotos(post, form, uploads).map(({ id }) => id)
-    if (ordered.some((id, index) => id !== natural[index].id)) changes.image_order = ordered
+    if (imageIds.length || ordered.some((id, index) => id !== natural[index].id)) changes.image_order = ordered
   }
   return changes
 }
@@ -154,8 +154,8 @@ export function studioSaveFailure(error, { draft, publishing = false, offline = 
   const message = publishing
     ? `${reason}，暂时无法确认发布结果。请在发布设置中核对后再试。`
     : retry
-      ? `${reason}。改动已存在这台电脑上，连上后会自动补存。`
-      : `${reason}，修改还没有保存到线上，已存在这台电脑上。稍后再保存一次。`
+      ? `${reason}。改动已存本机，稍后会自动补存。`
+      : `${reason}。改动已存本机，稍后请再保存一次。`
   return { code: offline ? 'NETWORK_ERROR' : error.code, status: error?.status ?? 0, message, retry, publishing }
 }
 

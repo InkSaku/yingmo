@@ -1,26 +1,39 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { warnBeforeLeavingNote } from '../../app/noteNavigation.js'
+import { useReadingListReturn } from '../../app/readingPosition.js'
 import { ThemeToggle } from '../../app/Shell.jsx'
 import { useAuth } from '../../app/auth/use-auth.js'
-import { clockTime } from '../../data/feedFormat.js'
-import { notePhotos, studioDraftStats, studioSaveLabel, studioSaveTone } from '../../data/studioDraft.js'
+import { measureTextareaRange } from '../../content/markdownEditing.js'
+import { notePhotos, studioDraftStats } from '../../data/studioDraft.js'
 import { studioListPath } from '../../data/studioListReturn.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
-import { IMAGE_ACCEPT, useStudioUpload } from '../../data/useStudioUpload.js'
-import { StudioImage } from '../../media/StudioImage.jsx'
-import { State } from '../../ui/Primitives.jsx'
+import { useNoteUploads } from '../../data/useNoteUploads.js'
+import { IMAGE_ACCEPT } from '../../data/useStudioUpload.js'
+import { Dialog } from '../../ui/ExtraControls.jsx'
+import { StudioNotePhotos } from '../../ui/StudioNotePhotos.jsx'
 import { StudioConflict } from '../../ui/StudioConflict.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
 import { StudioRevisionsDialog } from '../../ui/StudioRevisionsDialog.jsx'
+import { StudioSaveStatus } from '../../ui/StudioSaveStatus.jsx'
+import { useWritingPosition } from '../../ui/useWritingPosition.js'
+import { followNoteCaret, noteInsets } from '../../ui/noteViewport.js'
+import { revealWritingCaret } from '../../ui/writingCaret.js'
 import { StudioTagPicker } from '../../ui/StudioTagPicker.jsx'
 import '../../styles/studio-manage.css'
 
 const noteStudio = '/studio/notes'
-const PHOTO_DRAG_TYPE = 'application/x-yingmo-note-photo'
+const UNDO_DELAY = 8000
+
+function measureNoteCaret(input) {
+  const tip = input.selectionDirection === 'backward' ? input.selectionStart : input.selectionEnd
+  return measureTextareaRange(input, tip)
+}
 
 function EditorStatus({ error, retry }) {
   const [listPath] = useState(() => studioListPath(noteStudio))
+  const returnToList = useReadingListReturn(noteStudio)
   return (
     <main className="studio-note-loading" id="main" tabIndex={-1}>
       <StudioEmptyState
@@ -29,7 +42,7 @@ function EditorStatus({ error, retry }) {
         description={error || ''}
         actions={(
           <>
-            <Link className="lp-btn" to={listPath}>
+            <Link className="lp-btn" to={listPath} onClick={returnToList}>
               <StudioEditorMark name="back" />
               <span>返回随记列表</span>
             </Link>
@@ -41,39 +54,103 @@ function EditorStatus({ error, retry }) {
   )
 }
 
-function NoteEditor({ postId, editorKey }) {
+function NoteEditor({ postId, editorKey, draftKey }) {
   const { user } = useAuth()
   const navigate = useNavigate()
-  const formId = useId()
+  const { state } = useLocation()
+  const noteForm = useRef(null)
   const [listPath] = useState(() => studioListPath(noteStudio))
+  const returnToList = useReadingListReturn(noteStudio)
   const assignPost = useCallback((id) => {
-    void navigate(`${noteStudio}/${id}`, { replace: true, state: { studioEditorKey: editorKey } })
-  }, [editorKey, navigate])
-  const studio = useStudioPost(user.id, postId, assignPost, 'note')
-  const uploader = useStudioUpload()
+    void navigate(`${noteStudio}/${id}`, { replace: true, state: { studioEditorKey: editorKey, readingList: state?.readingList } })
+  }, [editorKey, navigate, state])
+  const [scrollFloor, setScrollFloor] = useState(0)
+  const [removed, setRemoved] = useState([])
+  const [leaving, setLeaving] = useState(false)
+  // 输入法的候选串参与排版，确认后才写入本机稿和自动保存队列。
+  const [markedText, setMarkedText] = useState(null)
+  const composing = markedText !== null
+  const studio = useStudioPost(user.id, postId, assignPost, {
+    postType: 'note', pauseAutosave: composing || removed.length > 0, draftKey,
+  })
+  const uploader = useNoteUploads(studio.addNoteImage, studio.conflict || !studio.online)
+  const pending = uploader.queue.length
   const addButton = useRef(null)
   const files = useRef(null)
   const text = useRef(null)
+  const caretFrame = useRef(0)
   const [validation, setValidation] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showConflict, setShowConflict] = useState(false)
   const [showRevisions, setShowRevisions] = useState(false)
-  const [photoNotice, setPhotoNotice] = useState('')
-  const [dragging, setDragging] = useState(null)
-  const [dropTarget, setDropTarget] = useState(null)
   const photoList = useRef(null)
 
   const { post, form, edit, save, loading, loadError, saving, conflict, online, dirty } = studio
+  const displayedBody = markedText ?? form.body
   const photos = notePhotos(post, form, studio.uploads)
   const draft = !post || post.status === 'draft'
-  const busy = submitting || Boolean(uploader.progress)
+  const busy = submitting || composing || pending > 0
   const canSave = !busy && !saving && online && !conflict
   const readable = post?.status === 'published' && post.visibility === 'public'
   const stats = useMemo(() => studioDraftStats(form.body), [form.body])
-  const saveTone = studioSaveTone(studio)
-  const savedAt = post?.updated_at ? clockTime(post.updated_at) : ''
+  const verifyPublish = Boolean(studio.saveError?.pendingPublication)
 
-  const isErrorTone = saveTone === 'error' || (saveTone === 'dirty' && !online)
+  const lastRemoved = removed.at(-1)
+  const leaveMessage = `还有 ${pending} 张照片未上传成功。离开后需要重新选择这些照片。`
+
+  useEffect(() => {
+    if (!lastRemoved) return
+    const timer = setTimeout(() => setRemoved([]), UNDO_DELAY)
+    return () => clearTimeout(timer)
+  }, [lastRemoved])
+
+  useEffect(() => {
+    if (!pending) return
+    return warnBeforeLeavingNote(leaveMessage)
+  }, [pending, leaveMessage])
+
+  const revealCaret = useCallback(() => {
+    cancelAnimationFrame(caretFrame.current)
+    caretFrame.current = requestAnimationFrame(() => {
+      const input = text.current
+      if (!input || document.activeElement !== input) return
+      revealWritingCaret(input, measureNoteCaret(input))
+    })
+  }, [])
+
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    const input = text.current
+    const editor = input?.closest('.studio-note-canvas')
+    if (!viewport || !editor) return
+    const bar = editor.querySelector('.canvas-bar')
+    let previous
+    function update() {
+      const { top, bottom } = noteInsets(viewport, window.innerHeight)
+      const next = { top, height: viewport.height, scale: viewport.scale }
+      editor.style.setProperty('--note-top', top + 'px')
+      editor.style.setProperty('--note-bottom', bottom + 'px')
+      editor.toggleAttribute('data-short-viewport', next.scale === 1 && next.height < 500)
+      // 不追随主动翻阅，只在键盘盖住原本可见的行时补偿。
+      if (previous && next.height < previous.height && document.activeElement === input) {
+        const caret = measureNoteCaret(input)
+        if (followNoteCaret(caret, previous, next, bar.offsetHeight)) revealWritingCaret(input, caret)
+      }
+      previous = next
+    }
+    update()
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    window.addEventListener('pageshow', update)
+    return () => {
+      viewport.removeEventListener('resize', update)
+      viewport.removeEventListener('scroll', update)
+      window.removeEventListener('pageshow', update)
+      cancelAnimationFrame(caretFrame.current)
+    }
+  }, [loading, loadError])
+
+  useWritingPosition({ ownerId: user.id, studio, bodyRef: text })
 
   // 新随记打开就能写，光标接在已有文字后面；作者已经点进别处时不抢。
   const focusedNew = useRef(false)
@@ -84,33 +161,8 @@ function NoteEditor({ postId, editorKey }) {
     if (!textarea || (document.activeElement && document.activeElement !== document.body)) return
     textarea.focus({ preventScroll: true })
     textarea.setSelectionRange(textarea.value.length, textarea.value.length)
-  }, [postId, loading])
-  const statusTone = isErrorTone ? 'error' : saveTone
-
-  let statusMain
-  let compactStatus
-  if (conflict) {
-    statusMain = '版本冲突待处理'
-    compactStatus = '冲突'
-  } else if (saveTone === 'saving') {
-    statusMain = '正在保存…'
-    compactStatus = '保存中'
-  } else if (saveTone === 'dirty') {
-    if (!studio.localAvailable) { statusMain = '尚未保存'; compactStatus = '未保存' }
-    else if (!online) { statusMain = '离线 · 已存本机'; compactStatus = '离线' }
-    else if (studio.saveError) { statusMain = '已存本机'; compactStatus = '已存本机' }
-    else if (studio.recovered) { statusMain = '已恢复本机草稿'; compactStatus = '本机稿' }
-    else { statusMain = draft ? '随记有改动' : '有待保存的修改'; compactStatus = '待保存' }
-  } else if (!post) {
-    statusMain = '新随记'
-    compactStatus = '新随记'
-  } else if (savedAt) {
-    statusMain = `已保存 ${savedAt}`
-    compactStatus = '已保存'
-  } else {
-    statusMain = studioSaveLabel(studio)
-    compactStatus = statusMain
-  }
+    if (textarea.value) revealCaret()
+  }, [postId, loading, revealCaret])
 
   const subParts = []
   if (stats.count > 0) subParts.push(`${stats.count.toLocaleString('zh-CN')} 字`)
@@ -125,51 +177,82 @@ function NoteEditor({ postId, editorKey }) {
   ].filter(Boolean)
 
   const hasSpecialStatus = !draft && (post?.visibility === 'private' || post?.status === 'archived')
-  const specialStatusLabel = post?.status === 'archived' ? '已归档' : '仅自己'
-  const canOpenStatusAction = Boolean(conflict || (post?.id && online && !busy))
+  const specialStatusLabel = post?.status === 'archived' ? '已归档' : form.visibility === 'private' ? '仅自己' : '保存后公开'
 
   function change(field, value) {
     setValidation('')
     edit({ [field]: value })
   }
 
-  // 把第 from 张挪到第 to 张的位置。按钮挪完后焦点跟着这张照片走。
-  function movePhoto(from, to, focusButton) {
-    if (from === to || to < 0 || to >= photos.length) return
-    const order = photos.map(({ id }) => id)
-    const [id] = order.splice(from, 1)
-    order.splice(to, 0, id)
+  // 整行消失时先保住当前视口，避免浏览器按新页高把照片推到底部。
+  useEffect(() => {
+    if (!scrollFloor) return
+    const release = () => setScrollFloor(0)
+    const scroll = () => { if (window.scrollY <= 0) release() }
+    window.addEventListener('scroll', scroll)
+    window.addEventListener('resize', release)
+    return () => {
+      window.removeEventListener('scroll', scroll)
+      window.removeEventListener('resize', release)
+    }
+  }, [scrollFloor])
+
+  function removePhoto(photo, index, slot) {
+    setScrollFloor(photos.length > 1 && window.scrollY ? window.scrollY + window.innerHeight : 0)
     setValidation('')
-    edit({ imageOrder: order })
-    setPhotoNotice(`第 ${from + 1} 张照片移到了第 ${to + 1} 张。`)
-    if (!focusButton) return
+    const body = form.body.includes(`[[ym-media:${photo.id}]]`) ? form.body : undefined
+    setRemoved(items => [...items, { photo, index, slot, body }])
+    uploader.replaceAnchor(photo.id, photos[index + 1]?.id ?? null)
+    studio.removeNoteImage(photo.id)
+  }
+
+  function undoRemoval() {
+    const { photo, index, body } = lastRemoved
+    const afterRemoval = body?.replaceAll(`[[ym-media:${photo.id}]]`, '')
+    studio.addNoteImage(photo, photos[index]?.id, form.body === afterRemoval ? body : undefined)
+    setRemoved(items => items.slice(0, -1))
+    setValidation('')
     requestAnimationFrame(() => {
-      const card = photoList.current?.querySelector(`[data-photo-id="${id}"]`)
-      const preferred = card?.querySelector(`[data-move="${focusButton}"]`)
-      const fallback = card?.querySelector(`[data-move="${focusButton === 'earlier' ? 'later' : 'earlier'}"]`)
-      ;(preferred && !preferred.disabled ? preferred : fallback)?.focus()
+      const card = photoList.current?.querySelector(`[data-photo-id="${photo.id}"]`)
+      card?.querySelector('.studio-note-remove')?.focus({ preventScroll: true })
+      card?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
     })
   }
+  const undoFromKeyboard = useEffectEvent(undoRemoval)
 
-  function dropPhoto(event, index) {
-    const id = Number(event.dataTransfer.getData(PHOTO_DRAG_TYPE))
-    setDragging(null)
-    setDropTarget(null)
-    const from = photos.findIndex((photo) => photo.id === id)
-    if (from < 0) return
-    event.preventDefault()
-    movePhoto(from, index)
+  function choosePhotos() {
+    const input = text.current
+    const picker = files.current
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      const { selectionStart, selectionEnd, selectionDirection } = input
+      const previousFocus = document.activeElement
+      // 原生 cancel 不经过 React 的文件输入事件。选完即归还光标，上传结束时不抢焦点。
+      function resumeWriting() {
+        picker.removeEventListener('cancel', resumeWriting)
+        picker.removeEventListener('change', resumeWriting)
+        if (!input.isConnected || ![previousFocus, picker, document.body].includes(document.activeElement)) return
+        input.focus({ preventScroll: true })
+        input.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
+      }
+      picker.addEventListener('cancel', resumeWriting)
+      picker.addEventListener('change', resumeWriting)
+    }
+    picker.click()
   }
 
-  async function addPhotos(selected) {
-    if (!online || submitting || conflict || !selected.length) return
+  function addPhotos(selected) {
+    if (submitting || conflict || verifyPublish || !selected.length) return
     setValidation('')
-    const images = await uploader.upload(selected, 'note')
-    if (images.length) edit({}, images)
+    uploader.add(selected)
   }
 
   const saveOrPublish = useCallback(async () => {
     if (!canSave) return
+    if (verifyPublish) {
+      await save('verify')
+      return
+    }
+    if (!noteForm.current.reportValidity()) return
     if (!form.body.trim() && !photos.length && !post?.external_video_url) {
       setValidation('请写一点正文，或添加一张照片。')
       text.current?.focus()
@@ -178,76 +261,90 @@ function NoteEditor({ postId, editorKey }) {
     setSubmitting(true)
     setValidation('')
     try {
-      await save(draft ? 'publish' : 'manual')
+      if (await save(draft ? 'publish' : 'manual')) setRemoved([])
     } finally {
       setSubmitting(false)
     }
-  }, [canSave, draft, form.body, photos.length, post?.external_video_url, save])
+  }, [canSave, draft, form.body, photos.length, post?.external_video_url, save, verifyPublish])
+
+  const saveEdits = useCallback(async () => {
+    if (!canSave || !dirty || verifyPublish) return
+    if (!draft) return saveOrPublish()
+    if (await save('manual')) setRemoved(current => current.filter(item => !removed.includes(item)))
+  }, [canSave, dirty, draft, removed, save, saveOrPublish, verifyPublish])
 
   useEffect(() => {
     if (loading || loadError) return undefined
     function handleKeyDown(event) {
-      if (event.isComposing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return
-      if (event.key.toLowerCase() !== 's') return
-      event.preventDefault()
-      if (event.repeat || showConflict || !canSave) return
-      if (draft) {
-        if (dirty) void save('manual')
+      if (event.isComposing || composing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return
+      if (lastRemoved && !submitting && !saving && !event.repeat && event.key.toLowerCase() === 'z'
+        && (photoList.current?.contains(event.target) || event.target === addButton.current)) {
+        event.preventDefault()
+        undoFromKeyboard()
         return
       }
-      if (dirty) void saveOrPublish()
+      if (event.key.toLowerCase() !== 's') return
+      event.preventDefault()
+      if (event.repeat || showConflict || showRevisions || leaving) return
+      void saveEdits()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [loading, loadError, showConflict, canSave, draft, dirty, save, saveOrPublish])
-
-  function submit(event) {
-    event.preventDefault()
-    void saveOrPublish()
-  }
+  }, [loading, loadError, showConflict, showRevisions, leaving, composing, saveEdits, lastRemoved, submitting, saving])
 
   if (loading || loadError) return <EditorStatus error={loadError} retry={loadError ? studio.retryLoad : undefined} />
 
   return (
-    <main className="canvas-editor studio-note-canvas" id="main" tabIndex={-1}>
+    <main className="canvas-editor studio-note-canvas" id="main" tabIndex={-1}
+      style={scrollFloor ? { minBlockSize: scrollFloor } : undefined}>
       <header className="canvas-bar">
         <div className="canvas-bar-inner">
           <div className="canvas-bar-left">
-            <Link className="lp-btn note-back" to={listPath} aria-label="返回随记列表" title="返回随记列表">
+            <Link className="lp-btn note-back" to={listPath} aria-label="返回随记列表" title="返回随记列表"
+              onClick={event => {
+                if (!pending) return returnToList(event)
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                setLeaving(true)
+              }}>
               <StudioEditorMark name="back" />
               <span>随记</span>
             </Link>
+            <StudioSaveStatus
+              studio={studio}
+              busy={busy}
+              uploads={uploader}
+              onPhotos={() => {
+                const target = photoList.current?.querySelector('[data-upload="failed"] button:enabled')
+                  ?? photoList.current?.querySelector('[data-upload] button:enabled')
+                target?.focus()
+                target?.closest('li')?.scrollIntoView({ block: 'nearest' })
+              }}
+              onSave={saveEdits}
+              onVerify={() => void save('verify')}
+              onDialog={action => action === 'conflict' ? setShowConflict(true) : setShowRevisions(true)}
+            />
           </div>
 
           <div className="canvas-bar-center">
-            {canOpenStatusAction ? (
-              <button
-                type="button"
-                className="studio-status-colophon is-interactive"
-                data-tone={statusTone}
-                aria-live="polite"
-                aria-haspopup="dialog"
-                title={conflict ? '点击处理版本冲突' : '点击查看修订历史'}
-                onClick={() => (conflict ? setShowConflict(true) : setShowRevisions(true))}
-              >
-                <span className="studio-status-main" title={statusMain}>
-                  <span className="editor-status-wide">{statusMain}</span>
-                  <span className="editor-status-compact">{compactStatus}</span>
-                </span>
-                {statusSub && <span className="studio-status-sub">{statusSub}</span>}
-              </button>
-            ) : (
-              <p className="studio-status-colophon" data-tone={statusTone} role="status">
-                <span className="studio-status-main" title={statusMain}>
-                  <span className="editor-status-wide">{statusMain}</span>
-                  <span className="editor-status-compact">{compactStatus}</span>
-                </span>
-                {statusSub && <span className="studio-status-sub">{statusSub}</span>}
-              </p>
-            )}
+            {statusSub && <span className="studio-status-sub">{statusSub}</span>}
           </div>
 
           <div className="canvas-bar-right">
+            {post?.id && (
+              <button
+                type="button"
+                className="lp-btn note-rev-btn"
+                data-qa="note-revisions"
+                aria-label="修订历史"
+                disabled={!online || busy}
+                onClick={() => setShowRevisions(true)}
+              >
+                <StudioEditorMark name="clock" size={14} />
+                <span className="note-btn-label">修订</span>
+              </button>
+            )}
+
             <div className="lp-seg studio-visibility-tabs" role="radiogroup" aria-label="可见范围">
               <label className="lp-seg-btn studio-visibility-option">
                 <input
@@ -274,49 +371,20 @@ function NoteEditor({ postId, editorKey }) {
             </div>
 
             <div className="canvas-bar-actions">
-              {post?.id && (
-                <button
-                  type="button"
-                  className="lp-btn note-rev-btn"
-                  data-qa="note-revisions"
-                  disabled={!online || busy}
-                  onClick={() => setShowRevisions(true)}
-                >
-                  <StudioEditorMark name="clock" size={14} />
-                  <span className="note-btn-label">修订</span>
-                </button>
-              )}
-
               <ThemeToggle className="lp-btn is-square note-theme-btn" iconVariant="editorial" />
 
-              {draft && dirty && (
-                <button
-                  type="button"
-                  className="lp-btn note-save-draft"
-                  disabled={!canSave}
-                  onClick={() => void save('manual')}
-                >
-                  保存草稿
-                </button>
-              )}
-
-              {draft ? (
-                <button type="submit" form={formId} className="lp-cta" disabled={!canSave}>
-                  <span>{submitting ? '正在提交…' : '发布随记'}</span>
-                </button>
-              ) : dirty ? (
-                <button type="submit" form={formId} className="lp-cta" disabled={!canSave}>
-                  <span>{submitting ? '正在提交…' : '保存修改'}</span>
-                  <StudioEditorMark name="right" size={14} />
-                </button>
-              ) : (
-                readable && (
+              <div className="note-submit-slot">
+                {!readable || dirty || composing ? (
+                  <button type="button" onClick={saveOrPublish} className="lp-cta" disabled={!canSave || (!draft && !dirty)}>
+                    {submitting ? '提交中…' : verifyPublish ? '核对结果' : draft ? '发布随记' : '保存修改'}
+                  </button>
+                ) : (
                   <Link className="lp-cta" to={`/notes/${post.id}`} target="_blank" rel="noopener">
                     <span>查看</span>
                     <StudioEditorMark name="upRight" size={14} />
                   </Link>
-                )
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -330,14 +398,6 @@ function NoteEditor({ postId, editorKey }) {
               <button type="button" className="lp-btn is-sm is-danger" onClick={() => setShowConflict(true)}>处理冲突</button>
             </div>
           )}
-          {!studio.localAvailable && dirty && <State kind="error">本机存储暂不可用。离开前请先保存或复制正文。</State>}
-          {uploader.progress && (
-            <p className="studio-upload-progress ps-muted" role="status">
-              正在上传照片 {uploader.progress.current} / {uploader.progress.total}
-            </p>
-          )}
-          {uploader.error && <State kind="error">{uploader.error}</State>}
-          {(validation || studio.saveError) && <State kind="error">{validation || studio.saveError.message}</State>}
         </div>
 
         <div className="studio-note-kicker">
@@ -350,8 +410,8 @@ function NoteEditor({ postId, editorKey }) {
               ref={addButton}
               type="button"
               className="lp-row-act"
-              disabled={!online || busy || conflict}
-              onClick={() => files.current?.click()}
+              disabled={submitting || conflict || verifyPublish}
+              onClick={choosePhotos}
             >
               <span className="lp-row-plate" aria-hidden="true">
                 <StudioEditorMark name="image" size={14} />
@@ -367,104 +427,64 @@ function NoteEditor({ postId, editorKey }) {
               onChange={(event) => {
                 const selected = [...event.currentTarget.files]
                 event.currentTarget.value = ''
-                void addPhotos(selected)
+                addPhotos(selected)
               }}
             />
           </div>
         </div>
 
-        <form id={formId} className="studio-note-form" onSubmit={submit}>
+        {/* 补充字段的回车不能触发发布。提交操作仅绑定在顶栏按钮上。 */}
+        <form ref={noteForm} className="studio-note-form" onSubmit={event => event.preventDefault()}>
           <fieldset disabled={submitting}>
             <label htmlFor="note-text" className="ps-sr-only">随记正文</label>
-            <textarea
-              ref={text}
-              id="note-text"
-              className="studio-note-input"
-              value={form.body}
-              placeholder="今天想记下什么？"
-              onChange={(event) => change('body', event.currentTarget.value)}
-              onPaste={(event) => {
-                const selected = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'))
-                if (!selected.length) return
-                event.preventDefault()
-                void addPhotos(selected)
-              }}
-            />
-            <p className="studio-input-help ps-muted">支持直接粘贴照片 · Ctrl/⌘ + S 保存</p>
+            <div className="studio-note-writing">
+              <div className="canvas-body-mirror" aria-hidden="true">{`${displayedBody}\n\u200b`}</div>
+              <textarea
+                ref={text}
+                id="note-text"
+                className="studio-note-input"
+                value={displayedBody}
+                aria-invalid={Boolean(validation)}
+                aria-describedby={validation ? 'note-validation' : undefined}
+                placeholder="今天想记下什么？"
+                onCompositionStart={event => setMarkedText(event.currentTarget.value)}
+                onChange={event => {
+                  const value = event.currentTarget.value
+                  if (composing || event.nativeEvent.isComposing) setMarkedText(value)
+                  else change('body', value)
+                  revealCaret()
+                }}
+                onCompositionEnd={event => {
+                  setMarkedText(null)
+                  if (form.body !== event.currentTarget.value) change('body', event.currentTarget.value)
+                  revealCaret()
+                }}
+                onKeyUp={event => {
+                  if (composing || event.nativeEvent.isComposing) return
+                  if (/^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/.test(event.key)) revealCaret()
+                }}
+                onPaste={(event) => {
+                  const selected = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'))
+                  if (!selected.length) return
+                  event.preventDefault()
+                  addPhotos(selected)
+                }}
+              />
+            </div>
+            <p className="studio-input-help ps-muted">
+              {validation ? (
+                <span id="note-validation" role="alert">{validation}</span>
+              ) : (
+                <>
+                  <span className="note-save-hint">{verifyPublish ? '核对发布结果后可继续保存' : draft ? '停笔自动存稿' : '保存修改后生效'}</span>
+                  <span className="note-key-hint">支持直接粘贴照片 · Ctrl/⌘ + S 保存</span>
+                </>
+              )}
+            </p>
 
-            {photos.length > 0 && (
-              <ul ref={photoList} className="studio-note-thumbnails" aria-label="随记配图">
-                {photos.map((photo, index) => (
-                  <li
-                    key={photo.id}
-                    className="lp-print-frame studio-note-photo-card"
-                    data-photo-id={photo.id}
-                    data-dragging={dragging === photo.id || undefined}
-                    data-drop-target={(dropTarget === photo.id && dragging !== photo.id) || undefined}
-                    draggable={photos.length > 1 && !submitting}
-                    onDragStart={(event) => {
-                      event.dataTransfer.effectAllowed = 'move'
-                      event.dataTransfer.setData(PHOTO_DRAG_TYPE, String(photo.id))
-                      setDragging(photo.id)
-                    }}
-                    onDragEnd={() => {
-                      setDragging(null)
-                      setDropTarget(null)
-                    }}
-                    onDragOver={(event) => {
-                      if (!event.dataTransfer.types.includes(PHOTO_DRAG_TYPE)) return
-                      event.preventDefault()
-                      event.dataTransfer.dropEffect = 'move'
-                      if (dropTarget !== photo.id) setDropTarget(photo.id)
-                    }}
-                    onDragLeave={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget)) setDropTarget(null)
-                    }}
-                    onDrop={(event) => dropPhoto(event, index)}
-                  >
-                    <StudioImage media={photo} thumbnail />
-                    {photos.length > 1 && (
-                      <span className="studio-note-move">
-                        <button
-                          type="button"
-                          data-move="earlier"
-                          disabled={index === 0}
-                          aria-label={`把第 ${index + 1} 张照片往前移`}
-                          onClick={() => movePhoto(index, index - 1, 'earlier')}
-                        >
-                          ←
-                        </button>
-                        <button
-                          type="button"
-                          data-move="later"
-                          disabled={index === photos.length - 1}
-                          aria-label={`把第 ${index + 1} 张照片往后移`}
-                          onClick={() => movePhoto(index, index + 1, 'later')}
-                        >
-                          →
-                        </button>
-                      </span>
-                    )}
-                    <button
-                      className="studio-note-remove"
-                      type="button"
-                      aria-label={`移除第 ${index + 1} 张照片`}
-                      onClick={() => {
-                        setValidation('')
-                        studio.removeNoteImage(photo.id)
-                        addButton.current?.focus()
-                      }}
-                    >
-                      移除
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {photos.length > 1 && (
-              <p className="studio-input-help ps-muted">拖动照片或点 ← → 调整顺序，第一张会出现在随记列表里。</p>
-            )}
-            <p className="ps-sr-only" role="status">{photoNotice}</p>
+            <StudioNotePhotos photos={photos} uploader={uploader} studio={studio}
+              list={photoList} addButton={addButton}
+              onOrder={order => change('imageOrder', order)} onRemove={removePhoto} />
           </fieldset>
 
           <fieldset className="studio-note-details" disabled={submitting}>
@@ -546,14 +566,41 @@ function NoteEditor({ postId, editorKey }) {
         </form>
       </div>
 
-      {showConflict && <StudioConflict studio={studio} label="随记" onClose={() => setShowConflict(false)} />}
+      {lastRemoved && (
+        <div className="studio-undo" aria-live="polite">
+          <div className="studio-undo-row">
+            <span>已移除第 {lastRemoved.slot + 1} 张照片</span>
+            <button type="button" className="lp-btn" disabled={submitting || saving} onClick={undoRemoval}>撤销</button>
+          </div>
+        </div>
+      )}
+      {leaving && (
+        <Dialog open title={pending ? '离开随记编辑器？' : '照片已传完'} onClose={() => setLeaving(false)}
+          closeIcon={<StudioEditorMark name="close" />} className="studio-dialog note-leave-dialog">
+          <p className="studio-dialog-copy">{pending ? leaveMessage : '可以继续编辑，或返回随记列表。'}</p>
+          <div className="studio-dialog-actions">
+            <button type="button" className="lp-btn" onClick={() => navigate(listPath)}>
+              {pending ? '仍然离开' : '返回列表'}
+            </button>
+            <button type="button" className="lp-cta" onClick={() => setLeaving(false)}>继续编辑</button>
+          </div>
+        </Dialog>
+      )}
+      {showConflict && <StudioConflict studio={studio} label="随记" onClose={() => setShowConflict(false)}
+        onResolved={keepLocal => {
+          setRemoved([])
+          if (!keepLocal) uploader.clear()
+        }} />}
       <StudioRevisionsDialog
         open={showRevisions}
         post={post}
         dirty={dirty}
         saving={saving || conflict}
         online={online}
-        onRestored={(restoredPost) => studio.replacePostFromServer(restoredPost)}
+        onRestored={restoredPost => {
+          setRemoved([])
+          studio.replacePostFromServer(restoredPost)
+        }}
         onClose={() => setShowRevisions(false)}
       />
     </main>
@@ -568,5 +615,5 @@ export default function StudioNotePage() {
   if (entry !== 'new' && (!/^\d+$/.test(entry) || !Number.isSafeInteger(postId) || postId < 1)) {
     return <EditorStatus error="找不到这条随记。" />
   }
-  return <NoteEditor key={editorKey} editorKey={editorKey} postId={entry === 'new' ? null : postId} />
+  return <NoteEditor key={editorKey} editorKey={editorKey} draftKey={state?.draftKey} postId={entry === 'new' ? null : postId} />
 }

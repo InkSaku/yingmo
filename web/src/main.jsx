@@ -7,6 +7,7 @@ import '@fontsource/plus-jakarta-sans/latin-600.css'
 import '@fontsource/instrument-serif/latin-400.css'
 import '@fontsource/instrument-serif/latin-400-italic.css'
 import '@fontsource/noto-serif-sc/400.css'
+import { guardNoteHistory } from './app/noteNavigation.js'
 import { App } from './app/App.jsx'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -15,6 +16,7 @@ import './styles/components.css'
 import './styles/layout.css'
 import './styles/ink-cut.css'
 
+window.addEventListener('popstate', guardNoteHistory, true)
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>

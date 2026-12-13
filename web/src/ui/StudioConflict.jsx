@@ -1,11 +1,11 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { clockTime, dateLabel } from '../data/feedFormat.js'
 import { studioDraftStats } from '../data/studioDraft.js'
+import { noteComparison } from '../data/noteComparison.js'
+import { StudioImage } from '../media/StudioImage.jsx'
 import { Dialog } from './ExtraControls.jsx'
 import { State } from './Primitives.jsx'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
-
-const isPhoto = ({ kind }) => kind === 'image' || kind === 'live_photo_image'
 
 function formatMoment(iso) {
   if (!iso) return ''
@@ -14,11 +14,46 @@ function formatMoment(iso) {
   return [day, time].filter(Boolean).join(' ')
 }
 
-export function StudioConflict({ onClose, studio, label = '文章' }) {
+function NoteVersion({ version, time }) {
+  const { body, parts, photos, fields } = version
+  return (
+    <div className="note-version">
+      <span className="note-version-time">{time}</span>
+      <p className="note-version-text">{!body ? '无正文' : parts.map(({ text, changed }, index) => (
+        changed ? <mark key={index}>{text.replaceAll('\n', '↵\n').replaceAll(' ', '·')}</mark> : text
+      ))}</p>
+      {version.excerpted && (
+        <details>
+          <summary>查看完整正文</summary>
+          <p className="note-version-text">{body}</p>
+        </details>
+      )}
+      {photos && (photos.length ? (
+        <ol className="note-version-photos" aria-label="配图顺序">
+          {photos.map((photo, index) => (
+            <li key={photo.id}>
+              <StudioImage media={photo} thumbnail alt={`第 ${index + 1} 张照片${photo.alt_text ? '，' + photo.alt_text : ''}`} />
+            </li>
+          ))}
+        </ol>
+      ) : <p>无配图</p>)}
+      {fields.length > 0 && (
+        <dl className="note-version-fields">
+          {fields.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+        </dl>
+      )}
+    </div>
+  )
+}
+
+export function StudioConflict({ onClose, onResolved, studio, label = '文章' }) {
   const remoteCard = useRef(null)
 
   async function choose(keepLocal) {
-    if (await studio.resolveConflict(keepLocal)) onClose()
+    if (await studio.resolveConflict(keepLocal)) {
+      onResolved?.(keepLocal)
+      onClose()
+    }
   }
 
   const remote = studio.conflictServer
@@ -27,13 +62,10 @@ export function StudioConflict({ onClose, studio, label = '文章' }) {
   const remoteCount = studioDraftStats(remote?.body).count
   const localTime = studio.localSavedAt ? formatMoment(new Date(studio.localSavedAt).toISOString()) : '刚刚修改'
   const remoteTime = formatMoment(remote?.updated_at) || '时间未知'
-  const removed = new Set(studio.form?.removedImageIds ?? [])
-  const localPhotos = isNote
-    ? [...(studio.post?.bound_media ?? []), ...(studio.uploads ?? [])].filter((item) => isPhoto(item) && !removed.has(item.id)).length
-    : 0
-  const remotePhotos = isNote
-    ? (remote?.bound_media ?? []).filter(isPhoto).length
-    : 0
+  const { post, form, uploads } = studio
+  const comparison = useMemo(() => isNote && remote
+    ? noteComparison({ post, form, uploads, conflictServer: remote })
+    : null, [isNote, remote, post, form, uploads])
   const localTitle = studio.form?.title?.trim() || ''
   const remoteTitle = remote?.title?.trim() || ''
   const showTitles = Boolean((localTitle || remoteTitle) && localTitle !== remoteTitle)
@@ -46,9 +78,11 @@ export function StudioConflict({ onClose, studio, label = '文章' }) {
       title={`${label}有新版本`}
       icon={<span className="studio-dialog-plate is-danger"><StudioEditorMark name="article" size={15} /></span>}
       closeIcon={<StudioEditorMark name="close" size={15} />}
-      className="studio-dialog studio-conflict-dialog"
+      className={`studio-dialog studio-conflict-dialog${isNote ? ' note-conflict' : ''}`}
     >
-      <p className="studio-dialog-copy">这份内容已在另一处更新。使用服务器版本会清除本机修改。保留本机版本后，可以继续编辑与保存。</p>
+      <p className="studio-dialog-copy">{isNote
+        ? '选择要继续编辑的版本。使用服务器版本会替换本机修改。'
+        : '这份内容已在另一处更新。使用服务器版本会清除本机修改。保留本机版本后，可以继续编辑与保存。'}</p>
 
       <div className="studio-conflict-compare" aria-label="本机与服务器版本对照">
         <section className="studio-conflict-card is-local">
@@ -56,25 +90,26 @@ export function StudioConflict({ onClose, studio, label = '文章' }) {
             <strong>本机版本</strong>
             <span className="lp-stamp is-solid">当前编辑</span>
           </header>
-          <dl className="studio-conflict-facts">
-            <div>
-              <dt>保存时间</dt>
-              <dd>{localTime}</dd>
-            </div>
-            <div>
-              <dt>内容规模</dt>
-              <dd>
-                {localCount.toLocaleString('zh-CN')} 字
-                {isNote && localPhotos > 0 ? ` · ${localPhotos} 张图` : ''}
-              </dd>
-            </div>
-            {showTitles && (
+          {comparison ? <NoteVersion version={comparison[0]} time={localTime} /> : (
+            <dl className="studio-conflict-facts">
               <div>
-                <dt>标题</dt>
-                <dd className="studio-conflict-title">{localTitle || `无标题${label}`}</dd>
+                <dt>保存时间</dt>
+                <dd>{localTime}</dd>
               </div>
-            )}
-          </dl>
+              <div>
+                <dt>内容规模</dt>
+                <dd>
+                  {localCount.toLocaleString('zh-CN')} 字
+                </dd>
+              </div>
+              {showTitles && (
+                <div>
+                  <dt>标题</dt>
+                  <dd className="studio-conflict-title">{localTitle || `无标题${label}`}</dd>
+                </div>
+              )}
+            </dl>
+          )}
         </section>
 
         <section ref={remoteCard} tabIndex={-1} aria-label="服务器版本" className="studio-conflict-card is-remote">
@@ -84,7 +119,7 @@ export function StudioConflict({ onClose, studio, label = '文章' }) {
               <span className="lp-stamp">版本 #{remote.edit_version}</span>
             )}
           </header>
-          {remote ? (
+          {comparison ? <NoteVersion version={comparison[1]} time={remoteTime} /> : remote ? (
             <dl className="studio-conflict-facts">
               <div>
                 <dt>更新时间</dt>
@@ -94,7 +129,6 @@ export function StudioConflict({ onClose, studio, label = '文章' }) {
                 <dt>内容规模</dt>
                 <dd>
                   {remoteCount.toLocaleString('zh-CN')} 字
-                  {isNote && remotePhotos > 0 ? ` · ${remotePhotos} 张图` : ''}
                 </dd>
               </div>
               {showTitles && (

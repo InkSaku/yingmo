@@ -2,11 +2,12 @@ import { api } from './client.js'
 
 export const STUDIO_PAGE_SIZE = 12
 
-export async function getStudioPosts(group, postType, { cursor, signal, q = '' }) {
+export async function getStudioPosts(group, postType, { cursor, signal, q = '', localIds }) {
   const query = new URLSearchParams({
     group, post_type: postType, page: cursor || '1', page_size: String(STUDIO_PAGE_SIZE),
   })
   if (q.trim()) query.set('q', q.trim())
+  if (localIds) query.set('local_ids', localIds)
   const { data, meta } = await api.get(`/posts/me?${query}`, { signal })
   const { page, has_next, total } = meta.pagination
   return { data, meta: { next_cursor: has_next ? String(page + 1) : null, total, groupTotals: meta.group_totals ?? null } }

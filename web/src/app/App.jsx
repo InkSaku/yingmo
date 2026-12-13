@@ -28,9 +28,19 @@ const SparkPage = lazy(() => import('../pages/SparkPage.jsx'))
 const EmailRequestPage = lazy(() => import('../pages/EmailRequestPage.jsx'))
 const AccountLinkPage = lazy(() => import('../pages/AccountLinkPage.jsx'))
 const StudioLayout = lazy(() => import('../pages/studio/StudioLayout.jsx'))
-const StudioPage = lazy(() => import('../pages/studio/StudioPage.jsx'))
-const StudioEditorPage = lazy(() => import('../pages/studio/StudioEditorPage.jsx'))
-const StudioNotePage = lazy(() => import('../pages/studio/StudioNotePage.jsx'))
+const loadStudioPage = () => import('../pages/studio/StudioPage.jsx')
+const StudioPage = lazy(loadStudioPage)
+
+// 书签可能直达编辑器。并行取好返回列表所需的代码，首次存稿前断网也能找到本机稿。
+function studioEditor(load) {
+  return lazy(() => {
+    void loadStudioPage().catch(() => {})
+    return load()
+  })
+}
+
+const StudioEditorPage = studioEditor(() => import('../pages/studio/StudioEditorPage.jsx'))
+const StudioNotePage = studioEditor(() => import('../pages/studio/StudioNotePage.jsx'))
 const StudioProfilePage = lazy(() => import('../pages/studio/StudioProfilePage.jsx'))
 const StudioTaxonomyPage = lazy(() => import('../pages/studio/StudioTaxonomyPage.jsx'))
 const accountPages = [
@@ -108,7 +118,8 @@ export function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         <SessionRecoveryFocus />
-        <ReaderPrefetch />
+        {/* 后台断网时，阅读页预取失败会让 WebKit 记住共享模块的加载错误，重连后也打不开编辑器。 */}
+        {!/^\/studio(?:\/|$)/.test(pathname) && <ReaderPrefetch />}
       </PageBoundary>
     </AuthProvider>
   )

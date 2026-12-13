@@ -98,30 +98,6 @@
 }
 .article-editor .studio-status-colophon.is-interactive { cursor: pointer; }
 .article-editor .studio-status-colophon[data-tone="error"] { color: var(--lp-danger); }
-.article-editor .studio-status-colophon[aria-expanded] .studio-status-main {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.article-editor .editor-save-feedback {
-  position: absolute;
-  inset-block-start: 100%;
-  inset-inline-start: max(var(--editor-inset), env(safe-area-inset-left, 0px));
-  inline-size: min(22rem, 100% - 2 * var(--editor-inset));
-  padding: 16px 20px;
-  background: var(--lp-paper);
-  box-shadow: var(--lp-tray-shadow);
-  color: var(--lp-ink);
-  font: 400 14px/24px var(--mono-serif);
-  overflow-wrap: anywhere;
-}
-.article-editor .editor-save-feedback p { margin: 0; }
-.article-editor .editor-save-feedback .lp-btn {
-  display: flex;
-  margin-block-start: 6px;
-  min-block-size: 44px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
 .article-editor .editor-status-compact { display: none; }
 .article-editor .editor-quick-outline { min-inline-size: 42px; min-block-size: 44px; }
 

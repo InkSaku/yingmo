@@ -6,17 +6,32 @@ import {
   saveStudioPost,
 } from '../api/studio.js'
 import {
-  AUTOSAVE_DELAY, hasInvalidDraftSlug, hasStudioPostChanges, isTransientSaveError, pendingImages, studioPostChanges, studioPostForm,
+  AUTOSAVE_DELAY, hasInvalidDraftSlug, hasStudioPostChanges, isTransientSaveError, notePhotos, pendingImages, studioPostChanges, studioPostForm,
   studioSaveFailure,
 } from './studioDraft.js'
 import { readOfflineDraft, removeOfflineDraft, writeOfflineDraft } from './offlineStudioDraft.js'
-import { confirmWritingPosition } from './writingPosition.js'
+import { scheduleNoteAutosave } from './noteAutosave.js'
+import { insertPhoto, keepNotePhotos } from './notePhotos.js'
+import { confirmWritingPosition, newNotePosition } from './writingPosition.js'
 
-function newSession(ownerId, postId, postType) {
+function newSession(ownerId, postId, postType, draftKey) {
   const storageId = postId ?? (postType === 'note' ? 'new-note' : null)
-  const offline = readOfflineDraft(ownerId, storageId)
+  const offline = readOfflineDraft(ownerId, storageId, postId ? null : draftKey)
   const writer = crypto.randomUUID()
-  return { ownerId, postId, postType, storageId, offline, writer, draftKey: offline?.data.draftKey || writer }
+  const key = offline?.data.draftKey || draftKey || writer
+  const initialPosition = !postId && postType === 'note' ? newNotePosition(key) : null
+  return { ownerId, postId, postType, storageId, offline, writer, draftKey: key, initialPosition }
+}
+
+// 本机只需记录列表首图的展示信息，无需复制整组已绑定的媒体。
+function notePreview(model) {
+  const photos = notePhotos(model.post, model.form, model.uploads)
+  if (!photos.length) return { visual_count: 0, thumbnail_media: null }
+  const { id, width, height, manage_thumbnail_path, manage_display_path } = photos[0]
+  return {
+    visual_count: photos.length,
+    thumbnail_media: { id, width, height, manage_thumbnail_path, manage_display_path },
+  }
 }
 
 function readyPost(post, offline, postType) {
@@ -36,9 +51,17 @@ function readyPost(post, offline, postType) {
   }
 }
 
-export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'article') {
+function errorAfterEdit(error, next) {
+  // 发布结果未确认时继续写也要保留核对入口。已发布稿件不会自动重试保存。
+  if (error?.pendingPublication) return error
+  if (next.post?.status === 'published' && isTransientSaveError(error)
+    && hasStudioPostChanges(next.post, next.form, next.uploads)) return error
+  return null
+}
+
+export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'article', pauseAutosave = false, draftKey } = {}) {
   // A newly assigned ID updates the URL without remounting the author’s editor.
-  const [session] = useState(() => newSession(ownerId, postId, postType))
+  const [session] = useState(() => newSession(ownerId, postId, postType, draftKey))
   const [model, setModel] = useState(() => readyPost(null, postId ? null : session.offline, postType))
   const current = useRef(model)
   const record = useRef(session.offline)
@@ -52,6 +75,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
   const [online, setOnline] = useState(navigator.onLine)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(null)
+  const pendingPublication = saveError?.pendingPublication
   const [localAvailable, setLocalAvailable] = useState(true)
   const dirty = hasStudioPostChanges(model.post, model.form, model.uploads)
   const autoSaveable = hasStudioPostChanges(model.post, model.form, model.uploads, { skipInvalidSlug: true })
@@ -73,6 +97,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     const previous = record.current
     const stored = writeOfflineDraft(session.ownerId, next.post?.id ?? session.storageId, session.writer, {
       draftKey: session.draftKey,
+      preview: session.postType === 'note' ? notePreview(next) : undefined,
       baseVersion: base ? base.baseVersion : next.post?.edit_version ?? null,
       createdAt: base ? base.createdAt : next.post?.created_at ?? null,
       form: next.form,
@@ -116,15 +141,25 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     const disconnected = () => setOnline(false)
     const connected = () => {
       setOnline(true)
-      setSaveError((error) => error?.code === 'NETWORK_ERROR' ? null : error)
+      setSaveError((error) => error?.code === 'NETWORK_ERROR' && error.retry ? null : error)
+    }
+    // 从系统相册或锁屏回来时，页面可能错过了联网事件。
+    const resume = () => {
+      if (postType !== 'note' || document.visibilityState !== 'visible') return
+      if (navigator.onLine) connected()
+      else disconnected()
     }
     window.addEventListener('offline', disconnected)
     window.addEventListener('online', connected)
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('pageshow', resume)
     return () => {
       window.removeEventListener('offline', disconnected)
       window.removeEventListener('online', connected)
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('pageshow', resume)
     }
-  }, [])
+  }, [postType])
 
   useEffect(() => {
     if (!dirty || localAvailable) return
@@ -141,12 +176,15 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     const next = { ...previous, form: { ...previous.form, ...partial }, uploads }
     const savedAt = remember(next)
     show({ ...next, localSavedAt: savedAt ?? previous.localSavedAt })
-    if (!previous.conflict) {
-      // 已发布稿件没有自动补存，继续写也不能让上次的网络失败看起来已解决。
-      setSaveError(error => previous.post?.post_type === 'article' && previous.post.status === 'published' && isTransientSaveError(error)
-        && hasStudioPostChanges(next.post, next.form, next.uploads) ? error : null)
-    }
+    if (!previous.conflict) setSaveError(error => errorAfterEdit(error, next))
   }, [remember, show])
+
+  function addNoteImage(image, beforeId, restoredBody) {
+    const fields = insertPhoto(current.current, image, beforeId)
+    if (restoredBody !== undefined) fields.body = restoredBody
+    const bound = current.current.post?.bound_media?.some(item => item.id === image.id)
+    edit(fields, bound ? [] : [image])
+  }
 
   function removeNoteImage(id) {
     const previous = current.current
@@ -158,16 +196,18 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     const next = { ...previous, form, uploads: previous.uploads.filter((image) => image.id !== id) }
     const savedAt = remember(next)
     show({ ...next, localSavedAt: savedAt ?? previous.localSavedAt })
-    if (!previous.conflict) setSaveError(null)
+    if (!previous.conflict) setSaveError(error => errorAfterEdit(error, next))
   }
 
   const acknowledge = useCallback((post, submitted, preservedFields = new Set()) => {
     const previous = current.current
-    if (session.postType === 'article' && submitted.post) confirmWritingPosition(session.ownerId, submitted.post, post)
+    const position = submitted.post ?? session.initialPosition
     const form = studioPostForm(post, session.postType)
     for (const field of Object.keys(form)) {
       if (preservedFields.has(field) || previous.form[field] !== submitted.form[field]) form[field] = previous.form[field]
     }
+    // 首次保存等待回执时，随记可能已多写一句。位置跟随合并后仍在编辑的同一份正文。
+    if (position) confirmWritingPosition(session.ownerId, position, post, session.postType === 'note' ? form.body : undefined)
     const next = {
       post,
       form,
@@ -180,7 +220,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     const savedAt = remember(next, { settled: true })
     show({ ...next, localSavedAt: savedAt })
     if (!previous.post && mounted.current) onPostAssigned(post.id)
-  }, [onPostAssigned, remember, session.ownerId, session.postType, show])
+  }, [onPostAssigned, remember, session, show])
 
   const syncPostFromServer = useCallback((serverPost) => {
     if (!serverPost || !mounted.current) return null
@@ -207,26 +247,45 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
 
   const save = useCallback(async (mode = 'auto', slug, options = {}) => {
     if (flight.current) {
-      if (mode === 'auto') return false
+      if (mode === 'auto' && !(options.leaving && postType === 'note')) return false
       await flight.current
+      if (options.leaving && current.current.post && current.current.post.status !== 'draft') return false
     }
     const submitted = current.current
     if ((!mounted.current && !options.leaving) || submitted.conflict || flight.current) return false
+    const verify = mode === 'verify'
+    if (pendingPublication && !verify) return false
+    if (verify && (!pendingPublication || !navigator.onLine)) return false
     const draft = !submitted.post || submitted.post.status === 'draft'
     if (!navigator.onLine) {
-      setSaveError(studioSaveFailure(null, { draft, publishing: mode === 'publish', offline: true }))
+      setSaveError(studioSaveFailure(null, { draft, publishing: mode === 'publish' && session.postType !== 'note', offline: true }))
       return false
     }
 
     const skipInvalidSlug = mode === 'auto'
     const preserved = skipInvalidSlug && hasInvalidDraftSlug(submitted.form) ? new Set(['slug']) : new Set()
     const changes = studioPostChanges(submitted.post, submitted.form, submitted.uploads, { skipInvalidSlug })
-    if (mode !== 'publish' && !Object.keys(changes).length) return true
+    if (!verify && mode !== 'publish' && !Object.keys(changes).length) return true
     setSaving(true)
-    setSaveError(null)
+    if (!verify) setSaveError(null)
     const task = (async () => {
       let post = submitted.post
       try {
+        // 发布请求可能已送达。核对只读当前稿，不重新提交，也不覆盖后来写的文字。
+        if (verify) {
+          const { data } = await getStudioPost(post.id)
+          if (data.status === 'draft' && data.edit_version === post.edit_version) {
+            setSaveError({ code: 'NOTE_UNPUBLISHED', publishing: true, message: '已核对，随记仍是草稿。确认内容后可以重新发布。' })
+            return false
+          }
+          setSaveError(null)
+          if (data.status === 'published' && !hasStudioPostChanges(data, pendingPublication.form, pendingPublication.uploads)) {
+            acknowledge(data, pendingPublication)
+            return true
+          }
+          show({ ...current.current, conflict: true, conflictServer: data })
+          return false
+        }
         if (!post) {
           const { data, meta } = await createStudioDraft(session.draftKey, changes, session.postType)
           post = data
@@ -274,7 +333,18 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
           } catch { /* Keep the local copy and let the author retry loading the server version. */ }
           show({ ...current.current, conflict: true, conflictServer: latestServer })
         } else if (mounted.current) {
-          setSaveError(studioSaveFailure(error, { draft: !post || post.status === 'draft', publishing: mode === 'publish' }))
+          const note = session.postType === 'note'
+          if (verify || (note && post && mode === 'publish' && isTransientSaveError(error))) {
+            setSaveError({
+              publishing: true,
+              pendingPublication: pendingPublication ?? submitted,
+              message: '暂时无法确认是否已发布。请联网后核对结果，无需重复发布。',
+            })
+          } else {
+            setSaveError(studioSaveFailure(error, {
+              draft: !post || post.status === 'draft', publishing: mode === 'publish' && (!note || Boolean(post)),
+            }))
+          }
         }
         return false
       }
@@ -288,7 +358,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
       flight.current = null
       if (mounted.current) setSaving(false)
     }
-  }, [acknowledge, onPostAssigned, remember, session, show])
+  }, [acknowledge, onPostAssigned, pendingPublication, postType, remember, session, show])
 
   // 草稿暂时存不上时，隔 5、10、20、40、60 秒再试；作者接着打字也会重试，存上后从头计。
   useEffect(() => {
@@ -311,11 +381,14 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
   }, [])
 
   useEffect(() => {
-    if (loading || loadError || !online || !autoSaveable || saving || saveError || model.conflict) return
+    if (pauseAutosave || loading || loadError || !online || !autoSaveable || saving || model.conflict) return
+    if (saveError && saveError.code !== 'NOTE_UNPUBLISHED') return
     if (model.post && model.post.status !== 'draft') return
+    // 已上传照片尽早绑定到草稿，后续图片无需等整批传完。
+    if (postType === 'note') return scheduleNoteAutosave(save, model.uploads.length ? 0 : AUTOSAVE_DELAY)
     const timer = setTimeout(() => { void save() }, AUTOSAVE_DELAY)
     return () => clearTimeout(timer)
-  }, [model, autoSaveable, loading, loadError, online, save, saveError, saving])
+  }, [model, autoSaveable, loading, loadError, online, save, saveError, saving, postType, pauseAutosave])
 
   async function resolveConflict(keepLocal) {
     const previous = current.current
@@ -334,8 +407,9 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
         if (choosing) setSaveError({ message: '服务器版本再次更新，请核对两个版本后再选择。' })
         return false
       }
+      const photos = keepLocal && postType === 'note' ? keepNotePhotos(current.current, latestPost) : null
       const next = keepLocal
-        ? { ...current.current, post: latestPost, conflict: false, conflictServer: null }
+        ? { ...current.current, ...photos, post: latestPost, conflict: false, conflictServer: null }
         : readyPost(latestPost, null, session.postType)
       remember(next)
       show(next)
@@ -360,6 +434,8 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
 
   return {
     ...model,
+    initialPosition: session.initialPosition,
+    postType,
     loading,
     loadError,
     retryLoad,
@@ -371,6 +447,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, postType = 'artic
     localAvailable,
     dirty,
     edit,
+    addNoteImage,
     removeNoteImage,
     save,
     applyContinuation,

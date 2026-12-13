@@ -13,6 +13,11 @@ export function headingAt(outline, offset) {
   return outline.findLast(item => item.charOffset <= offset)
 }
 
+// 首次联网前没有稿件编号。只在本机按新稿的幂等键区分随记。
+export function newNotePosition(draftKey) {
+  return { id: `new-note:${draftKey}`, post_type: 'note', created_at: null, edit_version: null }
+}
+
 function key(ownerId, post) {
   return `yingmo:studio-position:v1:${ownerId}:${post.id}`
 }
@@ -29,7 +34,7 @@ export function saveWritingPosition(ownerId, post, body, outline, offset) {
   const heading = headingAt(outline, offset)
   const section = heading && headingKey(heading)
   try {
-    if (!offset || !body) {
+    if ((!offset && post.post_type !== 'note') || !body) {
       localStorage.removeItem(key(ownerId, post))
       return
     }
@@ -41,17 +46,21 @@ export function saveWritingPosition(ownerId, post, body, outline, offset) {
 }
 
 // 离开编辑器前触发的草稿补存，可能在页面卸载后才完成。
-export function confirmWritingPosition(ownerId, previous, saved) {
-  const entry = read(ownerId, saved)
-  if (!entry || entry.version !== previous.edit_version || entry.body !== fingerprint(saved.body ?? '')) return
+export function confirmWritingPosition(ownerId, previous, saved, body = saved.body ?? '') {
+  if (previous.created_at != null && previous.created_at !== saved.created_at) return
+  const entry = read(ownerId, previous)
+  if (!entry || entry.version !== previous.edit_version || entry.body !== fingerprint(body)) return
   try {
-    localStorage.setItem(key(ownerId, saved), JSON.stringify({ ...entry, version: saved.edit_version }))
+    localStorage.setItem(key(ownerId, saved), JSON.stringify({
+      ...entry, created: saved.created_at, version: saved.edit_version,
+    }))
+    if (previous.id !== saved.id) localStorage.removeItem(key(ownerId, previous))
   } catch { /* 下次按版本变化处理。 */ }
 }
 
 export function resumeWritingPosition(ownerId, post, body, outline) {
   const entry = read(ownerId, post)
-  if (!entry || !Number.isSafeInteger(entry.offset) || entry.offset <= 0) return null
+  if (!entry || !Number.isSafeInteger(entry.offset) || entry.offset < 0) return null
   if (entry.version === post.edit_version && entry.body === fingerprint(body)) {
     return entry.offset <= body.length ? { offset: entry.offset } : null
   }

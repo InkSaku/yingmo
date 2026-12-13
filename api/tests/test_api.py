@@ -129,6 +129,23 @@ def upload_jpeg(client, author, size=(20, 12), *, filename="walk.jpg", **save_op
     return response_data(response, 201), original
 
 
+def test_note_breaks_preserve_markdown_and_article_soft_wraps(client, author):
+    from app.common.markdown import render_safe_markdown_document
+
+    body = ("雨停了。\n**船没来。**\n再等一会儿。\n\n"
+            "[码头](https://example.org/)  \n回家。\n\n"
+            "- 湖边\n- 山上\n\n```\nfirst\nsecond\n```")
+    draft = response_data(client.post(POSTS, headers=author, json={"post_type": "note", "body": body}), 201)
+    response_data(client.post(f"{POSTS}/{draft['id']}/publish", headers=author))
+    html = response_data(client.get(f"{POSTS}/notes/{draft['id']}"))["rendered_html"]
+    assert "<p>雨停了。<br>\n<strong>船没来。</strong><br>\n再等一会儿。</p>" in html
+    assert html.count("<br>") == 3
+    assert 'href="https://example.org/"' in html and html.count("<li>") == 2
+    assert "first\nsecond" in html
+    assert response_data(client.get(f"{POSTS}/me/{draft['id']}", headers=author))["body"] == body
+    assert render_safe_markdown_document(body)["html"].count("<br>") == 1
+
+
 def test_note_photos_follow_note_visibility_and_versioned_removal(client, author, reader):
     photo, _ = upload_jpeg(client, author)
     illustration, _ = upload_jpeg(client, author)
@@ -1175,6 +1192,25 @@ def test_studio_groups_only_author_articles_and_filters_before_pagination(client
     assert searched["group_totals"] == {"draft": 0, "published": 0, "private": 0}
 
 
+def test_studio_local_matches_respect_author_group_type_and_pagination(client, author, reader):
+    draft = create_article(client, author, "rain", published=False, client_draft_key=str(uuid4()))
+    second = create_article(client, author, "evening", published=False)
+    live = create_article(client, author, "light", client_draft_key=str(uuid4()))
+    note = response_data(client.post(POSTS, headers=author, json={"post_type": "note", "body": "夜色"}), 201)
+    local = ",".join(str(post["id"]) for post in (note, live, draft))
+    path = f"{POSTS}/me?group=draft&post_type=article&page_size=1&local_ids={local}"
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=reader).status_code == 403
+    assert response_data(client.get(path, headers=author))[0]["id"] == draft["id"]
+    assert response_data(client.get(path + "&page=2", headers=author))[0]["id"] == second["id"]
+    searched = client.get(path + "&q=本机新写的句子", headers=author)
+    assert [post["id"] for post in response_data(searched)] == [draft["id"]]
+    assert searched.get_json()["meta"]["group_totals"] == {"draft": 1, "private": 0, "published": 1}
+    assert "client_draft_key" not in response_data(client.get(path.replace("group=draft", "group=published"), headers=author))[0]
+    for invalid in ("-2", "3,x", "1," * 100 + "2", "9" * 80):
+        assert client.get(f"{POSTS}/me?local_ids={invalid}", headers=author).status_code == 422
+
+
 def test_studio_list_uses_first_note_photo_as_thumbnail(client, author):
     first, _ = upload_jpeg(client, author, filename="first.jpg")
     second, _ = upload_jpeg(client, author, filename="second.jpg")
@@ -1186,6 +1222,7 @@ def test_studio_list_uses_first_note_photo_as_thumbnail(client, author):
 
     notes = response_data(client.get(f"{POSTS}/me?post_type=note&group=draft", headers=author))
     thumbs = {item["content_excerpt"]: item["thumbnail_media"] for item in notes}
+    assert {item["content_excerpt"]: item["visual_count"] for item in notes} == {"只有字": 0, "雨后": 2}
     assert thumbs["只有字"] is None
     assert thumbs["雨后"]["id"] == first["id"]
     assert thumbs["雨后"]["manage_thumbnail_path"].endswith("/thumbnail")
@@ -1221,7 +1258,10 @@ def test_studio_draft_creation_can_be_retried_without_restoring_deleted_article(
     assert replay.get_json()["meta"]["replayed"] is True
     assert client.get(f"{POSTS}/me?group=draft", headers=author).get_json()["meta"]["pagination"]["total"] == 1
 
+    listed, = response_data(client.get(f"{POSTS}/me?group=draft", headers=author))
+    assert listed["client_draft_key"] == key
     response_data(client.delete(path, headers=author))
+    assert not response_data(client.get(f"{POSTS}/me?local_ids={draft['id']}", headers=author))
     assert client.post(POSTS, headers=author, json={"client_draft_key": key}).status_code == 404
     assert client.get(f"{POSTS}/me/{draft['id']}", headers=author).status_code == 404
     replacement = response_data(client.post(POSTS, headers=author, json={"client_draft_key": str(uuid4())}), 201)

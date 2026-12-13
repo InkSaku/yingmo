@@ -167,7 +167,7 @@ def serialize_public_note(post, photos, *, detail=False):
     inline_ids = {photo.id for photo in inline}
     return {
         **data,
-        "rendered_html": render_safe_markdown_document(post.body)["html"] if markdown else None,
+        "rendered_html": render_safe_markdown_document(post.body, preserve_line_breaks=True)["html"] if markdown else None,
         "body": None if markdown else MEDIA_PLACEHOLDER_RE.sub("", post.body or ""),
         "bound_media": [photo.public_image_dict() for photo in inline],
         "gallery_media": [photo.public_image_dict() for photo in photos if photo.id not in inline_ids],

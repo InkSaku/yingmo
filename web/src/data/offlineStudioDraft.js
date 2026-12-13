@@ -1,4 +1,4 @@
-// 同一个标签页里的本机草稿有变动时发出，稿件列表据此更新「未保存」记号。
+// 同一个标签页里的本机草稿有变动时发出，稿件列表据此更新本机内容与存稿状态。
 export const OFFLINE_DRAFTS_CHANGED = 'yingmo:studio-drafts-changed'
 
 function prefix(ownerId, postId) {
@@ -12,10 +12,11 @@ function announce() {
 function validDraft(raw) {
   let data
   try { data = JSON.parse(raw) } catch { return null }
-  return data?.form && Array.isArray(data.uploads) && typeof data.savedAt === 'number' ? data : null
+  if (typeof data?.form?.body !== 'string' || typeof data.form.title !== 'string' || !Array.isArray(data.uploads)) return null
+  return Number.isFinite(data.savedAt) && Number.isFinite(new Date(data.savedAt).getTime()) ? data : null
 }
 
-export function readOfflineDraft(ownerId, postId) {
+export function readOfflineDraft(ownerId, postId, draftKey) {
   const start = prefix(ownerId, postId)
   let latest = null
   try {
@@ -24,26 +25,33 @@ export function readOfflineDraft(ownerId, postId) {
       if (!key?.startsWith(start)) continue
       const raw = localStorage.getItem(key)
       const data = validDraft(raw)
-      if (!data) continue
+      if (!data || (draftKey && data.draftKey !== draftKey)) continue
       if (!latest || data.savedAt > latest.data.savedAt) latest = { key, raw, data }
     }
   } catch { /* The editor still works when the browser blocks storage. */ }
   return latest
 }
 
-/** 这台电脑上还存着没保存到服务器的改动的稿件编号。 */
-export function offlineDraftPostIds(ownerId) {
+/** 已有稿件按编号、新稿按首次创建的幂等键取最新副本，与编辑器的恢复规则一致。 */
+export function listOfflineDrafts(ownerId, postType) {
   const start = `yingmo:studio-draft:v1:${ownerId}:`
-  const ids = new Set()
+  const newId = postType === 'note' ? 'new-note' : 'new'
+  const drafts = new Map()
   try {
     for (let index = 0; index < localStorage.length; index += 1) {
       const key = localStorage.key(index)
       if (!key?.startsWith(start)) continue
-      const id = Number(key.slice(start.length).split(':')[0])
-      if (Number.isInteger(id) && validDraft(localStorage.getItem(key))) ids.add(id)
+      const id = key.slice(start.length).split(':')[0]
+      if (id !== newId && !/^[1-9]\d*$/.test(id)) continue
+      const data = validDraft(localStorage.getItem(key))
+      if (!data || ('occurred_at' in data.form) !== (postType === 'note')) continue
+      const identity = id === newId ? data.draftKey : Number(id)
+      if (id === newId ? !identity || typeof identity !== 'string' : !Number.isSafeInteger(identity)) continue
+      const previous = drafts.get(identity)
+      if (!previous || data.savedAt > previous.savedAt) drafts.set(identity, data)
     }
-  } catch { /* Without storage there is nothing to mark. */ }
-  return ids
+  } catch { /* 存储不可用时仍能列出服务器稿件。 */ }
+  return drafts
 }
 
 export function writeOfflineDraft(ownerId, postId, writer, snapshot) {

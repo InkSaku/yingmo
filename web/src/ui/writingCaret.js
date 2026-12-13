@@ -17,13 +17,13 @@ export function reflowScrollDelta(caret, previousCenter, top, bottom) {
 }
 
 export function revealWritingCaret(textarea, caret, previousCenter) {
-  const editor = textarea.closest('.article-editor')
+  const editor = textarea.closest('.canvas-editor')
   if (!editor || !caret || document.activeElement !== textarea) return
   const viewport = window.visualViewport
   const start = viewport?.offsetTop ?? 0
   const end = start + (viewport?.height ?? window.innerHeight)
   const bar = editor.querySelector('.canvas-bar')?.getBoundingClientRect()
-  const dock = editor.querySelector('.studio-dock:not([inert])')?.getBoundingClientRect()
+  const dock = editor.querySelector('.studio-dock:not([inert]), .studio-note-canvas .studio-undo')?.getBoundingClientRect()
   const top = Math.max(start, bar?.bottom ?? 0)
   const bottom = dock?.height ? Math.min(end, dock.top) : end
   const delta = previousCenter === undefined

@@ -236,6 +236,30 @@
 .studio-status-colophon[data-tone="error"] .studio-status-main {
   color: var(--ps-signal-error);
 }
+.canvas-editor .studio-status-colophon[aria-expanded] .studio-status-main {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.canvas-editor .editor-save-feedback {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: max(var(--editor-inset), env(safe-area-inset-left, 0px));
+  inline-size: min(22rem, 100% - 2 * var(--editor-inset));
+  padding: 16px 20px;
+  background: var(--lp-paper);
+  box-shadow: var(--lp-tray-shadow);
+  color: var(--lp-ink);
+  font: 400 14px/24px var(--mono-serif);
+  overflow-wrap: anywhere;
+}
+.canvas-editor .editor-save-feedback p { margin: 0; }
+.canvas-editor .editor-save-feedback .lp-btn {
+  display: flex;
+  margin-block-start: 6px;
+  min-block-size: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .studio-status-sep {
   opacity: .34;
   flex: none;
@@ -2134,52 +2158,9 @@
   padding: 0;
   border: 0;
 }
-.studio-note-input {
-  inline-size: 100%;
-  min-block-size: clamp(10.5rem, 26vh, 16rem);
-  resize: vertical;
-}
-
 .studio-note-form .studio-input-help {
   margin-block: -.45rem 0;
   font-size: .8rem;
-}
-.studio-note-thumbnails {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-  gap: .75rem;
-  inline-size: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.studio-note-thumbnails li {
-  position: relative;
-  min-inline-size: 0;
-  aspect-ratio: 1;
-}
-.studio-note-thumbnails .studio-image {
-  inline-size: 100%;
-  block-size: 100%;
-  border-radius: var(--ps-radius-md);
-  box-shadow: 0 0 0 1px var(--ps-hairline);
-}
-.studio-note-thumbnails .studio-image img {
-  object-fit: cover;
-}
-/* 压图深色毛玻璃小胶囊移除钮（与文章题图 .canvas-cover-tag 同源） */
-.studio-note-remove {
-  position: absolute;
-  inset: 7px 7px auto auto;
-  z-index: 2;
-  min-block-size: 28px;
-  padding: 4px 10px;
-  font-size: .72rem;
-}
-.studio-note-remove::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
 }
 .studio-note-form > .studio-note-details {
   margin-block-start: .65rem;
@@ -2264,9 +2245,6 @@
 @media (max-width: 600px) {
   .studio-note-meta-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .studio-note-input {
-    min-block-size: 9rem;
   }
 }
 
@@ -3012,7 +2990,6 @@
     min-block-size: 40px;
   }
   .studio-palette-esc { min-block-size: 40px; padding-inline: 11px; }
-  .studio-note-remove { min-block-size: 36px; padding: 6px 12px; }
   .canvas-palette-trigger { display: none; }
   .canvas-gutter-handle { display: none; }
   .studio-dock { display: none; }

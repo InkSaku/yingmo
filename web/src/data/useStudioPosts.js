@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { deleteStudioPost, getStudioPost, getStudioPosts, saveStudioPost, STUDIO_PAGE_SIZE, undoStudioDeletion } from '../api/studio.js'
-import { OFFLINE_DRAFTS_CHANGED, offlineDraftPostIds, pendingDeletedDrafts } from './offlineStudioDraft.js'
+import { OFFLINE_DRAFTS_CHANGED, listOfflineDrafts, pendingDeletedDrafts } from './offlineStudioDraft.js'
+import { matchingDrafts, studioListRows } from './studioListDrafts.js'
 import { useCursorPages } from './useCursorPages.js'
 
 /** 本机还存着未保存改动的稿件；本页、别的标签页存取草稿或回到这个窗口时更新。 */
-function useOfflineDraftIds(ownerId) {
-  const [ids, setIds] = useState(() => offlineDraftPostIds(ownerId))
+function useOfflineDrafts(ownerId, postType) {
+  const [drafts, setDrafts] = useState(() => listOfflineDrafts(ownerId, postType))
   useEffect(() => {
-    const refresh = () => setIds(offlineDraftPostIds(ownerId))
+    const refresh = () => setDrafts(listOfflineDrafts(ownerId, postType))
     refresh()
     window.addEventListener(OFFLINE_DRAFTS_CHANGED, refresh)
     window.addEventListener('storage', refresh)
@@ -17,14 +18,29 @@ function useOfflineDraftIds(ownerId) {
       window.removeEventListener('storage', refresh)
       window.removeEventListener('focus', refresh)
     }
-  }, [ownerId])
-  return ids
+  }, [ownerId, postType])
+  return drafts
 }
 
-export function useStudioPosts(ownerId, group, postType, query = '') {
-  const getPage = useCallback((options) => getStudioPosts(group, postType, { ...options, q: query }), [group, postType, query])
-  const page = useCursorPages(getPage, STUDIO_PAGE_SIZE)
-  const unsavedIds = useOfflineDraftIds(ownerId)
+export function useStudioPosts(ownerId, group, postType, query, initialSize) {
+  const drafts = useOfflineDrafts(ownerId, postType)
+  const { ids, fresh } = useMemo(() => matchingDrafts(drafts, query), [drafts, query])
+  // 首次保存可能在返回列表之后才完成。副本移除时重新读取服务器编号与分组数。
+  const localCount = fresh.length
+  const getPage = useCallback(async options => {
+    const { data, meta } = await getStudioPosts(group, postType, { ...options, q: query, localIds: ids })
+    return { data, meta: { ...meta, localCount } }
+  }, [group, postType, query, ids, localCount])
+  const page = useCursorPages(getPage, STUDIO_PAGE_SIZE, initialSize)
+  const items = useMemo(() => studioListRows(page.items, drafts, group === 'draft' ? fresh : [], postType),
+    [page.items, drafts, group, fresh, postType])
+
+  const groupTotals = useMemo(() => {
+    const totals = page.meta?.groupTotals
+    if (!totals) return null
+    const extra = group === 'draft' ? items.length - page.items.length : page.meta.localCount
+    return { ...totals, draft: totals.draft + extra }
+  }, [page.meta, group, items.length, page.items.length])
 
   const [deletions, setDeletions] = useState([])
 
@@ -77,11 +93,18 @@ export function useStudioPosts(ownerId, group, postType, query = '') {
   }
 
   const refresh = useCallback(() => {
-    const keepCount = Math.max(STUDIO_PAGE_SIZE, page.items.length)
+    const keepCount = Math.max(initialSize ?? STUDIO_PAGE_SIZE, page.items.length)
     return page.reload(keepCount)
-  }, [page])
+  }, [page, initialSize])
 
-  return { ...page, remove, undo, deletions, makePrivate, refresh, unsavedIds }
+  // 网络可能在离线请求报错前恢复。回到线上立即重读，取消尚未结束的旧请求。
+  const onReconnect = useEffectEvent(() => { void refresh() })
+  useEffect(() => {
+    window.addEventListener('online', onReconnect)
+    return () => window.removeEventListener('online', onReconnect)
+  }, [])
+
+  return { ...page, items, groupTotals, serverCount: page.items.length, remove, undo, deletions, makePrivate, refresh, drafts }
 }
 
 export function useDeletionScope(post) {

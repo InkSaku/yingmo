@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { articleSaveStatus } from '../../src/data/articleSaveStatus.js'
+import { studioSaveStatus } from '../../src/data/studioSaveStatus.js'
 import { studioSaveFailure } from '../../src/data/studioDraft.js'
 import { writingScrollDelta } from '../../src/ui/writingCaret.js'
 
@@ -31,12 +31,12 @@ test('向上移动避开书眉，极矮视口不在上下边缘间反复跳动',
 })
 
 test('保存状态只在已保存时打开修订，修改和冲突各走自己的入口', () => {
-  assert.equal(articleSaveStatus(saved).action, 'revisions')
-  assert.equal(articleSaveStatus(editing).action, 'save')
-  assert.equal(articleSaveStatus({ ...failed, conflict: true }).action, 'conflict')
-  assert.equal(articleSaveStatus({ ...editing, saving: true }).action, undefined)
-  assert.equal(articleSaveStatus({ ...saved, post: null }).action, null)
-  const status = articleSaveStatus(failed)
+  assert.equal(studioSaveStatus(saved).action, 'revisions')
+  assert.equal(studioSaveStatus(editing).action, 'save')
+  assert.equal(studioSaveStatus({ ...failed, conflict: true }).action, 'conflict')
+  assert.equal(studioSaveStatus({ ...editing, saving: true }).action, undefined)
+  assert.equal(studioSaveStatus({ ...saved, post: null }).action, null)
+  const status = studioSaveStatus(failed)
   assert.equal(status.label, '未同步 · 已存本机')
   assert.equal(status.compact, '未同步')
   assert.equal(status.action, 'retry')
@@ -46,11 +46,11 @@ test('保存状态只在已保存时打开修订，修改和冲突各走自己�
 
 test('断网时说明重连后的行为，本机也写入失败时绝不声称已保存', () => {
   const offline = { ...editing, online: false }
-  assert.equal(articleSaveStatus(offline).action, null)
-  assert.match(articleSaveStatus(offline).detail, /再保存/)
-  assert.match(articleSaveStatus({ ...offline, post: null }).detail, /自动补存/)
+  assert.equal(studioSaveStatus(offline).action, null)
+  assert.match(studioSaveStatus(offline).detail, /再保存/)
+  assert.match(studioSaveStatus({ ...offline, post: null }).detail, /自动补存/)
   for (const state of [editing, offline, failed]) {
-    const status = articleSaveStatus({ ...state, localAvailable: false })
+    const status = studioSaveStatus({ ...state, localAvailable: false })
     assert.doesNotMatch(status.label + status.detail, /已存/)
     assert.match(status.detail, /复制正文/)
   }
@@ -60,11 +60,46 @@ test('草稿可直接补存，发布失败和公开整串确认必须回到发�
   const draft = { ...editing, post: { status: 'draft' } }
   const failure = studioSaveFailure(network, { draft: true })
   assert.equal(failure.retry, true)
-  assert.equal(articleSaveStatus({ ...draft, saveError: failure }).action, 'retry')
+  assert.equal(studioSaveStatus({ ...draft, saveError: failure }).action, 'retry')
   const publishing = studioSaveFailure(network, { draft: true, publishing: true })
   assert.equal(publishing.retry, false)
-  assert.equal(articleSaveStatus({ ...draft, saveError: publishing }).action, 'settings')
+  assert.equal(studioSaveStatus({ ...draft, saveError: publishing }).action, 'settings')
   const widen = { code: 'CONTINUATION_WIDEN_CONFIRM', message: '请确认' }
-  assert.equal(articleSaveStatus({ ...editing, saveError: widen }).action, 'settings')
-  assert.equal(articleSaveStatus(editing, '请填写文章标题。').detail, '请填写文章标题。')
+  assert.equal(studioSaveStatus({ ...editing, saveError: widen }).action, 'settings')
+  assert.equal(studioSaveStatus(editing, '请填写文章标题。').detail, '请填写文章标题。')
+})
+
+test('随记停笔前可以手动存稿，失败和离线时如实显示改动去向', () => {
+  const note = { ...saved, postType: 'note', post: null }
+  assert.equal(studioSaveStatus(note).label, '新随记')
+  const draft = { ...note, dirty: true, post: { status: 'draft' } }
+  assert.equal(studioSaveStatus(draft).action, 'save')
+  const offline = studioSaveStatus({ ...draft, online: false })
+  assert.equal(offline.compact, '仅存本机')
+  assert.equal(offline.action, null)
+  assert.match(offline.detail, /自动补存/)
+  const error = studioSaveFailure({ status: 503 }, { draft: true })
+  const retry = studioSaveStatus({ ...draft, saveError: error })
+  assert.equal(retry.compact, '保存失败')
+  assert.match(retry.label, /仅存本机/)
+  assert.equal(retry.action, 'retry')
+  const unavailable = studioSaveStatus({ ...draft, saveError: error, localAvailable: false })
+  assert.doesNotMatch(unavailable.label + unavailable.detail, /已存|仅存/)
+  assert.match(unavailable.detail, /复制正文/)
+  assert.equal(studioSaveStatus({ ...draft, dirty: false }).action, 'revisions')
+  assert.match(studioSaveStatus({ ...failed, postType: 'note' }).detail, /重试保存/)
+})
+
+test('随记发布结果未知时只能核对，未发布时不引向文章设置', () => {
+  const saveError = { publishing: true, message: '请核对结果。', pendingPublication: {} }
+  const note = { ...saved, post: { status: 'draft' }, postType: 'note', saveError }
+  assert.equal(studioSaveStatus(note).compact, '发布未确认')
+  assert.equal(studioSaveStatus(note).action, 'verify')
+  assert.equal(studioSaveStatus({ ...note, online: false }).action, null)
+  assert.equal(studioSaveStatus({ ...note, saving: true }).compact, '核对中')
+  assert.equal(studioSaveStatus({ ...note, dirty: true }).action, 'verify')
+  assert.match(studioSaveStatus({ ...note, dirty: true, localAvailable: false }).detail, /复制正文/)
+  const checked = studioSaveStatus({ ...note, saveError: { publishing: true, message: '仍是草稿。' } })
+  assert.equal(checked.label, '未发布')
+  assert.equal(checked.action, null)
 })

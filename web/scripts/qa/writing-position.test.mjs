@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { extractMarkdownOutline } from '../../src/content/markdownEditing.js'
 import {
-  confirmWritingPosition, headingAt, resumeWritingPosition, saveWritingPosition,
+  confirmWritingPosition, headingAt, newNotePosition, resumeWritingPosition, saveWritingPosition,
 } from '../../src/data/writingPosition.js'
 import { revealOutlineItem } from '../../src/ui/useOutlineLocation.js'
 
@@ -63,6 +63,23 @@ test('草稿离开后补存只更新相符版本与正文的记录，纯文本�
   assert.equal(resumeWritingPosition(1, newer, '正文', []), null)
   confirmWritingPosition(1, post, { ...newer, body: '正文' })
   assert.deepEqual(resumeWritingPosition(1, newer, '正文', []), { offset: 1 })
+})
+
+test('首次保存中继续写随记再切后台，位置跟随本机正文穿过两次回执', t => {
+  const data = memory(t)
+  const initial = newNotePosition('local')
+  const first = { ...post, post_type: 'note', body: '走到桥边，' }
+  const body = first.body + '才想起没有带相机。'
+  const second = { ...first, edit_version: first.edit_version + 1, body }
+  const offset = body.length - 1
+  saveWritingPosition(1, initial, body, [], offset)
+  confirmWritingPosition(1, initial, first, body)
+  assert.equal(data.size, 1)
+  assert.equal(resumeWritingPosition(1, first, first.body, []), null)
+  assert.deepEqual(resumeWritingPosition(1, first, body, []), { offset })
+  confirmWritingPosition(1, first, second)
+  assert.deepEqual(resumeWritingPosition(1, second, body, []), { offset })
+  assert.equal(resumeWritingPosition(1, first, body, []), null)
 })
 
 test('损坏记录和浏览器禁止写入都不阻断编辑', t => {
