@@ -9,7 +9,7 @@ from app.models import SparkAccount, SparkLoginSession, User
 from app.models.spark import now_utc
 from .credentials import CredentialError, credential_cipher, decrypt_state, encrypt_state
 from .login_browser import identity_profile, LoginBrowserError, observe_login, login_handoff_prompt, login_browser_headless
-from .service import SparkError, cancel_jobs, config_for, enqueue, reset_schedule
+from .service import SparkError, cancel_jobs, config_for, enqueue, plan_marked_paused, reset_schedule
 
 LIVE = ("queued", "preparing", "waiting_scan", "verifying", "awaiting_confirmation")
 BROWSER = ("preparing", "waiting_scan", "verifying")
@@ -220,6 +220,8 @@ def bind_state(account, state, profile=None, *, via="file"):
         except ValueError:
             pass
     previous_enabled = config_for(account)["auto_run_enabled"]
+    # 同号重连后回到暂停态：重连前开着，或本来就是手动暂停（含上一次重连还没检查完）。
+    previous_paused = previous_enabled or plan_marked_paused(account.account_profile)
     cancel_jobs(account)
     if not same:
         db.session.execute(db.delete(SparkContact).where(SparkContact.account_id == account.user_id))
@@ -227,7 +229,12 @@ def bind_state(account, state, profile=None, *, via="file"):
     account.credential_ciphertext = encrypt_state(state)
     account.credential_revision += 1
     account.credential_updated_at = now_utc()
-    account.account_profile = {**profile, "bound_via": via, "plan_was_enabled": previous_enabled if same else False}
+    account.account_profile = {
+        **profile,
+        "bound_via": via,
+        "plan_was_enabled": previous_enabled if same else False,
+        "plan_paused": previous_paused if same else False,
+    }
     account.config = {**config_for(account), "auto_run_enabled": False}
     account.onboarding_required = True
     account.validation_fingerprint = account.validated_at = None

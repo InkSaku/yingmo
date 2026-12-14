@@ -193,6 +193,24 @@ def validation_ready(account):
                 and selected_contacts(account) and account.session_status == "ready")
 
 
+def plan_marked_paused(profile):
+    """计划关着时，是否记为暂停：早于 plan_paused 的记录退回看 plan_was_enabled。"""
+    profile = profile or {}
+    paused = profile.get("plan_paused")
+    return bool(profile.get("plan_was_enabled")) if paused is None else bool(paused)
+
+
+def plan_state_for(account, cfg=None):
+    cfg = cfg or config_for(account)
+    if not account.credential_ciphertext:
+        return "unbound"
+    if not validation_ready(account):
+        return "needs_recheck"
+    if cfg["auto_run_enabled"]:
+        return "enabled"
+    return "paused" if plan_marked_paused(account.account_profile) else "ready_to_enable"
+
+
 def require_plan_validation(account):
     if account.onboarding_required and (not account.config_saved_at or not validation_ready(account)):
         raise SparkError("请先保存问候计划，并对当前账号和好友完成模拟检查。", 409, "SPARK_CHECK_REQUIRED")
@@ -347,6 +365,7 @@ def overview(account):
             "login_session": login.to_dict() if login else None,
             "step_progress": {"completed": steps, "current_step": next((i + 1 for i, done in enumerate(steps) if not done), 4)},
             "validation_ready": validation_ready(account),
+            "plan_state": plan_state_for(account, cfg),
             "reconnection_diff": {"missing_selected": [c.display_name for c in contacts if c.selected and c.profile.get("missing_in_sync")],
                                   "ambiguous_selected": [c.display_name for c in contacts if c.selected and c.profile.get("ambiguous")]},
             "credential_updated_at": isoformat_utc(account.credential_updated_at), "config": config_for(account),

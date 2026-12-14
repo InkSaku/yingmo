@@ -72,12 +72,17 @@ def save_config(actor):
     previous = config_for(account)
     data = request.get_json(silent=True)
     account.config = validate_config(data, previous)
-    if validation_fingerprint(account) != previous_fingerprint:
+    fingerprint_changed = validation_fingerprint(account) != previous_fingerprint
+    if fingerprint_changed:
         account.onboarding_required = True
     if any(key != "auto_run_enabled" for key in data):
         account.config_saved_at = now_utc()
     if account.config["auto_run_enabled"]:
         require_plan_validation(account)
+    if account.config["auto_run_enabled"] or fingerprint_changed:
+        account.account_profile = {**(account.account_profile or {}), "plan_paused": False}
+    elif previous["auto_run_enabled"] and not account.config["auto_run_enabled"]:
+        account.account_profile = {**(account.account_profile or {}), "plan_paused": True}
     account.plan_revision += 1
     weekly_changed = account.config["schedule_harvest_day"] != previous["schedule_harvest_day"]
     weekly_due = account.next_harvest_at
@@ -159,6 +164,7 @@ def save_contacts(actor):
         account.onboarding_required = True
         account.validation_fingerprint = account.validated_at = None
         account.config = {**config_for(account), "auto_run_enabled": False}
+        account.account_profile = {**(account.account_profile or {}), "plan_paused": False}
         cancel_jobs(account, sources=("daily", "retry"))
         resume_schedule(account)
     return success_response(overview(account))

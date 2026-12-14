@@ -593,6 +593,86 @@ def test_sending_follows_a_rename_and_harvest_links_by_sec_uid(spark_app):
     assert not contacts["阿若"]["has_conversation"]
 
 
+def test_plan_state_tracks_ready_pause_recheck_and_rebind(spark_app):
+    client = spark_app.test_client()
+    headers = login(client, "xiaoyu")
+    platform = Platform()
+
+    assert data(client.get(SPARK, headers=headers))["plan_state"] == "unbound"
+
+    import_state(client, headers)
+    assert data(client.get(SPARK, headers=headers))["plan_state"] == "needs_recheck"
+    data(queue_job(client, headers, "sync"), 202)
+    assert work_once(spark_app, platform)["status"] == "succeeded"
+    overview = data(client.get(SPARK, headers=headers))
+    data(client.put(f"{SPARK}/contacts", headers=headers, json={
+        "entries": [{"id": contact["id"], "selected": True} for contact in overview["contacts"]],
+    }))
+    data(client.put(f"{SPARK}/config", headers=headers, json={
+        "messages": ["早安"], "schedule_time": "09:00", "jitter_minutes": 0,
+    }))
+    assert data(client.get(SPARK, headers=headers))["plan_state"] == "needs_recheck"
+
+    data(queue_job(client, headers, "dry_run"), 202)
+    assert work_once(spark_app, platform)["status"] == "succeeded"
+    ready = data(client.get(SPARK, headers=headers))
+    assert ready["plan_state"] == "ready_to_enable"
+    assert not ready["account_profile"]["plan_was_enabled"]
+
+    enabled = data(client.put(f"{SPARK}/config", headers=headers, json={"auto_run_enabled": True}))
+    assert enabled["plan_state"] == "enabled"
+
+    paused = data(client.put(f"{SPARK}/config", headers=headers, json={"auto_run_enabled": False}))
+    assert paused["plan_state"] == "paused"
+    assert not paused["account_profile"]["plan_was_enabled"]
+    reloaded = data(client.get(SPARK, headers=headers))
+    assert reloaded["plan_state"] == "paused"
+
+    # Changing non-validation fields while paused preserves paused state.
+    rescheduled = data(client.put(f"{SPARK}/config", headers=headers, json={"schedule_time": "21:30"}))
+    assert rescheduled["plan_state"] == "paused"
+
+    # Changing validation-affecting fields requires a fresh check rather than staying paused.
+    recheck = data(client.put(f"{SPARK}/config", headers=headers, json={"messages": ["晚安"], "auto_run_enabled": False}))
+    assert recheck["plan_state"] == "needs_recheck"
+    data(queue_job(client, headers, "dry_run"), 202)
+    assert work_once(spark_app, platform)["status"] == "succeeded"
+    assert data(client.get(SPARK, headers=headers))["plan_state"] == "ready_to_enable"
+
+    # Re-enable, then reconnect same account: requires recheck first, then resumes as paused.
+    assert data(client.put(f"{SPARK}/config", headers=headers, json={"auto_run_enabled": True}))["plan_state"] == "enabled"
+    same = import_state(client, headers)
+    assert same["plan_state"] == "needs_recheck"
+    assert same["account_profile"]["plan_was_enabled"]
+    data(queue_job(client, headers, "dry_run"), 202)
+    assert work_once(spark_app, platform)["status"] == "succeeded"
+    assert data(client.get(SPARK, headers=headers))["plan_state"] == "paused"
+
+    # Reconnecting the same account while manually paused keeps the pause, and so does
+    # reconnecting again before the previous reconnect was checked.
+    assert import_state(client, headers)["plan_state"] == "needs_recheck"
+    again = import_state(client, headers)
+    assert again["plan_state"] == "needs_recheck"
+    assert not again["account_profile"]["plan_was_enabled"]
+    data(queue_job(client, headers, "dry_run"), 202)
+    assert work_once(spark_app, platform)["status"] == "succeeded"
+    assert data(client.get(SPARK, headers=headers))["plan_state"] == "paused"
+
+    # Switching to a different account clears pause & reconnect flags.
+    swapped = import_state(client, headers, uid="different-account")
+    assert swapped["plan_state"] == "needs_recheck"
+    assert not swapped["account_profile"]["plan_was_enabled"]
+    data(queue_job(client, headers, "sync"), 202)
+    assert work_once(spark_app, platform)["status"] == "succeeded"
+    swapped_overview = data(client.get(SPARK, headers=headers))
+    data(client.put(f"{SPARK}/contacts", headers=headers, json={
+        "entries": [{"id": contact["id"], "selected": True} for contact in swapped_overview["contacts"]],
+    }))
+    data(queue_job(client, headers, "dry_run"), 202)
+    assert work_once(spark_app, platform)["status"] == "succeeded"
+    assert data(client.get(SPARK, headers=headers))["plan_state"] == "ready_to_enable"
+
+
 def test_worker_heartbeat_throttles_writes_within_interval(spark_app, monkeypatch):
     from app.spark import worker as spark_worker
 
