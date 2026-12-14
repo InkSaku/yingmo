@@ -1,5 +1,3 @@
-import '@fontsource/noto-serif-sc/200.css'
-import '@fontsource/noto-serif-sc/300.css'
 import { useLayoutEffect, useState } from 'react'
 import { Header } from '../app/Shell.jsx'
 import defaultAvatar from '../assets/about-avatar.webp'

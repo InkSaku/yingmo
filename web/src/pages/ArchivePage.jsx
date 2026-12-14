@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import '@fontsource/noto-serif-sc/200.css'
-import '@fontsource/noto-serif-sc/300.css'
 import { Header } from '../app/Shell.jsx'
 import { readingListLinkState, restoreReadingPosition, saveReadingPosition, scrollToTop, useFocusAfterPending } from '../app/readingPosition.js'
 import { cleanPlainExcerpt, clockTime, dayNumber, postTime } from '../data/feedFormat.js'

@@ -1,4 +1,3 @@
-import '@fontsource/noto-serif-sc/300.css'
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { MAX_SEARCH_LENGTH } from '../api/search.js'

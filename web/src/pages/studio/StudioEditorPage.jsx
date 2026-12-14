@@ -1,4 +1,3 @@
-import '@fontsource/noto-serif-sc/300.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useReadingListReturn } from '../../app/readingPosition.js'

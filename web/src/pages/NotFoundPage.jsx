@@ -1,4 +1,3 @@
-import '@fontsource/noto-serif-sc/300.css'
 import { Link, useLocation } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'
 import { StatusArt } from '../ui/StatusArt.jsx'

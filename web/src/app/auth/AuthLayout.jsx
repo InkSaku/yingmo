@@ -1,4 +1,3 @@
-import '@fontsource/noto-serif-sc/300.css'
 import { useLayoutEffect, useRef } from 'react'
 import { Header } from '../Shell.jsx'
 import { AuthArt } from '../../ui/AuthArt.jsx'

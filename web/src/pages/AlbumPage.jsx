@@ -1,4 +1,3 @@
-import '@fontsource/noto-serif-sc/300.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {

@@ -1,5 +1,3 @@
-import '@fontsource/noto-serif-sc/200.css'
-import '@fontsource/noto-serif-sc/300.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigationType, useParams } from 'react-router-dom'
 import { useFocusAfterPending, useReadingReturn, visitReadingAnchor } from '../app/readingPosition.js'

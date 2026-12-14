@@ -1,7 +1,5 @@
 import '@fontsource/instrument-serif/latin-400.css'
 import '@fontsource/instrument-serif/latin-400-italic.css'
-import '@fontsource/noto-serif-sc/200.css'
-import '@fontsource/noto-serif-sc/300.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../app/auth/use-auth.js'

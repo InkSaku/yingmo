@@ -1,4 +1,3 @@
-import '@fontsource/noto-serif-sc/300.css'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Header } from '../app/Shell.jsx'

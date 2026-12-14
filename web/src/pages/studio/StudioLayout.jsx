@@ -1,6 +1,4 @@
 import '@fontsource/instrument-serif/latin-400-italic.css'
-import '@fontsource/noto-serif-sc/200.css'
-import '@fontsource/noto-serif-sc/300.css'
 import '@fontsource/instrument-serif/latin-400.css'
 import { Suspense, useLayoutEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'

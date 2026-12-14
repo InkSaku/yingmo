@@ -18,7 +18,7 @@
   --shadow-photo: 0 19px 48px rgb(40 31 21 / 13%);
   --veil: rgb(245 243 235 / 94%);
   --font-sans: 'Plus Jakarta Sans', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
-  --font-serif: 'Instrument Serif', 'Songti SC', 'Noto Serif SC', SimSun, Georgia, serif;
+  --font-serif: 'Instrument Serif', 'Songti SC', 'Noto Serif SC Variable', 'Noto Serif SC', SimSun, Georgia, serif;
   --gutter: clamp(20px, 4.2vw, 60px);
   --wrap: 1320px;
   --radius-large: 24px;
@@ -45,7 +45,7 @@
   --mono-darkroom: #0c0b09;
   --mono-on-photo: #f5f1e8;
   --mono-print-stock: #f5f3ec;
-  --mono-serif: 'Noto Serif SC', var(--ps-font-reading-serif);
+  --mono-serif: 'Noto Serif SC Variable', 'Noto Serif SC', var(--ps-font-reading-serif);
   --mono-ease-paper: var(--ease-out);
   --mono-ease-lens: cubic-bezier(.16, 1, .3, 1);
   --mono-cinema-header-height: 56px;
@@ -133,7 +133,7 @@
   --ps-focus: var(--focus);
   --ps-font-sans: var(--font-sans);
   --ps-font-serif: var(--font-serif);
-  --ps-font-reading-serif: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', SimSun, Georgia, serif;
+  --ps-font-reading-serif: 'Songti SC', 'Noto Serif SC Variable', 'Noto Serif SC', 'Source Han Serif SC', SimSun, Georgia, serif;
   --ps-font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
   --ps-illustration-matte: var(--paper);
   --ps-illustration-radius: var(--ps-radius-xl);
