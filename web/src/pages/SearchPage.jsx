@@ -527,6 +527,8 @@ export default function SearchPage() {
         setDismissedFor(trimmedDraft)
         setActiveIndex(-1)
       } else {
+        // 搜索框自带 Esc 清空；这里只是离开输入框，刚输的词留着。
+        event.preventDefault()
         inputRef.current?.blur()
         setFocused(false)
       }

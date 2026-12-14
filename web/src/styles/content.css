@@ -278,6 +278,8 @@
 :is(.article-lead, .note-copy)[tabindex="-1"]:focus:not(:focus-visible) {
   outline: none;
 }
+/* 命中段落只是接住焦点，位置由上面的高亮交代；按键后也不补画焦点框。 */
+[data-search-landing][tabindex="-1"]:focus { outline: none; }
 
 /* 表格里的行内公式不再自己横滑，按原宽撑开列，整张表一起滑（D-141）。 */
 .content-table .content-math-inline { max-inline-size: none; overflow: visible; }

@@ -105,8 +105,17 @@ export function useSearchHitLanding(articleRef, query, landingKey, textSelector 
       return true
     }
 
+    // 焦点落到命中的段落上，键盘可以从这里接着往下读。高亮已经标出位置，这一段不再画焦点框，
+    // 按 Esc 撤高亮时也不会突然亮出一圈黑框；焦点离开后撤掉临时加的 tabindex。
     const target = range.startContainer.parentElement.closest(BLOCK) || range.startContainer.parentElement
-    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
+    if (!target.hasAttribute('tabindex')) {
+      target.setAttribute('tabindex', '-1')
+      target.setAttribute('data-search-landing', '')
+      target.addEventListener('blur', () => {
+        target.removeAttribute('tabindex')
+        target.removeAttribute('data-search-landing')
+      }, { once: true })
+    }
     target.focus({ preventScroll: true })
     mark()
     place()
