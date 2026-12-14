@@ -38,6 +38,7 @@ class Media(db.Model):
             "alignment IN ('left', 'center', 'right')",
             name="ck_media_alignment",
         ),
+        db.Index("ix_media_bound_active", "bound_type", "bound_id", "status", "deleted_at"),
     )
 
     id = db.Column(db.Integer, primary_key=True)
