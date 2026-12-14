@@ -202,7 +202,7 @@ D-085 生产切换保留旧账号、会话、加密登录态、好友、排期�
 
 | 方法与路径（前缀 `/api/v1/spark`） | 用途 |
 |---|---|
-| `GET /api/v1/spark` | 工作台状态，含 `bound`、`session_status`、`login_session`、`config`、`contacts`、`validation_ready`、`jobs`、`queue` 与 `worker`。任务最多显示最近 30 条 |
+| `GET /api/v1/spark` | 工作台状态，含 `bound`、`session_status`、`plan_state`、`login_session`、`config`、`contacts`、`validation_ready`、`jobs`、`queue` 与 `worker`。任务最多显示最近 30 条 |
 | `GET /summary` | 今日摘要。未绑定返回 `{"bound":false}`，已绑定返回 `local_day`、`selected`、`delivered_today` 与 `longest_streak` |
 | `PUT /config`、`PUT /contacts` | 保存发送计划和好友选择，返回工作台状态。计划接收配置的部分字段，好友提交 `entries`，每项含布尔 `selected` 及 `id` 或 `display_name` |
 | `POST /credentials`、`DELETE /credentials`、`GET /login-helper` | 上传 `multipart/form-data` 的 `file` 字段、解绑、下载本机备用登录脚本。手动上传之后可排队同步好友 |
@@ -215,7 +215,7 @@ D-085 生产切换保留旧账号、会话、加密登录态、好友、排期�
 
 任务、绑定或验证状态冲突返回 409，例如 `SPARK_BUSY`、`SPARK_CHECK_REQUIRED` 或 `SPARK_PREVIEW_STALE`。模拟检查只验证指定好友会话。收到平台限制或登录失效时暂停计划，发送结果待核对时保留当日投递占位。通知按任务去重，与终态一并提交。
 
-Flask 为 `/tools/spark` 及其账号页返回对应 HTML，注册、验证、找回密码和登录都接回续火花（D-139）。前端已按 `api/ → data/ → ui/ → pages/` 分层落地（`web:api/spark.js`、`data/spark.js`、`data/useSpark.js`、`data/useSparkLoginMedia.js`、`data/useSparkNotifications.js`、`ui/sparkArt/*`、`ui/SparkArt.jsx`、`ui/SparkIcons.jsx`、`ui/SparkChrome.jsx`、`ui/SparkCast.jsx`、`ui/SparkMascot.jsx`、`ui/SparkGiant.jsx`、`data/sparkCast.js`、`ui/useSparkLandings.js`、`ui/useSparkCheers.js`、`motion/sparkMascot.js`、`motion/sparkGiant.js`、`assets/spark/*`、`ui/SparkTaskProgress.jsx`、`ui/SparkWorkbench.jsx`、`ui/SparkBindDialog.jsx`、`ui/SparkDrawers.jsx`、`pages/SparkPage.jsx`、`styles/spark.css`），并使用 `SparkAccess` 登录守卫与 `spark-account.js` 回跳校验。首屏扉页与小怪物见 D-134，奶蛙和灭建国轮班见 D-140。首次连接先由当班角色打招呼，扫码、核对账号和进入工作台沿用同一位，临时顶班不改本机偏好（D-173）。好友按会话 ID 和对方 sec_uid（哈希）认人，抖音号采集按同一 sec_uid 对上好友，发送前先按身份跟上改名，任务进度按阶段与逐位结果写入 `jobs[].result.progress`（D-137，`api:spark/names.py`、`spark/executor.py`）。本地模拟驱动联调已通过，真实抖音扫码和投递待受授权的测试账号实测验收。
+Flask 为 `/tools/spark` 及其账号页返回对应 HTML，注册、验证、找回密码和登录都接回续火花（D-139）。前端已按 `api/ → data/ → ui/ → pages/` 分层落地（`web:api/spark.js`、`data/spark.js`、`data/useSpark.js`、`data/useSparkLoginMedia.js`、`data/useSparkNotifications.js`、`ui/sparkArt/*`、`ui/SparkArt.jsx`、`ui/SparkIcons.jsx`、`ui/SparkChrome.jsx`、`ui/SparkCast.jsx`、`ui/SparkMascot.jsx`、`ui/SparkGiant.jsx`、`data/sparkCast.js`、`ui/useSparkLandings.js`、`ui/useSparkCheers.js`、`motion/sparkCastCore.js`、`motion/sparkMascot.js`、`motion/sparkGiant.js`、`assets/spark/*`、`ui/SparkTaskProgress.jsx`、`ui/SparkWorkbench.jsx`、`ui/SparkBindDialog.jsx`、`ui/SparkDrawers.jsx`、`pages/SparkPage.jsx`、`styles/spark.css`），并使用 `SparkAccess` 登录守卫与 `spark-account.js` 回跳校验。首屏扉页与小怪物见 D-134，奶蛙和灭建国轮班见 D-140。首次连接先由当班角色打招呼，扫码、核对账号和进入工作台沿用同一位，临时顶班不改本机偏好（D-173）。好友按会话 ID 和对方 sec_uid（哈希）认人，抖音号采集按同一 sec_uid 对上好友，发送前先按身份跟上改名，任务进度按阶段与逐位结果写入 `jobs[].result.progress`（D-137，`api:spark/names.py`、`spark/executor.py`）。本地模拟驱动联调已通过，真实抖音扫码和投递待受授权的测试账号实测验收。
 
 ---
 
