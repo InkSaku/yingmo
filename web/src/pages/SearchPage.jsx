@@ -434,6 +434,15 @@ export default function SearchPage() {
     return () => window.removeEventListener('resize', onResize)
   }, [categoryFacets, tagFacets])
 
+  // 打开空白搜索页就是为了输入：桌面直接把光标放进输入框。带着搜索词打开、从结果返回时不抢焦点；
+  // 触屏上不自动聚焦，免得键盘一进来就盖住下面的常用标签。
+  useEffect(() => {
+    if (parsed.q || savedPosition) return
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
+    const input = inputRef.current
+    if (input && document.activeElement !== input) input.focus({ preventScroll: true })
+  }, [key, parsed.q, savedPosition])
+
   useEffect(() => {
     function handleSlashShortcut(event) {
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
