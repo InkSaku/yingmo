@@ -1,0 +1,61 @@
+<body>
+<header class="site-header">
+  <a href="#top" class="site-brand">@@logo@@<span class="site-brand-cn">映墨</span><i class="site-brand-en" lang="en">Yingmo.</i></a>
+  <nav aria-label="小样视图"><button id="reader" aria-pressed="true">阅读</button><button id="writer" aria-pressed="false">试写批注</button><span class="tool-sep"></span><button id="theme" aria-label="切换深浅色" title="切换深浅色">◐</button></nav>
+</header>
+<main id="top">
+ <article class="sheet">
+  <header class="mast">
+    <p class="rubric">文献精读 <span class="num">01</span></p>
+    <h1>真的只靠注意力吗？</h1>
+    <p class="byline"><a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener noreferrer"><cite lang="en">Attention Is All You Need</cite> ↗</a>　<span>Vaswani 等，2017</span></p>
+  </header>
+  <div class="left" id="where">
+    <a href="https://arxiv.org/pdf/1706.03762#page=1" target="_blank" rel="noopener noreferrer">摘要 · 第 1 页 ↗</a>
+    <span id="styles"><select aria-label="批注显示方式" id="notesToggle">
+      <option value="inline">随文批注</option><option value="click">点词看注</option><option value="end">篇末脚注</option><option value="hide">隐藏批注</option>
+    </select></span>
+  </div>
+  <section class="reading" aria-label="论文原文和译文">
+    <blockquote id="quote" lang="en" cite="https://arxiv.org/pdf/1706.03762#page=1"></blockquote>
+    <details id="translation"><summary>看译文</summary><p>我们提出了一种新的简单网络架构 Transformer。它完全基于注意力机制，彻底舍弃了循环和卷积。</p></details>
+  </section>
+  <aside id="notes" aria-label="作者批注"></aside>
+  <section class="bodytext">
+   <h2>把隔壁那个词换掉</h2>
+   <p>我把「苹果发布了新手机」和「苹果掉在地上」写在纸上。只看开头两个字，还分不清说的是公司还是水果。得往后看一眼。</p>
+   <p>假设这一层收到的「苹果」向量完全一样，只换掉它后面的词。把两组向量分别送进前馈网络，「苹果」那一行的输出会一模一样。换成自注意力，后面几个词就有机会改变这一行。</p>
+   <p>核宽为 1 的卷积也只看得到眼前这一个位置。读到这儿，我才知道在 <i lang="en">solely</i> 旁边该补哪几个字了。这里说的「只靠注意力」，<em>限定在不同位置之间传递信息这件事上。</em></p>
+   <p class="source">对照原文　<a href="https://arxiv.org/pdf/1706.03762#page=3" target="_blank" rel="noopener noreferrer">图 1 · 编码器 ↗</a>　<a href="https://arxiv.org/pdf/1706.03762#page=5" target="_blank" rel="noopener noreferrer">§ 3.3 · 前馈网络 ↗</a></p>
+  </section>
+  <section class="author" hidden>
+   <p class="rubric">文献精读 <span class="num">01</span></p>
+   <h1>给原文写批注</h1>
+   <p class="hint">选中一段话，或轻点一个词。点已有的划线可以修改。</p>
+   <div class="actions"><button id="newPassage">＋ 粘贴自己的原文</button><button id="sample" hidden>回到示例</button></div>
+   <form id="pasteForm" hidden>
+    <label for="citation">出处、章节或页码</label>
+    <input id="citation" type="text" placeholder="论文名 · § 3.1 · 第 3 页">
+    <label for="pastebox">原文</label>
+    <textarea id="pastebox" rows="4" required placeholder="在这里粘贴一段论文原文"></textarea>
+    <div class="actions"><button class="dark" type="submit">开始圈点</button><button type="button" id="cancelPaste">取消</button></div>
+   </form>
+  </section>
+  <section id="draft" hidden aria-label="试写">
+   <p id="draftSource"></p>
+   <blockquote id="work" tabindex="0" aria-label="在原文中选择文字，用左右键选词，按住 Shift 扩选，回车批注"></blockquote>
+   <div id="selectionBar" class="actions" hidden><button id="annotate" class="dark">写批注</button><button id="underline">只划线</button><button id="dismiss">取消</button></div>
+   <p id="feedback" role="status"></p>
+   <div id="editBody" hidden><label for="reflection">段下解读</label><textarea id="reflection" rows="4" placeholder="写下你怎么理解这段话，或留一个问题。"></textarea></div>
+   <div class="actions end"><button id="preview">看读者效果 →</button><button id="save">下载 Markdown ↓</button></div>
+   <p class="hint small">试写内容只留在当前页面，刷新后重置。下载的稿件用斜体标出划线，批注排到文末。</p>
+  </section>
+  <aside id="workNotes" hidden aria-label="编辑批注"></aside>
+  <form id="noteForm" hidden>
+   <label for="noteInput" id="chosen"></label>
+   <textarea id="noteInput" rows="4" placeholder="写下疑问或解释…" aria-label="批注内容" required></textarea>
+   <div class="actions"><button class="dark" type="submit">记下</button><button type="button" id="cancelNote">取消</button><button type="button" id="drop" hidden>移除标记</button></div>
+  </form>
+  <footer><span>映墨　·　文献精读小样</span><button id="goEdit">试写批注 →</button></footer>
+ </article>
+</main>

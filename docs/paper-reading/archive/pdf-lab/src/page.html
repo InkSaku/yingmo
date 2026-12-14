@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>文献精读 · 映墨</title>
+<style>
+</style></head><body>
+<header>
+  <div class="brand">$$LOGO$$ 映墨 <i>Yingmo.</i><span>文献精读</span></div>
+  <button id="choose" class="primary">选择 PDF</button><input id="file" type="file" accept="application/pdf,.pdf" hidden>
+  <button id="sample">练习稿</button>
+  <div class="spacer"></div>
+  <button id="theme" aria-label="切换深浅色" title="切换深浅色">◐</button>
+  <button id="manuscript">看稿件 <small id="count">0</small> ↗</button>
+</header>
+<p id="loading" role="status">正在打开本机阅读器…</p>
+<section id="desk" hidden>
+ <aside id="contents">
+  <div class="meta" id="docInfo"></div>
+  <h1 id="title"></h1>
+  <button class="link" id="source">校对篇名与出处</button>
+  <h2>论文目录</h2><p id="outlineInfo" class="meta"></p>
+  <nav aria-label="论文目录" id="toc"></nav>
+ </aside>
+ <main>
+  <div id="tools">
+   <button id="outlineBtn" aria-expanded="false">目录</button>
+   <button id="prev" aria-label="上一页">←</button>
+   <label class="pageNo"><input id="go" type="number" min="1" value="1" aria-label="跳到指定页"> / <span id="total"></span></label>
+   <button id="next" aria-label="下一页">→</button>
+   <div class="spacer"></div>
+   <button id="less" aria-label="缩小">−</button><button id="fit" title="按栏宽显示">适宽</button><button id="more" aria-label="放大">＋</button>
+   <button id="sideBtn" aria-expanded="false">摘录</button>
+  </div>
+  <div id="scroll" tabindex="0" aria-label="原文，可选择文字"><div id="paper"></div></div>
+  <div id="bar" hidden><button id="take" class="primary">摘录并批注 →</button></div>
+ </main>
+ <aside id="notes">
+  <div class="row"><h2>我的摘录</h2><button id="manual" class="link">＋ 手动摘录</button></div>
+  <div id="help">
+   <p>在原页上拖选一句或几句话，点「摘录并批注」。</p>
+   <p id="guide" class="meta">先试试左栏的第一句英文。</p>
+  </div>
+  <p role="status" id="status"></p>
+  <form id="edit" hidden>
+   <label for="where">出处</label><input id="where" type="text" placeholder="章节或图表编号">
+   <label for="quote">核对引文<span id="pnum"></span></label>
+   <textarea id="quote" rows="5" required placeholder="摘录或粘贴原文"></textarea>
+   <p class="meta" id="caution">请核对断词、公式与上下标。</p>
+   <label for="comment">我的解读</label>
+   <textarea id="comment" rows="5" placeholder="我为什么画下这句话？支持 Markdown。"></textarea>
+   <div class="row"><button id="add" class="primary" type="submit">加入稿件</button><button type="button" id="cancel">取消</button></div>
+  </form>
+  <div id="clips"></div>
+  <div id="foot"><p>仅在本机处理。刷新后清空，请及时导出稿件。</p><button class="link" id="download" disabled>下载 Markdown ↓</button></div>
+ </aside>
+</section>
+<dialog id="sourceDialog">
+ <h2>校对出处</h2>
+ <form id="infoForm">
+ <label for="titleEdit">论文篇名</label><textarea id="titleEdit" rows="2" required></textarea>
+ <label for="url">原文链接（可选）</label><input id="url" type="url" placeholder="https://…" pattern="https?://.+" title="请填写 http 或 https 网址">
+ <p class="meta">填写 PDF 链接后，稿件中的出处会附上页码链接。</p>
+ <div class="row"><button class="primary">确定</button><button type="button" data-close>取消</button></div>
+ </form>
+</dialog>
+<dialog id="draftDialog">
+ <div class="row"><h2>文章草稿</h2><button data-close>返回原文</button></div>
+ <p class="meta">这里只收录你选中的引文和解读，按加入稿件的顺序排列。可在摘录区调整顺序。</p>
+ <textarea id="draft" readonly aria-label="Markdown 稿件"></textarea>
+ <div class="row"><button id="save" class="primary">下载 Markdown ↓</button><button id="copy">复制全文</button></div>
+</dialog>
+<noscript>请用桌面浏览器打开这个文件并允许 JavaScript。</noscript>

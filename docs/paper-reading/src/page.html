@@ -1,0 +1,63 @@
+<body>
+<header class="site-header">
+ <a class="site-brand" href="#top">@@logo@@<span class="site-brand-cn">映墨</span><i class="site-brand-en">Yingmo.</i></a>
+ <nav class="toolbar" aria-label="预览与写作">
+  <button id="read" aria-pressed="true">读成稿</button>
+  <button id="edit" aria-pressed="false">写批注</button>
+  <span class="tool-sep"></span>
+  <button id="load">导入<span class="wide"> Markdown</span></button>
+  <button id="theme" aria-label="切换浅色与深色" title="切换浅色与深色">◐</button>
+ </nav>
+</header>
+<main id="top">
+ <div class="page">
+   <section class="rail">
+    <div class="sticky">
+     <div class="railhead"><span id="railt"></span><button id="plain"></button></div>
+     <nav id="toc" aria-label="篇内目录"></nav>
+     <button class="link" id="download">下载成稿 .md ↓</button>
+     <button class="link" id="backup">保存可续写副本 ↓</button>
+    </div>
+   </section>
+   <header class="mast">
+     <div class="edition">文献精读 <span id="issue">01</span></div>
+     <h1 id="title"></h1>
+     <div id="citation"></div>
+     <div id="how" hidden><p>拖选原文写短批注，点段下的「写解读」展开讲。写下批注或解读的段落会自动入稿。</p>
+      <p>其余段落只在这里可见。刷新前可保存一份带批注的网页副本，下次打开继续写。</p>
+      <button class="link" id="change">修改篇名与出处</button></div>
+   </header>
+   <section id="flow"></section>
+   <footer><span>映墨　·　文献精读小样</span><a href="#top">回到卷首 ↑</a></footer>
+ </div>
+</main>
+<div id="bubble" hidden><button id="under">只划线</button><button id="addNote">写批注</button><button id="addWhy">写解读</button></div>
+<dialog id="imports">
+ <form id="importForm">
+  <div class="line"><h2 id="importTitle">导入原文</h2><button type="button" class="close" data-exit>关闭</button></div>
+  <section id="importArea">
+   <div class="line"><button id="openFile" class="solid" type="button">选择 .md 文件</button><input type="file" id="file" accept=".md,.markdown,.txt" hidden><button class="link" type="button" id="example">重开示例</button></div>
+   <label for="src">也可以直接粘贴 Markdown</label>
+   <textarea id="src" rows="5" placeholder="# 论文标题&#10;&#10;## 摘要&#10;&#10;在这里粘贴原文…"></textarea>
+   <p class="hint">支持标题、段落、列表、表格、代码及 $…$ 和 $$…$$ 公式。图片保留说明，外部资源不自动加载。</p>
+  </section>
+  <label for="own">你的文章标题</label><input id="own" placeholder="这一次想讲清什么？">
+  <label for="ref">原论文篇名</label><input id="ref" placeholder="可从第一个一级标题取用">
+  <label for="href">论文地址（可选）</label><input id="href" type="url" placeholder="https://…" pattern="https?://.+" title="请使用 http 或 https 网址">
+  <p id="err" class="warn" role="alert"></p>
+  <div class="line"><button type="submit" id="importOK" class="solid">开始写批注</button><span class="hint">只在本机处理</span></div>
+ </form>
+</dialog>
+<dialog id="compose">
+ <form id="composeForm">
+  <div class="line"><h2 id="type"></h2><button type="button" data-exit>取消</button></div>
+  <div id="selected"></div>
+  <section id="subhead"><label for="subtitle">解读小标题（可选）</label><input id="subtitle"></section>
+  <label for="entry" id="label"></label>
+  <textarea id="entry" rows="5"></textarea>
+  <div id="proof"></div>
+  <div class="line"><button type="submit" class="solid" id="ok">记下</button><button type="button" id="erase">移除</button></div>
+ </form>
+</dialog>
+<div id="say" hidden role="status"></div>
+<script type="application/json" id="saved">null</script>
