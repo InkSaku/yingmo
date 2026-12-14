@@ -1,4 +1,7 @@
 <title>{{ title }}</title>
+{% for style in preload_styles or () %}
+<link rel="preload" as="style" crossorigin href="{{ style }}">
+{% endfor %}
 {% for script in preload_scripts or () %}
 <link rel="modulepreload" crossorigin href="{{ script }}">
 {% endfor %}

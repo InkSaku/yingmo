@@ -3085,8 +3085,8 @@ def test_document_head_emits_modulepreload_and_home_imagesrcset(app, client, tmp
         '{'
         '"index.html": {"file": "assets/index-qa.js", "isEntry": true},'
         '"_shared.js": {"file": "assets/shared-qa.js"},'
-        '"src/pages/WelcomePage.jsx": {"file": "assets/WelcomePage-qa.js", "isDynamicEntry": true, "imports": ["index.html", "_shared.js"]},'
-        '"src/pages/PostsPage.jsx": {"file": "assets/PostsPage-qa.js", "isDynamicEntry": true, "imports": ["index.html"]},'
+        '"src/pages/WelcomePage.jsx": {"file": "assets/WelcomePage-qa.js", "css": ["assets/WelcomePage-qa.css"], "isDynamicEntry": true, "imports": ["index.html", "_shared.js"]},'
+        '"src/pages/PostsPage.jsx": {"file": "assets/PostsPage-qa.js", "css": ["assets/PostsPage-qa.css"], "isDynamicEntry": true, "imports": ["index.html"]},'
         '"src/assets/home/waterside.webp": {"file": "assets/waterside-qa.webp"},'
         '"src/assets/home/waterside-1280.webp": {"file": "assets/waterside-1280-qa.webp"}'
         '}',
@@ -3095,6 +3095,7 @@ def test_document_head_emits_modulepreload_and_home_imagesrcset(app, client, tmp
     app.config["WEB_DIST_DIR"] = dist
 
     home_html = client.get("/").get_data(as_text=True)
+    assert '<link rel="preload" as="style" crossorigin href="/assets/WelcomePage-qa.css">' in home_html
     assert '<link rel="modulepreload" crossorigin href="/assets/WelcomePage-qa.js">' in home_html
     assert '<link rel="modulepreload" crossorigin href="/assets/shared-qa.js">' in home_html
     assert 'href="/assets/index-qa.js"' not in home_html
@@ -3102,5 +3103,6 @@ def test_document_head_emits_modulepreload_and_home_imagesrcset(app, client, tmp
     assert 'imagesizes="100vw"' in home_html
 
     posts_html = client.get("/posts").get_data(as_text=True)
+    assert '<link rel="preload" as="style" crossorigin href="/assets/PostsPage-qa.css">' in posts_html
     assert '<link rel="modulepreload" crossorigin href="/assets/PostsPage-qa.js">' in posts_html
     assert "waterside-qa.webp" not in posts_html

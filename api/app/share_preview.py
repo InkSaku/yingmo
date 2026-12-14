@@ -87,13 +87,14 @@ def _built_asset(source):
     return f"/{entry['file']}" if entry else None
 
 
-def _built_modulepreloads(source):
+def _built_page_preloads(source):
     if not source:
-        return ()
+        return (), ()
     manifest = _manifest()
     if source not in manifest:
-        return ()
+        return (), ()
     scripts = []
+    styles = []
     seen_keys = set()
     stack = [source]
     while stack:
@@ -109,12 +110,19 @@ def _built_modulepreloads(source):
             href = f"/{file}"
             if href not in scripts:
                 scripts.append(href)
+        css_files = entry.get("css")
+        if isinstance(css_files, list):
+            for css in css_files:
+                if isinstance(css, str) and css.endswith(".css"):
+                    href = f"/{css}"
+                    if href not in styles:
+                        styles.append(href)
         imports = entry.get("imports")
         if isinstance(imports, list):
             for child in reversed(imports):
                 if isinstance(child, str) and child not in seen_keys:
                     stack.append(child)
-    return tuple(scripts)
+    return tuple(scripts), tuple(styles)
 
 
 def _home_preload_image():
@@ -133,7 +141,7 @@ def _no_store(response):
 
 def _document(title, *, share=None, status=200, preload_image=None, preload_image_srcset=None, page_module=None):
     dist = Path(current_app.config["WEB_DIST_DIR"])
-    preload_scripts = _built_modulepreloads(page_module)
+    preload_scripts, preload_styles = _built_page_preloads(page_module)
     head = render_template(
         "share_head.html",
         title=title,
@@ -141,6 +149,7 @@ def _document(title, *, share=None, status=200, preload_image=None, preload_imag
         preload_image=preload_image,
         preload_image_srcset=preload_image_srcset,
         preload_scripts=preload_scripts,
+        preload_styles=preload_styles,
     )
     try:
         index = (dist / "index.html").read_text(encoding="utf-8")
