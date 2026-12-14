@@ -148,7 +148,7 @@ export default function TagsPage() {
   const [savedPosition] = useState(() => window.history.state?.yingmoTagIndex)
   const pendingReturn = useRef(savedPosition)
   const mounted = useRef(false)
-  const { items, loading, error, retry } = useTaxonomyIndex('tags')
+  const { items, loading, error, retry } = useTaxonomyIndex('tags', { retain: true })
   const { photo, loading: photoLoading, reload: reloadPhoto } = useAlbumPreview()
   const [failedPhotoUrl, setFailedPhotoUrl] = useState(null)
   const rememberFocus = useFocusAfterPending(loading, title)

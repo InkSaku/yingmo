@@ -398,7 +398,7 @@ export default function SearchPage() {
   const refreshTarget = useRef(null)
   const rememberRefreshFocus = useFocusAfterPending(retrying, refreshTarget)
 
-  const tagIndex = useTaxonomyIndex('tags')
+  const tagIndex = useTaxonomyIndex('tags', { retain: true })
   const topTags = useMemo(
     () => [...tagIndex.items]
       .sort((a, b) => (b.visible_post_count - a.visible_post_count) || a.name.localeCompare(b.name, 'zh-CN'))

@@ -55,11 +55,13 @@ export function useTaxonomyIndex(kind, { retain = false } = {}) {
   return { items: result?.items ?? EMPTY_ITEMS, loading: !result, error: result?.error ?? null, retry }
 }
 
+// 分类、标签详情也在这次打开的页面里留一份：从文章返回时先排出上次的列表，再到后台取最新的。
 export function useTaxonomyDetail(kind, slug, { page = 1, postType = '', enabled = true } = {}) {
   const [state, setState] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const subjectKey = JSON.stringify([kind, slug])
   const requestKey = JSON.stringify([subjectKey, page, postType, attempt])
+  const cacheKey = `taxonomy-detail:${JSON.stringify([kind, slug, page, postType])}`
   const canLoad = enabled && Boolean(slug)
 
   const retry = useCallback(() => setAttempt((v) => v + 1), [])
@@ -67,6 +69,7 @@ export function useTaxonomyDetail(kind, slug, { page = 1, postType = '', enabled
   useEffect(() => {
     if (!canLoad) return undefined
     const controller = new AbortController()
+    const generation = cacheGeneration()
     let active = true
     const req = kind === 'tags'
       ? getTagDetail(slug, { page, pageSize: TAXONOMY_PAGE_SIZE, postType, signal: controller.signal })
@@ -75,15 +78,15 @@ export function useTaxonomyDetail(kind, slug, { page = 1, postType = '', enabled
     req
       .then(({ data, meta }) => {
         if (!active || controller.signal.aborted) return
-        setState({
-          subjectKey,
-          requestKey,
+        const result = {
           subject: kind === 'tags' ? data?.tag ?? null : data?.category ?? null,
           plate: data?.plate ?? null,
           posts: data?.posts ?? EMPTY_ITEMS,
           visiblePostCount: data?.visible_post_count ?? 0,
           pagination: meta?.pagination ?? { ...EMPTY_PAGINATION, page },
-        })
+        }
+        writeCached(cacheKey, result, generation)
+        setState({ subjectKey, requestKey, ...result })
       })
       .catch((error) => {
         if (!active || controller.signal.aborted || error.code === 'REQUEST_ABORTED') return
@@ -103,10 +106,11 @@ export function useTaxonomyDetail(kind, slug, { page = 1, postType = '', enabled
       active = false
       controller.abort()
     }
-  }, [kind, slug, page, postType, canLoad, requestKey, subjectKey])
+  }, [kind, slug, page, postType, canLoad, requestKey, subjectKey, cacheKey])
 
-  const knownSubject = state?.subjectKey === subjectKey ? state : null
-  const result = canLoad && state?.requestKey === requestKey ? state : null
+  const cached = canLoad && attempt === 0 ? peekCached(cacheKey) : null
+  const knownSubject = state?.subjectKey === subjectKey ? state : cached
+  const result = (canLoad && state?.requestKey === requestKey ? state : null) ?? cached
   return {
     subject: knownSubject?.subject ?? null,
     plate: knownSubject?.plate ?? null,

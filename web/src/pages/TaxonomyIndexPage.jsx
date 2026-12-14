@@ -120,7 +120,7 @@ export default function CategoryIndexPage() {
   const titleRef = useRef(null)
   const listRef = useRef(null)
   const pendingReturn = useRef(window.history.state?.yingmoCategories)
-  const { items, loading, error, retry } = useTaxonomyIndex('categories')
+  const { items, loading, error, retry } = useTaxonomyIndex('categories', { retain: true })
   const arrived = useArrival(loading)
   const rememberRetry = useFocusAfterPending(loading, titleRef)
   const linkState = readingListLinkState('/categories')
