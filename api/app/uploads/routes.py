@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import uuid
 
-from flask import Blueprint, current_app, request, send_file
+from flask import Blueprint, current_app, g, make_response, request, send_file
 from flask_jwt_extended import jwt_required
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func
@@ -331,35 +331,85 @@ def live_photo(pair_id):
     })
 
 
+def _public_media_etag(variant, media, storage_key):
+    if not storage_key:
+        return None
+    return hashlib.sha256(f"{variant}:{media.public_id}:{storage_key}".encode("utf-8")).hexdigest()[:24]
+
+
+def _conditional_not_modified(etag):
+    if not etag or not request.if_none_match.contains(etag):
+        return None
+    g.conditional_public_media = True
+    response = make_response("", 304)
+    response.set_etag(etag)
+    response.headers["Cache-Control"] = "private, no-cache"
+    response.vary.add("Authorization")
+    return response
+
+
+def _media_file_response(payload, mimetype, *, conditional_etag=None):
+    response = send_file(BytesIO(payload), mimetype=mimetype, conditional=False, max_age=0)
+    if conditional_etag:
+        g.conditional_public_media = True
+        response.set_etag(conditional_etag)
+        response.headers["Cache-Control"] = "private, no-cache"
+        response.vary.add("Authorization")
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
+    return response
+
+
 @bp.get("/images/<public_id>")
+@limiter.exempt
 @jwt_required(optional=True, locations=["headers"])
 def image(public_id):
     actor=current_user(); media=db.session.scalar(db.select(Media).where(Media.public_id==public_id))
     if media is None or not can_read_media(actor,media):
         return error_response("RESOURCE_NOT_FOUND","媒体不存在。",404)
+    allow_conditional = actor is None and not request.headers.get("Authorization")
     if media.kind=="live_photo_video":
-        payload=get_storage().read_if_exists(media.display_key or media.storage_key)
+        storage_key = media.display_key or media.storage_key
+        etag = _public_media_etag("video", media, storage_key) if allow_conditional else None
+        if (not_modified := _conditional_not_modified(etag)) is not None:
+            return not_modified
+        payload=get_storage().read_if_exists(storage_key)
     else:
+        known_key = media.display_key if media.display_key and media.display_key != media.storage_key else None
+        etag = _public_media_etag("display", media, known_key) if allow_conditional else None
+        if (not_modified := _conditional_not_modified(etag)) is not None:
+            return not_modified
         payload=read_image_display(media)
+        if allow_conditional and etag is None and media.display_key and media.display_key != media.storage_key:
+            etag = _public_media_etag("display", media, media.display_key)
     if payload is None:
         return error_response("RESOURCE_NOT_FOUND","媒体文件不存在。",404)
     mime=("video/mp4" if media.kind=="live_photo_video" and media.display_key != media.storage_key else media.mime_type) if media.kind=="live_photo_video" else "image/webp"
-    return send_file(BytesIO(payload),mimetype=mime,conditional=False,max_age=0)
+    return _media_file_response(payload, mime, conditional_etag=etag)
 
 
 @bp.get("/images/<public_id>/thumbnail")
+@limiter.exempt
 @jwt_required(optional=True, locations=["headers"])
 def thumbnail(public_id):
     actor=current_user(); media=db.session.scalar(db.select(Media).where(Media.public_id==public_id))
     if media is None or media.kind=="live_photo_video" or not can_read_media(actor,media):
         return error_response("RESOURCE_NOT_FOUND","媒体不存在。",404)
-    payload = (
-        get_storage().read_if_exists(media.thumbnail_key)
-        if media.thumbnail_key and media.thumbnail_key != media.storage_key else read_image_display(media)
-    )
+    allow_conditional = actor is None and not request.headers.get("Authorization")
+    use_thumb = bool(media.thumbnail_key and media.thumbnail_key != media.storage_key)
+    if use_thumb:
+        etag = _public_media_etag("thumb", media, media.thumbnail_key) if allow_conditional else None
+    else:
+        known_key = media.display_key if media.display_key and media.display_key != media.storage_key else None
+        etag = _public_media_etag("thumb-display", media, known_key) if allow_conditional else None
+    if (not_modified := _conditional_not_modified(etag)) is not None:
+        return not_modified
+    payload = get_storage().read_if_exists(media.thumbnail_key) if use_thumb else read_image_display(media)
+    if allow_conditional and not use_thumb and etag is None and media.display_key and media.display_key != media.storage_key:
+        etag = _public_media_etag("thumb-display", media, media.display_key)
     if payload is None:
         return error_response("RESOURCE_NOT_FOUND","媒体文件不存在。",404)
-    return send_file(BytesIO(payload),mimetype="image/webp",conditional=False,max_age=0)
+    return _media_file_response(payload, "image/webp", conditional_etag=etag)
 
 
 @bp.get("/album")

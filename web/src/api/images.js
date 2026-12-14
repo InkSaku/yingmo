@@ -5,5 +5,11 @@ export function isPublicImagePath(path) {
 }
 
 export function getImage(path, signal) {
-  return api.get(path, { signal, responseType: 'image', auth: !isPublicImagePath(path) })
+  const isPublic = isPublicImagePath(path)
+  return api.get(path, {
+    signal,
+    responseType: 'image',
+    auth: !isPublic,
+    cache: isPublic ? 'no-cache' : 'no-store',
+  })
 }
