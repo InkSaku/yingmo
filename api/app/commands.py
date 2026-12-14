@@ -148,3 +148,56 @@ def register_commands(app):
             db.session.delete(row)
         db.session.commit()
         click.echo(f"deleted expired sessions: {len(rows)}")
+
+    @app.cli.command("backfill-attachment-previews")
+    @click.option("--force", is_flag=True, default=False, help="重新生成所有已有附件的预览与缩略图。")
+    @with_appcontext
+    def backfill_attachment_previews(force):
+        from app.attachments import apply_attachment_preview
+        from app.models import Attachment
+
+        storage = get_storage()
+        rows = db.session.scalars(db.select(Attachment).order_by(Attachment.id.asc())).all()
+        updated = 0
+        skipped = 0
+        for item in rows:
+            has_preview = any((
+                item.thumbnail_key,
+                item.preview_title,
+                item.preview_excerpt,
+                item.preview_meta,
+                item.page_count,
+            ))
+            if has_preview and not force:
+                skipped += 1
+                continue
+            raw = storage.read_if_exists(item.storage_key)
+            if raw is None:
+                skipped += 1
+                continue
+            before = (
+                item.preview_title,
+                item.preview_excerpt,
+                item.preview_is_code,
+                item.preview_meta,
+                item.page_count,
+                item.thumbnail_key,
+            )
+            old_thumb = item.thumbnail_key
+            new_thumb = apply_attachment_preview(item, raw)
+            if old_thumb and old_thumb != new_thumb:
+                storage.delete(old_thumb)
+            after = (
+                item.preview_title,
+                item.preview_excerpt,
+                item.preview_is_code,
+                item.preview_meta,
+                item.page_count,
+                item.thumbnail_key,
+            )
+            if after != before:
+                updated += 1
+            else:
+                skipped += 1
+        db.session.commit()
+        click.echo(f"backfilled attachment previews: updated={updated}, skipped={skipped}")

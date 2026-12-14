@@ -3330,6 +3330,150 @@ def test_attachment_uploads_are_author_only_and_never_served_as_pages(app, clien
     assert too_large.status_code == 413 and "8 KB" in too_large.get_json()["error"]["message"]
 
 
+def _sample_pdf(title="Deep Residual Learning", lines=("Abstract", "Deeper neural networks are more difficult to train."), *, pages=2, width=420, height=595):
+    """构造最小合法多页 PDF，带文档标题和首页可提取文字，供预览渲染与元数据测试。"""
+    def esc(text):
+        return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    top_y = max(72, height - 75)
+    stream_ops = ["BT", "/F1 14 Tf", f"48 {top_y} Td"]
+    for idx, line in enumerate(lines):
+        if idx > 0:
+            stream_ops.append("0 -22 Td")
+        stream_ops.append(f"({esc(line)}) Tj")
+    stream_ops.append("ET")
+    content = "\n".join(stream_ops).encode("latin1")
+
+    objects = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        f"2 0 obj\n<< /Type /Pages /Kids [{' '.join(f'{4 + i * 2} 0 R' for i in range(pages))}] /Count {pages} >>\nendobj\n".encode(),
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    ]
+    for i in range(pages):
+        page_obj = 4 + i * 2
+        content_obj = page_obj + 1
+        page_content = content if i == 0 else f"BT /F1 14 Tf 48 520 Td (Page {i + 1}) Tj ET".encode("latin1")
+        objects.append(
+            f"{page_obj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] "
+            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj} 0 R >>\nendobj\n".encode()
+        )
+        objects.append(
+            f"{content_obj} 0 obj\n<< /Length {len(page_content)} >>\nstream\n".encode()
+            + page_content
+            + b"\nendstream\nendobj\n"
+        )
+    info_num = 4 + pages * 2
+    objects.append(f"{info_num} 0 obj\n<< /Title ({esc(title)}) >>\nendobj\n".encode())
+
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objects:
+        offsets.append(len(out))
+        out.extend(obj)
+    xref_start = len(out)
+    out.extend(f"xref\n0 {len(offsets)}\n".encode())
+    out.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        out.extend(f"{off:010d} 00000 n \n".encode())
+    out.extend(
+        f"trailer\n<< /Size {len(offsets)} /Root 1 0 R /Info {info_num} 0 R >>\n"
+        f"startxref\n{xref_start}\n%%EOF\n".encode()
+    )
+    return bytes(out)
+
+
+def test_attachment_previews_and_thumbnails_follow_article_visibility(app, client, author, reader, tmp_path):
+    pdf_bytes = _sample_pdf()
+    pdf = response_data(upload_file(client, author, pdf_bytes, "resnet.pdf"), 201)
+    assert pdf["page_count"] == 2
+    assert pdf["preview_title"] == "Deep Residual Learning"
+    assert "Deeper neural networks" in (pdf["preview_excerpt"] or "")
+    assert pdf["thumbnail"] is not None
+    assert pdf["thumbnail"]["width"] > 0 and pdf["thumbnail"]["height"] > pdf["thumbnail"]["width"]
+    assert pdf["manage_thumbnail_path"] == f"/api/v1/uploads/manage/files/{pdf['public_id']}/thumbnail"
+
+    # ZIP 与 CSV 提取轻量摘要，不生成缩略图
+    zip_buf = BytesIO()
+    with ZipFile(zip_buf, "w") as bundle:
+        bundle.writestr("__MACOSX/._ignore", b"x")
+        bundle.writestr(".DS_Store", b"x")
+        bundle.writestr("train.py", b"print('hi')\n")
+        bundle.writestr("models/resnet.py", b"class ResNet: pass\n")
+    archive = response_data(upload_file(client, author, zip_buf.getvalue(), "ablation.zip"), 201)
+    assert archive["preview_meta"] == "2 个文件"
+    assert "train.py" in archive["preview_excerpt"] and "__MACOSX" not in archive["preview_excerpt"]
+    assert archive["thumbnail"] is None
+
+    table = response_data(upload_file(client, author, b"depth,err\n20,8.75\n56,6.97\n", "metrics.csv"), 201)
+    assert table["preview_meta"] == "3 行 × 2 列"
+    assert table["preview_is_code"] is True
+    assert "depth,err" in table["preview_excerpt"]
+    assert table["thumbnail"] is None
+
+    # 损坏的 PDF 不阻断上传，预览字段安静留空
+    broken = response_data(upload_file(client, author, b"%PDF-1.4\nbroken", "broken.pdf"), 201)
+    assert broken["opens_inline"] is True
+    assert broken["thumbnail"] is None and broken["page_count"] is None
+
+    # 未发布前：公开缩略图 404，作者后台接口 200 WebP，普通读者 403
+    thumb_url = pdf["thumbnail"]["path"]
+    manage_thumb_url = pdf["manage_thumbnail_path"]
+    assert client.get(thumb_url).status_code == 404
+    assert client.get(thumb_url, headers=reader).status_code == 404
+    assert client.get(manage_thumb_url).status_code == 401
+    assert client.get(manage_thumb_url, headers=reader).status_code == 403
+    owner_thumb = client.get(manage_thumb_url, headers=author)
+    assert owner_thumb.status_code == 200 and owner_thumb.mimetype == "image/webp"
+
+    # 发布公开文章后：缩略图对访客开放且支持 ETag 304；撤回公开或删出正文立刻 404
+    post = create_article(
+        client, author, "pdf-preview-post",
+        body=f"论文：\n\n[[ym-file:{pdf['id']}]]\n\n[[ym-file:{archive['id']}]]\n\n[[ym-file:{table['id']}]]",
+    )
+    detail = response_data(client.get(f"{POSTS}/slug/pdf-preview-post"))
+    detail_pdf = next(item for item in detail["attachments"] if item["id"] == pdf["id"])
+    assert detail_pdf["page_count"] == 2 and detail_pdf["thumbnail"]["path"] == thumb_url
+    assert "manage_thumbnail_path" not in detail_pdf
+
+    public_thumb = client.get(thumb_url)
+    assert public_thumb.status_code == 200 and public_thumb.mimetype == "image/webp"
+    with Image.open(BytesIO(public_thumb.data)) as thumb_img:
+        assert thumb_img.format == "WEBP"
+    assert client.get(thumb_url, headers={"If-None-Match": public_thumb.headers["ETag"]}).status_code == 304
+
+    # 备份校验应包含附件缩略图
+    from app.backup import create_backup, verify_backup
+    backup_file = tmp_path / "with-attachment-thumb.zip"
+    with app.app_context():
+        create_backup(backup_file)
+        verify_backup(backup_file)
+        with ZipFile(backup_file, "r") as bundle:
+            assert any(name.startswith("storage/file-thumbnails/") for name in bundle.namelist())
+
+    # 改为仅自己，缩略图立刻 404
+    response_data(client.patch(f"{POSTS}/{post['id']}", headers=author, json={"visibility": "private"}))
+    assert client.get(thumb_url).status_code == 404
+    assert client.get(thumb_url, headers=reader).status_code == 404
+    assert client.get(thumb_url, headers=author).status_code == 200
+
+    # backfill-attachment-previews 能为清空预览字段的历史附件重新补齐缩略图和元数据
+    from app.models import Attachment
+    with app.app_context():
+        row = db.session.get(Attachment, pdf["id"])
+        row.preview_title = None
+        row.preview_excerpt = None
+        row.page_count = None
+        row.thumbnail_key = None
+        row.thumbnail_width = None
+        row.thumbnail_height = None
+        db.session.commit()
+    result = app.test_cli_runner().invoke(args=["backfill-attachment-previews"])
+    assert result.exit_code == 0 and "updated=1" in result.output
+    with app.app_context():
+        row = db.session.get(Attachment, pdf["id"])
+        assert row.page_count == 2 and row.preview_title == "Deep Residual Learning" and row.thumbnail_key is not None
+
+
 def _link_page(title, *, description=None, image=None):
     meta = f'<meta property="og:title" content="{title}">'
     if description:

@@ -14,7 +14,7 @@ from flask_jwt_extended import jwt_required
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func
 
-from app.attachments import can_read_attachment
+from app.attachments import apply_attachment_preview, can_read_attachment
 from app.common.auth import current_account, current_user
 from app.common.markdown import remove_media_placeholders
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
@@ -724,14 +724,61 @@ def upload_file():
     suffix = Path(filename).suffix.lower()
     public_id = str(uuid.uuid4())
     storage_key = f"files/{public_id}{suffix if _EXTENSION.fullmatch(suffix) else ''}"
-    get_storage().put(storage_key, raw, mime)
+    storage = get_storage()
+    storage.put(storage_key, raw, mime)
     attachment = Attachment(
         public_id=public_id, owner_id=actor.id, filename=filename, mime_type=mime,
         byte_size=len(raw), content_sha256=hashlib.sha256(raw).hexdigest(), storage_key=storage_key,
     )
-    db.session.add(attachment)
-    db.session.commit()
+    thumbnail_key = apply_attachment_preview(attachment, raw)
+    try:
+        db.session.add(attachment)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        storage.delete(storage_key)
+        if thumbnail_key:
+            storage.delete(thumbnail_key)
+        raise
     return success_response(attachment.to_dict(management=True), 201)
+
+
+@bp.get("/files/<public_id>/thumbnail")
+@limiter.exempt
+@jwt_required(optional=True, locations=["headers"])
+def file_thumbnail(public_id):
+    actor = current_account()
+    attachment = db.session.scalar(db.select(Attachment).where(Attachment.public_id == public_id))
+    if not can_read_attachment(actor, attachment) or not attachment.thumbnail_key:
+        return error_response("RESOURCE_NOT_FOUND", "缩略图不存在。", 404)
+    allow_conditional = actor is None and not request.headers.get("Authorization")
+    etag = (
+        hashlib.sha256(f"file-thumb:{attachment.public_id}:{attachment.thumbnail_key}".encode("utf-8")).hexdigest()[:24]
+        if allow_conditional else None
+    )
+    if (not_modified := _conditional_not_modified(etag)) is not None:
+        return not_modified
+    payload = get_storage().read_if_exists(attachment.thumbnail_key)
+    if payload is None:
+        return error_response("RESOURCE_NOT_FOUND", "缩略图不存在。", 404)
+    return _media_file_response(payload, "image/webp", conditional_etag=etag)
+
+
+@bp.get("/manage/files/<public_id>/thumbnail")
+@jwt_required(locations=["headers"])
+def owner_file_thumbnail(public_id):
+    actor = current_user()
+    if actor is None:
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    attachment = db.session.scalar(db.select(Attachment).where(
+        Attachment.public_id == public_id, Attachment.owner_id == actor.id,
+    ))
+    if attachment is None or not attachment.thumbnail_key:
+        return error_response("RESOURCE_NOT_FOUND", "缩略图不存在。", 404)
+    payload = get_storage().read_if_exists(attachment.thumbnail_key)
+    if payload is None:
+        return error_response("RESOURCE_NOT_FOUND", "缩略图不存在。", 404)
+    return send_file(BytesIO(payload), mimetype="image/webp", conditional=False, max_age=0)
 
 
 @bp.get("/files/<public_id>")

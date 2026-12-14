@@ -60,7 +60,7 @@ def _safe_storage_archive_path(key):
 
 
 def _media_paths(rows):
-    # 照片有原图、展示图、缩略图；文章附件只有 storage_key（D-179）。
+    # 照片有原图、展示图、缩略图；文章附件有原文件与可选首页缩略图（D-179、D-181）。
     return sorted({
         _safe_storage_archive_path(row[column])
         for row in rows
