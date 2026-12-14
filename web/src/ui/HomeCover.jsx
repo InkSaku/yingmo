@@ -1,20 +1,31 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import waterside from '../assets/home/waterside.webp'
+import waterside1280 from '../assets/home/waterside-1280.webp'
 import sailboat from '../assets/home/sailboat.webp'
+import sailboat1280 from '../assets/home/sailboat-1280.webp'
 import meadow from '../assets/home/meadow.webp'
+import meadow1280 from '../assets/home/meadow-1280.webp'
 import { prefersReducedMotion } from '../motion/photoMotion.js'
 import { PenArrow } from './PenArrow.jsx'
 
-const BRAND = { id: 'waterside', src: waterside, caption: '水边' }
+const COVER_SIZES = '100vw'
+const BRAND = {
+  id: 'waterside',
+  src: waterside,
+  srcSet: `${waterside1280} 1280w, ${waterside} 2048w`,
+  caption: '水边',
+}
 const PHOTOS = [
-  { id: 'sailboat', src: sailboat, caption: '水面上的帆' },
-  { id: 'meadow', src: meadow, caption: '云隙下的草地' },
+  { id: 'sailboat', src: sailboat, srcSet: `${sailboat1280} 1280w, ${sailboat} 2048w`, caption: '水面上的帆' },
+  { id: 'meadow', src: meadow, srcSet: `${meadow1280} 1280w, ${meadow} 2048w`, caption: '云隙下的草地' },
 ]
 const INITIAL_STAGE = { active: null, overlay: null, pending: null, slots: [null, null], failed: false }
 
 // 普通图片请求可与切图共用浏览器缓存，失败后也能重试（WebKit 会保留失败的 preload）。
 function warmCover(photo) {
   const image = new Image()
+  image.sizes = COVER_SIZES
+  if (photo.srcSet) image.srcset = photo.srcSet
   image.src = photo.src
 }
 
@@ -41,7 +52,7 @@ function CoverPhoto({ photo, slot, active, overlay, pending, onSettled, onCovere
         if (overlay === slot && event.propertyName === 'opacity') onCovered(slot)
       }}
     >
-      <img ref={element} src={photo.src} alt="" decoding="async" draggable="false"
+      <img ref={element} src={photo.src} srcSet={photo.srcSet} sizes={COVER_SIZES} alt="" decoding="async" draggable="false"
         onError={() => onSettled(slot, photo.id, false)} />
     </div>
   )
@@ -110,6 +121,8 @@ export function HomeCover({ initialPhotoId, onPhotoChange, onReadInner }) {
             <img
               className="home-cover-brand-image"
               src={BRAND.src}
+              srcSet={BRAND.srcSet}
+              sizes={COVER_SIZES}
               width={2048}
               height={1536}
               alt=""

@@ -1,6 +1,9 @@
 <title>{{ title }}</title>
+{% for script in preload_scripts or () %}
+<link rel="modulepreload" crossorigin href="{{ script }}">
+{% endfor %}
 {% if preload_image %}
-<link rel="preload" as="image" type="image/webp" href="{{ preload_image }}" fetchpriority="high">
+<link rel="preload" as="image" type="image/webp" href="{{ preload_image }}"{% if preload_image_srcset %} imagesrcset="{{ preload_image_srcset }}" imagesizes="100vw"{% endif %} fetchpriority="high">
 {% endif %}
 {% if share %}
 <meta name="description" content="{{ share.description }}">

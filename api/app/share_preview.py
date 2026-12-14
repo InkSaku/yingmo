@@ -21,6 +21,7 @@ bp = Blueprint("share_preview", __name__)
 
 WEB_ROOT = BASE_DIR.parent / "web"
 HOME_PHOTO_SOURCE = "src/assets/home/waterside.webp"
+HOME_PHOTO_COMPACT_SOURCE = "src/assets/home/waterside-1280.webp"
 HOME_PHOTO = WEB_ROOT / HOME_PHOTO_SOURCE
 HOME_DESCRIPTION = "文章、随记和照片。"
 HOME_PHOTO_ALT = "穿绿衣的孩子在岸边俯身望向水面"
@@ -30,6 +31,13 @@ TITLE_TAG = re.compile(r"<title\b[^>]*>.*?</title>", re.IGNORECASE | re.DOTALL)
 SPARK_ACCOUNT_TITLES = {
     "login": "登录", "register": "注册", "verify-email": "完成注册",
     "forgot-password": "找回密码", "reset-password": "设置新密码",
+}
+SPARK_ACCOUNT_MODULES = {
+    "login": "src/pages/LoginPage.jsx",
+    "register": "src/pages/EmailRequestPage.jsx",
+    "verify-email": "src/pages/AccountLinkPage.jsx",
+    "forgot-password": "src/pages/EmailRequestPage.jsx",
+    "reset-password": "src/pages/AccountLinkPage.jsx",
 }
 SPARK_ACCOUNT_PAGE = '<any(login,register,"verify-email","forgot-password","reset-password"):page>'
 
@@ -52,24 +60,70 @@ def _home_share_images():
 
 
 @lru_cache(maxsize=4)
-def _manifest_files(path, _mtime_ns):
+def _manifest_entries(path, _mtime_ns):
     try:
         manifest = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {source: entry["file"] for source, entry in manifest.items()
-            if isinstance(entry, dict) and isinstance(entry.get("file"), str)}
+    return {
+        source: entry
+        for source, entry in manifest.items()
+        if isinstance(entry, dict) and isinstance(entry.get("file"), str)
+    }
 
 
-def _built_asset(source):
-    # 生产构建里的带哈希文件名；开发态没有清单时返回 None。
+def _manifest():
+    # 生产构建里的清单；开发态没有清单时返回空字典。
     path = Path(current_app.config["WEB_DIST_DIR"]) / ".vite" / "manifest.json"
     try:
         mtime_ns = path.stat().st_mtime_ns
     except OSError:
-        return None
-    file = _manifest_files(str(path), mtime_ns).get(source)
-    return f"/{file}" if file else None
+        return {}
+    return _manifest_entries(str(path), mtime_ns)
+
+
+def _built_asset(source):
+    entry = _manifest().get(source)
+    return f"/{entry['file']}" if entry else None
+
+
+def _built_modulepreloads(source):
+    if not source:
+        return ()
+    manifest = _manifest()
+    if source not in manifest:
+        return ()
+    scripts = []
+    seen_keys = set()
+    stack = [source]
+    while stack:
+        key = stack.pop()
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        entry = manifest.get(key)
+        if not entry or entry.get("isEntry"):
+            continue
+        file = entry.get("file")
+        if isinstance(file, str) and file.endswith(".js"):
+            href = f"/{file}"
+            if href not in scripts:
+                scripts.append(href)
+        imports = entry.get("imports")
+        if isinstance(imports, list):
+            for child in reversed(imports):
+                if isinstance(child, str) and child not in seen_keys:
+                    stack.append(child)
+    return tuple(scripts)
+
+
+def _home_preload_image():
+    full = _built_asset(HOME_PHOTO_SOURCE)
+    if not full:
+        return None, None
+    compact = _built_asset(HOME_PHOTO_COMPACT_SOURCE)
+    srcset = f"{compact} 1280w, {full} 2048w" if compact else None
+    return full, srcset
 
 
 def _no_store(response):
@@ -77,9 +131,17 @@ def _no_store(response):
     return response
 
 
-def _document(title, *, share=None, status=200, preload_image=None):
+def _document(title, *, share=None, status=200, preload_image=None, preload_image_srcset=None, page_module=None):
     dist = Path(current_app.config["WEB_DIST_DIR"])
-    head = render_template("share_head.html", title=title, share=share, preload_image=preload_image)
+    preload_scripts = _built_modulepreloads(page_module)
+    head = render_template(
+        "share_head.html",
+        title=title,
+        share=share,
+        preload_image=preload_image,
+        preload_image_srcset=preload_image_srcset,
+        preload_scripts=preload_scripts,
+    )
     try:
         index = (dist / "index.html").read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -100,15 +162,17 @@ def _document(title, *, share=None, status=200, preload_image=None):
 
 
 def not_found_document():
-    return _document("页面不存在 · 映墨", status=404)
+    return _document("页面不存在 · 映墨", status=404, page_module="src/pages/NotFoundPage.jsx")
 
 
 @bp.get("/")
 def home_page():
+    preload_image, preload_image_srcset = _home_preload_image()
     return _document("映墨", share={
         "title": "映墨", "description": HOME_DESCRIPTION, "url": _site_url("/"),
         "type": "website", "images": _home_share_images(),
-    }, preload_image=_built_asset(HOME_PHOTO_SOURCE))
+    }, preload_image=preload_image, preload_image_srcset=preload_image_srcset,
+       page_module="src/pages/WelcomePage.jsx")
 
 
 @bp.get("/home", strict_slashes=False)
@@ -119,64 +183,79 @@ def legacy_pwa_home():
 @bp.get("/posts", strict_slashes=False)
 @bp.get("/posts/<slug>", strict_slashes=False)
 def posts_page(slug=None):
-    return _document("文章 · 映墨")
+    return _document(
+        "文章 · 映墨",
+        page_module="src/pages/PostPage.jsx" if slug else "src/pages/PostsPage.jsx",
+    )
 
 
 @bp.get("/album", strict_slashes=False)
 def album_page():
-    return _document("相册 · 映墨")
+    return _document("相册 · 映墨", page_module="src/pages/AlbumPage.jsx")
 
 
 @bp.get("/notes", strict_slashes=False)
 @bp.get("/notes/<int:note_id>", strict_slashes=False)
 def notes_page(note_id=None):
-    return _document("随记 · 映墨")
+    return _document(
+        "随记 · 映墨",
+        page_module="src/pages/NotePage.jsx" if note_id is not None else "src/pages/NotesPage.jsx",
+    )
 
 
 @bp.get("/archive", strict_slashes=False)
 def archive_page():
-    return _document("归档 · 映墨")
+    return _document("归档 · 映墨", page_module="src/pages/ArchivePage.jsx")
 
 
 @bp.get("/about", strict_slashes=False)
 def about_page():
-    return _document("关于 · 映墨")
+    return _document("关于 · 映墨", page_module="src/pages/AboutPage.jsx")
 
 
 @bp.get("/categories", strict_slashes=False)
 @bp.get("/categories/<slug>", strict_slashes=False)
 def categories_page(slug=None):
-    return _document("分类 · 映墨")
+    return _document(
+        "分类 · 映墨",
+        page_module="src/pages/TaxonomyDetailPage.jsx" if slug else "src/pages/TaxonomyIndexPage.jsx",
+    )
 
 
 @bp.get("/tags", strict_slashes=False)
 @bp.get("/tags/<slug>", strict_slashes=False)
 def tags_page(slug=None):
-    return _document("标签 · 映墨")
+    return _document(
+        "标签 · 映墨",
+        page_module="src/pages/TaxonomyDetailPage.jsx" if slug else "src/pages/TagsPage.jsx",
+    )
 
 
 @bp.get("/search", strict_slashes=False)
 def search_page():
-    return _document("搜索 · 映墨")
+    return _document("搜索 · 映墨", page_module="src/pages/SearchPage.jsx")
 
 
 @bp.get("/tools/spark", strict_slashes=False)
 def spark_page():
-    return _document("续火花 · 映墨")
+    return _document("续火花 · 映墨", page_module="src/pages/SparkPage.jsx")
 
 
 @bp.get("/studio", strict_slashes=False)
 @bp.get("/studio/<entry>", strict_slashes=False)
 @bp.get("/studio/notes/<entry>", strict_slashes=False)
 def studio_page(entry=None):
-    return _document("写作后台 · 映墨")
+    return _document("写作后台 · 映墨", page_module="src/pages/studio/StudioLayout.jsx")
 
 
 @bp.get(f"/tools/spark/{SPARK_ACCOUNT_PAGE}", strict_slashes=False)
 @bp.get(f"/{SPARK_ACCOUNT_PAGE}", strict_slashes=False, endpoint="legacy_account_page")
 def spark_account_page(page):
     # 旧邮件的令牌在 URL 片段中，交给前端连同片段跳转。
-    return _document(f"{SPARK_ACCOUNT_TITLES[page]} · 续火花 · 映墨")
+    return _document(
+        f"{SPARK_ACCOUNT_TITLES[page]} · 续火花 · 映墨",
+        page_module=SPARK_ACCOUNT_MODULES.get(page),
+    )
 
 
 def _share_jpeg(source, variant):

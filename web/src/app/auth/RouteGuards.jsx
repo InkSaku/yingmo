@@ -1,4 +1,3 @@
-import '@fontsource/noto-serif-sc/300.css'
 import { useLayoutEffect } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { LoadingReflection } from '../../ui/LoadingReflection.jsx'

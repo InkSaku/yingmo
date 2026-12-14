@@ -8,10 +8,10 @@ import { watchReaderLinks } from './linkPrefetch.js'
 import { LegacyAccountAccess, LoginAccess, SessionRecoveryFocus, SparkAccess, StudioAccess } from './auth/RouteGuards.jsx'
 import { Header } from './Shell.jsx'
 import { PageBoundary } from './PageBoundary.jsx'
-import { LoginPage } from '../pages/LoginPage.jsx'
-import { NotFoundPage } from '../pages/NotFoundPage.jsx'
 
 const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
+const LoginPage = lazy(() => import('../pages/LoginPage.jsx').then((module) => ({ default: module.LoginPage })))
+const NotFoundPage = lazy(() => import('../pages/NotFoundPage.jsx').then((module) => ({ default: module.NotFoundPage })))
 const WelcomePage = lazy(() => import('../pages/WelcomePage.jsx'))
 const PostsPage = lazy(loadPostsPage)
 const PostPage = lazy(loadPostPage)
