@@ -15,6 +15,7 @@ import { studioListPath } from '../../data/studioListReturn.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
 import { useNotebookImport } from '../../data/useNotebookImport.js'
 import { useStudioPreview } from '../../data/useStudioPreview.js'
+import { useStudioLinkPreviews } from '../../data/useStudioLinkPreviews.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
 import { IMAGE_ACCEPT, isUploadableImage, useStudioUpload } from '../../data/useStudioUpload.js'
 import { saveStudioFile } from '../../data/studioFiles.js'
@@ -179,6 +180,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const mobilePreviewOnly = isNarrow && proofOpen
 
   const preview = useStudioPreview(form, post, online, proofOpen || (drawer.open && drawer.tab === 'settings'))
+  const linkPreviews = useStudioLinkPreviews(form.body, form.content_format, online)
   const draft = !post || post.status === 'draft'
   const plain = form.content_format === 'plain'
   const media = useMemo(() => {
@@ -1259,6 +1261,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               media={media}
               files={files}
               onOpenFile={saveStudioFile}
+              linkPreviews={linkPreviews}
               cover={cover}
               preview={preview}
               outline={outline}

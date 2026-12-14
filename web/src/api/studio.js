@@ -50,6 +50,11 @@ export function previewStudioMarkdown(body, signal, postType) {
   return api.post('/posts/preview', { body, post_type: postType }, { signal })
 }
 
+// 正文里单独成段的链接（D-180）：没抓过的由后端现在抓，返回整篇的链接预览。
+export function refreshStudioLinkPreviews(body, signal) {
+  return api.post('/posts/link-previews', { body }, { signal })
+}
+
 // 文章附件（D-179）：PDF 等文件，正文里写成 [[ym-file:ID]]。
 export function uploadStudioFile(file, signal) {
   const body = new FormData()
