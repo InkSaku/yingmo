@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LIVE_LOGIN_STATUSES, LOGIN_SESSION_LABELS } from '../data/spark.js'
 import { useSparkQrImage, useSparkVerification } from '../data/useSparkLoginMedia.js'
 import { Dialog } from './ExtraControls.jsx'
@@ -144,8 +144,35 @@ function SparkVerificationPanel({ sessionId, active }) {
   )
 }
 
+// 首次扫码在值班桌下展开。官方验证需要宽画面，和已绑定账号重连一样用弹窗。
+function InlineBinding({ title, onClose, canResume, children }) {
+  const heading = useRef(null)
+  useEffect(() => {
+    if (document.activeElement === document.body || heading.current?.parentElement.contains(document.activeElement)) {
+      heading.current?.focus({ preventScroll: true })
+    }
+  }, [title])
+  useEffect(() => {
+    const hide = (event) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose()
+    }
+    document.addEventListener('keydown', hide)
+    return () => document.removeEventListener('keydown', hide)
+  }, [onClose])
+
+  return (
+    <div className="sp-inline-bind">
+      <h1 id="spark-title" tabIndex={-1} ref={heading} aria-live="polite">{title}</h1>
+      {children}
+      {canResume && (
+        <button type="button" className="sp-link sp-bind-back" onClick={onClose}>稍后继续</button>
+      )}
+    </div>
+  )
+}
+
 export function SparkBindDialog({
-  open,
+  duty,
   data,
   busy,
   onClose,
@@ -155,7 +182,7 @@ export function SparkBindDialog({
 }) {
   const [confirmError, setConfirmError] = useState('')
   const session = data?.login_session || null
-  const qr = useSparkQrImage(session, open)
+  const qr = useSparkQrImage(session, busy !== 'login')
 
   const status = session?.status || ''
   const isLive = Boolean(session && LIVE_LOGIN_STATUSES.has(status))
@@ -163,11 +190,12 @@ export function SparkBindDialog({
   const verifyingPreview = status === 'verifying' && Boolean(session?.has_verification_preview)
   const detected = session?.detected_account || {}
 
-  const title = awaiting
-    ? '确认连接账号'
-    : verifyingPreview
-      ? '继续完成抖音验证'
-      : '扫码连接抖音'
+  const inline = !data.bound && !verifyingPreview
+  const giant = duty === 'giant'
+  let title = '扫码连接抖音'
+  if (verifyingPreview) title = '继续完成抖音验证'
+  else if (awaiting) title = inline ? (giant ? '是你吧？' : '这是你吗？') : '确认连接账号'
+  else if (inline && status === 'waiting_scan') title = giant ? '手机拿好。' : '等你扫码啦。'
 
   async function handleConfirm() {
     if (!session?.id) return
@@ -179,187 +207,200 @@ export function SparkBindDialog({
 
   async function handleCancel() {
     if (session?.id && isLive) {
-      await onCancelSession(session.id)
+      const result = await onCancelSession(session.id)
+      if (!result.ok) return
     }
     onClose()
   }
 
+  const canRestart = !busy && data.worker?.online && data.credential_storage_ready
+  const body = (
+    <div className="sp-dialog-body">
+      {!session || busy === 'login' ? (
+        <div className="sp-scan-waiting" role="status">
+          <SparkStatusDot label="正在准备连接会话…" tone="ink" plain />
+          <p className="sp-subtle">请稍候，正在向续火花后台申请二维码。</p>
+        </div>
+      ) : awaiting ? (
+        <>
+          <div className="sp-account-block">
+            <div className="sp-account-head">
+              <strong>{detected.nickname || '已登录的抖音账号'}</strong>
+            </div>
+            {detected.short_id && <p className="sp-subtle">抖音号：{detected.short_id}</p>}
+            <p className="sp-dialog-prose">
+              {detected.same_account
+                ? '识别为原抖音账号，将保留现有好友选择、发送时间与问候模板。确认后会自动同步好友，模拟检查通过即可恢复计划。'
+                : data?.bound
+                  ? '将更换为新的抖音账号，原有待执行任务会被取消，旧好友选择会清空；每日发送保持关闭。'
+                  : '请确认这是手机抖音当前登录的账号。确认后会自动同步好友，每日发送保持关闭。'}
+            </p>
+            {!session.identity_known && (
+              <p className="sp-subtle">
+                未能读取到完整身份标识，请确认手机抖音当前登录的是你本人使用的账号。
+              </p>
+            )}
+          </div>
+
+          {confirmError && <p className="sp-inline-error" role="alert">{confirmError}</p>}
+
+          <div className="sp-dialog-acts">
+            <button
+              type="button"
+              className="sp-link"
+              disabled={!canRestart}
+              onClick={() => {
+                setConfirmError('')
+                void onStartNew()
+              }}
+            >
+              重新扫码
+            </button>
+            <button
+              type="button"
+              className="sp-cta sp-cta--sm"
+              disabled={Boolean(busy)}
+              onClick={handleConfirm}
+            >
+              <span>{busy === 'confirm-login' ? '正在确认…' : '确认连接'}</span>
+              <span className="sp-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </>
+      ) : verifyingPreview ? (
+        <>
+          <SparkVerificationPanel key={session.id} sessionId={session.id} active={verifyingPreview} />
+          <div className="sp-dialog-acts">
+            <button
+              type="button"
+              className="sp-link"
+              disabled={Boolean(busy)}
+              onClick={handleCancel}
+            >
+              取消连接
+            </button>
+            <button
+              type="button"
+              className="sp-btn-hair"
+              disabled={!canRestart}
+              onClick={() => { void onStartNew() }}
+            >
+              重新获取二维码
+            </button>
+          </div>
+        </>
+      ) : status === 'waiting_scan' ? (
+        <>
+          <div className="sp-scan-layout">
+            <figure className="sp-scan-figure">
+              {qr.url ? (
+                <img src={qr.url} alt="抖音登录二维码" width="184" height="184" />
+              ) : (
+                <div className="sp-qr-placeholder" role="status">
+                  {qr.error ? '读取失败' : '加载中…'}
+                </div>
+              )}
+              <figcaption>抖音官方二维码</figcaption>
+            </figure>
+            <div className="sp-scan-copy">
+              <SparkStatusDot label="等待扫码" tone="ink" plain />
+              <p>{session.reason || LOGIN_SESSION_LABELS.waiting_scan}</p>
+              {!data.worker?.online && <p className="sp-inline-error">后台服务暂未连接，请稍后再扫。</p>}
+              {qr.error && <p className="sp-inline-error" role="alert">{qr.error}</p>}
+            </div>
+          </div>
+          <p className="sp-subtle">
+            扫码后请核对账号。如用手机访问，可在电脑打开本页扫码。
+          </p>
+          <div className="sp-dialog-acts">
+            <button
+              type="button"
+              className="sp-link"
+              disabled={Boolean(busy)}
+              onClick={handleCancel}
+            >
+              取消连接
+            </button>
+            <button
+              type="button"
+              className="sp-btn-hair"
+              disabled={!canRestart}
+              onClick={() => { void onStartNew() }}
+            >
+              刷新二维码
+            </button>
+          </div>
+        </>
+      ) : isLive ? (
+        <>
+          <div className="sp-scan-waiting" role="status">
+            <SparkStatusDot
+              label={status === 'queued' ? '排队中' : status === 'verifying' ? '等待登录同步' : '正在打开登录页'}
+              tone="ink"
+              plain
+            />
+            <p className="sp-dialog-prose">{session.reason || LOGIN_SESSION_LABELS[status] || '正在连接抖音…'}</p>
+            {!data?.worker?.online && (
+              <p className="sp-inline-error">后台服务暂未连接，恢复后会从这一步接着往下走。</p>
+            )}
+          </div>
+          <div className="sp-dialog-acts">
+            <button
+              type="button"
+              className="sp-link"
+              disabled={Boolean(busy)}
+              onClick={handleCancel}
+            >
+              取消连接
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="sp-scan-waiting">
+            <SparkStatusDot
+              label={status === 'expired' ? '二维码已过期' : status === 'blocked' ? '需要验证' : '连接未完成'}
+              tone="danger"
+              plain
+            />
+            <p className="sp-dialog-prose">{session.reason || LOGIN_SESSION_LABELS[status] || '本次连接已结束，请重新扫码。'}</p>
+          </div>
+          <div className="sp-dialog-acts">
+            <button type="button" className="sp-link" onClick={onClose}>
+              关闭
+            </button>
+            <button
+              type="button"
+              className="sp-cta sp-cta--sm"
+              disabled={!canRestart}
+              onClick={() => { void onStartNew() }}
+            >
+              <span>重新扫码</span>
+              <span className="sp-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+
+  if (inline) {
+    return (
+      <InlineBinding title={title} onClose={onClose} canResume={!session || isLive || busy === 'login'}>
+        {body}
+      </InlineBinding>
+    )
+  }
+
   return (
     <Dialog
-      open={open}
+      open
       onClose={onClose}
       title={title}
       closeIcon={<SparkIcon name="close" small />}
       className={`spark-dialog spark-scan-modal${verifyingPreview ? ' spark-verify-modal' : ''}`}
     >
-      {open && (
-        <div className="sp-dialog-body">
-          {!session || busy === 'login' ? (
-            <div className="sp-scan-waiting" role="status">
-              <SparkStatusDot label="正在准备连接会话…" tone="ink" plain />
-              <p className="sp-subtle">请稍候，正在向续火花后台申请二维码。</p>
-            </div>
-          ) : awaiting ? (
-            <>
-              <div className="sp-account-block">
-                <div className="sp-account-head">
-                  <strong>{detected.nickname || '已登录的抖音账号'}</strong>
-                </div>
-                {detected.short_id && <p className="sp-subtle">抖音号：{detected.short_id}</p>}
-                <p className="sp-dialog-prose">
-                  {detected.same_account
-                    ? '识别为原抖音账号，将保留现有好友选择、发送时间与问候模板。确认后会自动同步好友，模拟检查通过即可恢复计划。'
-                    : data?.bound
-                      ? '将更换为新的抖音账号，原有待执行任务会被取消，旧好友选择会清空；每日发送保持关闭。'
-                      : '请确认这是手机抖音当前登录的账号。确认后会自动同步好友，每日发送保持关闭。'}
-                </p>
-                {!session.identity_known && (
-                  <p className="sp-subtle">
-                    未能读取到完整身份标识，请确认手机抖音当前登录的是你本人使用的账号。
-                  </p>
-                )}
-              </div>
-
-              {confirmError && <p className="sp-inline-error" role="alert">{confirmError}</p>}
-
-              <div className="sp-dialog-acts">
-                <button
-                  type="button"
-                  className="sp-link"
-                  disabled={Boolean(busy)}
-                  onClick={() => {
-                    setConfirmError('')
-                    void onStartNew()
-                  }}
-                >
-                  重新扫码
-                </button>
-                <button
-                  type="button"
-                  className="sp-cta sp-cta--sm"
-                  disabled={Boolean(busy)}
-                  onClick={handleConfirm}
-                >
-                  <span>{busy === 'confirm-login' ? '正在确认…' : '确认连接'}</span>
-                  <span className="sp-arrow" aria-hidden="true">→</span>
-                </button>
-              </div>
-            </>
-          ) : verifyingPreview ? (
-            <>
-              <SparkVerificationPanel key={session.id} sessionId={session.id} active={open && verifyingPreview} />
-              <div className="sp-dialog-acts">
-                <button
-                  type="button"
-                  className="sp-link"
-                  disabled={Boolean(busy)}
-                  onClick={handleCancel}
-                >
-                  取消连接
-                </button>
-                <button
-                  type="button"
-                  className="sp-btn-hair"
-                  disabled={Boolean(busy)}
-                  onClick={() => { void onStartNew() }}
-                >
-                  重新获取二维码
-                </button>
-              </div>
-            </>
-          ) : status === 'waiting_scan' ? (
-            <>
-              <div className="sp-scan-layout">
-                <figure className="sp-scan-figure">
-                  {qr.url ? (
-                    <img src={qr.url} alt="抖音登录二维码" width="184" height="184" />
-                  ) : (
-                    <div className="sp-qr-placeholder" role="status">
-                      {qr.error ? '读取失败' : '加载中…'}
-                    </div>
-                  )}
-                  <figcaption>抖音官方二维码</figcaption>
-                </figure>
-                <div className="sp-scan-copy">
-                  <SparkStatusDot label="等待扫码" tone="ink" plain />
-                  <p>{session.reason || LOGIN_SESSION_LABELS.waiting_scan}</p>
-                  {qr.error && <p className="sp-inline-error" role="alert">{qr.error}</p>}
-                </div>
-              </div>
-              <p className="sp-subtle">
-                扫码成功后会显示账号信息供你核对；手机访问可在电脑打开后扫码。
-              </p>
-              <div className="sp-dialog-acts">
-                <button
-                  type="button"
-                  className="sp-link"
-                  disabled={Boolean(busy)}
-                  onClick={handleCancel}
-                >
-                  取消连接
-                </button>
-                <button
-                  type="button"
-                  className="sp-btn-hair"
-                  disabled={Boolean(busy)}
-                  onClick={() => { void onStartNew() }}
-                >
-                  刷新二维码
-                </button>
-              </div>
-            </>
-          ) : isLive ? (
-            <>
-              <div className="sp-scan-waiting" role="status">
-                <SparkStatusDot
-                  label={status === 'queued' ? '排队中' : status === 'verifying' ? '等待登录同步' : '正在打开登录页'}
-                  tone="ink"
-                  plain
-                />
-                <p className="sp-dialog-prose">{session.reason || LOGIN_SESSION_LABELS[status] || '正在连接抖音…'}</p>
-                {!data?.worker?.online && (
-                  <p className="sp-inline-error">后台服务暂未连接，恢复后会从这一步接着往下走。</p>
-                )}
-              </div>
-              <div className="sp-dialog-acts">
-                <button
-                  type="button"
-                  className="sp-link"
-                  disabled={Boolean(busy)}
-                  onClick={handleCancel}
-                >
-                  取消连接
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="sp-scan-waiting">
-                <SparkStatusDot
-                  label={status === 'expired' ? '二维码已过期' : status === 'blocked' ? '需要验证' : '连接未完成'}
-                  tone="danger"
-                  plain
-                />
-                <p className="sp-dialog-prose">{session.reason || LOGIN_SESSION_LABELS[status] || '本次连接已结束，请重新扫码。'}</p>
-              </div>
-              <div className="sp-dialog-acts">
-                <button type="button" className="sp-link" onClick={onClose}>
-                  关闭
-                </button>
-                <button
-                  type="button"
-                  className="sp-cta sp-cta--sm"
-                  disabled={Boolean(busy) || !data?.worker?.online || !data?.credential_storage_ready}
-                  onClick={() => { void onStartNew() }}
-                >
-                  <span>重新扫码</span>
-                  <span className="sp-arrow" aria-hidden="true">→</span>
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
+      {body}
     </Dialog>
   )
 }

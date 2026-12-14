@@ -342,6 +342,7 @@ export function SparkReceiptsDrawer({
 
 export function SparkAccountDrawer({
   open,
+  showBackup,
   user,
   data,
   busy,
@@ -403,7 +404,7 @@ export function SparkAccountDrawer({
             后台服务：{data.worker?.online ? '在线' : '暂未连接'} · 绑定、好友、计划与回执按映墨账号独立隔离。
           </p>
 
-          <details className="sp-help">
+          <details className="sp-help" open={showBackup}>
             <summary>
               <span>备用方式：本机导出与上传登录态</span>
               <SparkIcon name="chevron" small className="sp-help-chev" />

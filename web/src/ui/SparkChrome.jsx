@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { ThemeToggle } from '../app/Shell.jsx'
 import {
@@ -127,7 +128,38 @@ const RHYTHM_WORDS = {
 }
 
 // 续火花扉页（D-134）：左边一句话说清今晚的事，右边值班的角色（奶蛙或灭建国，D-140）按真实状态演出来。
-export function SparkCover({
+export function SparkCover(props) {
+  const { data, duty, onDutyChange, mascotRef, onLand, scanning, children } = props
+  const { mood, copy, plan } = data.bound ? boundCover(props) : { mood: 'welcome' }
+
+  const section = useRef(null)
+  const wasBound = useRef(data.bound)
+  useEffect(() => {
+    if (data.bound && !wasBound.current && document.activeElement === document.body) {
+      section.current?.querySelector('h1')?.focus({ preventScroll: true })
+    }
+    wasBound.current = data.bound
+  }, [data.bound])
+
+  // 绑定只换版面。保留同一个 SparkCast，换班途中和临时顶班都不断开。
+  return (
+    <>
+      <section
+        ref={section}
+        className={data.bound ? 'sp-cover' : 'sp-welcome'}
+        data-scanning={!data.bound && scanning ? 'true' : undefined}
+        aria-labelledby="spark-title"
+      >
+        {copy}
+        <SparkCast ref={mascotRef} duty={duty} onDutyChange={onDutyChange} mood={mood} onLand={onLand} />
+        {children}
+      </section>
+      {plan}
+    </>
+  )
+}
+
+function boundCover({
   data,
   delivery,
   activeJobs,
@@ -137,7 +169,6 @@ export function SparkCover({
   canDryRun,
   landingCount = 0,
   mascotRef,
-  onLand,
   onSaveSelection,
   onToggleAutoRun,
   onOpenPlanEditor,
@@ -344,95 +375,93 @@ export function SparkCover({
   const canToggleAuto = !broken && !busy && (autoOn || (data.validation_ready && hasSavedConfig && data.selected_count > 0 && !contactsDirty))
   const shownDelivered = Math.max(0, tally.delivered - landingCount)
 
-  return (
-    <>
-      <section className="sp-cover" aria-labelledby="spark-title">
-        <div className="sp-cover-copy">
-          <p className="sp-cover-eyebrow">
-            {chineseDay && <time dateTime={data.local_day}>{chineseDay}</time>}
-            {showStatus && <SparkStatusDot label={primary.statusText} tone={primary.tone} plain />}
-          </p>
+  return {
+    mood,
+    copy: (
+      <div className="sp-cover-copy">
+        <p className="sp-cover-eyebrow">
+          {chineseDay && <time dateTime={data.local_day}>{chineseDay}</time>}
+          {showStatus && <SparkStatusDot label={primary.statusText} tone={primary.tone} plain />}
+        </p>
 
-          {clockTitle ? (
-            <h1 id="spark-title" className="sp-cover-title" data-kind="clock">
-              {clockTitle.word && <span>{clockTitle.word}</span>}
-              <span className="sp-cover-clock" data-spark-clock="">{clockTitle.clock}</span>
-              <span className="sr-only">续火花</span>
-            </h1>
-          ) : (
-            <h1 id="spark-title" className="sp-cover-title" data-kind="text">
-              <span>{titleText}</span>
-              <span className="sr-only"> · 续火花</span>
-            </h1>
-          )}
+        {clockTitle ? (
+          <h1 id="spark-title" tabIndex={-1} className="sp-cover-title" data-kind="clock">
+            {clockTitle.word && <span>{clockTitle.word}</span>}
+            <span className="sp-cover-clock" data-spark-clock="">{clockTitle.clock}</span>
+            <span className="sr-only">续火花</span>
+          </h1>
+        ) : (
+          <h1 id="spark-title" tabIndex={-1} className="sp-cover-title" data-kind="text">
+            <span>{titleText}</span>
+            <span className="sr-only"> · 续火花</span>
+          </h1>
+        )}
 
-          {lede && <p className="sp-cover-lede">{lede}</p>}
+        {lede && <p className="sp-cover-lede">{lede}</p>}
 
-          <div className="sp-cover-acts">
+        <div className="sp-cover-acts">
+          <button
+            type="button"
+            className="sp-cta sp-cta--lg"
+            disabled={primary.ctaDisabled}
+            {...cueProps(primary.onPrimary)}
+          >
+            <span>{primary.ctaLabel}</span>
+            <span className="sp-arrow" aria-hidden="true">→</span>
+          </button>
+
+          {secondary && (
             <button
               type="button"
-              className="sp-cta sp-cta--lg"
-              disabled={primary.ctaDisabled}
-              {...cueProps(primary.onPrimary)}
+              className="sp-link"
+              disabled={secondary.disabled}
+              {...cueProps(secondary.onClick)}
             >
-              <span>{primary.ctaLabel}</span>
-              <span className="sp-arrow" aria-hidden="true">→</span>
+              {secondary.label}
             </button>
-
-            {secondary && (
-              <button
-                type="button"
-                className="sp-link"
-                disabled={secondary.disabled}
-                {...cueProps(secondary.onClick)}
-              >
-                {secondary.label}
-              </button>
-            )}
-          </div>
-
-          <div className="sp-cover-readings">
-            <div className="sp-cover-reading">
-              <p className="sp-cover-tally">
-                <span className="sp-cover-tally-num" key={shownDelivered} data-spark-tally="">{shownDelivered}</span>
-                <span className="sp-cover-tally-of" aria-hidden="true">/</span>
-                <span className="sp-cover-tally-total">{tally.selected}</span>
-              </p>
-              <p className="sp-cover-label">今日确认送达</p>
-            </div>
-
-            <div className="sp-cover-reading">
-              <ol className="sp-week" aria-label="近七日送达">
-                {rhythm.days.map((day) => (
-                  <li
-                    key={day.iso || day.label}
-                    data-state={day.state}
-                    data-today={day.isToday || undefined}
-                    title={`${day.iso} ${RHYTHM_WORDS[day.state] || ''}`}
-                  >
-                    <span className="sp-week-bar" aria-hidden="true" />
-                    <span className="sp-week-day" aria-hidden="true">{day.label}</span>
-                    <span className="sr-only">{`${day.isToday ? '今天' : day.iso}：${RHYTHM_WORDS[day.state] || ''}`}</span>
-                  </li>
-                ))}
-              </ol>
-              <p className="sp-cover-label">
-                近七日
-                {rhythm.longest > 0 && (
-                  <>
-                    {' · 最长连续 '}
-                    <em>{rhythm.longest}</em>
-                    {' 天'}
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
+          )}
         </div>
 
-        <SparkCast ref={mascotRef} mood={mood} onLand={onLand} />
-      </section>
+        <div className="sp-cover-readings">
+          <div className="sp-cover-reading">
+            <p className="sp-cover-tally">
+              <span className="sp-cover-tally-num" key={shownDelivered} data-spark-tally="">{shownDelivered}</span>
+              <span className="sp-cover-tally-of" aria-hidden="true">/</span>
+              <span className="sp-cover-tally-total">{tally.selected}</span>
+            </p>
+            <p className="sp-cover-label">今日确认送达</p>
+          </div>
 
+          <div className="sp-cover-reading">
+            <ol className="sp-week" aria-label="近七日送达">
+              {rhythm.days.map((day) => (
+                <li
+                  key={day.iso || day.label}
+                  data-state={day.state}
+                  data-today={day.isToday || undefined}
+                  title={`${day.iso} ${RHYTHM_WORDS[day.state] || ''}`}
+                >
+                  <span className="sp-week-bar" aria-hidden="true" />
+                  <span className="sp-week-day" aria-hidden="true">{day.label}</span>
+                  <span className="sr-only">{`${day.isToday ? '今天' : day.iso}：${RHYTHM_WORDS[day.state] || ''}`}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="sp-cover-label">
+              近七日
+              {rhythm.longest > 0 && (
+                <>
+                  {' · 最长连续 '}
+                  <em>{rhythm.longest}</em>
+                  {' 天'}
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+      </div>
+    ),
+    plan: (
       <div className="sp-plan-line">
         <button
           type="button"
@@ -477,6 +506,6 @@ export function SparkCover({
           </div>
         </div>
       </div>
-    </>
-  )
+    ),
+  }
 }

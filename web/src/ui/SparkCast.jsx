@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { readSparkCast, saveSparkCast, SPARK_CAST } from '../data/sparkCast.js'
+import { saveSparkCast, SPARK_CAST } from '../data/sparkCast.js'
 import { GIANT_IMAGE_URLS, giantImagesFor, SparkGiant } from './SparkGiant.jsx'
 import { MASCOT_IMAGE_URLS, SparkMascot } from './SparkMascot.jsx'
 
@@ -31,13 +31,12 @@ function warmCast(value, mood) {
   return ready
 }
 
-// 续火花扉页右侧的值班角色（D-140）：奶蛙或灭建国，一次只上一位。
-// 舞台右上角的值班表由用户自己选，选择记在这台设备上；
+// 续火花首次连接与工作台共用的值班角色（D-140）：奶蛙或灭建国，一次只上一位。
+// 值班表由用户自己选，选择记在这台设备上；
 // 连戳八下把值班的气跑了，另一位顶班，只算这一次打开，不改用户的选择。
 // 换班时旧角色留在桌后，等新角色的图到齐再交接；连戳到第五下、指到值班表时就开始取图。
 // ref 交给正在值班的那一位，页面照旧调用 cue、cheer、deliver。
-export function SparkCast({ mood, onLand, ref }) {
-  const [duty, setDuty] = useState(readSparkCast)
+export function SparkCast({ duty, onDutyChange, mood, onLand, ref }) {
   const [coming, setComing] = useState(null)
   const [swapped, setSwapped] = useState(false)
   const [focusNext, setFocusNext] = useState(false)
@@ -60,7 +59,7 @@ export function SparkCast({ mood, onLand, ref }) {
       const active = document.activeElement
       const keepFocus = Boolean(active && castRef.current?.contains(active) && active.matches('.sp-mascot, .sp-giant'))
       setComing(null)
-      setDuty(value)
+      onDutyChange(value)
       setSwapped(true)
       setFocusNext(keepFocus)
     })

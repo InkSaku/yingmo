@@ -132,12 +132,14 @@ const MOOD_BASE = {
 
 // 用户亲手做成一件事时的那句话：模拟检查通过、好友同步完成、打开每日自动发送。
 const CHEER_LINES = {
+  bind: '连上啦！',
   check: '检查通过！',
   sync: '名单理好了。',
   auto: '交给我。',
 }
 
 const POKE_LINES = {
+  welcome: ['我在呢。', '嗯？', '在等你呀。', '痒……'],
   armed: ['', '嗯？', '干嘛。', '痒……'],
   paused: ['', '嗯……', '在歇着呢。', '痒……'],
   kept: ['嘿嘿。', '续上啦。', '别闹，在得意呢。', '……'],
@@ -780,7 +782,7 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     n.headStar.dataset.on = mood === 'kept' ? 'true' : 'false'
     restoreBase()
 
-    if (mood === 'armed' || mood === 'paused') {
+    if (mood === 'welcome' || mood === 'armed' || mood === 'paused') {
       showLapStar(mood === 'paused' ? 'still' : 'bob')
       await swapPose('desk', first)
       if (mood === 'paused' && prev && !first) say('那我先歇会儿。', 1800)
@@ -1005,7 +1007,7 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     }
     const lines = POKE_LINES[S.mood] || POKE_LINES.armed
     const line = lines[Math.min(S.pokes, lines.length) - 1]
-    if (line && (S.pokes > 1 || Math.random() < 0.6)) say(line, 1300)
+    if (line && (S.mood === 'welcome' || S.pokes > 1 || Math.random() < 0.6)) say(line, 1300)
   }
 
   function onPointerEnter() {
@@ -1123,7 +1125,7 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     const away = hiddenAt ? performance.now() - hiddenAt : 0
     hiddenAt = 0
     if (S.seen) replayCheer()
-    const sleepy = S.mood === 'armed' || S.mood === 'paused' || S.mood === 'kept'
+    const sleepy = S.mood === 'welcome' || S.mood === 'armed' || S.mood === 'paused' || S.mood === 'kept'
     if (away > 5000 && sleepy && S.visible && !S.sleeping && !S.away && !S.cue && !S.flying && !S.cheering && !reduced()) {
       doze(false, { guard: 1600 })
     }

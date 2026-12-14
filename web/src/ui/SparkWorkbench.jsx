@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ACTIVE_JOB_STATUSES,
@@ -17,8 +17,6 @@ import {
   LIVE_LOGIN_STATUSES,
   SEND_EVENT_LABELS,
 } from '../data/spark.js'
-import { SparkArt } from './SparkArt.jsx'
-import { sparkMatchboxArt } from './sparkArt/index.js'
 import { SparkIcon } from './SparkIcons.jsx'
 import { SPARK_STAR_URL } from './SparkMascot.jsx'
 import { SparkActiveTaskCard, SparkSettledTaskCard } from './SparkTaskProgress.jsx'
@@ -151,125 +149,111 @@ const ONBOARD_STEPS = [
 
 export function SparkOnboarding({
   data,
+  duty,
   busy,
+  mascotRef,
   onStartScan,
   onResumeScan,
-  onDownloadHelper,
-  onUploadCredentials,
+  onBackup,
+  onRefresh,
+  children,
 }) {
-  const fileRef = useRef(null)
-  const [uploadError, setUploadError] = useState('')
+  const [checking, setChecking] = useState(false)
+  const primaryRef = useRef(null)
+  const scanning = Boolean(children)
+  const wasScanning = useRef(scanning)
+  const giant = duty === 'giant'
   const session = data.login_session
-  const isLive = Boolean(session && LIVE_LOGIN_STATUSES.has(session.status))
-  const canStartScan = Boolean(data.worker?.online && data.credential_storage_ready && !busy)
+  const isLive = LIVE_LOGIN_STATUSES.has(session?.status)
+  const problem = !data.credential_storage_ready
+    ? '暂时不能保存登录信息，请稍后重试。'
+    : !data.worker?.online ? '后台服务暂未连接，扫码暂停。' : ''
+  const resumeLabel = session?.status === 'awaiting_confirmation'
+    ? '确认抖音账号'
+    : session?.status === 'verifying' ? '继续抖音验证' : '继续扫码连接'
 
-  async function handleFileChange(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    setUploadError('')
-    const result = await onUploadCredentials(file)
-    if (!result.ok) setUploadError(result.error || '上传失败，请检查文件格式。')
+  useEffect(() => {
+    if (wasScanning.current && !scanning && document.activeElement === document.body) {
+      primaryRef.current?.focus({ preventScroll: true })
+    }
+    wasScanning.current = scanning
+  }, [scanning])
+
+  async function refresh() {
+    setChecking(true)
+    try {
+      await onRefresh()
+    } finally {
+      setChecking(false)
+    }
   }
 
-  const primaryLabel = isLive
-    ? (session.status === 'awaiting_confirmation'
-      ? '确认已扫码的抖音账号'
-      : session.status === 'verifying'
-        ? '继续完成抖音验证'
-        : '继续扫码连接')
-    : '扫码连接抖音'
+  if (scanning) return children
 
-  const handlePrimary = isLive ? onResumeScan : onStartScan
+  const disabled = Boolean(busy) || checking || (!isLive && Boolean(problem))
+  const look = (event) => {
+    if (!disabled) mascotRef.current?.cue('hopeful', event.currentTarget)
+  }
+  const release = () => mascotRef.current?.cue(null, null, { quiet: true })
 
   return (
-    <div className="sp-onboard">
-      <section className="sp-spread" aria-labelledby="spark-title">
-        <div className="sp-spread-art-col">
-          <SparkArt art={sparkMatchboxArt} className="sp-spread-art" />
+    <div className="sp-welcome-copy">
+      <h1 id="spark-title" aria-live="polite">{giant ? '灭建国，报到。' : '嗨，我是奶蛙。'}</h1>
+      <p className="sp-welcome-intro">
+        {giant ? '今天我值班。好友你选，时间你定。' : '今天我值班。你选好好友和时间，'}
+        <br />
+        {giant ? '每天的问候，交给我。' : '我就每天替你发一句问候。'}
+      </p>
+      {problem && (
+        <div className="sp-welcome-problem" data-tone={data.credential_storage_ready ? 'warn' : 'danger'} role="status">
+          <span className="sp-dot" aria-hidden="true" />
+          <span>{problem}</span>
+          <button type="button" className="sp-link" disabled={checking || Boolean(busy)} onClick={refresh}>
+            {checking ? '检测中…' : '重新检测'}
+          </button>
         </div>
+      )}
+      <div className="sp-welcome-actions">
+        <button
+          ref={primaryRef}
+          type="button"
+          className="sp-cta sp-cta--lg"
+          disabled={disabled}
+          onPointerEnter={look}
+          onPointerLeave={release}
+          onFocus={look}
+          onBlur={release}
+          onClick={() => {
+            release()
+            if (isLive) onResumeScan()
+            else onStartScan()
+          }}
+        >
+          <span>{isLive ? resumeLabel : '扫码连接抖音'}</span>
+          <span className="sp-arrow" aria-hidden="true">→</span>
+        </button>
+        <button type="button" className="sp-link" onClick={onBackup}>备用连接方式</button>
+      </div>
+    </div>
+  )
+}
 
-        <div className="sp-spread-copy">
-          <span className="sp-spread-kicker">首次使用 · 续火花</span>
-          <h1 id="spark-title">
-            连接抖音，
-            <br />
-            开始每天续火花
-          </h1>
-          <p>
-            把每天一次的问候交给定时计划。先扫码连接你的抖音账号，再选好好友与发送时间，之后按北京时间安静送达。
-          </p>
-
-          <div className="sp-spread-acts">
-            <button
-              type="button"
-              className="sp-cta"
-              disabled={!isLive && !canStartScan}
-              onClick={handlePrimary}
-            >
-              <span>{busy === 'login' ? '正在启动…' : primaryLabel}</span>
-              <span className="sp-arrow" aria-hidden="true">→</span>
-            </button>
-            <Link className="sp-link" to="/posts">先回博客看看</Link>
-          </div>
-
-          {!data.worker?.online && !isLive && (
-            <p className="sp-subtle">
-              后台服务暂未连接，恢复后就能扫码；也可以用下方的备用方式上传登录态。
-            </p>
-          )}
-
-          <details className="sp-help">
-            <summary>
-              <span>备用连接方式</span>
-              <SparkIcon name="chevron" small className="sp-help-chev" />
-            </summary>
-            <div className="sp-help-panel">
-              <p>在本机电脑运行备用扫码脚本，导出登录态 JSON 后上传到你的工作台。</p>
-              <div className="sp-inline-row">
-                <button
-                  type="button"
-                  className="sp-btn-hair"
-                  disabled={Boolean(busy) || !data.credential_storage_ready}
-                  onClick={() => fileRef.current?.click()}
-                >
-                  {busy === 'import' ? '正在上传…' : '上传登录态'}
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="application/json,.json"
-                  hidden
-                  onChange={handleFileChange}
-                  aria-label="选择抖音登录态文件"
-                />
-                <button
-                  type="button"
-                  className="sp-link"
-                  disabled={Boolean(busy)}
-                  onClick={onDownloadHelper}
-                >
-                  {busy === 'helper' ? '正在下载…' : '下载扫码脚本'}
-                </button>
-              </div>
-              {uploadError && <p className="sp-inline-error" role="alert">{uploadError}</p>}
-            </div>
-          </details>
+export function SparkOnboardingSteps() {
+  return (
+    <div className="sp-welcome-more">
+      <details className="sp-help">
+        <summary>使用步骤 <SparkIcon name="chevron" small className="sp-help-chev" /></summary>
+        <div className="sp-onboard-steps">
+          {ONBOARD_STEPS.map((step) => (
+            <article className="sp-step" key={step.num}>
+              <span className="sp-step-num">{step.num}<i>/</i></span>
+              <h2>{step.title}</h2>
+              <p>{step.hint}</p>
+            </article>
+          ))}
         </div>
-      </section>
-
-      <section className="sp-onboard-steps" aria-label="使用步骤">
-        {ONBOARD_STEPS.map((step) => (
-          <article className="sp-step" key={step.num}>
-            <span className="sp-step-num">
-              {step.num}
-              <i>/</i>
-            </span>
-            <h2>{step.title}</h2>
-            <p>{step.hint}</p>
-          </article>
-        ))}
-      </section>
+      </details>
+      <Link className="sp-link" to="/posts">先回博客看看</Link>
     </div>
   )
 }

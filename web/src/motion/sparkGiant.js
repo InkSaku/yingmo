@@ -19,6 +19,7 @@ export const GIANT_POSES = {
 // 刷手机（待发）、写作业（发送中）、竖拇指（都续上了）、趴桌睡（深夜、暂停）、砸桌（出错）。
 export const giantPoseFor = (mood) => MOOD_POSE[mood] || 'phone'
 const MOOD_POSE = {
+  welcome: 'phone',
   armed: 'phone',
   working: 'write',
   kept: 'thumb',
@@ -29,6 +30,7 @@ const MOOD_POSE = {
 
 // 台词由维护者定稿（D-140）。数组按次数往下走；RANDOM 里的随机取一句。
 const LINES = {
+  bind: '嗯，是你。',
   poke: ['干嘛。', '你是扎啤吧？', '别戳，在等点呢。', '再戳我告老师了。'],
   keptPoke: ['都续上了，满意了？', '扎啤吧，还点呢。', '手挺闲啊，扎啤。', '再点告尼克主任了。'],
   error: ['这下可惨了……', '网断了，尼克主任拔的？', '先重连吧扎啤。'],
@@ -55,13 +57,14 @@ const RANDOM = {
 // 深夜就是今天都续上了、他趴着睡：第一下说梦话，接着戳照已续上的台词往下数。
 // 暂停时只有一句专属台词，后面借平时的，第四下照样预告要告状。
 const POKE_LINES = {
+  welcome: [LINES.poke[0], LINES.poke[1], '别戳，在值班呢。', LINES.poke[3]],
   armed: LINES.poke,
   kept: LINES.keptPoke,
   night: [LINES.nightWake, ...LINES.keptPoke.slice(1)],
   error: LINES.error,
   paused: [LINES.pausePoke, LINES.poke[1], LINES.keptPoke[2], LINES.poke[3]],
 }
-const CHEER_SCENES = new Set(['check', 'sync', 'auto'])
+const CHEER_SCENES = new Set(['bind', 'check', 'sync', 'auto'])
 
 const HEAVY = 'cubic-bezier(.5, 0, .2, 1)'
 const SETTLE = 'cubic-bezier(.22, 1, .36, 1)'
@@ -199,7 +202,8 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
   // 回到这个心情该有的样子；悬停「立即发送」时仍举着手机眯眼看。
   function restPose() {
     const nervous = S.cue === 'nervous' && (S.mood === 'armed' || S.mood === 'kept')
-    setPose(nervous ? 'presbyopia' : MOOD_POSE[S.mood] || 'phone')
+    const curious = S.cue === 'hopeful' && S.mood === 'welcome'
+    setPose(nervous || curious ? 'presbyopia' : MOOD_POSE[S.mood] || 'phone')
     setZzz(moodAsleep())
   }
 
@@ -473,9 +477,9 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
       if (!holdTimer) restPose()
       return
     }
-    if (prev !== 'nervous' || S.pose !== 'presbyopia') return
+    if (S.pose !== 'presbyopia') return
     restPose()
-    if (!quiet) sayLater(LINES.phew, 150)
+    if (prev === 'nervous' && !quiet) sayLater(LINES.phew, 150)
   }
 
   // ───────── 戳他 ─────────
@@ -615,7 +619,7 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
     const gone = hiddenAt ? performance.now() - hiddenAt : 0
     hiddenAt = 0
     if (S.seen) replayCheer()
-    const sleepy = S.mood === 'armed' || S.mood === 'kept'
+    const sleepy = S.mood === 'welcome' || S.mood === 'armed' || S.mood === 'kept'
     if (gone > 5000 && sleepy && S.visible && !S.dozing && !S.away && !S.cue && !S.flying && !S.cheering && !holdTimer && !reduced()) {
       doze({ guard: 1600 })
     }

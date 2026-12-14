@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../app/auth/use-auth.js'
 import { ACTIVE_JOB_STATUSES, BROKEN_SESSION_STATUSES, deriveDeliveryState } from '../data/spark.js'
+import { readSparkCast } from '../data/sparkCast.js'
 import { useSpark } from '../data/useSpark.js'
 import { useSparkNotifications } from '../data/useSparkNotifications.js'
 import '../styles/spark.css'
@@ -30,6 +31,7 @@ import {
   SparkFriendsPanel,
   SparkHistorySection,
   SparkOnboarding,
+  SparkOnboardingSteps,
 } from '../ui/SparkWorkbench.jsx'
 import { useSparkLandings } from '../ui/useSparkLandings.js'
 import { useSparkCheers } from '../ui/useSparkCheers.js'
@@ -39,6 +41,7 @@ export default function SparkPage() {
   const notifications = useSparkNotifications()
   const spark = useSpark({ onSendJobSettled: notifications.refreshUnread })
 
+  const [duty, setDuty] = useState(readSparkCast)
   const [scope, setScope] = useState('selected')
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState(null)
@@ -64,7 +67,7 @@ export default function SparkPage() {
     [data],
   )
   const landings = useSparkLandings(delivery.contactStatusMap, selectedIds, mascotRef)
-  useSparkCheers(spark.settledJob, data ? Boolean(data.config?.auto_run_enabled) : null, mascotRef)
+  useSparkCheers(spark.settledJob, data, mascotRef)
   const activeJobs = useMemo(
     () => (Array.isArray(data?.jobs) ? data.jobs : []).filter((job) => ACTIVE_JOB_STATUSES.has(job.status)),
     [data],
@@ -103,7 +106,8 @@ export default function SparkPage() {
 
   async function handleStartScan(forceNew = false) {
     setModal('scan')
-    await spark.startLoginSession({ forceNew })
+    const result = await spark.startLoginSession({ forceNew })
+    if (!result.ok) setModal((current) => current === 'scan' ? null : current)
   }
 
   function handleOpenSendConfirm() {
@@ -149,6 +153,18 @@ export default function SparkPage() {
     if (result.ok) setModal(null)
   }
 
+  const binding = modal === 'scan' && (
+    <SparkBindDialog
+      data={data}
+      duty={duty}
+      busy={spark.busy}
+      onClose={() => setModal(null)}
+      onStartNew={() => handleStartScan(true)}
+      onConfirm={spark.confirmLogin}
+      onCancelSession={spark.cancelLogin}
+    />
+  )
+
   return (
     <div className="spark-page">
       <SparkHeader
@@ -184,92 +200,102 @@ export default function SparkPage() {
           </section>
         ) : data ? (
           <>
-            <SparkAttentionBar
+            {data.bound && (
+              <SparkAttentionBar
+                data={data}
+                delivery={delivery}
+                busy={spark.busy}
+                onRefresh={() => { void spark.reload() }}
+                onOpenScan={() => { void handleStartScan(false) }}
+                onOpenAccount={() => setModal('account')}
+                onOpenUncertain={() => setModal('uncertain')}
+              />
+            )}
+
+            <SparkCover
               data={data}
               delivery={delivery}
+              activeJobs={activeJobs}
+              contactsDirty={spark.contactsDirty}
               busy={spark.busy}
-              onRefresh={() => { void spark.reload() }}
+              canQueue={canQueue}
+              canDryRun={canDryRun}
+              landingCount={landings.incoming.size}
+              mascotRef={mascotRef}
+              onLand={landings.land}
+              onSaveSelection={() => { void spark.saveSelection() }}
+              onToggleAutoRun={(enabled) => { void spark.toggleAutoRun(enabled) }}
+              onOpenPlanEditor={() => setModal('plan')}
               onOpenScan={() => { void handleStartScan(false) }}
               onOpenAccount={() => setModal('account')}
+              onOpenDryRun={() => setModal('dry_run')}
+              onOpenSendConfirm={handleOpenSendConfirm}
               onOpenUncertain={() => setModal('uncertain')}
-            />
-
-            {!data.bound ? (
-              <SparkOnboarding
-                data={data}
-                busy={spark.busy}
-                onStartScan={() => { void handleStartScan(false) }}
-                onResumeScan={() => setModal('scan')}
-                onDownloadHelper={spark.downloadHelper}
-                onUploadCredentials={spark.uploadCredentials}
-              />
-            ) : (
-              <>
-                <SparkCover
+              onFocusFriends={focusFriends}
+              onScrollHistory={() => scrollToSection('spark-history')}
+              duty={duty}
+              onDutyChange={setDuty}
+              scanning={Boolean(binding)}
+            >
+              {!data.bound && (
+                <SparkOnboarding
                   data={data}
-                  delivery={delivery}
-                  activeJobs={activeJobs}
+                  duty={duty}
+                  busy={spark.busy}
+                  mascotRef={mascotRef}
+                  onStartScan={() => { void handleStartScan(false) }}
+                  onResumeScan={() => setModal('scan')}
+                  onBackup={() => setModal('backup')}
+                  onRefresh={spark.reload}
+                >
+                  {binding}
+                </SparkOnboarding>
+              )}
+            </SparkCover>
+            {!data.bound && !binding && <SparkOnboardingSteps />}
+
+            {data.bound && (
+              <div className="sp-main">
+                <SparkFriendsPanel
+                  data={data}
+                  selection={spark.selection}
                   contactsDirty={spark.contactsDirty}
+                  delivery={delivery}
+                  incoming={landings.incoming}
+                  landed={landings.landed}
+                  scope={scope}
+                  search={search}
+                  busy={spark.busy}
+                  canQueue={canQueue}
+                  searchInputRef={searchInputRef}
+                  onScopeChange={setScope}
+                  onSearchChange={setSearch}
+                  onToggleContact={spark.toggleContact}
+                  onSaveSelection={() => { void spark.saveSelection() }}
+                  onResetSelection={spark.resetSelection}
+                  onSync={() => { void handleQueue('sync') }}
+                  onHarvest={() => { void handleQueue('harvest') }}
+                  onOpenAddFriend={() => setModal('add_friend')}
+                />
+
+                <SparkHistorySection
+                  data={data}
+                  activeJobs={activeJobs}
+                  settledJob={spark.settledJob}
+                  now={spark.now}
                   busy={spark.busy}
                   canQueue={canQueue}
                   canDryRun={canDryRun}
-                  landingCount={landings.incoming.size}
-                  mascotRef={mascotRef}
-                  onLand={landings.land}
-                  onSaveSelection={() => { void spark.saveSelection() }}
-                  onToggleAutoRun={(enabled) => { void spark.toggleAutoRun(enabled) }}
-                  onOpenPlanEditor={() => setModal('plan')}
+                  onRefresh={() => {
+                    void spark.reload()
+                    void notifications.refreshUnread()
+                  }}
+                  onCancelJob={(jobId) => { void spark.cancelJob(jobId) }}
+                  onDismissSettledJob={spark.dismissSettledJob}
+                  onRetryKind={(kind) => { void handleQueue(kind) }}
                   onOpenScan={() => { void handleStartScan(false) }}
-                  onOpenAccount={() => setModal('account')}
-                  onOpenDryRun={() => setModal('dry_run')}
-                  onOpenSendConfirm={handleOpenSendConfirm}
-                  onOpenUncertain={() => setModal('uncertain')}
-                  onFocusFriends={focusFriends}
-                  onScrollHistory={() => scrollToSection('spark-history')}
                 />
-
-                <div className="sp-main">
-                  <SparkFriendsPanel
-                    data={data}
-                    selection={spark.selection}
-                    contactsDirty={spark.contactsDirty}
-                    delivery={delivery}
-                    incoming={landings.incoming}
-                    landed={landings.landed}
-                    scope={scope}
-                    search={search}
-                    busy={spark.busy}
-                    canQueue={canQueue}
-                    searchInputRef={searchInputRef}
-                    onScopeChange={setScope}
-                    onSearchChange={setSearch}
-                    onToggleContact={spark.toggleContact}
-                    onSaveSelection={() => { void spark.saveSelection() }}
-                    onResetSelection={spark.resetSelection}
-                    onSync={() => { void handleQueue('sync') }}
-                    onHarvest={() => { void handleQueue('harvest') }}
-                    onOpenAddFriend={() => setModal('add_friend')}
-                  />
-
-                  <SparkHistorySection
-                    data={data}
-                    activeJobs={activeJobs}
-                    settledJob={spark.settledJob}
-                    now={spark.now}
-                    busy={spark.busy}
-                    canQueue={canQueue}
-                    canDryRun={canDryRun}
-                    onRefresh={() => {
-                      void spark.reload()
-                      void notifications.refreshUnread()
-                    }}
-                    onCancelJob={(jobId) => { void spark.cancelJob(jobId) }}
-                    onDismissSettledJob={spark.dismissSettledJob}
-                    onRetryKind={(kind) => { void handleQueue(kind) }}
-                    onOpenScan={() => { void handleStartScan(false) }}
-                  />
-                </div>
-              </>
+              </div>
             )}
 
             <footer className="sp-colophon">
@@ -289,15 +315,7 @@ export default function SparkPage() {
         ) : null}
       </main>
 
-      <SparkBindDialog
-        open={modal === 'scan'}
-        data={data}
-        busy={spark.busy}
-        onClose={() => setModal(null)}
-        onStartNew={() => handleStartScan(true)}
-        onConfirm={spark.confirmLogin}
-        onCancelSession={spark.cancelLogin}
-      />
+      {data?.bound && binding}
 
       <SparkPlanDrawer
         open={modal === 'plan'}
@@ -316,7 +334,8 @@ export default function SparkPage() {
       />
 
       <SparkAccountDrawer
-        open={modal === 'account'}
+        open={modal === 'account' || modal === 'backup'}
+        showBackup={modal === 'backup'}
         user={user}
         data={data}
         busy={spark.busy}

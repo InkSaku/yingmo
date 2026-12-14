@@ -316,6 +316,7 @@
 }
 
 .sp-brand-cn {
+  white-space: nowrap;
   font-family: var(--sp-serif);
   font-size: 1.02rem;
   font-weight: 400;
@@ -517,6 +518,7 @@
   letter-spacing: .06em;
   color: var(--sp-ink);
 }
+.sp-cover-title:focus { outline: none; }
 .sp-cover-title > span:not(.sr-only) { white-space: nowrap; }
 .sp-cover-clock {
   font-family: var(--sp-num);
@@ -2149,16 +2151,135 @@
 .sp-event-outcome[data-s="blocked"] { color: var(--sp-danger); }
 .sp-event-outcome[data-s="skipped"] { color: var(--sp-faint); }
 
-/* ---------- 9. 首次连接与加载报错：留白对开（对齐 /login 与 404） ---------- */
-.sp-onboard {
-  flex: 1;
+/* ---------- 9. 首次连接：桌下打招呼，扫码和账号核对在原位展开（D-173） ---------- */
+.sp-wrap:has(.sp-welcome) { padding-block-start: 0; }
+.sp-welcome {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: clamp(48px, 6vw, 76px);
-  padding-block: clamp(18px, 3vw, 40px);
+  align-items: center;
+  min-block-size: calc(100svh - 144px);
+  padding-block: 30px 24px;
+  text-align: center;
 }
 
+.sp-welcome .sp-cast {
+  container-type: inline-size;
+  inline-size: min(100%, clamp(325px, 46svh, 446px));
+  padding-block-end: 54px;
+}
+.sp-welcome .sp-stage {
+  --sp-u: calc(100cqi / 560);
+  block-size: calc(78cqi + 24px);
+}
+.sp-welcome .sp-stage[data-pose="stand"] .sp-m-note {
+  inset-inline-start: calc(419 * var(--sp-u));
+  inset-block-end: calc(343 * var(--sp-u));
+}
+.sp-welcome :is(.sp-m-note, .sp-g-note) { font-size: clamp(.75rem, 4cqi, 1rem); }
+.sp-welcome .sp-duty {
+  inset: auto 0 0;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  letter-spacing: .09em;
+  font-size: .84rem;
+}
+.sp-welcome .sp-duty-pick {
+  min-block-size: 44px;
+  min-inline-size: 32px;
+  padding: 0 1px;
+  letter-spacing: .08em;
+}
+.sp-welcome .sp-duty-pick::before { inset: 0 -8px; }
+.sp-welcome .sp-duty-pick::after { inset-block-end: 6px; }
+
+.sp-welcome-copy, .sp-inline-bind {
+  margin-block-start: 24px;
+  inline-size: min(100%, 520px);
+}
+.sp-welcome h1 {
+  margin: 0;
+  font: 200 clamp(38px, 3.6vw, 53px) / 1.27 var(--sp-serif);
+  letter-spacing: .04em;
+}
+.sp-welcome h1:focus { outline: none; }
+.sp-welcome-intro {
+  margin: 20px 0 0;
+  font-size: clamp(.94rem, 1.19vw, 1.06rem);
+  font-weight: 300;
+  letter-spacing: .05em;
+  color: var(--sp-body);
+  line-height: 1.9;
+}
+.sp-welcome-actions, .sp-welcome-problem, .sp-welcome .sp-dialog-acts {
+  margin-block-start: 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px clamp(18px, 2.1vw, 32px);
+}
+.sp-welcome-problem {
+  margin-block-start: 12px;
+  gap: 0 8px;
+  font-size: .84rem;
+  color: var(--sp-warn);
+}
+.sp-welcome-problem[data-tone="danger"] { color: var(--sp-danger); }
+.sp-welcome-problem .sp-link { color: var(--sp-ink); min-inline-size: 4.5em; }
+.sp-welcome-problem + .sp-welcome-actions { margin-block-start: 8px; }
+.sp-welcome :is(.sp-link, .sp-btn-hair, .sp-cta), .sp-welcome-more :is(summary, .sp-link) { min-block-size: 44px; }
+.sp-welcome .sp-cta--lg { min-block-size: 49px; letter-spacing: .1em; padding-inline: 24px; }
+.sp-welcome-more {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 16px 26px;
+  flex-wrap: wrap;
+  text-align: center;
+}
+.sp-welcome-more .sp-help { padding: 0; border: 0; }
+.sp-welcome-more .sp-link { text-decoration: none; }
+.sp-welcome-more .sp-help[open] { inline-size: 100%; }
+.sp-welcome-more .sp-onboard-steps { text-align: start; margin-block-start: 12px; }
+.spark-page .sp-welcome-more summary:focus-visible { outline: 1.5px solid var(--sp-ink); outline-offset: 3px; }
+
+.sp-welcome[data-scanning] .sp-cast { inline-size: min(100%, clamp(230px, 34svh, 340px)); }
+.sp-inline-bind h1 { font-size: clamp(30px, 3vw, 43px); }
+.sp-inline-bind .sp-dialog-body { padding: 0; margin-block-start: 20px; gap: 14px; }
+.sp-inline-bind .sp-account-block { padding: 0; border: none; overflow-wrap: anywhere; }
+.sp-inline-bind .sp-account-head { justify-content: center; }
+.sp-inline-bind .sp-scan-layout { justify-content: center; }
+.sp-inline-bind .sp-scan-copy { text-align: start; max-inline-size: 14em; min-inline-size: 0; }
+.sp-inline-bind .sp-scan-waiting { align-items: center; }
+.sp-inline-bind .sp-dialog-prose, .sp-inline-bind .sp-subtle { text-wrap: pretty; overflow-wrap: anywhere; }
+.sp-inline-bind .sp-account-head strong { min-inline-size: 0; }
+.sp-welcome .sp-dialog-acts { margin-block-start: 4px; padding: 0; border: 0; }
+.sp-welcome .sp-bind-back { margin-block-start: 6px; color: var(--sp-muted); }
+@media (max-width: 640px) {
+  .sp-welcome .sp-cast { inline-size: min(100%, 360px); }
+  .sp-welcome .sp-stage { block-size: calc(78cqi + 18px); }
+  .sp-welcome h1 { font-size: clamp(30px, 8.9vw, 40px); letter-spacing: .01em; }
+  .sp-welcome-intro { margin-block-start: 15px; line-height: 1.8; letter-spacing: .04em; }
+  .sp-welcome .sp-cta--lg { min-block-size: 46px; font-size: .9rem; padding-inline: 19px; gap: 12px; }
+  .sp-welcome-problem { margin-block-start: 6px; font-size: clamp(.75rem, 3.3vw, .83rem); gap: 0 5px; }
+  .sp-welcome[data-scanning] .sp-cast { inline-size: min(100%, 260px); }
+  .sp-inline-bind .sp-scan-layout { flex-direction: row; align-items: center; gap: 16px; }
+  .sp-inline-bind .sp-scan-figure { inline-size: min(45%, 160px); }
+  .sp-inline-bind .sp-scan-figure :is(img, .sp-qr-placeholder) { inline-size: 100%; block-size: auto; aspect-ratio: 1; }
+  .sp-inline-bind .sp-scan-figure figcaption { display: none; }
+}
+@media (max-height: 720px) {
+  .sp-welcome { padding-block: 12px; min-block-size: calc(100svh - 110px); }
+  .sp-welcome .sp-cast { max-inline-size: min(38svh, 280px); }
+  .sp-welcome[data-scanning] .sp-cast { max-inline-size: min(32svh, 230px); }
+  .sp-welcome-copy, .sp-inline-bind { margin-block-start: 12px; }
+  .sp-welcome-intro { margin-block-start: 10px; }
+  .sp-welcome-actions { margin-block-start: 14px; }
+}
+
+/* 加载报错保留留白对开。 */
 .sp-spread {
   display: grid;
   grid-template-columns: minmax(210px, 276px) minmax(0, 440px);
@@ -2822,6 +2943,18 @@
   .spark-dialog .ui-dialog__header { padding: 18px 20px 14px; }
   .sp-dialog-body,
   .sp-form { padding: 18px 20px 22px; }
+}
+
+@media (max-width: 389px) {
+  .sp-header-inner { padding-inline: 15px; gap: 6px; }
+  .sp-brand-group, .sp-brand { gap: 5px; }
+  .sp-hdr-nav { gap: 9px; }
+  .sp-cover .sp-cast { container-type: inline-size; }
+  .sp-cover .sp-stage {
+    --sp-u: calc(100cqi / 560);
+    block-size: calc(78cqi + 48px);
+  }
+  .spark-toast-host { inset-inline: var(--ps-gutter, 20px); align-items: flex-end; }
 }
 
 @media (pointer: coarse) {
