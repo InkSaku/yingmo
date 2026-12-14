@@ -620,7 +620,7 @@ B4 在隔离演示库用 Chrome 走通注册、重发邮件、用名称和邮箱
 - [x] `/api/v1/search` 将 4 次重复 `LIKE` 扫描收敛为 1 次，并按主键分批汇总分面。
 - [x] `/api/v1/archive` 年度图版改用 SQL 窗口函数在库内收敛为每年至多 2 张（优先不同篇目，同篇兜底）。
 - [x] 分享图 `_share_jpeg` 增加进程内有界 LRU 缓存（权限校验在前，撤回即刻 404）。
-- [ ] 发布线上、执行生产库 `db upgrade` 并安全清理 `/var/www/yingmo-releases/` 历史旧目录。
+- [x] 发布 `20261214-20872e7` 上线、生产库升至 `730a83cb4cfa`（验证 MySQL 4 列索引 `ix_media_bound_active`）、归档窗口函数与搜索单次扫描正常、分享图命中缓存从 ~195 ms 降至 ~3 ms；清理 17 个历史旧发布目录（`/var/www/yingmo-releases` 1.4 GB → 788 MB）。
 
 ## 续火花（D-068）
 
