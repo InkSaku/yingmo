@@ -11,6 +11,7 @@ def register_blueprints(app):
     from app.spark.routes import bp as spark_bp
     from app.home_contents import bp as home_contents_bp
     from app.share_preview import bp as share_preview_bp
+    from app.fonts import bp as fonts_bp
 
     for blueprint, prefix in (
         (auth_bp, "/api/v1/auth"),
@@ -24,6 +25,7 @@ def register_blueprints(app):
         (data_bp, "/api/v1/data"),
         (spark_bp, "/api/v1/spark"),
         (home_contents_bp, "/api/v1/home"),
+        (fonts_bp, "/api/v1/fonts"),
     ):
         app.register_blueprint(blueprint, url_prefix=prefix)
     app.register_blueprint(share_preview_bp)

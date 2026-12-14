@@ -131,7 +131,11 @@ def _register_request_hooks(app):
             f"default-src 'self'; img-src {image_sources}; media-src 'self' blob:; "
             f"object-src 'none'; base-uri 'self'; frame-ancestors 'none'{document_policy}"
         ))
-        if request.path.startswith("/api/") and not g.get("conditional_public_media"):
+        if (
+            request.path.startswith("/api/")
+            and not g.get("conditional_public_media")
+            and not g.get("immutable_public_asset")
+        ):
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["Pragma"] = "no-cache"
         duration = round((perf_counter() - g.request_started_at) * 1000, 2)

@@ -77,6 +77,10 @@ class BaseConfig:
     LINK_PREVIEW_EXTRA_NETWORKS = os.getenv("LINK_PREVIEW_EXTRA_NETWORKS", "")
     SITE_URL = os.getenv("SITE_URL", "http://localhost:5173").rstrip("/")
     WEB_DIST_DIR = BASE_DIR.parent / "web" / "dist"
+    # 宋体按需子集（D-182）：从构建产物的原分片切出页面用到的字，缓存在本机磁盘。
+    FONT_SUBSET_CACHE_DIR = Path(os.getenv("FONT_SUBSET_CACHE_DIR", BASE_DIR / "instance" / "font-subsets")).expanduser()
+    FONT_SUBSET_CACHE_MAX_MB = int(os.getenv("FONT_SUBSET_CACHE_MAX_MB", "256"))
+    RATE_LIMIT_FONT_SUBSET = os.getenv("RATE_LIMIT_FONT_SUBSET", "240 per minute")
     TRUST_PROXY_COUNT = int(os.getenv("TRUST_PROXY_COUNT", "0"))
 
     SPARK_CREDENTIAL_KEY = os.getenv("SPARK_CREDENTIAL_KEY", "").strip()
