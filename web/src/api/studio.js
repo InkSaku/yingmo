@@ -50,6 +50,17 @@ export function previewStudioMarkdown(body, signal, postType) {
   return api.post('/posts/preview', { body, post_type: postType }, { signal })
 }
 
+// 文章附件（D-179）：PDF 等文件，正文里写成 [[ym-file:ID]]。
+export function uploadStudioFile(file, signal) {
+  const body = new FormData()
+  body.set('file', file)
+  return api.post('/uploads/files', body, { signal })
+}
+
+export function downloadStudioFile(path, signal) {
+  return api.get(path, { signal, responseType: 'blob' })
+}
+
 export function uploadStudioImage(file, signal) {
   const body = new FormData()
   body.set('file', file)

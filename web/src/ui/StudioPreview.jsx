@@ -29,7 +29,7 @@ function PreviewDiagram({ code, index, count }) {
   return <StudioDiagram source={code} onApply={block?.source === code ? apply : null} />
 }
 
-export function StudioPreview({ edit, form, post, media, cover, preview, outline, cursorOffset, locatedFromProof, stats, isNarrow = false, onLocate }) {
+export function StudioPreview({ edit, form, post, media, files, onOpenFile, cover, preview, outline, cursorOffset, locatedFromProof, stats, isNarrow = false, onLocate }) {
   const { html, isCurrent, message, pending, retry } = preview
   const [proofSize, setProofSize] = useState('md')
   const headingRef = useRef(null)
@@ -42,12 +42,12 @@ export function StudioPreview({ edit, form, post, media, cover, preview, outline
   const editing = useMemo(() => editableBody === null ? null
     : { edit, body: editableBody, blocks: diagramBlocks(editableBody) }, [edit, editableBody])
   const { content, lead, coverPlate, plateCount, sourceHeadings } = useMemo(() => renderMarkdown({
-    html, title, media, cover, imageComponent: StudioImage, articleLayout: true, promoteLead,
+    html, title, media, files, fileOpener: onOpenFile, cover, imageComponent: StudioImage, articleLayout: true, promoteLead,
     showMathErrors: true,
     diagramRenderer(count) {
       return (code, index, key) => <PreviewDiagram key={key + code} code={code} index={index} count={count} />
     },
-  }), [html, title, media, cover, promoteLead])
+  }), [html, title, media, files, onOpenFile, cover, promoteLead])
   const plain = form.content_format === 'plain'
   const section = useMemo(() => previewSection(outline, sourceHeadings, cursorOffset),
     [outline, sourceHeadings, cursorOffset])

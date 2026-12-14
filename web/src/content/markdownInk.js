@@ -9,7 +9,7 @@ const HEADING = /^(#{1,6})(\s+)(.*)$/
 const QUOTE = /^(\s*(?:>\s?)+)(.*)$/
 const LIST = /^(\s*)([-*+]|\d+[.)])(\s+)(.*)$/
 const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/
-const MEDIA_LINE = /^\s*\[\[ym-media:\d+\]\]\s*$/
+const MEDIA_LINE = /^\s*\[\[ym-(?:media|file):\d+\]\]\s*$/
 const TABLE = /^\s*\|/
 const MATH_FENCE = /^\s*\$\$\s*$/
 const MATH_LINE = /^\s*\$\$.+\$\$\s*$/
@@ -17,7 +17,7 @@ const MATH_LINE = /^\s*\$\$.+\$\$\s*$/
 // 行内记号：按出现顺序挑最早、最长的一个
 const INLINE = [
   { kind: 'code', re: CODE_SPAN },
-  { kind: 'media', re: /\[\[ym-media:\d+\]\]/g },
+  { kind: 'media', re: /\[\[ym-(?:media|file):\d+\]\]/g },
   { kind: 'math', re: MATH_SPAN },
   { kind: 'link', re: /!?\[[^\]\n]*\]\([^)\n]*\)/g },
   { kind: 'strong', re: /\*\*[^*\n]+\*\*|__[^_\n]+__/g },

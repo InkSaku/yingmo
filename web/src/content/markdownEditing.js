@@ -20,8 +20,11 @@ function insertBlock(source, start, end, text, selectStart = 0, selectEnd = text
   return replace(source, start, end, before + text + after, before.length + selectStart, before.length + selectEnd)
 }
 
-export function insertImagePlaceholders(source, position, images) {
-  const block = images.map(({ id }) => `[[ym-media:${id}]]`).join('\n\n')
+export function insertImagePlaceholders(source, position, images, files = []) {
+  const block = [
+    ...images.map(({ id }) => `[[ym-media:${id}]]`),
+    ...files.map(({ id }) => `[[ym-file:${id}]]`),
+  ].join('\n\n')
   const before = blankLineBefore(source.slice(0, position))
   const rest = source.slice(position)
   // 图片自成一段，下面总空出新的一段放光标：接着打字既不和图片挤在一行，也不会接到后面那段的开头。

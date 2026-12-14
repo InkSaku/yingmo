@@ -9,6 +9,7 @@ import { StudioSelectionBubble } from './StudioSelectionBubble.jsx'
 
 export const QUICK_INSERT_ITEMS = [
   { id: 'image', label: '插入图片', media: true },
+  { id: 'file', label: '插入文件', media: true },
   { id: 'notebook', label: '导入 .ipynb', media: true },
   { id: 'heading', label: '二级标题', hint: '##' },
   { id: 'bold', label: '加粗', hint: '⌘B' },
@@ -96,7 +97,7 @@ export function QuickInsertPopover({
 // 着墨层：每个源码行一个块，块内只改颜色与底色，字位与文本框逐字对齐。
 // 末尾多垫一行，和文本框自增长时留出的空行一致。
 // 空行要放零宽空格撑出行高；行尾的换行符留在块里，块末尾的换行不会多出空行。
-const InkLayer = memo(function InkLayer({ lines, mediaLabels }) {
+const InkLayer = memo(function InkLayer({ lines, mediaLabels, fileLabels }) {
   return (
     <div className="canvas-body-mirror canvas-ink-layer" aria-hidden="true">
       {lines.map((item, index) => (
@@ -111,9 +112,10 @@ const InkLayer = memo(function InkLayer({ lines, mediaLabels }) {
           {item.parts.length
             ? item.parts.map((part, partIndex) => {
               if (!part.kind) return part.text
-              const id = item.kind === 'media' && /^\[\[ym-media:(\d+)\]\]$/.exec(part.text)?.[1]
+              const [, type, id] = (item.kind === 'media' && /^\[\[ym-(media|file):(\d+)\]\]$/.exec(part.text)) || []
+              const caption = id ? (type === 'file' ? fileLabels : mediaLabels).get(Number(id)) : undefined
               return (
-                <span key={partIndex} className="ink" data-ink={part.kind} data-caption={id ? mediaLabels.get(Number(id)) : undefined}>
+                <span key={partIndex} className="ink" data-ink={part.kind} data-caption={caption}>
                   {part.text}
                 </span>
               )
@@ -185,10 +187,13 @@ function useWritingLine(input, writingFont) {
   return { lineCenter, scheduleLine }
 }
 
+const NO_FILES = []
+
 export function StudioSource({
   form,
   edit,
   media,
+  files = NO_FILES,
   inputRef,
   writingFont = 'serif',
   busy = false,
@@ -197,6 +202,7 @@ export function StudioSource({
   onInsertFiles,
   onImportNotebook,
   onPickImages,
+  onPickAttachments,
   onPickNotebook,
   onCursorChange,
   multiline,
@@ -212,6 +218,7 @@ export function StudioSource({
   const plain = form.content_format === 'plain'
   const inkedLines = useMemo(() => (plain ? [] : inkLines(form.body)), [form.body, plain])
   const mediaLabels = useMemo(() => new Map(media.map((item) => [Number(item.id), item.caption || item.alt_text || undefined])), [media])
+  const fileLabels = useMemo(() => new Map(files.map((item) => [Number(item.id), item.filename])), [files])
 
   function syncCaretTop(reveal = false) {
     onCursorChange?.(input.current.selectionStart)
@@ -224,6 +231,7 @@ export function StudioSource({
 
   function runQuickAction(actionId) {
     if (actionId === 'image') onPickImages?.()
+    else if (actionId === 'file') onPickAttachments?.()
     else if (actionId === 'notebook') onPickNotebook?.()
     else onFormat?.(actionId)
   }
@@ -329,7 +337,7 @@ export function StudioSource({
               {`${form.body || ''}\n\u200b`}
             </div>
           ) : (
-            <InkLayer lines={inkedLines} mediaLabels={mediaLabels} />
+            <InkLayer lines={inkedLines} mediaLabels={mediaLabels} fileLabels={fileLabels} />
           )}
           <textarea
             ref={input}
@@ -371,10 +379,10 @@ export function StudioSource({
             onPaste={(event) => {
               if (plain) return
               const clipboard = event.clipboardData
-              const images = [...clipboard.files].filter((file) => file.type.startsWith('image/'))
-              if (images.length) {
+              const pastedFiles = [...clipboard.files]
+              if (pastedFiles.length) {
                 event.preventDefault()
-                void onInsertFiles?.(images)
+                void onInsertFiles?.(pastedFiles)
                 return
               }
               const pasted = { text: clipboard.getData('text/plain'), html: clipboard.getData('text/html') }
@@ -387,7 +395,7 @@ export function StudioSource({
 
       {dragging && (
         <div className="canvas-drop-veil" aria-hidden="true">
-          <span>松开即可插入图片或导入 .ipynb</span>
+          <span>松开即可插入图片、文件或导入 .ipynb</span>
         </div>
       )}
 

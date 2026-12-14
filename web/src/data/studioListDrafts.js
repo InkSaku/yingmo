@@ -14,7 +14,7 @@ export function matchingDrafts(drafts, query) {
 
 function localRow(post, draft) {
   const { form, savedAt, preview } = draft
-  const excerpt = form.body.replace(/\[\[ym-media:\d+\]\]/g, '').trim().replace(/^#{1,6}\s+/, '')
+  const excerpt = form.body.replace(/\[\[ym-(?:media|file):\d+\]\]/g, '').trim().replace(/^#{1,6}\s+/, '')
   return {
     ...post,
     thumbnail_media: preview ? preview.thumbnail_media : post.thumbnail_media,

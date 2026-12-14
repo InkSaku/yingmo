@@ -168,7 +168,7 @@ export function studioSaveTone(studio) {
 
 export function studioDraftStats(body) {
   const cleaned = String(body || '')
-    .replace(/\[\[ym-media:\d+\]\]/g, ' ')
+    .replace(/\[\[ym-(?:media|file):\d+\]\]/g, ' ')
     .replace(/^\s*(?:`{3,}|~{3,}).*$/gm, ' ')
   const cjk = cleaned.match(/[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF]/g)?.length ?? 0
   const words = cleaned.replace(/[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF]/g, ' ').match(/[A-Za-z0-9_'-]+/g)?.length ?? 0

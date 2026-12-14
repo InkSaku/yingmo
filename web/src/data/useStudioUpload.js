@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { uploadStudioImage } from '../api/studio.js'
+import { uploadStudioFile, uploadStudioImage } from '../api/studio.js'
 
 export const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif,image/bmp,image/tiff,image/avif,.heic,.heif,.tif,.tiff'
+const IMAGE_TYPES = new Set(IMAGE_ACCEPT.split(',').filter((item) => item.startsWith('image/')))
+
+// 照片走插图上传（会去掉拍摄地点等信息）；其余文件作为附件（D-179）。
+export function isUploadableImage(file) {
+  return IMAGE_TYPES.has(file.type) || /\.(?:heic|heif|tiff?|avif)$/i.test(file.name || '')
+}
 
 export function useStudioUpload() {
   const queue = useRef([])
@@ -43,11 +49,12 @@ export function useStudioUpload() {
         if (controller.signal.aborted || disposed.current) break
         setProgress({ target: task.target, current: wave.current.completed + 1, total: wave.current.total })
         try {
-          const { data } = await uploadStudioImage(file, controller.signal)
+          const send = task.target === 'file' ? uploadStudioFile : uploadStudioImage
+          const { data } = await send(file, controller.signal)
           images.push(data)
         } catch (failure) {
           if (!controller.signal.aborted && !disposed.current) {
-            wave.current.failures.push(`${file.name || '图片'} · ${failure.message}`)
+            wave.current.failures.push(`${file.name || (task.target === 'file' ? '文件' : '图片')} · ${failure.message}`)
           }
         }
         wave.current.completed += 1

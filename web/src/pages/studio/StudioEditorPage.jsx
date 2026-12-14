@@ -16,7 +16,8 @@ import { useContinuationDraftStarter } from '../../data/useContinuations.js'
 import { useNotebookImport } from '../../data/useNotebookImport.js'
 import { useStudioPreview } from '../../data/useStudioPreview.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
-import { IMAGE_ACCEPT, useStudioUpload } from '../../data/useStudioUpload.js'
+import { IMAGE_ACCEPT, isUploadableImage, useStudioUpload } from '../../data/useStudioUpload.js'
+import { saveStudioFile } from '../../data/studioFiles.js'
 import { StudioImage } from '../../media/StudioImage.jsx'
 import { ContinuationLinkDialog } from '../../ui/ContinuationLinkDialog.jsx'
 import { State } from '../../ui/Primitives.jsx'
@@ -150,6 +151,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const bodyRef = useRef(null)
   const coverInputRef = useRef(null)
   const bodyFilesInputRef = useRef(null)
+  const attachmentInputRef = useRef(null)
   const notebookInputRef = useRef(null)
   const footerInsertTrigger = useRef(null)
   const fontMenuTrigger = useRef(null)
@@ -188,6 +190,12 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     })
   }, [post, uploads, form.image_alt_texts])
   const photoMedia = useMemo(() => media.filter(isPhotoMedia), [media])
+  // 正文附件（D-179）：保存过的从文章详情来，这次刚传的先记在本页，供校样和源码旁注显示文件名。
+  const [uploadedFiles, setUploadedFiles] = useState([])
+  const files = useMemo(() => {
+    const result = new Map([...(post?.attachments ?? []), ...uploadedFiles].map((file) => [file.id, file]))
+    return [...result.values()]
+  }, [post?.attachments, uploadedFiles])
   const { cover_media_id, cover_illustration } = form
   const cover = useMemo(() => coverWithPendingMark(
     media.find((photo) => photo.id === cover_media_id) || null, { cover_media_id, cover_illustration },
@@ -464,8 +472,12 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     if (!textarea || !chosen.length) return
     const { value, selectionEnd } = textarea
     const active = document.activeElement
-    const images = await uploader.upload(chosen, 'body')
-    if (!images.length) return
+    const [images, attachments] = await Promise.all([
+      uploader.upload(chosen.filter(isUploadableImage), 'body'),
+      uploader.upload(chosen.filter((file) => !isUploadableImage(file)), 'file'),
+    ])
+    if (!images.length && !attachments.length) return
+    if (attachments.length) setUploadedFiles((current) => [...current, ...attachments])
     const placeAt = (body, currentTextarea) => (
       currentTextarea && document.activeElement === currentTextarea
         ? currentTextarea.selectionEnd
@@ -475,7 +487,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     // 上传要等一会儿；作者此时若在标题或设置里打字，就不把焦点抢回正文。
     if (currentTextarea && !typingElsewhere(currentTextarea)) {
       const body = currentTextarea.value
-      const result = insertImagePlaceholders(body, placeAt(body, currentTextarea), images)
+      const result = insertImagePlaceholders(body, placeAt(body, currentTextarea), images, attachments)
       edit({}, images)
       writeBody(result.body)
       if (active === textarea) selectBodyRange(result, currentTextarea)
@@ -483,7 +495,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     }
     let result
     edit(({ body }) => {
-      result = insertImagePlaceholders(body, placeAt(body, bodyRef.current), images)
+      result = insertImagePlaceholders(body, placeAt(body, bodyRef.current), images, attachments)
       return { body: result.body }
     }, images)
     if (active === textarea) selectBodyRange(result, active)
@@ -635,6 +647,10 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     bodyFilesInputRef.current?.click()
   }, [])
 
+  const pickAttachments = useCallback(() => {
+    attachmentInputRef.current?.click()
+  }, [])
+
   const pickNotebook = useCallback(() => {
     notebookInputRef.current?.click()
   }, [])
@@ -645,10 +661,11 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
 
   const runQuickAction = useCallback((actionId) => {
     if (actionId === 'image') pickBodyImages()
+    else if (actionId === 'file') pickAttachments()
     else if (actionId === 'notebook') pickNotebook()
     else if (actionId === 'command') setPaletteOpen(true)
     else formatBody(actionId)
-  }, [pickBodyImages, pickNotebook, formatBody])
+  }, [pickBodyImages, pickAttachments, pickNotebook, formatBody])
 
   const continuation = post?.continuation
   const source = continuation?.source
@@ -664,6 +681,15 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         keywords: 'photo upload image tupian charu',
         disabled: plain || uploadBusy,
         run: pickBodyImages,
+      },
+      {
+        id: 'insert-file',
+        group: '内容与插入',
+        mark: 'file',
+        label: '插入文件（PDF 等，读者可下载）',
+        keywords: 'file pdf attachment fujian wenjian xiazai',
+        disabled: plain || uploadBusy,
+        run: pickAttachments,
       },
       {
         id: 'import-notebook',
@@ -840,6 +866,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     multiline,
     uploadBusy,
     pickBodyImages,
+    pickAttachments,
     pickNotebook,
     cover,
     uploader.progress,
@@ -906,6 +933,17 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         type="file"
         hidden
         accept={IMAGE_ACCEPT}
+        multiple
+        onChange={(event) => {
+          const chosen = Array.from(event.currentTarget.files || [])
+          event.currentTarget.value = ''
+          void insertBodyFiles(chosen)
+        }}
+      />
+      <input
+        ref={attachmentInputRef}
+        type="file"
+        hidden
         multiple
         onChange={(event) => {
           const chosen = Array.from(event.currentTarget.files || [])
@@ -1078,6 +1116,11 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 正在上传图片 {uploader.progress.current} / {uploader.progress.total}
               </p>
             )}
+            {uploader.progress?.target === 'file' && (
+              <p className="studio-upload-progress ps-muted" role="status">
+                正在上传文件 {uploader.progress.current} / {uploader.progress.total}
+              </p>
+            )}
             {uploader.progress?.target === 'cover' && (
               <p className="studio-upload-progress ps-muted" role="status">
                 正在上传题图…
@@ -1151,6 +1194,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               form={form}
               edit={edit}
               media={media}
+              files={files}
               inputRef={bodyRef}
               writingFont={writingFont}
               busy={uploadBusy}
@@ -1159,6 +1203,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               onInsertFiles={insertBodyFiles}
               onImportNotebook={notebook.importFile}
               onPickImages={pickBodyImages}
+              onPickAttachments={pickAttachments}
               onPickNotebook={pickNotebook}
               multiline={multiline}
               onMultilineChange={setMultiline}
@@ -1212,6 +1257,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               form={form}
               post={post}
               media={media}
+              files={files}
+              onOpenFile={saveStudioFile}
               cover={cover}
               preview={preview}
               outline={outline}
