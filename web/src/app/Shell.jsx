@@ -71,19 +71,27 @@ function EditorialSearchIcon() {
 
 // 换主题时整页 0.32 秒淡入淡出，不再一下子翻过去（D-120）。浏览器不支持或减少动态时直接换。
 // 换的那一刻关掉各元素自己的颜色过渡，免得有的先变、有的慢慢变。
+// 淡变途中再点，新的一次从当前画面接手；只有最后一次淡完才撤掉这个标记。
+let themeSwitch = 0
+
 function crossFadeTheme(change) {
   const root = document.documentElement
   if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     change()
     return
   }
+  const token = ++themeSwitch
   root.classList.add('theme-switching')
   const transition = document.startViewTransition(() => flushSync(change))
-  transition.finished.finally(() => root.classList.remove('theme-switching'))
+  transition.finished.finally(() => {
+    if (token === themeSwitch) root.classList.remove('theme-switching')
+  })
 }
 
 export function ThemeToggle({ className = 'ps-nav-link', iconVariant = 'wood', onThemeChange }) {
   const [theme, setTheme] = useState(readTheme)
+  // 淡变要等一帧才换上新主题，连点时按上一次点出的主题往下数，不按还没换上的画面。
+  const intended = useRef(theme)
 
   useEffect(() => {
     onThemeChange?.(theme)
@@ -94,6 +102,7 @@ export function ThemeToggle({ className = 'ps-nav-link', iconVariant = 'wood', o
       if (event.key !== themeKey && event.key !== null) return
       const current = readTheme()
       applyTheme(current)
+      intended.current = current
       setTheme(current)
     }
     window.addEventListener('storage', sync)
@@ -101,7 +110,8 @@ export function ThemeToggle({ className = 'ps-nav-link', iconVariant = 'wood', o
   }, [])
 
   function next() {
-    const value = themeOrder[(themeOrder.indexOf(theme) + 1) % themeOrder.length]
+    const value = themeOrder[(themeOrder.indexOf(intended.current) + 1) % themeOrder.length]
+    intended.current = value
     crossFadeTheme(() => {
       setTheme(value)
       applyTheme(value)

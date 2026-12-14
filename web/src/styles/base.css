@@ -20,7 +20,6 @@ body {
   background: var(--paper);
   color: var(--ink);
   line-height: 1.6;
-  transition: background-color var(--dur-theme), color var(--dur-theme);
 }
 
 /* 中文与西文、数字之间由浏览器自动留出约八分之一字宽，作者手打过空格的地方不会再加（D-142）。
@@ -80,6 +79,8 @@ button:not(:disabled) { cursor: pointer; }
   animation-duration: .32s;
   animation-timing-function: var(--mono-ease-paper);
 }
+/* 淡变期间点击穿过快照落到真实页面上，连点主题或马上点别处都不会被吞掉。 */
+::view-transition { pointer-events: none; }
 .theme-switching *,
 .theme-switching *::before,
 .theme-switching *::after {
