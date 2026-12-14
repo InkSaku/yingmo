@@ -58,24 +58,30 @@ caddy run --config deploy/Caddyfile --adapter caddyfile
 pip install -r requirements.txt
 ```
 
-字体子集缓存放在发布目录之外，属主为运行 Gunicorn 的用户。分片哈希没变时，新版本可以接着用旧缓存。上限 `FONT_SUBSET_CACHE_MAX_MB` 默认为 256。
+字体子集缓存放在发布目录之外，属主为运行 Gunicorn 的用户。分片哈希没变时，新版本可以接着用旧缓存。上限 `FONT_SUBSET_CACHE_MAX_MB` 默认为 256；每个 worker 的最大并发切字数 `FONT_SUBSET_MAX_CONCURRENCY` 默认为 2，排队超过 `FONT_SUBSET_QUEUE_TIMEOUT_SECONDS`（默认 5 秒）时返回 `503`，前端自动回退整片。
 
 ```sh
 FONT_SUBSET_CACHE_DIR=/var/cache/yingmo/font-subsets
 ```
 
-缓存命中可以由 Nginx 直接发，不进 Gunicorn。把下面这段放在转发 `/api/` 的 location 之前。`@yingmo_app` 换成转发到 `127.0.0.1:8101` 的命名 location。没有的话，新建一个，转发头与 `/api/` 相同。不加这段时，Flask 读磁盘发文件，结果相同。
+普通流量下让 Flask 直接读磁盘发缓存即可（单次约 0.2–0.3 ms），Flask 会在隔天命中时刷新文件 `mtime`，保留按最久未使用淘汰（LRU）。如果确实希望由 Nginx 直接发缓存命中而不进 Gunicorn，把下面这段放在转发 `/api/` 的 location 之前，`@yingmo_app` 换成转发到 `127.0.0.1:8101` 的命名 location（转发头与 `/api/` 相同）。注意三点：
+
+1. 不要给 `add_header Cache-Control` 加 `always`，避免文件读权出错等 `4xx`/`5xx` 响应被缓存一年；同时子 `location` 里的 `add_header` 会覆盖 `server` 级继承的安全响应头（如 HSTS），需要时在该块内一并补写。
+2. Nginx worker（常见为 `www-data`）必须对缓存目录具备遍历权限、对生成的 `.woff2` 具备读权限（例如目录 `0755`、文件 `0644` 或同组可读），否则文件存在但无权读取时 `try_files` 会直接返回 `403` 而不是回退 `@yingmo_app`。
+3. 命中完全绕过 Flask 后，`mtime` 不再刷新，缓存满 256 MB 时的清理会退化为按生成时间先后淘汰（FIFO）。
 
 ```nginx
 location ~ ^/api/v1/fonts/serif/(v1/[\w-]+\.[\w-]+/[\w-]+\.woff2)$ {
     root /var/cache/yingmo/font-subsets;
     types { font/woff2 woff2; }
-    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    add_header Cache-Control "public, max-age=31536000, immutable";
     try_files /$1 @yingmo_app;
 }
 ```
 
-`web/dist` 里 1 KB 以上的文本资源旁边已有 `.br` 和 `.gz`。在发 `/assets/` 的 location 里加 `gzip_static on;`。装了 Ubuntu 软件源里的 `libnginx-mod-http-brotli-static` 后，再加 `brotli_static on;`。没开时，Nginx 照旧现压，这些文件不会用到。改完用 `nginx -t` 检查，再重载 Nginx。
+`web/dist` 里 1 KB 以上的文本资源旁边已有 `.br` 和 `.gz`。**仅当 Nginx 直接从本地磁盘 `web/dist` 托管 `/assets/` 时**，在发 `/assets/` 的 location 里加 `gzip_static on;`（装了 Ubuntu 软件源里的 `libnginx-mod-http-brotli-static` 后再加 `brotli_static on;`）才会生效；若 `/assets/` 仍是反代给 Flask，这两项不会起作用。没开时，Nginx 照旧现压，这些文件不会用到。改完用 `nginx -t` 检查，再重载 Nginx。
+
+若是从初版 D-182 升级到包含认证隐私修复的版本，发布后建议清空线上 `FONT_SUBSET_CACHE_DIR` 里的旧缓存，并按运维流程轮转或清理升级前含 `/api/v1/fonts/serif/` 的访问日志。
 
 ## 备份与恢复
 
