@@ -77,6 +77,69 @@
   }
 }
 
+/* 正文附件（D-179）：类型刻度悬在左栏，文件名用正文宋体，大小与动作用等宽小字。不加框，不铺底。 */
+.content-file {
+  display: grid;
+  grid-template-columns: 3.1rem minmax(0, 1fr);
+  align-items: baseline;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  margin-block: 1.5em;
+  padding: .3em 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+.content-file + .content-file { margin-block-start: -1em; }
+.markdown-content a.content-file,
+.markdown-content a.content-file-inline { text-decoration: none; }
+button.content-file,
+button.content-file-inline { cursor: pointer; }
+.content-file-type {
+  grid-row: span 2;
+  color: var(--mono-muted);
+  font: .72rem/1.9 var(--ps-font-mono);
+  letter-spacing: .06em;
+}
+.content-file .content-file-name {
+  color: var(--mono-ink);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--mono-hairline-strong);
+  text-underline-offset: .24em;
+  transition: text-decoration-color .16s var(--mono-ease-paper);
+}
+.content-file-meta {
+  grid-column: 2;
+  color: var(--mono-muted);
+  font: .74rem/1.7 var(--ps-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.content-file-inline {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.content-file-inline .content-file-name {
+  text-decoration: underline;
+  text-decoration-color: var(--mono-hairline-strong);
+  text-underline-offset: .22em;
+  transition: text-decoration-color .16s var(--mono-ease-paper);
+}
+.content-file-inline .content-file-meta { margin-inline-start: .35em; font-size: .78em; }
+.content-file[data-missing] .content-file-name,
+.content-file-inline[data-missing] .content-file-name { color: var(--mono-muted); text-decoration: none; }
+@media (hover: hover) and (pointer: fine) {
+  .content-file:hover .content-file-name,
+  .content-file-inline:hover .content-file-name { text-decoration-color: var(--mono-ink); }
+}
+
 .markdown-content blockquote {
   margin-inline: 0;
   padding: .25em 0 .25em 1.2em;
@@ -473,5 +536,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .markdown-content a[href] { transition: none; }
+  .markdown-content a[href],
+  .content-file-name { transition: none; }
 }

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { PublicImage, publicImageAspectRatio, publicImagePath } from '../media/PublicImage.jsx'
 import { GalleryPhoto } from '../media/PhotoGallery.jsx'
 import { CodeBlock } from './CodeBlock.jsx'
+import { ContentFile } from './ContentFile.jsx'
 import { MathExpression } from './MathExpression.jsx'
 import { MermaidDiagram } from './MermaidDiagram.jsx'
 import { scrollArticleContent } from './scrollArticleContent.js'
@@ -80,6 +81,23 @@ function mediaId(node) {
   return /^\d+$/.test(id ?? '') ? Number(id) : null
 }
 
+function fileId(node) {
+  const id = node?.getAttribute('data-file-id')
+  return /^\d+$/.test(id ?? '') ? Number(id) : null
+}
+
+// 自成一段的附件排成一行文件；夹在句子里的附件留在句中。
+function fileParagraph(node) {
+  if (node?.localName !== 'p' || node.childElementCount !== 1 || node.textContent.trim()) return null
+  const child = node.firstElementChild
+  return child.localName === 'a' && fileId(child) !== null ? child : null
+}
+
+function renderFile(node, key, { filesById, fileOpener }, inline) {
+  const id = fileId(node)
+  return <ContentFile key={key} id={id} file={filesById.get(id)} inline={inline} onOpen={fileOpener} />
+}
+
 function photoParagraph(node) {
   if (node?.localName !== 'p' || node.childElementCount !== 1 || node.textContent.trim()) return null
   const child = node.firstElementChild
@@ -141,6 +159,7 @@ function renderNode(node, key, context, parentTag) {
   if (!Object.hasOwn(ATTRIBUTES, tag)) return null
 
   if (tag === 'img') return renderImage(node, key, context)
+  if (tag === 'a' && fileId(node) !== null) return renderFile(node, key, context, true)
   if (tag === 'pre') {
     const code = node.firstElementChild
     const language = /^language-([-\w+.]+)$/i.exec(code?.getAttribute('class') ?? '')?.[1].toLowerCase()
@@ -240,6 +259,12 @@ function renderChildren(parent, prefix, context, repeatedTitle = null) {
 
   for (const [index, node] of parent.childNodes.entries()) {
     const key = `${prefix}-${index}`
+    const file = fileParagraph(node)
+    if (file) {
+      flushPhotos()
+      children.push(renderFile(file, key, context, false))
+      continue
+    }
     const image = photoParagraph(node)
     if (image) {
       const figure = renderImage(image, key, context, true)
@@ -282,8 +307,8 @@ export function prepareArticle(html, cover, title) {
 }
 
 export function renderMarkdown({
-  html, media = EMPTY_MEDIA, title, cover, imageComponent, articleLayout, promoteLead, paperCode = articleLayout, diagramRenderer,
-  routeFragments, showMathErrors = false,
+  html, media = EMPTY_MEDIA, files = EMPTY_MEDIA, fileOpener, title, cover, imageComponent, articleLayout, promoteLead,
+  paperCode = articleLayout, diagramRenderer, routeFragments, showMathErrors = false,
 }) {
   const photos = new Map()
   if (!imageComponent && publicImagePath(cover)) photos.set(cover.id, { media: cover })
@@ -293,6 +318,7 @@ export function renderMarkdown({
   const { template, first, repeatedTitle } = prepareArticle(html, cover, title)
 
   const mediaById = new Map(media.map((item) => [Number(item.id), item]))
+  const filesById = new Map(files.map((item) => [Number(item.id), item]))
   const plates = new Map()
   let plateCount = coverPlate ?? 0
   if (articleLayout) {
@@ -307,7 +333,10 @@ export function renderMarkdown({
     makeStops: !template.content.querySelector('h2[id], h3[id], h4[id]'),
   } : null
   const renderDiagram = diagramRenderer?.(template.content.querySelectorAll('pre > code[class="language-mermaid" i]').length)
-  const context = { mediaById, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0, routeFragments, showMathErrors }
+  const context = {
+    mediaById, filesById, fileOpener, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0,
+    routeFragments, showMathErrors,
+  }
   let lead = null
   if (promoteLead) {
     const paragraph = repeatedTitle ? repeatedTitle.nextElementSibling : first

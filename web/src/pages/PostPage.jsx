@@ -240,10 +240,10 @@ function Article({ post, title, articleRef, shellRef, back, arrival, searchHit, 
   const summary = articleSummary(post)
   const { content, lead, photos, coverPlate, plateCount, photoStops } = useMemo(
     () => renderMarkdown({
-      html: post.rendered_html, media: post.bound_media, title, cover,
+      html: post.rendered_html, media: post.bound_media, files: post.attachments, title, cover,
       articleLayout: true, promoteLead: !summary, routeFragments: true,
     }),
-    [post.rendered_html, post.bound_media, title, cover, summary],
+    [post.rendered_html, post.bound_media, post.attachments, title, cover, summary],
   )
   const hasBodyContent = post.rendered_html !== undefined
     ? (Array.isArray(content)
