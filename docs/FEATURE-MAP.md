@@ -47,7 +47,7 @@ D-139 恢复公开阅读。下文的「公开」对应数据库里的 `public`�
 | 路径 | 响应 |
 |---|---|
 | `GET /posts/latest` | `data` 为文章列表，按 `published_at`、文章 ID 倒序，支持可选 `category=<slug>` 按启用分类筛选（游标域按分类隔离）。默认每页 20 篇（文章页首屏取 10 篇），`meta` 附 `next_cursor`、`total`、`all_total`（传 `include_featured=1` 时另附 `featured_articles` 与 `cover_plates`——至多 3 张横幅优先、按内容哈希与篇目去重的全站实拍图版，遵守 `show_location`，D-078、D-174）。`content_excerpt` 是纯文本（优先作者写的导语，否则取正文可见文字，跳过页内目录，文章段落接缝补句读，最长 500 字，D-122）；附 `is_short`（一句话短文标记）、`continues`（前篇预览）、`series`（所属可读公开接续链，少于两篇为 `null`）与 `photo`（复用 `public_album_images()` 排除插画与 Notebook 图表的首张实拍图，保留 `cover_media` 兼容，D-072、D-078） |
-| `GET /posts/slug/<slug>` | `data` 为文章详情，含安全渲染的 Markdown、目录、`bound_media`（只有封面和正文里显示的图，D-032 变更）、`attachments`（正文里显示的附件：文件名、类型、大小、`opens_inline` 与打开路径，D-179）与 `link_previews`（正文里单独成段的链接：外站为缓存的标题、简介与小图，站内文章为标题、导语与实拍封面，抓不到的不列，D-180）。`previous` / `next` 按 `published_at`、文章 ID 查找相邻的公开已发布文章，各含标题、slug 和页面网址，缺少相邻文章时为 `null`。公开文章的旧 slug 返回 301，`Location` 指向当前 API 地址，`canonical` 给出页面网址 |
+| `GET /posts/slug/<slug>` | `data` 为文章详情，含安全渲染的 Markdown、目录、`bound_media`（只有封面和正文里显示的图，D-032 变更）、`attachments`（正文里显示的附件：文件名、类型、大小、`opens_inline`、打开路径及页数/标题/摘录/首页缩略图等预览信息，D-179、D-181）与 `link_previews`（正文里单独成段的链接：外站为缓存的标题、简介与小图，站内文章为标题、导语与实拍封面，抓不到的不列，D-180）。`previous` / `next` 按 `published_at`、文章 ID 查找相邻的公开已发布文章，各含标题、slug 和页面网址，缺少相邻文章时为 `null`。公开文章的旧 slug 返回 301，`Location` 指向当前 API 地址，`canonical` 给出页面网址 |
 | `GET /posts/notes` | 默认每页 12 条随记，按记录时间（未填写时用发布时间）、帖子 ID 倒序。附纯文本摘录、第一张图与图片数 |
 | `GET /posts/notes/<id>` | 公开已发布的随记详情。包括安全渲染的 Markdown 或纯文本、正文内图片及配图库、`link_previews`（同文章详情，D-180），地点和心情遵守 `show_location` |
 | `GET /archive`、`GET /archive/<year>`、`GET /archive/<year>/<month>` | `data.items` 混排文章与随记，按条目时间、帖子 ID 倒序。每条附原文 `url`、类型 `post_type`、标题、纯文本摘录 `content_excerpt`、UTC 时间 `published_at` 与 `semantic_time`、北京时间 `year` 与 `month`，以及启用分类 `category` 和实拍图 `photo`（复用 `public_album_images()` 排除插画与 Notebook 图表，D-074）。`data.month_facets` 给出全部可读年月的条目数，`data.year_plates` 返回各可读年份最多 2 张不同篇目的实拍图版（含 `entry_id`、`url`、`month`、`day`、遵守 `show_location` 的可选 `location` 与 `photo`） |
@@ -59,7 +59,7 @@ D-139 恢复公开阅读。下文的「公开」对应数据库里的 `public`�
 | `GET /users/author` | 返回作者的 `nickname`、纯文本 `bio` 与 `avatar_media`。简介与头像可为 `null`。头像对象沿用图片的展示图与缩略图字段。作者资料不可用时返回 404 |
 | `GET /uploads/album` | `data` 为实拍照片列表，服务端统一排除标记为插画的媒体与 Notebook 导入器附件（D-071），按 `created_at`、媒体 ID 倒序。默认每页 24 张（相册页一次取 48 张），照片的 `post` 字段含所属文章或随记的标题与网址 |
 | `GET /uploads/images/<public_id>` 与 `/thumbnail` | WebP 展示图和缩略图。访客可以读取已公开发布的文章封面、正文图与随记配图，以及作者当前头像；只绑定、没写进文章正文的非封面图对读者返回 404。匿名公开读取附 `ETag` 与 `Cache-Control: private, no-cache`，带 `If-None-Match` 且通过权限核验时返回 `304`（撤回公开即刻 `404`），并豁免通用频率限制（D-174） |
-| `GET /uploads/files/<public_id>` | 文章附件（D-179）。公开已发布文章正文里显示出来的附件对访客开放，其余返回 404。PDF 以 `inline` 打开，其余以 `application/octet-stream` 加 `attachment` 下载并带 `sandbox` 内容安全策略。匿名读取附 `ETag` 与 `Cache-Control: private, no-cache` |
+| `GET /uploads/files/<public_id>` 与 `/thumbnail` | 文章附件及其首页预览缩略图（D-179、D-181）。公开已发布文章正文里显示出来的附件与缩略图对访客开放，其余返回 404。PDF 以 `inline` 打开，其余以 `application/octet-stream` 加 `attachment` 下载并带 `sandbox` 内容安全策略；`/thumbnail` 返回 PDF 首页去元数据 WebP。匿名读取均附 `ETag` 与 `Cache-Control: private, no-cache`。作者在写作后台另通过 `GET /uploads/manage/files/<public_id>/thumbnail` 读取草稿缩略图 |
 | `GET /uploads/link-previews/<public_id>` | 链接预览的小图（D-180）：对方网页配图重新编码的 WebP，去掉元数据，按随机地址直接给，附 `ETag` |
 | `GET /share/album/<public_id>/wide.jpg` 与 `/square.jpg` | 相册照片的横版和方形 JPEG。每次读取按相册的可见范围核对，超出范围时返回 404 |
 | `GET /fonts/serif/v1/<分片>.<哈希>/<位图>.woff2` | 宋体子集（D-182）：只含位图选中的字，从构建产物里的原分片切出，存进磁盘缓存，响应 `public, max-age=31536000, immutable`。分片不存在或位图写法不对时返回 404，切不出来时返回 503，前端改用整片。现切的请求单独限流，命中缓存不计 |
@@ -98,7 +98,7 @@ D-139 恢复公开阅读。下文的「公开」对应数据库里的 `public`�
 | `DELETE /posts/<id>`、`POST /posts/<id>/undo-delete` | 后台删除时提交 `expected_version`。文章、分享图和配图随即失效，返回 `data.undo_token`。8 秒内可提交该凭据撤销，返回新版本与提示（D-157，`posts/deletion.py`） |
 | `POST /posts/preview`、`POST /uploads/images`、`GET /uploads/manage/images/<public_id>/display` | 安全 Markdown 渲染、上传原图、读取需要作者权限的 WebP 展示图 |
 | `POST /posts/link-previews` | 提交正文 `body`，返回其中单独成段的链接预览；没抓过或已过期的外站网址现在抓（每次至多 6 个，只连公网地址），写进 `link_previews` 缓存（D-180） |
-| `POST /uploads/files` | 上传文章附件，单个默认不超过 50 MB（`FILE_MAX_BYTES`），照片返回 422 请改用插图。正文写进 `[[ym-file:ID]]` 并保存后附件归到这一篇；`GET /posts/me/<id>` 的 `attachments` 列出正文里提到的全部附件（D-179） |
+| `POST /uploads/files` | 上传文章附件，单个默认不超过 50 MB（`FILE_MAX_BYTES`），照片返回 422 请改用插图。上传时同步提取 PDF 首页 WebP 缩略图与页数/标题/摘录，以及 ZIP/CSV/纯文本的轻量摘要；正文写进 `[[ym-file:ID]]` 并保存后附件归到这一篇；`GET /posts/me/<id>` 的 `attachments` 列出正文里提到的全部附件，草稿校样与公开阅读页均支持站内暗房 PDF 翻页（D-179、D-181） |
 | `GET /posts/me/<id>/revisions` | 分页读取修订摘要，按记录时间和修订 ID 倒序。默认每页 20 条，最多 50 条 |
 | `GET /posts/me/<id>/revisions/<rid>` | 读取所选版本的 `snapshot`。有 `draft_body: true` 的快照只恢复正文和格式，其余版本包含编辑设置和可用配图。Markdown 带安全渲染的 `rendered_html`，纯文本通过 `body` 提供 |
 | `POST /posts/me/<id>/revisions/<rid>/restore` | 提交当前 `expected_version`，备份当前稿并恢复所选版本，返回 `data.post` 和 `data.warnings` |
