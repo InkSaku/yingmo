@@ -614,6 +614,14 @@ B4 在隔离演示库用 Chrome 走通注册、重发邮件、用名称和邮箱
 - [x] 服务端 HTML 从 Vite 清单补当前路由 `<link rel="preload" as="style" crossorigin>`，消除页面级 CSS 二次串行往返。
 - [x] 线上 Nginx 为 `/assets/mermaid/renderer.html` 与 `renderer.js` 回源 Flask，发布 `20261214-2ef0a9e` 并完成公网瀑布复测（`/` 与 `/posts` 冷加载请求数降 54%–63%，CSS 传输从 ~205 KB 降至 ~56 KB，`/posts` 字体从 29 个 980 KB 降至 12 个 640 KB，FCP 快 428–896 ms，控制台零报错）。
 
+## 后端长尾优化与运维收尾（D-176）
+
+- [x] `media` 表增加复合索引 `ix_media_bound_active(bound_type, bound_id, status, deleted_at)`（迁移 `730a83cb4cfa`）。
+- [x] `/api/v1/search` 将 4 次重复 `LIKE` 扫描收敛为 1 次，并按主键分批汇总分面。
+- [x] `/api/v1/archive` 年度图版改用 SQL 窗口函数在库内收敛为每年至多 2 张（优先不同篇目，同篇兜底）。
+- [x] 分享图 `_share_jpeg` 增加进程内有界 LRU 缓存（权限校验在前，撤回即刻 404）。
+- [ ] 发布线上、执行生产库 `db upgrade` 并安全清理 `/var/www/yingmo-releases/` 历史旧目录。
+
 ## 续火花（D-068）
 
 - 博客首页入口调整（D-139）

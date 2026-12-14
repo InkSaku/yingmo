@@ -1311,3 +1311,12 @@
 - **空闲预取退让当前页**：`web/src/app/pageLoaders.js` 改为等到 `window.load` 完成、`#root main` 挂载且内部无 `aria-busy="true"` 后再静默 1.2 秒启动逐页空闲预取（上限等待 8 秒兜底），省流量或 2G 网络跳过，避免抢占首屏接口与主图带宽。
 - **路由样式预载与 Mermaid 沙箱头**：`api/app/share_preview.py` 与 `share_head.html` 从 Vite 清单提取当前路由页面 CSS 输出 `<link rel="preload" as="style" crossorigin>`，消除次级样式串行往返；线上 Nginx 将 `/assets/mermaid/renderer.html` 与 `renderer.js` 精准回源 Flask，恢复 `max_age=0` 与 `SAMEORIGIN / sandbox` 响应头。
 - 此条补充 D-021、D-074、D-113 与 D-174。
+
+### D-176 后端长尾查询、索引、分享图缓存与旧版本清理（2026-12-14）
+
+- **媒体绑定复合索引**：为 `media` 表增加索引 `ix_media_bound_active(bound_type, bound_id, status, deleted_at)`（迁移 `730a83cb4cfa`），避免文章取图、相册和公开图片权限查询随数据增长退化为全表扫描。
+- **搜索单次全文扫描**：`GET /api/v1/search` 将原先对 `MEDIUMTEXT` 正文重复执行的 4 次 `LIKE` 扫描（总数、分页、分类分面、标签分面）合并为 1 次轻量列扫描，再按命中的主键列表取当前页条目与主题分面（超 500 项自动分批兼容 SQLite/MySQL）。
+- **归档年度图版窗口函数收敛**：`GET /api/v1/archive` 的 `_query_year_plates()` 改用 SQL 窗口函数在库内直接筛出每年至多 2 张实拍（优先不同篇目、单篇多图兜底），不再把全站公开照片全量拉入 Python。
+- **分享图进程内缓存**：`api/app/share_preview.py` 的 `_share_jpeg` 按不可变来源键增加有界线程安全 LRU 缓存（上限 32 张），避免微信和爬虫重复触发 Pillow `LANCZOS` 重编码；文章/相册权限校验仍在缓存前执行，撤回公开即刻返回 `404`，响应仍保持 `private, no-store`。
+- **线上历史版本清理**：清理 `/var/www/yingmo-releases/` 历史旧目录，严格保留当前线上版、上一可回退版以及 `.env` / `.venv` 软链源目录。
+- 此条补充 D-032、D-035、D-050、D-053 与 D-174。
