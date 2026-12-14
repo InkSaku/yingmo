@@ -1,4 +1,4 @@
-import { lazy, useEffect } from 'react'
+import { lazy, useEffect, useLayoutEffect } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { MailLinkRoute } from './auth/MailLinkRoute.jsx'
@@ -8,6 +8,7 @@ import { watchReaderLinks } from './linkPrefetch.js'
 import { LegacyAccountAccess, LoginAccess, SessionRecoveryFocus, SparkAccess, StudioAccess } from './auth/RouteGuards.jsx'
 import { Header } from './Shell.jsx'
 import { PageBoundary } from './PageBoundary.jsx'
+import { syncSerifFontsForPath } from './serifFonts.js'
 
 const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
 const LoginPage = lazy(() => import('../pages/LoginPage.jsx').then((module) => ({ default: module.LoginPage })))
@@ -52,6 +53,14 @@ const accountPages = [
 ]
 const accountTitles = Object.fromEntries(accountPages.map(({ page, title }) => [sparkAccountPath(page), `${title} · 续火花`]))
 
+// 在路由页面触发布局之前同步字体模式，避免进入后台或续火花时误触发旧的未下载子集（D-182）。
+function SerifRouteMode({ pathname }) {
+  useLayoutEffect(() => {
+    syncSerifFontsForPath(pathname)
+  }, [pathname])
+  return null
+}
+
 // 空闲时依次取好常用页面的代码（D-113），读者停在文章或随记链接上时先取内容（D-114）。
 function ReaderPrefetch() {
   useEffect(preloadReaderPages, [])
@@ -83,6 +92,7 @@ export function App() {
   return (
     <AuthProvider>
       <PageBoundary locationKey={key}>
+        <SerifRouteMode pathname={pathname} />
         <Routes>
           <Route path="/" element={<WelcomePage />} />
           <Route path="/posts" caseSensitive element={<PostsPage />} />

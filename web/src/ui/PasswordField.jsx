@@ -8,6 +8,7 @@ export function PasswordField(props) {
       placeholder="输入密码"
       {...props}
       type={visible ? 'text' : 'password'}
+      data-serif-no-value=""
       spellCheck={false}
       autoCapitalize="none"
       required

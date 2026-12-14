@@ -194,6 +194,7 @@
   background: var(--mono-danger);
 }
 
+/* 认证输入框不用按需切字的网络字体，避免输入或切明文时触发任何字体请求（D-182）。 */
 .auth-field__input {
   flex: 1;
   min-inline-size: 0;
@@ -202,7 +203,7 @@
   padding: 6px 0;
   background: transparent;
   color: var(--mono-ink);
-  font: 400 .98rem / 1.5 var(--mono-serif);
+  font: 400 .98rem / 1.5 'Songti SC', 'Source Han Serif SC', SimSun, Georgia, serif;
   outline: none;
 }
 
@@ -300,6 +301,10 @@
 .auth-receipt__body strong {
   color: var(--mono-ink);
   font-weight: 500;
+}
+
+.auth-literal {
+  font-family: 'Songti SC', 'Source Han Serif SC', SimSun, Georgia, serif;
 }
 
 /* ---------- 直角纯墨主按钮与发丝底线链接 ---------- */

@@ -135,8 +135,8 @@ export default function AccountLinkPage({ registration = false, token = '', disc
         <div className="auth-stack">
           <AuthReceipt>
             {registration
-              ? <>账号 <strong>{completed.identifier}</strong> 已完成注册。当前浏览器仍登录着 {user?.username || '另一个账号'}。</>
-              : <>账号 <strong>{completed.identifier}</strong> 的密码已更新。当前浏览器仍登录着 {user?.username || '另一个账号'}。</>}
+              ? <>账号 <strong className="auth-literal" data-serif-skip="">{completed.identifier}</strong> 已完成注册。当前浏览器仍登录着 {user?.username ? <span className="auth-literal" data-serif-skip="">{user.username}</span> : '另一个账号'}。</>
+              : <>账号 <strong className="auth-literal" data-serif-skip="">{completed.identifier}</strong> 的密码已更新。当前浏览器仍登录着 {user?.username ? <span className="auth-literal" data-serif-skip="">{user.username}</span> : '另一个账号'}。</>}
           </AuthReceipt>
           <AuthError error={error} />
           <div className="auth-actions">

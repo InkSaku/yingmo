@@ -84,8 +84,8 @@ export default function EmailRequestPage({ registration = false }) {
         {sentTo && (
           <AuthReceipt>
             {registration
-              ? <>如果这个邮箱可以注册，验证邮件已发到 <strong>{sentTo}</strong>。没收到的话看看垃圾邮件。</>
-              : <>如果这个邮箱注册过，重设邮件已发到 <strong>{sentTo}</strong>。没收到的话看看垃圾邮件。</>}
+              ? <>如果这个邮箱可以注册，验证邮件已发到 <strong className="auth-literal" data-serif-skip="">{sentTo}</strong>。没收到的话看看垃圾邮件。</>
+              : <>如果这个邮箱注册过，重设邮件已发到 <strong className="auth-literal" data-serif-skip="">{sentTo}</strong>。没收到的话看看垃圾邮件。</>}
           </AuthReceipt>
         )}
         <div className="auth-actions">

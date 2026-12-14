@@ -96,6 +96,7 @@ function SparkVerificationPanel({ sessionId, active }) {
           <span className="sp-field-label">验证码或手机号（仅数字）</span>
           <input
             type="password"
+            data-serif-no-value=""
             inputMode="numeric"
             autoComplete="off"
             maxLength={20}

@@ -2,6 +2,7 @@ import '@fontsource/instrument-serif/latin-400-italic.css'
 import '@fontsource/instrument-serif/latin-400.css'
 import { Suspense, useLayoutEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { enableWholeSerifSlices } from '../../app/serifFonts.js'
 import { SignOutButton, ThemeToggle } from '../../app/Shell.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import '../../styles/studio.css'
@@ -53,6 +54,10 @@ function StudioHeader({ pathname }) {
 export default function StudioLayout() {
   const { pathname, state } = useLocation()
   const isEditorCanvas = /^\/studio\/(?:new|\d+|notes\/(?:new|\d+))\/?$/.test(pathname)
+
+  useLayoutEffect(() => {
+    enableWholeSerifSlices()
+  }, [])
 
   useLayoutEffect(() => {
     if (!state?.studioEditorKey) window.scrollTo({ top: 0, behavior: 'instant' })
