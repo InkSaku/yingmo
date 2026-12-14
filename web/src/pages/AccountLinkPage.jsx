@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { confirmRegistration } from '../api/account.js'
-import { confirmPasswordReset } from '../api/client.js'
+import { confirmPasswordReset, confirmRegistration } from '../api/client.js'
 import { AuthError, AuthLayout, AuthReceipt, AuthSubmit } from '../app/auth/AuthLayout.jsx'
 import { sparkAccountPath, sparkDestination } from '../app/auth/spark-account.js'
 import { useAuth } from '../app/auth/use-auth.js'
@@ -70,8 +69,9 @@ export default function AccountLinkPage({ registration = false, token = '', disc
       }
       let account
       try {
+        // 浏览器里没有登录任何账号时，注册完直接登录进续火花；登录着别的账号就照旧让人自己选。
         account = registration
-          ? (await confirmRegistration(token, username, password)).data
+          ? await confirmRegistration(token, username, password, { signIn: status === 'guest' })
           : await confirmPasswordReset(token, password)
       } catch (failure) {
         if (failure?.code === 'INVALID_ACCOUNT_LINK') {
@@ -87,6 +87,10 @@ export default function AccountLinkPage({ registration = false, token = '', disc
         throw failure
       }
       discardToken?.()
+      if (account.signedIn) {
+        void navigate(next, { replace: true })
+        return
+      }
       const notice = registration ? '邮箱已验证。用刚设置的密码登录。' : '密码已更新。请用新密码登录。'
       const otherSignedIn = status === 'authenticated' && (registration || user?.id !== account.user_id)
       if (otherSignedIn) {
@@ -190,7 +194,7 @@ export default function AccountLinkPage({ registration = false, token = '', disc
           <AuthError error={fieldErrorShown ? null : error} />
           <div className="auth-actions">
             <Link className="auth-text-link" to={restart}>{restartLabel}</Link>
-            <AuthSubmit busy={busy} label={registration ? '创建账号' : '保存新密码'} pending="正在保存…" />
+            <AuthSubmit busy={busy} label={registration ? '创建账号' : '保存新密码'} pending={registration ? '正在创建…' : '正在保存…'} />
           </div>
         </form>
       ) : (

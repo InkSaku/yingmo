@@ -199,6 +199,21 @@ export function logout() {
   });
 }
 
+// 注册确认（D-172）。signIn 为真时后端顺手签发会话：刚证明了邮箱、设好了密码，不必回登录页再输一遍。
+export function confirmRegistration(token, username, password, { signIn = false } = {}) {
+  return changeSession(async (version) => {
+    const { data } = await send("/auth/email-verification/confirm", {
+      method: "POST",
+      body: { token, username, password, sign_in: signIn },
+    });
+    if (typeof data?.access_token !== "string") return { username: data?.username ?? username, signedIn: false };
+    // 等待期间这个标签页的登录状态已经变了，不接管，照原来的方式回登录页。
+    if (version !== sessionVersion) return { username: data.user?.username ?? username, signedIn: false };
+    const user = setSession(data, { newLogin: true });
+    return { username: user.username, signedIn: true };
+  });
+}
+
 export function confirmPasswordReset(token, password) {
   return changeSession(async (version) => {
     const { data } = await send("/auth/password-reset/confirm", { method: "POST", body: { token, password } });
