@@ -310,6 +310,8 @@ function HeaderContent({
   const isAuthor = navigation && status === 'authenticated' && user?.role === 'system_admin'
   const [activeId, setActiveId] = useState(null)
   const [themePref, setThemePref] = useState(readTheme)
+  // 索引和排版一样，往下读满一屏就自己收起，不一直挡着右上角的正文（D-153）。
+  const indexOpenedAt = useRef(null)
   const context = `${pathname}:${isAuthor}`
   const [previousContext, setPreviousContext] = useState(context)
   if (previousContext !== context) {
@@ -396,6 +398,7 @@ function HeaderContent({
                     className="site-index-wrap"
                     buttonClass="site-index-btn"
                     panelClass="site-index-sheet"
+                    scrollOrigin={indexOpenedAt}
                     label={<>
                       <span>索引</span>
                       <span className="site-index-dots" aria-hidden="true"><i /><i /><i /></span>
