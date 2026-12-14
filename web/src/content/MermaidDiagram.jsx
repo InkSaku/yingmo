@@ -4,6 +4,7 @@ import { scrollArticleContent } from './scrollArticleContent.js'
 
 export function MermaidDiagram({ source, article, controls }) {
   const [result, setResult] = useState(null)
+  const [sourceOpen, setSourceOpen] = useState(false)
   const renderable = source.trim().length > 0 && source.length <= 50_000
   const pending = result?.source !== source
   const current = !pending || (controls && result?.url) ? result : null
@@ -55,8 +56,8 @@ export function MermaidDiagram({ source, article, controls }) {
             onError={() => setResult(value => value?.url === current.url ? { source: current.source } : value)}
             style={{ '--diagram-readable-width': `${Math.ceil(current.width * .72)}px` }} />
         </div>
-        <details className="content-diagram-source">
-          <summary>查看源码</summary>
+        <details className="content-diagram-source" onToggle={(event) => setSourceOpen(event.currentTarget.open)}>
+          <summary>{sourceOpen ? '收起源码' : '查看源码'}</summary>
           {code}
         </details>
       </>}
