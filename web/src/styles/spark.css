@@ -366,12 +366,6 @@
 }
 .sp-hdr-link:hover { color: var(--sp-ink); }
 
-.sp-hdr-account-name {
-  max-inline-size: 112px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .sp-hdr-sup {
   font-family: var(--sp-num);
   font-size: .78rem;
@@ -2780,7 +2774,6 @@
   .sp-hide-sm { display: none !important; }
   .sp-brand-en { display: none; }
   .sp-hdr-nav { gap: 14px; }
-  .sp-hdr-account-name { max-inline-size: 76px; }
 
   .sp-cover { padding-block-start: 0; }
   .sp-cast { inline-size: min(100%, 356px); }

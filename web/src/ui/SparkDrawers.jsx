@@ -388,7 +388,7 @@ export function SparkAccountDrawer({
         <div className="sp-dialog-body">
           <div className="sp-account-block">
             <div className="sp-account-head">
-              <strong>{bound ? (data.account_profile?.nickname || '已连接抖音账号') : '尚未连接'}</strong>
+              <strong>{(bound && data.account_profile?.nickname) || '抖音账号'}</strong>
               <SparkStatusDot label={statusLabel} tone={dotTone} plain />
             </div>
             {bound && data.account_profile?.short_id && (
