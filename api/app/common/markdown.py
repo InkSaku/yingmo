@@ -1,6 +1,9 @@
-import re
+from collections import OrderedDict
+import hashlib
 import html as html_lib
 from html.parser import HTMLParser
+import re
+import threading
 from xml.etree import ElementTree as etree
 
 import bleach
@@ -794,9 +797,46 @@ def _flatten_outline(tokens):
     return outline
 
 
+_MARKDOWN_CACHE_SIZE = 128
+_PLAIN_TEXT_CACHE_SIZE = 256
+_MARKDOWN_CACHE = OrderedDict()
+_PLAIN_TEXT_CACHE = OrderedDict()
+_CACHE_LOCK = threading.Lock()
+
+
+def clear_markdown_cache():
+    with _CACHE_LOCK:
+        _MARKDOWN_CACHE.clear()
+        _PLAIN_TEXT_CACHE.clear()
+
+
+def _cache_get(cache, key):
+    with _CACHE_LOCK:
+        entry = cache.get(key)
+        if entry is not None:
+            cache.move_to_end(key)
+        return entry
+
+
+def _cache_put(cache, key, value, maxsize):
+    with _CACHE_LOCK:
+        cache[key] = value
+        cache.move_to_end(key)
+        while len(cache) > maxsize:
+            cache.popitem(last=False)
+
+
 def render_safe_markdown_document(value, *, preserve_line_breaks=False):
     if not value:
         return {"html": "", "outline": []}
+    key = (hashlib.sha256(value.encode("utf-8")).digest(), bool(preserve_line_breaks))
+    cached = _cache_get(_MARKDOWN_CACHE, key)
+    if cached is not None:
+        safe_html, outline = cached
+        return {
+            "html": safe_html,
+            "outline": [{"id": heading_id, "level": level, "label": label} for heading_id, level, label in outline],
+        }
     renderer = markdown.Markdown(
         extensions=[
             InternalMediaExtension(), MathExtension(), HeadingAnchorExtension(), ListIndentExtension(), TaskListExtension(), StrikethroughExtension(),
@@ -817,7 +857,15 @@ def render_safe_markdown_document(value, *, preserve_line_breaks=False):
         protocols={"http", "https"},
         strip=True,
     )
-    return {"html": safe_html, "outline": _flatten_outline(renderer.toc_tokens)}
+    outline = tuple(
+        (item["id"], item["level"], item["label"])
+        for item in _flatten_outline(renderer.toc_tokens)
+    )
+    _cache_put(_MARKDOWN_CACHE, key, (safe_html, outline), _MARKDOWN_CACHE_SIZE)
+    return {
+        "html": safe_html,
+        "outline": [{"id": heading_id, "level": level, "label": label} for heading_id, level, label in outline],
+    }
 
 
 def render_safe_markdown(value):
@@ -915,4 +963,12 @@ def media_ids_in_html(value):
 
 def plain_text_from_html(value):
     """Visitor-facing prose, one paragraph or list item per line."""
-    return _read_safe_html(value).text()
+    if not value:
+        return ""
+    key = hashlib.sha256(value.encode("utf-8")).digest()
+    cached = _cache_get(_PLAIN_TEXT_CACHE, key)
+    if cached is not None:
+        return cached
+    text = _read_safe_html(value).text()
+    _cache_put(_PLAIN_TEXT_CACHE, key, text, _PLAIN_TEXT_CACHE_SIZE)
+    return text

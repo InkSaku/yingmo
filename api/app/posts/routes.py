@@ -642,13 +642,14 @@ def latest_articles():
         if category_slug
         else all_total
     )
+    include_featured = request.args.get("include_featured") == "1"
     meta = {
         **meta,
         "total": total,
         "all_total": all_total,
-        "cover_plates": _latest_cover_plates(),
     }
-    include_featured = request.args.get("include_featured") == "1"
+    if include_featured:
+        meta["cover_plates"] = _latest_cover_plates()
     featured_rows = featured_article_rows(statement) if include_featured else []
     articles = {post.id: (post, slug) for post, slug in rows}
     articles.update({post.id: (post, slug) for post, slug, _ in featured_rows})
