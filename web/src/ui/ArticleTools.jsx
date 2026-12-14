@@ -4,6 +4,7 @@ import { HeaderSheet } from '../app/Shell.jsx'
 import { continuationLabel } from '../data/continuations.js'
 import { isLongTitle } from '../data/postsStream.js'
 import { READING_FONTS, READING_SIZES } from '../data/useReadingSettings.js'
+import { Phrases } from './Phrases.jsx'
 
 const wideQuery = '(min-width: 981px)'
 // 读者自己接手滚动的信号，与深链定位让出控制的时机一致。
@@ -193,7 +194,7 @@ export function ArticleEndNavigation({ post, endId, back }) {
           <Link key={item.url} className="article-end-row" to={item.url} state={listState}
             data-lead={index === 0 || undefined} data-long={isLongTitle(title) || undefined}>
             <span className="article-end-kind">{label}</span>
-            <span className="article-end-title">{title}</span>
+            <span className="article-end-title"><Phrases text={title} /></span>
             <span className="article-end-arrow" aria-hidden="true">→</span>
           </Link>
         )
@@ -204,8 +205,11 @@ export function ArticleEndNavigation({ post, endId, back }) {
           <span aria-hidden="true">←</span> 返回文章列表
         </Link>
         {previousTitle && (
-          <Link to={previous.url} state={listState} title={previousTitle} aria-label={`上一篇 ${previousTitle}`}>
-            上一篇
+          <Link className="article-end-previous" to={previous.url} state={listState} rel="prev">
+            <span>
+              <span className="article-end-previous-kind">上一篇</span>{' '}
+              <span className="article-end-previous-title"><Phrases text={previousTitle} /></span>
+            </span>
           </Link>
         )}
       </div>
