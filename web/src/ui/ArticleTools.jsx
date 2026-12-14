@@ -407,6 +407,9 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
   }, [post.outline, frontId, endId, photoStops])
   const { index: current, percent } = useArticlePosition(items, articleRef, textRef, progress, key, hash)
   const remaining = Math.max(1, Math.ceil(post.reading_minutes * (100 - percent) / 100))
+  // 没有小标题、也没有照片节点时，目录只剩「开头」「结尾」两格，不挂出来；页顶进度线照常走。
+  // 手机上连载关系由篇末的「接着写」和续篇入口交代，不为它单独常驻底栏。
+  const hasOutline = items.length > 2
 
   // 长目录超出侧栏时，让当前刻度跟着正文留在侧栏视野里；读者正在侧栏里翻看时不抢。
   useEffect(() => {
@@ -458,31 +461,33 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
       {wide ? (
         <aside className="article-left-rail" aria-label="文章导览" ref={rail}>
           {backLink}
-          <div
-            className="article-outline"
-            data-pinned={pinned || undefined}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape' || !pinned) return
-              event.preventDefault()
-              setPinned(false)
-              event.currentTarget.querySelector('button')?.focus({ preventScroll: true })
-            }}
-          >
-            <button
-              className="article-outline-toggle"
-              type="button"
-              aria-expanded={pinned}
-              aria-controls={outlineId}
-              onClick={() => setPinned((value) => !value)}
+          {hasOutline && (
+            <div
+              className="article-outline"
+              data-pinned={pinned || undefined}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !pinned) return
+                event.preventDefault()
+                setPinned(false)
+                event.currentTarget.querySelector('button')?.focus({ preventScroll: true })
+              }}
             >
-              <span>目录</span><span className="article-outline-chevron" aria-hidden="true">›</span>
-            </button>
-            {links}
-            {readout}
-          </div>
+              <button
+                className="article-outline-toggle"
+                type="button"
+                aria-expanded={pinned}
+                aria-controls={outlineId}
+                onClick={() => setPinned((value) => !value)}
+              >
+                <span>目录</span><span className="article-outline-chevron" aria-hidden="true">›</span>
+              </button>
+              {links}
+              {readout}
+            </div>
+          )}
           <ArticleSeries post={post} collapsible />
         </aside>
-      ) : (
+      ) : hasOutline && (
         <MobileArticleDirectory key={key} currentLabel={items[current]?.label} articleRef={articleRef}>
           {links}
           {readout}

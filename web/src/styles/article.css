@@ -31,6 +31,8 @@
   margin-inline: auto;
   padding: calc(54px + clamp(20px, 5.8vw, 58px)) var(--article-side) calc(42px + var(--article-drawer-height));
 }
+/* 短文没有底部目录条，篇末不必再给它留高度。 */
+.article-shell:not(:has(.article-bottom-bar)) { --article-drawer-height: 0px; }
 
 .article-stage { min-inline-size: 0; }
 .article-column {
