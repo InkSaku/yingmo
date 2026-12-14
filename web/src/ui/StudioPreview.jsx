@@ -6,6 +6,7 @@ import { StudioDiagram } from './StudioDiagram.jsx'
 import { dateLabel } from '../data/feedFormat.js'
 import { alignPreview, previewSection, usePreviewPosition } from './usePreviewPosition.js'
 import { StudioImage } from '../media/StudioImage.jsx'
+import { PdfViewerProvider } from '../media/PdfViewer.jsx'
 import { ContinuationSource } from './ContinuationViews.jsx'
 import { FolioMark } from './FolioMark.jsx'
 import { StudioPreviewLocate } from './StudioPreviewLocate.jsx'
@@ -152,10 +153,12 @@ export function StudioPreview({ edit, form, post, media, files, onOpenFile, link
           )}
           {hasText && (plain
             ? <p className="studio-preview-plain" data-studio-preview-source>{source}</p>
-            : <div className="markdown-content article-prose studio-preview-prose" data-studio-preview-source
-              onClickCapture={jumpWithinPreview}>
-              <DiagramEditing.Provider value={editing}>{content}</DiagramEditing.Provider>
-            </div>)}
+            : <PdfViewerProvider authenticated>
+                <div className="markdown-content article-prose studio-preview-prose" data-studio-preview-source
+                  onClickCapture={jumpWithinPreview}>
+                  <DiagramEditing.Provider value={editing}>{content}</DiagramEditing.Provider>
+                </div>
+              </PdfViewerProvider>)}
           <ContinuationSource post={post} preview />
           <footer className="studio-preview-colophon" aria-hidden="true">
             <span>映墨 · 预览</span>

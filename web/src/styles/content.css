@@ -140,6 +140,172 @@ button.content-file-inline { cursor: pointer; }
   .content-file-inline:hover .content-file-name { text-decoration-color: var(--mono-ink); }
 }
 
+/* 正文附件预览（D-181 方案 B）：与链接预览同构的左文右图，无框不铺底；PDF 附首页纸页缩略图，点开进站内翻页。 */
+.content-file-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 1.25rem;
+  align-items: start;
+  max-inline-size: min(100%, 37em);
+  margin-block: 1.3em 1.65em;
+  padding: .15em 0;
+}
+.content-file-card[data-no-thumb] { grid-template-columns: minmax(0, 1fr); }
+.content-file-card + .content-file-card { margin-block-start: -.3em; }
+.content-file-body {
+  display: grid;
+  min-inline-size: 0;
+}
+.content-file-main {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+.markdown-content a.content-file-main,
+.markdown-content a.content-file-act,
+.markdown-content a.content-file-thumb { text-decoration: none; }
+button.content-file-main,
+button.content-file-act,
+button.content-file-thumb { cursor: pointer; }
+.content-file-text {
+  display: grid;
+  min-inline-size: 0;
+}
+.content-file-eyebrow {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 0 .42em;
+  overflow: hidden;
+  color: var(--mono-muted);
+  font: .72rem/1.7 var(--ps-font-mono);
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.content-file-eyebrow-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0 .42em;
+  flex: none;
+}
+.content-file-dot { color: var(--mono-slash); }
+.content-file-filehint {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mono-faint);
+}
+.content-file-title,
+.content-file-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.content-file-title {
+  color: var(--mono-ink);
+  line-height: 1.62;
+  text-decoration: underline;
+  text-decoration-color: var(--mono-hairline-strong);
+  text-underline-offset: .24em;
+  transition: text-decoration-color .16s var(--mono-ease-paper);
+}
+.content-file-excerpt {
+  margin-block-start: .18em;
+  color: var(--mono-muted);
+  font-size: .86em;
+  line-height: 1.72;
+}
+.content-file-excerpt[data-code] {
+  font: .76rem/1.7 var(--ps-font-mono);
+  white-space: pre-line;
+}
+.content-file-thumb {
+  position: relative;
+  display: block;
+  flex: none;
+  inline-size: 4.85rem;
+  aspect-ratio: 1 / 1.34;
+  margin-block-start: .35em;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: light-dark(#fff, #1e1e1c);
+  box-shadow: 0 0 0 1px var(--mono-hairline), 0 6px 18px light-dark(rgb(18 18 16 / 6%), rgb(0 0 0 / 40%));
+  transition: transform .36s var(--mono-ease-lens), opacity .24s var(--mono-ease-paper);
+}
+.content-file-thumb[data-landscape] {
+  inline-size: 6.5rem;
+  aspect-ratio: 16 / 10;
+  margin-block-start: .45em;
+}
+.content-file-thumb > img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 0;
+}
+:root[data-theme="dark"] .content-file-thumb > img { filter: brightness(.78) contrast(1.06); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .content-file-thumb > img { filter: brightness(.78) contrast(1.06); }
+}
+.content-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin-block-start: .22em;
+  font: .74rem/1.7 var(--ps-font-mono);
+  color: var(--mono-faint);
+}
+.content-file-act {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .28em;
+  min-block-size: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mono-muted);
+  font: inherit;
+  transition: color .16s var(--mono-ease-paper);
+}
+@media (hover: hover) and (pointer: fine) {
+  .content-file-card:has(.content-file-main:hover, .content-file-thumb:hover) .content-file-title {
+    text-decoration-color: var(--mono-ink);
+  }
+  .content-file-card:has(.content-file-main:hover, .content-file-thumb:hover) .content-file-thumb {
+    transform: translateY(-2px);
+  }
+  .content-file-act:hover {
+    color: var(--mono-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--mono-hairline-strong);
+    text-underline-offset: .28em;
+  }
+}
+@media (max-width: 520px) {
+  .content-file-card { column-gap: 1rem; }
+  .content-file-thumb { inline-size: 3.9rem; }
+  .content-file-thumb[data-landscape] { inline-size: 5.1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .content-file-thumb { transition: none; }
+  .content-file-card:has(.content-file-main:hover, .content-file-thumb:hover) .content-file-thumb { transform: none; }
+}
+
 /* 单独成段的链接排成预览（D-180）：站名等宽小字，标题用正文宋体，简介两行，小图靠右。不加框，不铺底。 */
 .content-link {
   display: grid;

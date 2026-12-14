@@ -9,6 +9,7 @@ import { articleHistoryPlace, resumeReadingPlace, useReadingPlaceRecorder, useSa
 import { usePost } from '../data/usePost.js'
 import { useReadingSettings } from '../data/useReadingSettings.js'
 import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
+import { PdfViewerProvider } from '../media/PdfViewer.jsx'
 import { peekImageUrl } from '../media/imageCache.js'
 import { PublicImage, publicImagePath } from '../media/PublicImage.jsx'
 import { arriveAtArticlePhoto, clearArticlePhoto, leaveArticlePhoto } from '../motion/articlePhotoFlight.js'
@@ -256,7 +257,8 @@ function Article({ post, title, articleRef, shellRef, back, arrival, searchHit, 
     <div className="article-reading">
       <Header navigation><ArticleReadingSettings {...settings} articleRef={articleRef} /></Header>
       <main ref={shellRef} className="article-shell" id="main" tabIndex={-1} data-arrival={arrival}>
-        <PhotoGallery as="article" className="article-page" photos={photos} lightboxVariant="article">
+        <PdfViewerProvider>
+          <PhotoGallery as="article" className="article-page" photos={photos} lightboxVariant="article">
           <div className="article-stage">
             <ArticleContents
               post={post}
@@ -297,7 +299,8 @@ function Article({ post, title, articleRef, shellRef, back, arrival, searchHit, 
               </footer>
             </div>
           </div>
-        </PhotoGallery>
+          </PhotoGallery>
+        </PdfViewerProvider>
       </main>
     </div>
   )
