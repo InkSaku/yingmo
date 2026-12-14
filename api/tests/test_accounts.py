@@ -102,6 +102,38 @@ def test_signup_can_resend_an_expired_link_and_retry_a_taken_username(app, clien
     assert client.post(confirm, json={**fields, "token": current}).status_code == 201
 
 
+def test_signup_can_sign_in_directly_when_the_browser_asks(app, client, messages):
+    confirm = f"{AUTH}/email-verification/confirm"
+    assert client.post(f"{AUTH}/register", json={"email": EMAIL}).status_code == 202
+    token = email_token(messages, VERIFY_LINK)
+    browser = app.test_client()
+    fields = {"token": token, "username": "reader", "password": PASSWORD}
+
+    # 只有明确的 true 才算请求登录；失败的确认不写 Cookie。
+    invalid = browser.post(confirm, json={**fields, "token": "b" * 43, "sign_in": True})
+    assert invalid.status_code == 422 and browser.get_cookie("csrf_refresh_token") is None
+
+    created = browser.post(confirm, json={**fields, "sign_in": True})
+    assert created.status_code == 201
+    session = created.json["data"]
+    assert session["user"]["username"] == "reader" and session["user"]["role"] == "user"
+    assert client.get(SPARK_SUMMARY, headers=authorization(session)).status_code == 200
+    refreshed = browser.post(f"{AUTH}/refresh", headers={"X-CSRF-TOKEN": browser.get_cookie("csrf_refresh_token").value})
+    assert refreshed.status_code == 200 and refreshed.json["data"]["user"]["username"] == "reader"
+    with app.app_context():
+        assert db.session.scalar(db.select(User).where(User.username_normalized == "reader")).last_login_at is not None
+
+    # 链接只能用一次，登录与否都一样。
+    assert browser.post(confirm, json={**fields, "sign_in": True}).status_code == 422
+
+    other = app.test_client()
+    assert client.post(f"{AUTH}/register", json={"email": "another@example.test"}).status_code == 202
+    second = email_token(messages, VERIFY_LINK, "another@example.test")
+    plain = other.post(confirm, json={"token": second, "username": "another", "password": PASSWORD, "sign_in": "yes"})
+    assert plain.status_code == 201 and plain.json["data"] == {"username": "another"}
+    assert other.get_cookie("csrf_refresh_token") is None
+
+
 def test_account_mail_preserves_spark_destination(client, messages):
     destination = "/tools/spark?from=setup#spark-history"
     assert client.post(f"{AUTH}/register", json={"email": EMAIL, "next": destination}).status_code == 202

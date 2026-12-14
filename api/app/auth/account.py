@@ -8,6 +8,7 @@ from urllib.parse import urlencode, urlsplit
 from flask import current_app, request, url_for
 from sqlalchemy.exc import IntegrityError
 
+from app.auth.sessions import issue_session, session_response
 from app.common.auth import begin_account_write, can_sign_in
 from app.common.responses import error_response, success_response
 from app.common.validation import (
@@ -150,6 +151,8 @@ def register_account_routes(bp):
         password = data.get("password")
         if not valid_account_password(password):
             return error_response("VALIDATION_ERROR", "密码需为 8–128 个字符。", 422)
+        # 浏览器里没有登录别的账号时，前端请求直接登录：刚证明了邮箱、设好了密码，不必再输一遍（D-172）。
+        sign_in = data.get("sign_in") is True
 
         begin_account_write()
         token = _active_token(data.get("token"), REGISTER)
@@ -174,7 +177,12 @@ def register_account_routes(bp):
         user.username = user.username_normalized = username
         user.email_verified_at = now
         user.set_password(password)
+        session = None
         try:
+            db.session.flush()
+            if sign_in and can_sign_in(user):
+                user.last_login_at = now
+                session = issue_session(user)
             db.session.commit()
         except IntegrityError:
             db.session.rollback()
@@ -183,6 +191,8 @@ def register_account_routes(bp):
             if _username_exists(username):
                 return _username_taken()
             raise
+        if session is not None:
+            return session_response(user, *session, 201)
         return success_response({"username": username}, 201)
 
     @bp.post("/password-reset/request")
