@@ -1,22 +1,18 @@
-import hashlib
-import hmac
-from datetime import datetime, timezone
-
 from flask import Blueprint, current_app, request
 from flask_jwt_extended import (
-    create_access_token,
-    create_refresh_token,
     decode_token,
     get_jwt,
     get_jwt_identity,
     jwt_required,
-    set_refresh_cookies,
     unset_jwt_cookies,
 )
 from sqlalchemy import or_
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.auth.account import register_account_routes
+from app.auth.sessions import issue_session as _issue_session
+from app.auth.sessions import session_response as _session_response
+from app.auth.sessions import utcnow
 from app.common.auth import begin_account_write, can_sign_in, current_account, reader_required
 from app.common.responses import error_response, success_response
 from app.common.validation import normalize_email
@@ -27,40 +23,6 @@ from app.models import RefreshSession, User
 bp = Blueprint("auth", __name__)
 register_account_routes(bp)
 _unknown_password_hash = generate_password_hash("unknown-account")
-
-
-def utcnow():
-    return datetime.now(timezone.utc)
-
-
-def _issue_session(user):
-    refresh = create_refresh_token(identity=str(user.id))
-    payload = decode_token(refresh)
-    access = create_access_token(identity=str(user.id), additional_claims={"sid": payload["jti"]})
-    expires_at = datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
-    remote = request.remote_addr or ""
-    ip_hash = hmac.new(
-        current_app.config["SECRET_KEY"].encode("utf-8"),
-        remote.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest() if remote else None
-    db.session.add(RefreshSession(
-        user_id=user.id,
-        jti=payload["jti"],
-        expires_at=expires_at,
-        last_used_at=utcnow(),
-        user_agent=(request.user_agent.string or "")[:255] or None,
-        ip_hash=ip_hash,
-    ))
-    return access, refresh
-
-
-def _session_response(user, access, refresh):
-    response, status = success_response({"access_token": access, "user": user.self_dict()})
-    # Persist both refresh and CSRF cookies across browser restarts, up to JWT expiry.
-    max_age = max(1, decode_token(refresh)["exp"] - int(utcnow().timestamp()))
-    set_refresh_cookies(response, refresh, max_age=max_age)
-    return response, status
 
 
 def _presented_session(user_id):
