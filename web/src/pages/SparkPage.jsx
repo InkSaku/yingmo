@@ -171,7 +171,7 @@ export default function SparkPage() {
             <div className="sp-spread-copy">
               <span className="sp-spread-kicker sp-spread-kicker--danger">连接中断</span>
               <h1 id="spark-err-title">续火花没加载出来</h1>
-              <p>网络好像断了，或者本地后端服务暂时没有响应，稍后再试。</p>
+              <p>网络好像断了，或者续火花的服务暂时没有响应，稍后再试。</p>
               <p className="sp-subtle">{spark.loadError.message || '加载失败，请稍后重试。'}</p>
               <div className="sp-spread-acts">
                 <button type="button" className="sp-cta" onClick={() => { void spark.reload() }}>

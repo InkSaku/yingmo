@@ -701,7 +701,7 @@ export function jobRecovery(job) {
   if (job.result?.error_code === 'CREDENTIAL_UNREADABLE' || reason.includes('无法读取已保存的抖音登录信息')) {
     return {
       title: '无法读取已保存的抖音登录态',
-      message: '请重新扫码连接抖音，再同步好友。如果仍然失败，请检查本地加密密钥配置。',
+      message: '请重新扫码连接抖音，再同步好友。如果仍然失败，请稍后再试。',
       actionKind: 'reconnect',
       actionLabel: '重新扫码连接',
     }
@@ -743,13 +743,13 @@ export function jobRecovery(job) {
   if (!operation) return null
 
   const codeHints = {
-    BROWSER_START_FAILED: '请检查本地续火花 worker 与 Playwright 浏览器环境，无需反复扫码。',
-    BROWSER_INTERRUPTED: '可以重试本次操作；如反复中断，请查看 worker 日志。',
+    BROWSER_START_FAILED: '后台浏览器没能启动，稍后重试即可，无需反复扫码。',
+    BROWSER_INTERRUPTED: '可以重试本次操作；如果反复中断，过一会儿再试。',
     PLATFORM_NETWORK_ERROR: '网络波动导致失败，稍后重试即可，无需重新扫码。',
     CHAT_PAGE_UNAVAILABLE: '抖音私信页暂时不可用，请稍后重试。',
     PAGE_TIMEOUT: '页面响应超时，请稍后重试，无需重新扫码。',
     CONTACTS_NOT_READY: '请确认抖音网页版已有私信会话后再重试同步，原有选择会保留。',
-    RESULT_SAVE_FAILED: '结果保存异常，请查看服务端日志。',
+    RESULT_SAVE_FAILED: '结果没能保存，请稍后重试。',
   }
 
   return {

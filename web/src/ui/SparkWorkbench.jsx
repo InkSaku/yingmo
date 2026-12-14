@@ -40,8 +40,8 @@ export function SparkAttentionBar({
     items.push({
       key: 'crypto',
       tone: 'danger',
-      title: '加密存储未就绪',
-      body: '本地尚未配置续火花加密密钥，请先运行一次 worker 自检并重启后端。',
+      title: '暂时不能保存登录信息',
+      body: '续火花还不能加密保存抖音登录信息，扫码要等它恢复；好友选择与计划仍可先保存。',
       actionLabel: onRefresh ? '重新检测' : '',
       onAction: onRefresh,
       actionDisabled: Boolean(busy),
@@ -53,7 +53,7 @@ export function SparkAttentionBar({
       key: 'worker',
       tone: 'warn',
       title: '后台服务暂未连接',
-      body: '扫码、同步好友与发送需等待续火花 worker 在线；好友选择与计划仍可先保存。',
+      body: '扫码、同步好友与发送要等后台服务恢复；好友选择与计划仍可先保存。',
       actionLabel: onRefresh ? '重新检测' : '',
       onAction: onRefresh,
       actionDisabled: Boolean(busy),
@@ -215,7 +215,7 @@ export function SparkOnboarding({
 
           {!data.worker?.online && !isLive && (
             <p className="sp-subtle">
-              后台 worker 暂未连接，启动本地 worker 后即可扫码；也可使用下方备用方式上传登录态。
+              后台服务暂未连接，恢复后就能扫码；也可以用下方的备用方式上传登录态。
             </p>
           )}
 

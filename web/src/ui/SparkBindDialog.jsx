@@ -318,7 +318,7 @@ export function SparkBindDialog({
                 />
                 <p className="sp-dialog-prose">{session.reason || LOGIN_SESSION_LABELS[status] || '正在连接抖音…'}</p>
                 {!data?.worker?.online && (
-                  <p className="sp-inline-error">后台 worker 当前离线，启动本地 worker 后将继续推进。</p>
+                  <p className="sp-inline-error">后台服务暂未连接，恢复后会从这一步接着往下走。</p>
                 )}
               </div>
               <div className="sp-dialog-acts">
