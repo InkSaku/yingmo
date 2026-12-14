@@ -12,12 +12,15 @@
     <link rel="manifest" href="/app.webmanifest" />
     <link rel="apple-touch-icon" href="/assets/pwa/yingmo-reflection-180.png" sizes="180x180" />
     <style nonce="__YINGMO_THEME_NONCE__">
-      /* 冷打开显影页（D-115）：主脚本到达前先铺纸色、浮出映墨标记，页面主区出现后淡出，页面显影。 */
-      .boot { --boot-paper: #fbfaf6; --boot-ink: #121210; position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: var(--boot-paper); color: var(--boot-ink); transition: opacity .22s cubic-bezier(.22, 1, .36, 1); }
+      /* 冷打开显影页（D-115、D-171）：主脚本到达前先铺纸色、浮出映墨标记，页面主区出现后 0.2 秒交叉淡变。
+         同一标签页再打开（刷新、前进后退重载）时只铺纸色，不出标记，主区一到直接换上。 */
+      .boot { --boot-paper: #fbfaf6; --boot-ink: #121210; position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: var(--boot-paper); color: var(--boot-ink); transition: opacity .2s cubic-bezier(.22, 1, .36, 1); }
       :root[data-theme="dark"] .boot { --boot-paper: #141413; --boot-ink: #f2efe6; }
       @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .boot { --boot-paper: #141413; --boot-ink: #f2efe6; } }
-      .boot.is-leaving { opacity: 0; }
-      .boot-mark { display: flex; flex-direction: column; align-items: center; gap: 16px; opacity: 0; animation: boot-in .45s cubic-bezier(.22, 1, .36, 1) .18s forwards; }
+      .boot.is-leaving { opacity: 0; pointer-events: none; }
+      .boot.is-leaving .boot-mark { animation-play-state: paused; }
+      .boot-mark { display: flex; flex-direction: column; align-items: center; gap: 16px; opacity: 0; animation: boot-in .45s cubic-bezier(.22, 1, .36, 1) .3s forwards; }
+      .boot-quick .boot-mark { visibility: hidden; animation: none; }
       .boot svg { display: block; inline-size: 86px; block-size: 86px; overflow: visible; }
       .boot-ink { opacity: .88; }
       .boot-orb, .boot-wave-1, .boot-wave-2 { transform-box: fill-box; transform-origin: center; }
@@ -36,9 +39,9 @@
       .boot-recovery button { border: 0; border-radius: 0; padding: 0 24px; color: var(--boot-paper); background: var(--boot-ink); margin-right: 22px; }
       .boot-recovery a { text-underline-offset: .32em; }
       .boot-recovery :focus-visible { outline: 2px solid var(--boot-ink); outline-offset: 4px; }
-      .boot-develop #root { opacity: 0; filter: blur(4px); }
-      .boot-flat #root { filter: none; }
-      .boot-developing #root { transition: opacity .42s cubic-bezier(.16, 1, .3, 1), filter .42s cubic-bezier(.16, 1, .3, 1); }
+      .boot-develop #root { opacity: 0; }
+      .boot-developing #root { transition: opacity .2s cubic-bezier(.16, 1, .3, 1); }
+      .boot-quick .boot, .boot-quick.boot-developing #root { transition: none; }
       @keyframes boot-in { to { opacity: 1; } }
       @keyframes boot-breathe { 0%, 100% { opacity: .26; transform: scale(.985); } 46% { opacity: .58; transform: scale(1.015); } }
       @keyframes boot-shimmer { 0%, 100% { opacity: .2; transform: scaleX(.975); } 46% { opacity: .52; transform: scaleX(1.035); } }
@@ -48,7 +51,6 @@
         .boot { transition: none; }
         .boot-mark { animation-duration: 0s; }
         .boot-orb, .boot-wave-1, .boot-wave-2, .boot-rule::after { animation: none; }
-        .boot-develop #root { filter: none; }
         .boot-developing #root { transition: none; }
       }
     </style>
@@ -62,6 +64,10 @@
       (() => {
         const root = document.documentElement;
         root.classList.add('boot-develop');
+        // 这个标签页已经揭开过一次：资源多半在缓存里，标记只会一闪，直接省掉。
+        try {
+          if (sessionStorage.getItem('yingmo-boot-seen')) root.classList.add('boot-quick');
+        } catch { /* 无法读取会话存储时照首次打开处理。 */ }
         let done = false;
         let failSafe = 0;
         const finish = () => {
@@ -72,15 +78,14 @@
           removeEventListener('error', onScriptError, true);
           const boot = document.getElementById('boot');
           boot?.classList.add('is-leaving');
-          // 已经滚动过（比如刷新后回到原处）就只淡入不模糊，免得模糊期间吸顶的书眉错位。
-          if (scrollY > 0) root.classList.add('boot-flat');
           root.classList.add('boot-developing');
           void getComputedStyle(document.getElementById('root') ?? root).opacity;
           root.classList.remove('boot-develop');
+          try { sessionStorage.setItem('yingmo-boot-seen', '1'); } catch { /* 下次照首次打开处理。 */ }
           setTimeout(() => {
             boot?.remove();
-            root.classList.remove('boot-developing', 'boot-flat');
-          }, 480);
+            root.classList.remove('boot-developing', 'boot-quick');
+          }, 260);
         };
         // 主区标着 aria-busy 时正文还在路上，显影页留到正文到达（D-117）。
         const observer = new MutationObserver(() => {
