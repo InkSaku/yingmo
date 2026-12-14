@@ -598,6 +598,15 @@ B4 在隔离演示库用 Chrome 走通注册、重发邮件、用名称和邮箱
 
 本轮按维护者要求直接构建发布，19–21 未运行测试或交互验收。
 
+## 加载与服务端优化（D-174）
+
+- [x] 线上 Nginx 为 CSS / JS / JSON / SVG / 清单开启 `gzip` 并启用 `HTTP/2`（入口 CSS 304 KB → 115 KB、入口 JS 349 KB → 115 KB、接口 JSON 缩减约 72%）。
+- [x] Markdown 渲染与纯文本摘要按正文哈希做进程内线程安全 LRU 缓存；`/posts/latest` 仅在 `include_featured=1` 时计算 `cover_plates`（本地库实测 `/posts/latest` 345 ms → 16 ms、首页 87 ms → 4 ms、`/archive` 172 ms → 4 ms、连载文章详情 180 ms → 4.4 ms）。
+- [x] 公开图片与缩略图支持权限校验后 `ETag` / `304`（`private, no-cache`、`Vary: Authorization`）并豁免限流；前端公开图改用 `cache: "no-cache"`，撤回公开后带旧 `ETag` 仍即时返回 `404`。
+- [x] `LoginPage` / `NotFoundPage` 懒加载并移出入口 `300.css`（入口 CSS 297.7 KB → 171.3 KB / 61.3 KB gzip，入口 JS 341.2 KB → 313.5 KB / 100.6 KB gzip）；页面 HTML 补当前路由 `modulepreload`；首页三张封面补 1280w 响应式图与 `srcset` / `imagesrcset`。
+- [x] `gunicorn.conf.py` 补 `max_requests = 1000`（抖动 100）回收碎片；续火花心跳写库节流至 10 秒（保留 2 秒轮询）。
+- 验证：后端 `pytest` 98 项通过，前端 `npm run check`（ESLint 0 警告 + 构建 + 包体预算）与 41 项前端测试全通过。
+
 ## 续火花（D-068）
 
 - 博客首页入口调整（D-139）

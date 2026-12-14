@@ -1293,3 +1293,13 @@
 - 点「扫码连接抖音」后，二维码和账号核对原位接替招呼，官方二次验证保留大画面弹窗。后台暂时不可用时，在操作旁说明原因并提供重新检测，角色照常可以互动。备用方式从账号抽屉打开，使用步骤和返回博客留在下方。
 - 连接前后沿用同一个舞台，手选和连戳八次临时顶班都保留到工作台。只有手选会改这台设备上的偏好。扫码确认后先同步好友，按实际任务状态表演，连接不代表已发送。
 - 此条更新 D-134 的首次设置插画与 D-140 的值班范围。
+
+### D-174 加载与服务端性能优化（2026-12-14）
+
+- 线上 4 核 4G 服务器可用内存充裕（`yingmo-vnext` 已设 2 worker × 4 线程），加载慢的瓶颈集中在未压缩传输、HTTP/1.1 排队、后端重复渲染 Markdown，以及公开图片无法命中 304。
+- **传输压缩与 HTTP/2**：线上 Nginx 为 CSS、JS、JSON、SVG 与 Web App 清单补齐 `gzip_types`，并在 443 端口启用 `http2`（落实 D-115 的压缩约定）。
+- **Markdown 渲染缓存与首页减负**：`render_safe_markdown_document` 与纯文本提取按 `(正文 SHA-256 哈希, preserve_line_breaks)` 做进程内有界 LRU 缓存；每次未命中仍新建 `markdown.Markdown` 实例，绝不跨线程复用，也不增数据库派生列。`/api/v1/posts/latest` 仅在请求 `include_featured=1` 时计算 `meta.cover_plates`，首页单篇请求不再扫相册表。
+- **公开图片条件缓存与豁免限流**：匿名访问 `/api/v1/uploads/images/<public_id>` 与 `/thumbnail` 时，先经 `can_read_media` 核验公开权限，再按不可变派生存储键比对 `If-None-Match`；命中则直接返回 `304`（不读对象存储、不传整图），未命中返回 `200` 并附 `ETag` 与 `Cache-Control: private, no-cache`。撤回公开、改为仅自己或删除后仍由后端即时返回 `404`，不引入宽限期或公共代理缓存，维持 D-032「撤回即不可见」的边界；带 `Authorization` 的访问、后台 `/manage/`、原图与分享图保持 `private, no-store`。公开图片与缩略图接口豁免通用频率限制，避免共享出口 IP 翻看相册触发 `300/min`。前端仅对公开图片请求改用 `fetch` 的 `cache: "no-cache"`，保留现有 Blob 缓存池行为。
+- **前端首屏瘦身**：`LoginPage` 与 `NotFoundPage` 改按需加载，将 `noto-serif-sc/300.css` 移出入口样式表；后端输出页面 HTML 时借 Vite `.vite/manifest.json` 补齐当前路由的 `<link rel="modulepreload">`；首页三张实拍封面补齐响应式 `srcset`（首图预加载同步带 `imagesrcset`）。
+- **稳态微调**：`gunicorn.conf.py` 增加 `max_requests` 与抖动以定期回收内存碎片；续火花 `worker.py` 维持 2 秒轮询不拖慢扫码和手动发送，仅将心跳写库节流至每 10 秒一次（判活阈值仍为 30 秒）。
+- 此条补充 D-032、D-078、D-115 与 D-155。

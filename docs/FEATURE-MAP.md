@@ -46,7 +46,7 @@ D-139 恢复公开阅读。下文的「公开」对应数据库里的 `public`�
 
 | 路径 | 响应 |
 |---|---|
-| `GET /posts/latest` | `data` 为文章列表，按 `published_at`、文章 ID 倒序，支持可选 `category=<slug>` 按启用分类筛选（游标域按分类隔离）。默认每页 20 篇（文章页首屏取 10 篇），`meta` 附 `next_cursor`、`total`、`all_total` 与 `cover_plates`（至多 3 张横幅优先、按内容哈希与篇目去重的全站实拍图版，遵守 `show_location`，D-078）。`content_excerpt` 是纯文本（优先作者写的导语，否则取正文可见文字，跳过页内目录，文章段落接缝补句读，最长 500 字，D-122）；附 `is_short`（一句话短文标记）、`continues`（前篇预览）、`series`（所属可读公开接续链，少于两篇为 `null`）与 `photo`（复用 `public_album_images()` 排除插画与 Notebook 图表的首张实拍图，保留 `cover_media` 兼容，D-072、D-078） |
+| `GET /posts/latest` | `data` 为文章列表，按 `published_at`、文章 ID 倒序，支持可选 `category=<slug>` 按启用分类筛选（游标域按分类隔离）。默认每页 20 篇（文章页首屏取 10 篇），`meta` 附 `next_cursor`、`total`、`all_total`（传 `include_featured=1` 时另附 `featured_articles` 与 `cover_plates`——至多 3 张横幅优先、按内容哈希与篇目去重的全站实拍图版，遵守 `show_location`，D-078、D-174）。`content_excerpt` 是纯文本（优先作者写的导语，否则取正文可见文字，跳过页内目录，文章段落接缝补句读，最长 500 字，D-122）；附 `is_short`（一句话短文标记）、`continues`（前篇预览）、`series`（所属可读公开接续链，少于两篇为 `null`）与 `photo`（复用 `public_album_images()` 排除插画与 Notebook 图表的首张实拍图，保留 `cover_media` 兼容，D-072、D-078） |
 | `GET /posts/slug/<slug>` | `data` 为文章详情，含安全渲染的 Markdown、目录和 `bound_media`（只有封面和正文里显示的图，D-032 变更）。`previous` / `next` 按 `published_at`、文章 ID 查找相邻的公开已发布文章，各含标题、slug 和页面网址，缺少相邻文章时为 `null`。公开文章的旧 slug 返回 301，`Location` 指向当前 API 地址，`canonical` 给出页面网址 |
 | `GET /posts/notes` | 默认每页 12 条随记，按记录时间（未填写时用发布时间）、帖子 ID 倒序。附纯文本摘录、第一张图与图片数 |
 | `GET /posts/notes/<id>` | 公开已发布的随记详情。包括安全渲染的 Markdown 或纯文本、正文内图片及配图库，地点和心情遵守 `show_location` |
@@ -58,10 +58,10 @@ D-139 恢复公开阅读。下文的「公开」对应数据库里的 `public`�
 | `GET /search/suggestions?q=<term>` | `data.post_titles` 返回最多 10 个字面匹配的可读标题，按标题排序并去重 |
 | `GET /users/author` | 返回作者的 `nickname`、纯文本 `bio` 与 `avatar_media`。简介与头像可为 `null`。头像对象沿用图片的展示图与缩略图字段。作者资料不可用时返回 404 |
 | `GET /uploads/album` | `data` 为实拍照片列表，服务端统一排除标记为插画的媒体与 Notebook 导入器附件（D-071），按 `created_at`、媒体 ID 倒序。默认每页 24 张（相册页一次取 48 张），照片的 `post` 字段含所属文章或随记的标题与网址 |
-| `GET /uploads/images/<public_id>` 与 `/thumbnail` | WebP 展示图和缩略图。访客可以读取已公开发布的文章封面、正文图与随记配图，以及作者当前头像。只绑定、没写进文章正文的非封面图对读者返回 404 |
+| `GET /uploads/images/<public_id>` 与 `/thumbnail` | WebP 展示图和缩略图。访客可以读取已公开发布的文章封面、正文图与随记配图，以及作者当前头像；只绑定、没写进文章正文的非封面图对读者返回 404。匿名公开读取附 `ETag` 与 `Cache-Control: private, no-cache`，带 `If-None-Match` 且通过权限核验时返回 `304`（撤回公开即刻 `404`），并豁免通用频率限制（D-174） |
 | `GET /share/album/<public_id>/wide.jpg` 与 `/square.jpg` | 相册照片的横版和方形 JPEG。每次读取按相册的可见范围核对，超出范围时返回 404 |
 
-`GET /posts/latest?include_featured=1` 在 `meta.featured_articles` 返回大屏篇目（最多三篇，附 `is_pinned`）。`data` 仍按发布时间和 ID 倒序分页。
+`GET /posts/latest?include_featured=1` 在 `meta.featured_articles` 返回大屏篇目（最多三篇，附 `is_pinned`），并在 `meta.cover_plates` 返回大屏兜底实拍图版（D-174）。`data` 仍按发布时间和 ID 倒序分页。
 
 文章、随记和相册列表可传 `page_size`（1–100）。下一页带回 `meta.next_cursor` 的值作为 `cursor`，该值为 `null` 时到达末页。接口时间戳为 UTC。条目仅在 `show_location` 为 `true` 时返回 `location` 和 `mood`。作者通过 `GET /posts/me/<id>` 读取保存的完整字段。
 
