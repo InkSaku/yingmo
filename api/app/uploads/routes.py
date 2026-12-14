@@ -20,7 +20,7 @@ from app.common.markdown import remove_media_placeholders
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db, limiter
-from app.models import Attachment, Media, Post, PostType, User
+from app.models import Attachment, LinkPreview, Media, Post, PostType, User
 from app.media_memory import (
     can_read_media,
     display_storage_key,
@@ -388,6 +388,22 @@ def image(public_id):
         return error_response("RESOURCE_NOT_FOUND","媒体文件不存在。",404)
     mime=("video/mp4" if media.kind=="live_photo_video" and media.display_key != media.storage_key else media.mime_type) if media.kind=="live_photo_video" else "image/webp"
     return _media_file_response(payload, mime, conditional_etag=etag)
+
+
+@bp.get("/link-previews/<public_id>")
+@limiter.exempt
+def link_preview_image(public_id):
+    """链接预览的小图（D-180）。对方网页公开的配图重新编码后的派生图，不含作者的照片，按随机地址直接给。"""
+    preview = db.session.scalar(db.select(LinkPreview).where(LinkPreview.image_public_id == public_id))
+    if preview is None or not preview.image_key:
+        return error_response("RESOURCE_NOT_FOUND", "图片不存在。", 404)
+    etag = f"link-preview-{preview.image_public_id}"
+    if (not_modified := _conditional_not_modified(etag)) is not None:
+        return not_modified
+    payload = get_storage().read_if_exists(preview.image_key)
+    if payload is None:
+        return error_response("RESOURCE_NOT_FOUND", "图片不存在。", 404)
+    return _media_file_response(payload, "image/webp", conditional_etag=etag)
 
 
 @bp.get("/images/<public_id>/thumbnail")

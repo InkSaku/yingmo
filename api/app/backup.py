@@ -12,8 +12,11 @@ import sqlalchemy as sa
 from flask import current_app
 
 from app.extensions import db
-from app.spark.backup import EPHEMERAL_TABLES, reset_restored_spark
+from app.spark.backup import EPHEMERAL_TABLES as SPARK_EPHEMERAL_TABLES, reset_restored_spark
 from app.storage import get_storage
+
+# 链接预览只是缓存（D-180），不进备份；恢复后作者再打开写作后台会重新抓。
+EPHEMERAL_TABLES = SPARK_EPHEMERAL_TABLES | {"link_previews"}
 
 
 BACKUP_FORMAT = "ying-mo-application-backup"
@@ -159,6 +162,9 @@ def _verify_archive(archive):
     # 早期备份没有文章附件（D-179）。
     if "attachments" not in backup_tables:
         expected_tables.remove("attachments")
+    # 早期备份没有链接预览缓存（D-180）。
+    if "link_previews" not in backup_tables:
+        expected_tables.remove("link_previews")
     if backup_tables != expected_tables:
         raise ValueError("backup schema does not match current application schema")
     rows_by_table = {}

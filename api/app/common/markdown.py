@@ -986,6 +986,75 @@ def file_ids_in_html(value):
     return _read_safe_html(value).file_ids
 
 
+STANDALONE_URL_RE = re.compile(r"https?://[^\s<>\"]+", re.I)
+_VOID_TAGS = {"img", "br", "hr", "input", "wbr"}
+
+
+class _StandaloneLinkReader(HTMLParser):
+    """顶层段落里只有一个链接（或一个裸网址）时记下它的地址（D-180）。"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.depth = 0
+        self.paragraph = None
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        paragraph = self.paragraph
+        if paragraph is None:
+            if tag == "p" and self.depth == 0:
+                self.paragraph = {"href": None, "inside": 0, "done": False, "bad": False, "text": []}
+            elif tag not in _VOID_TAGS:
+                self.depth += 1
+            return
+        if paragraph["inside"]:
+            if tag == "img" or tag == "a":
+                paragraph["bad"] = True
+            elif tag not in _VOID_TAGS:
+                paragraph["inside"] += 1
+            return
+        values = dict(attrs)
+        if tag != "a" or paragraph["done"] or not values.get("href") or "data-file-id" in values or values.get("class"):
+            paragraph["bad"] = True
+            return
+        paragraph["href"] = values["href"]
+        paragraph["inside"] = 1
+
+    def handle_endtag(self, tag):
+        paragraph = self.paragraph
+        if paragraph is None:
+            if tag not in _VOID_TAGS:
+                self.depth = max(0, self.depth - 1)
+            return
+        if tag == "p" and not paragraph["inside"]:
+            text = "".join(paragraph["text"]).strip()
+            if not paragraph["bad"]:
+                if paragraph["href"] and paragraph["done"] and not text:
+                    self.links.append(paragraph["href"])
+                elif not paragraph["href"] and STANDALONE_URL_RE.fullmatch(text):
+                    self.links.append(text)
+            self.paragraph = None
+            return
+        if paragraph["inside"]:
+            paragraph["inside"] -= 1
+            if paragraph["inside"] == 0:
+                paragraph["done"] = True
+
+    def handle_data(self, data):
+        if self.paragraph is not None and not self.paragraph["inside"]:
+            self.paragraph["text"].append(data)
+
+
+def standalone_links_in_html(value):
+    """安全 HTML 里自成一段的链接地址，按出现顺序（可能重复）。只看顶层段落，列表、引用、脚注里的不算。"""
+    if not value:
+        return []
+    reader = _StandaloneLinkReader()
+    reader.feed(value)
+    reader.close()
+    return reader.links
+
+
 def file_ids_in_markdown(value):
     if not value:
         return set()

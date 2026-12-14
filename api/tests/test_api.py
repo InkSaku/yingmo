@@ -3328,3 +3328,145 @@ def test_attachment_uploads_are_author_only_and_never_served_as_pages(app, clien
     assert upload_file(client, author, b"a" * 4096, "data.bin").status_code == 201
     too_large = upload_file(client, author, b"a" * 8193, "data.bin")
     assert too_large.status_code == 413 and "8 KB" in too_large.get_json()["error"]["message"]
+
+
+def _link_page(title, *, description=None, image=None):
+    meta = f'<meta property="og:title" content="{title}">'
+    if description:
+        meta += f'<meta name="description" content="{description}">'
+    if image:
+        meta += f'<meta property="og:image" content="{image}">'
+    return f"<!doctype html><html><head><title>备用标题</title>{meta}</head><body>正文</body></html>".encode()
+
+
+@pytest.fixture
+def fake_web(app, monkeypatch):
+    """替换链接预览的网络层：测试不连外网，记下每一次请求。"""
+    import app.link_previews as link_previews
+
+    card = BytesIO()
+    exif = Image.Exif()
+    exif[0x010F] = "SecretCamera"
+    Image.new("RGB", (900, 300), (200, 120, 80)).save(card, "JPEG", exif=exif.tobytes())
+    pages = {
+        "https://paper.example/abs/1": ("text/html; charset=utf-8", _link_page(
+            "Deep Residual Learning", description="Deeper networks &amp; residual learning.", image="/card.jpg",
+        )),
+        "https://paper.example/card.jpg": ("image/jpeg", card.getvalue()),
+        "https://code.example/repo": ("text/html", b"<html><head><title> code  repo </title></head></html>"),
+        # 配图取不到（比如超时）：先排文字
+        "https://slow.example/p": ("text/html", _link_page("Slow page", image="https://slow.example/img.png")),
+    }
+    calls = []
+
+    def fake_get(url, *, accept, limit, allowed=()):
+        calls.append(url)
+        if url not in pages:
+            raise link_previews.FetchError("对方返回 403")
+        content_type, body = pages[url]
+        return url, content_type, body[:limit + 1]
+
+    monkeypatch.setattr(link_previews, "_http_get", fake_get)
+    app.config["LINK_PREVIEW_FETCH"] = True
+    return calls
+
+
+def test_standalone_links_become_previews_fetched_only_while_writing(app, client, author, reader, fake_web):
+    cover, _ = upload_jpeg(client, author, size=(120, 80))
+    create_article(client, author, "target", title="成长档案", summary="从本科生到工程师", cover_media_id=cover["id"])
+    body = (
+        "原文：\n\nhttps://paper.example/abs/1\n\n"
+        "代码：\n\n[作者的仓库](https://code.example/repo)\n\n"
+        "知乎：\n\nhttps://blocked.example/q\n\n"
+        "慢的：\n\nhttps://slow.example/p\n\n"
+        "我之前写过：\n\n[成长档案](/posts/target)\n\n"
+        "句中的 https://inline.example/x 不算，代码里的也不算：\n\n```text\nhttps://code-block.example/\n```"
+    )
+    refresh = f"{POSTS}/link-previews"
+    assert client.post(refresh, json={"body": body}).status_code == 401
+    assert client.post(refresh, headers=reader, json={"body": body}).status_code == 403
+    assert client.post(refresh, headers=author, json={"body": 3}).status_code == 422
+
+    previews = response_data(client.post(refresh, headers=author, json={"body": body}))
+    assert sorted(fake_web) == sorted([
+        "https://paper.example/abs/1", "https://paper.example/card.jpg",
+        "https://code.example/repo", "https://blocked.example/q",
+        "https://slow.example/p", "https://slow.example/img.png",
+    ])
+    assert [item["url"] for item in previews] == [
+        "https://paper.example/abs/1", "https://code.example/repo", "https://slow.example/p", "/posts/target",
+    ]
+    paper, code, slow, internal = previews
+    assert slow["title"] == "Slow page" and slow["image"] is None
+    assert paper["kind"] == "external" and paper["title"] == "Deep Residual Learning"
+    assert paper["description"] == "Deeper networks & residual learning."
+    assert code["title"] == "code repo" and code["image"] is None and code["description"] is None
+    assert internal["kind"] == "post" and internal["path"] == "/posts/target"
+    assert internal["title"] == "成长档案" and internal["description"] == "从本科生到工程师"
+    assert internal["image"]["id"] == cover["id"]
+
+    # 小图重新编码成 WebP：比例夹到 2:1，宽至多 480，不带对方图里的元数据
+    image = client.get(paper["image"]["path"])
+    assert image.status_code == 200 and image.mimetype == "image/webp"
+    with Image.open(BytesIO(image.data)) as thumbnail:
+        assert thumbnail.size == (paper["image"]["width"], paper["image"]["height"]) == (480, 240)
+        assert not thumbnail.getexif()
+    assert client.get(paper["image"]["path"], headers={"If-None-Match": image.headers["ETag"]}).status_code == 304
+
+    # 再存一次不重抓；抓不到的、配图没取到的过一小时再试
+    response_data(client.post(refresh, headers=author, json={"body": body}))
+    assert len(fake_web) == 6
+    with app.app_context():
+        from app.models import LinkPreview
+        rows = {row.url: row for row in db.session.scalars(db.select(LinkPreview))}
+        assert rows["https://blocked.example/q"].ok is False and rows["https://blocked.example/q"].error == "对方返回 403"
+        assert rows["https://slow.example/p"].ok is True and rows["https://slow.example/p"].error == "配图没取到"
+        assert rows["https://paper.example/abs/1"].error is None
+        for url in ("https://blocked.example/q", "https://slow.example/p"):
+            rows[url].fetched_at = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        db.session.commit()
+    response_data(client.post(refresh, headers=author, json={"body": body}))
+    assert sorted(fake_web[6:]) == ["https://blocked.example/q", "https://slow.example/img.png", "https://slow.example/p"]
+
+    # 读者打开文章只读缓存，不替读者去连对方网站
+    calls = len(fake_web)
+    create_article(client, author, "links", body=body)
+    detail = response_data(client.get(f"{POSTS}/slug/links"))
+    assert [item["url"] for item in detail["link_previews"]] == [
+        "https://paper.example/abs/1", "https://code.example/repo", "https://slow.example/p", "/posts/target",
+    ]
+    assert len(fake_web) == calls
+
+    # 被链接的文章改成仅自己，站内预览随之消失
+    target = response_data(client.get(f"{POSTS}/slug/target"))
+    response_data(client.patch(f"{POSTS}/{target['id']}", headers=author, json={"visibility": "private"}))
+    detail = response_data(client.get(f"{POSTS}/slug/links"))
+    assert [item["kind"] for item in detail["link_previews"]] == ["external", "external", "external"]
+
+
+def test_link_preview_fetching_only_reaches_public_addresses(app):
+    import ipaddress
+
+    from app.common.markdown import render_safe_markdown, standalone_links_in_html
+    from app.link_previews import FetchError, _http_get, _public_address, fetch_preview
+
+    for host in ("127.0.0.1", "localhost", "10.1.2.3", "169.254.169.254", "::1", "::ffff:127.0.0.1", "100.64.0.1"):
+        with pytest.raises(FetchError):
+            _public_address(host, 80)
+    # 本机代理的 fake-ip 段只在显式放行时才连
+    assert _public_address("127.0.0.1", 80, (ipaddress.ip_network("127.0.0.0/8"),)) == ("127.0.0.1", 80)
+    for url in ("http://127.0.0.1/", "https://example.com:8443/", "ftp://example.com/", "http://user:pw@example.com/"):
+        with pytest.raises(FetchError):
+            _http_get(url, accept="*/*", limit=10)
+    assert fetch_preview("http://localhost/admin")["ok"] is False
+
+    def links(markdown):
+        return standalone_links_in_html(render_safe_markdown(markdown))
+
+    assert links("https://a.example/x?q=1&b=2") == ["https://a.example/x?q=1&b=2"]
+    assert links("[**原文**](https://a.example/)") == ["https://a.example/"]
+    for markdown in (
+        "看 https://a.example/ 这里", "看[这里](https://a.example/)吧", "[a](https://a.example/) [b](https://b.example/)",
+        "- https://a.example/", "> https://a.example/", "`https://a.example/`", "[[ym-file:3]]",
+    ):
+        assert links(markdown) == [], markdown

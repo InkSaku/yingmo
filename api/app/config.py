@@ -71,6 +71,10 @@ class BaseConfig:
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(32 * 1024 * 1024)))
     # 文章附件单个上限（D-179）。只有附件上传接口放宽请求体，其余接口仍按 MAX_CONTENT_LENGTH。
     FILE_MAX_BYTES = int(os.getenv("FILE_MAX_BYTES", str(50 * 1024 * 1024)))
+    # 写作后台抓取正文链接的标题与小图（D-180）；关掉后只显示域名和网址。
+    LINK_PREVIEW_FETCH = os.getenv("LINK_PREVIEW_FETCH", "true").lower() in {"true", "1", "yes"}
+    # 本机开着代理的 fake-ip 模式时，公网域名会解析到 198.18.0.0/15，只在本地 .env 放行；线上留空。
+    LINK_PREVIEW_EXTRA_NETWORKS = os.getenv("LINK_PREVIEW_EXTRA_NETWORKS", "")
     SITE_URL = os.getenv("SITE_URL", "http://localhost:5173").rstrip("/")
     WEB_DIST_DIR = BASE_DIR.parent / "web" / "dist"
     TRUST_PROXY_COUNT = int(os.getenv("TRUST_PROXY_COUNT", "0"))

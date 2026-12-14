@@ -11,6 +11,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from app.access import can_read_post, readable_post_predicate, semantic_time_expression
 from app.attachments import bind_body_attachments, owner_body_attachments, public_post_attachments
+from app.link_previews import link_previews_for_html, link_previews_for_markdown
 from app.common.auth import current_account, current_user, is_author
 from app.common.markdown import remove_media_placeholders, render_safe_markdown_document
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
@@ -731,6 +732,7 @@ def get_by_slug(slug):
     cover = next((photo for photo in photos if photo.id == post.cover_media_id), None)
     detail = serialize_public_article(post, current, cover, photos=photos)
     detail["attachments"] = [item.to_dict() for item in public_post_attachments(post)]
+    detail["link_previews"] = link_previews_for_html(detail.get("rendered_html"))
     detail.update(_public_article_neighbors(post))
     detail["continuation"] = continuation_detail(post, actor_id=None)
     return success_response(detail)
@@ -769,7 +771,22 @@ def get_note(note_id):
     if note is None:
         return error_response("RESOURCE_NOT_FOUND", "随记不存在。", 404)
     photos = _public_note_images([note.id])
-    return success_response(serialize_public_note(note, photos[note.id], detail=True))
+    data = serialize_public_note(note, photos[note.id], detail=True)
+    data["link_previews"] = link_previews_for_html(data.get("rendered_html"))
+    return success_response(data)
+
+
+@bp.post("/link-previews")
+@jwt_required(locations=["headers"])
+def refresh_link_previews():
+    """写作后台：正文里单独成段的链接，没抓过的现在抓（D-180）。读者那边只读这里存下的结果。"""
+    if current_user() is None:
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    data = request.get_json(silent=True)
+    body = data.get("body") if isinstance(data, dict) else None
+    if not isinstance(body, str):
+        return error_response("VALIDATION_ERROR", "body 必须是字符串。", 422)
+    return success_response(link_previews_for_markdown(body, fetch=True))
 
 
 @bp.post("")
