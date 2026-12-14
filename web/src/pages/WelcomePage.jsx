@@ -18,6 +18,7 @@ import { formatHomeDate, homeExcerptLead, homePhotoSource, homeTitleIsLong, useH
 import { PublicImage, publicImageAspectRatio, publicImagePath } from '../media/PublicImage.jsx'
 import { HomeCover } from '../ui/HomeCover.jsx'
 import { useArrival } from '../ui/useArrival.js'
+import { Phrases } from '../ui/Phrases.jsx'
 import '../styles/home.css'
 
 function RetryButton({ resource }) {
@@ -58,7 +59,7 @@ function LatestPost({ latest, linkState, onOpen }) {
         {post ? (
           <>
             <h2 className="home-post-title" data-long={homeTitleIsLong(title) || undefined}>
-              <Link to={post.url} state={linkState} data-home-entry="latest-title" onClick={onOpen}>{title}</Link>
+              <Link to={post.url} state={linkState} data-home-entry="latest-title" onClick={onOpen}><Phrases text={title} /></Link>
             </h2>
             {excerpt && <p className="home-post-excerpt">{excerpt}</p>}
             <div className="home-reading-actions">

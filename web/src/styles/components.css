@@ -218,3 +218,9 @@
   .sticker, .public-image__img, .pager-wood-arrow { transition: none; }
   .public-image__img { opacity: 1; }
 }
+
+/* 标题按词断行（D-170）：短语之间有 <wbr>，短语内部不换行；一个短语长过整行时才硬断。 */
+.phrases {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}

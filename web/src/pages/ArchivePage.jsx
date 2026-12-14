@@ -12,6 +12,7 @@ import { entryDisplayTitle, entryExcerpt } from '../ui/BrowseEntry.jsx'
 import { BrowseIndexTabs } from '../ui/BrowseIndexTabs.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
 import { useArrival } from '../ui/useArrival.js'
+import { Phrases } from '../ui/Phrases.jsx'
 import '../styles/archive.css'
 
 const CHINESE_MONTHS = [
@@ -650,7 +651,7 @@ export default function ArchivePage() {
             data-long={isLong || undefined}
             data-fallback={titleInfo.isFallback || undefined}
           >
-            {titleInfo.text}
+            <Phrases text={titleInfo.text} />
           </h3>
         </span>
       </Link>
@@ -725,7 +726,7 @@ export default function ArchivePage() {
                 className={`archive-cover-display${coverModel.isCn ? ' is-cn' : ''}`}
                 data-long={coverModel.isCn && coverModel.display.length > LONG_COVER_TITLE ? 'true' : undefined}
               >
-                {coverModel.display}
+                <Phrases text={coverModel.display} />
               </div>
             </div>
 

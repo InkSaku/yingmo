@@ -25,6 +25,7 @@ import {
 import { preloadImage } from '../media/imageCache.js'
 import { PublicImage, publicImagePath } from '../media/PublicImage.jsx'
 import { PostsCoverArt } from './PostsCoverArt.jsx'
+import { Phrases } from './Phrases.jsx'
 
 export function DiamondFleuron({ className = 'posts-fleuron' }) {
   return (
@@ -236,7 +237,7 @@ export function PostsCinemaCover({
                 onClick={onOpen}
                 state={linkState}
               >
-                {displayTitle}
+                <Phrases text={displayTitle} />
               </Link>
             </h2>
           </div>
@@ -421,7 +422,7 @@ export function PostsBand({ entries, asidePlate = null, onOpen, linkState }) {
                 <span className="posts-slash">/</span>
               </span>
               <h3 className="posts-folio-title" data-long={longTitle || undefined}>
-                {displayTitle}
+                <Phrases text={displayTitle} />
               </h3>
               {source && (
                 <p className="posts-folio-cont">接着《{source.title || '上一篇'}》写</p>
@@ -496,7 +497,7 @@ export function PostsFeaturePlate({ entry, onOpen, linkState }) {
           {place && <span>{place}</span>}
         </p>
         <h3 className="posts-feature-title" data-long={isLongTitle(displayTitle) || undefined}>
-          {displayTitle}
+          <Phrases text={displayTitle} />
         </h3>
         {excerpt && <p className="posts-feature-excerpt">{excerpt}</p>}
       </div>
@@ -543,7 +544,7 @@ export function PostsDiptych({ first, second, onOpen, linkState }) {
               {place && <span>{place}</span>}
             </p>
             <h3 className="posts-diptych-title" data-long={isLongTitle(displayTitle) || undefined}>
-              {displayTitle}
+              <Phrases text={displayTitle} />
             </h3>
             {excerpt && <p className="posts-diptych-excerpt">{excerpt}</p>}
           </Link>

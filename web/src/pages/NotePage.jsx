@@ -13,6 +13,7 @@ import { NotePhotoSequence } from '../media/NotePhotoSequence.jsx'
 import { PhotoGallery } from '../media/PhotoGallery.jsx'
 import { NoteColophon, NoteFolioState } from '../ui/NoteFolio.jsx'
 import { TaxonomyStrip } from '../ui/TaxonomyStrip.jsx'
+import { Phrases } from '../ui/Phrases.jsx'
 import '../styles/notes.css'
 
 function NoteReturn({ back }) {
@@ -37,7 +38,7 @@ function NoteFront({ note, back, titleRef }) {
         <>
           <div className="note-detail-meta">{dateStamp}{place && <span>{place}</span>}</div>
           <h1 ref={titleRef} className="note-detail-title" tabIndex={-1}
-            data-long={isLongTitle(note.title) || undefined}>{note.title}</h1>
+            data-long={isLongTitle(note.title) || undefined}><Phrases text={note.title} /></h1>
         </>
       ) : (
         <div className="note-detail-meta">

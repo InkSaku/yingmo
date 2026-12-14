@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { clockTime, dateLabel, noteDayDate, postTime } from '../data/feedFormat.js'
 import { isLongTitle, isPortraitMedia, postPlaceLabel } from '../data/postsStream.js'
 import { PublicImage, publicImageAspectRatio, publicImagePath } from '../media/PublicImage.jsx'
+import { Phrases } from './Phrases.jsx'
 
 function previewPhoto(note) {
   const photo = note.display_media
@@ -32,7 +33,7 @@ function NoteSummary({ note, photo, variant = 'line', onOpen, linkState }) {
       aria-labelledby={label} data-note-id={note.id} onClick={onOpen}>
       {line ? <span className="note-entry-plus" aria-hidden="true">+</span> : <NoteTime time={time} />}
       <div className="note-entry-copy">
-        {title && <h3 id={label} className="note-entry-title" data-long={isLongTitle(title) || undefined}>{title}</h3>}
+        {title && <h3 id={label} className="note-entry-title" data-long={isLongTitle(title) || undefined}><Phrases text={title} /></h3>}
         {excerpt && <p id={title ? undefined : label} className="note-entry-excerpt">{excerpt}</p>}
         {(place || photoCount) && (
           <p className="note-entry-meta">

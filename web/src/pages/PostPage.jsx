@@ -18,6 +18,7 @@ import { ArticleContents, ArticleEndNavigation, ArticleReadingSettings, isWideRe
 import { ContinuationSource } from '../ui/ContinuationViews.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
 import { TaxonomyStrip } from '../ui/TaxonomyStrip.jsx'
+import { Phrases } from '../ui/Phrases.jsx'
 import '../styles/article.css'
 
 const FRONT_ID = 'article/front'
@@ -205,7 +206,7 @@ function ArticleTitle({ title }) {
   return (
     <h1 className="article-title" data-long={[...primary].length > 42 || undefined}
       aria-label={bilingual ? title : undefined}>
-      {primary}
+      <Phrases text={primary} />
       {bilingual && <span className="article-title-latin" lang="en">{suffix[2]}</span>}
     </h1>
   )

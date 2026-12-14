@@ -9,6 +9,7 @@ import { NotePhotoSequence } from '../media/NotePhotoSequence.jsx'
 import { StudioImage } from '../media/StudioImage.jsx'
 import { Dialog } from './ExtraControls.jsx'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
+import { Phrases } from './Phrases.jsx'
 import '../styles/notes.css'
 
 function Audience({ form, archived }) {
@@ -43,7 +44,7 @@ function NoteProof({ form, post, photos, preview }) {
             <time dateTime={time}>{dateLabel(time)}<span className="note-clock">{clockTime(time)}</span></time>
             {place && <span>{place}</span>}
           </div>
-          {title && <h3 className="note-detail-title" data-long={isLongTitle(title) || undefined}>{title}</h3>}
+          {title && <h3 className="note-detail-title" data-long={isLongTitle(title) || undefined}><Phrases text={title} /></h3>}
         </header>
         <div className="note-detail-body">
           {preview.message && (
