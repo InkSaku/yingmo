@@ -484,9 +484,9 @@ export function SparkFriendsPanel({
                     {checked && (
                       <SparkStarStamp
                         contactId={contact.id}
-                        result={result}
+                        result={arriving ? 'pending' : result}
                         slotState={arriving ? 'pending' : result}
-                        pendingLabel={delivery.pendingLabel}
+                        pendingLabel={arriving ? '正在送达' : delivery.pendingLabel}
                       />
                     )}
                   </span>

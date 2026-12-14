@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { saveSparkCast, SPARK_CAST } from '../data/sparkCast.js'
 import { GIANT_IMAGE_URLS, giantImagesFor, SparkGiant } from './SparkGiant.jsx'
 import { MASCOT_IMAGE_URLS, SparkMascot } from './SparkMascot.jsx'
@@ -32,55 +32,116 @@ function warmCast(value, mood) {
 }
 
 // 续火花首次连接与工作台共用的值班角色（D-140）：奶蛙或灭建国，一次只上一位。
-// 值班表由用户自己选，选择记在这台设备上；
-// 连戳八下把值班的气跑了，另一位顶班，只算这一次打开，不改用户的选择。
-// 换班时旧角色留在桌后，等新角色的图到齐再交接；连戳到第五下、指到值班表时就开始取图。
-// ref 交给正在值班的那一位，页面照旧调用 cue、cheer、deliver。
+// 值班表统一管理交接：手动选择始终优先并写入设备偏好；
+// 连戳八下触发的临时顶班只管这一次打开，不改设备偏好；
+// 下一位主图到齐前原角色留在台上，期间点回原角色可立即取消退场并恢复可点击状态。
 export function SparkCast({ duty, onDutyChange, mood, onLand, ref }) {
   const [coming, setComing] = useState(null)
   const [swapped, setSwapped] = useState(false)
   const [focusNext, setFocusNext] = useState(false)
   const castRef = useRef(null)
+  const actorRef = useRef(null)
   const moodRef = useRef(mood)
   const dutyRef = useRef(duty)
   const callRef = useRef(0)
+  const abortWarmRef = useRef(null)
 
   useEffect(() => {
     moodRef.current = mood
     dutyRef.current = duty
   }, [mood, duty])
 
+  useEffect(() => () => {
+    callRef.current += 1
+    abortWarmRef.current?.()
+    abortWarmRef.current = null
+  }, [])
+
+  useImperativeHandle(ref, () => ({
+    cue: (kind, el, options) => actorRef.current?.cue(kind, el, options),
+    cheer: (scene) => actorRef.current?.cheer(scene),
+    deliver: (ids) => {
+      if (actorRef.current) return actorRef.current.deliver(ids)
+      ids.forEach((id) => onLand?.(id))
+      return Promise.resolve()
+    },
+  }), [onLand])
+
+  function clearPendingWarm() {
+    abortWarmRef.current?.()
+    abortWarmRef.current = null
+  }
+
+  function warmWithCancel(value) {
+    clearPendingWarm()
+    let settled = false
+    let resolveReady
+    const ready = new Promise((resolve) => { resolveReady = resolve })
+    const finish = () => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      if (abortWarmRef.current === finish) abortWarmRef.current = null
+      resolveReady()
+    }
+    const timer = window.setTimeout(finish, WARM_TIMEOUT)
+    abortWarmRef.current = finish
+    void warmCast(value, moodRef.current).then(finish)
+    return ready
+  }
+
+  function commitSwitch(value) {
+    const active = document.activeElement
+    const keepFocus = Boolean(active && castRef.current?.contains(active) && active.matches('.sp-mascot, .sp-giant'))
+    setComing(null)
+    onDutyChange(value)
+    setSwapped(true)
+    setFocusNext(keepFocus)
+  }
+
   function bringOn(value) {
     const call = ++callRef.current
     setComing(value)
-    const timeout = new Promise((resolve) => { window.setTimeout(resolve, WARM_TIMEOUT) })
-    Promise.race([warmCast(value, moodRef.current), timeout]).then(() => {
+    void warmWithCancel(value).then(() => {
       if (callRef.current !== call) return
-      const active = document.activeElement
-      const keepFocus = Boolean(active && castRef.current?.contains(active) && active.matches('.sp-mascot, .sp-giant'))
-      setComing(null)
-      onDutyChange(value)
-      setSwapped(true)
-      setFocusNext(keepFocus)
+      commitSwitch(value)
     })
   }
+
+  function handleLeaveRequest() {
+    const next = other(dutyRef.current)
+    const call = ++callRef.current
+    setComing(next)
+    const ready = warmWithCancel(next)
+    return {
+      ready,
+      isCancelled: () => callRef.current !== call,
+      commit: () => {
+        if (callRef.current !== call) return
+        commitSwitch(next)
+      },
+    }
+  }
+
   function choose(value) {
     saveSparkCast(value)
     if (value === dutyRef.current) {
       callRef.current += 1
+      clearPendingWarm()
       setComing(null)
+      actorRef.current?.cancelLeave()
       return
     }
     bringOn(value)
   }
+
   const warmOther = () => { void warmCast(other(dutyRef.current), moodRef.current) }
-  const handleLeave = () => bringOn(other(dutyRef.current))
 
   const actor = {
-    ref,
+    ref: actorRef,
     mood,
     onLand,
-    onLeave: handleLeave,
+    onLeaveRequest: handleLeaveRequest,
     onRestless: warmOther,
     enter: swapped,
     autoFocus: focusNext,

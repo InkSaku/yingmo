@@ -1,6 +1,23 @@
 // 续火花奶蛙（黄色小怪物）的动画引擎（D-134）。另一位值班角色灭建国见 sparkGiant.js（D-140）。
-// 界面由 ui/SparkMascot.jsx 渲染；这里只按 data-m / data-eye 找节点，驱动眼睛、眼皮、身体和星星。
+// 界面由 ui/SparkMascot.jsx 渲染；这里只按 data-m / data-eye 找节点，驱动眼睛、眼皮、毛绒弹簧与星星。
 // 坐标单位：眼睛用素材像素（各姿势的 viewBox），身体位移用画框单位（画框宽 520，按实际宽度缩放）。
+
+import {
+  anim as runAnim,
+  createCastLifecycle,
+  createPlushSpring,
+  createRubDetector,
+  createStarDeliverer,
+  createTimerPool,
+  createWakePokeController,
+  dropScripted,
+  inView,
+  prefersReducedMotion,
+  smoothStep,
+  subscribeReducedMotion,
+} from './sparkCastCore.js'
+
+export { inView }
 
 export const MASCOT_FRAME_WIDTH = 520
 
@@ -147,9 +164,6 @@ const POKE_LINES = {
   night: ['', '嗯……', '困。', '……'],
 }
 
-const reduceQuery = typeof window !== 'undefined' && window.matchMedia
-  ? window.matchMedia('(prefers-reduced-motion: reduce)')
-  : null
 const darkQuery = typeof window !== 'undefined' && window.matchMedia
   ? window.matchMedia('(prefers-color-scheme: dark)')
   : null
@@ -159,7 +173,6 @@ const LID_PARTS = [
   'lid-bottom', 'lid-bottom-rim', 'lid-bottom-edge', 'lid-crease',
 ]
 
-const reduced = () => Boolean(reduceQuery?.matches)
 const rand = (min, max) => min + Math.random() * (max - min)
 
 function isDarkTheme() {
@@ -169,15 +182,7 @@ function isDarkTheme() {
   return Boolean(darkQuery?.matches)
 }
 
-export function inView(el, whole = false) {
-  if (!el?.isConnected) return false
-  const r = el.getBoundingClientRect()
-  if (r.width <= 0) return false
-  if (whole) return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth
-  return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
-}
-
-export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = false } = {}) {
+export function createSparkMascot(root, { onLand, onLeave, onLeaveRequest, onRestless, enter = false } = {}) {
   const pick = (name) => root.querySelector(`[data-m="${name}"]`)
   const n = {
     mascot: pick('mascot'),
@@ -221,6 +226,11 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     rigs[name] = { svg, pose, eyes }
   }
 
+  const timers = createTimerPool()
+  const rub = createRubDetector()
+  const wakePoke = createWakePokeController()
+  const plush = createPlushSpring()
+
   const S = {
     mood: null,
     pose: 'desk',
@@ -228,6 +238,7 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     cueEl: null,
     gaze: 'pointer',
     gazeEl: null,
+    prevStarGaze: null,
     lid: 0,
     lower: 0,
     pupil: 1,
@@ -236,15 +247,14 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     flatCur: 0,
     lean: 0,
     leanCss: '',
+    squashCss: '',
     sleeping: false,
     deep: false,
     mirrored: false,
     sulk: false,
     away: false,
     hover: false,
-    pokes: 0,
-    lastPoke: 0,
-    lastActive: performance.now(),
+    pressHold: false,
     pointer: null,
     blinkAt: 0,
     blinkTwice: false,
@@ -253,58 +263,40 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     saccadeAt: 0,
     read: { x: -0.14, line: 0 },
     lidEase: 0.18,
-    wakeGuard: 0,
     cheering: false,
-    rub: { x: 0, dir: 0, turns: 0, at: 0, praised: -Infinity },
     glanced: false,
     fidgeted: false,
     fallen: false,
+    fallenY: 0,
+    pendingMoodSync: false,
     dark: isDarkTheme(),
-    visible: true,
-    seen: true,
     missedCheer: null,
-    flying: 0,
   }
 
-  let destroyed = false
   let raf = 0
-  let chain = Promise.resolve()
-  const queue = []
-  let draining = null
-  let inFlight = null
-  const timers = new Set()
-  const flights = new Set()
+  let lastFrameAt = 0
+  let moodToken = 0
+  let cheerToken = 0
+  let leaveToken = 0
+  let activePointerId = null
+  let hadPointerPress = false
+  let noteTimer = 0
+  let sulkTimer = 0
+  let redozeTimer = 0
+  let nodTimer = 0
+  let workTimer = 0
+  let cheerTimer = 0
 
-  function later(fn, ms) {
-    const id = window.setTimeout(() => {
-      timers.delete(id)
-      if (!destroyed) fn()
-    }, ms)
-    timers.add(id)
-    return id
-  }
-  function cancelLater(id) {
-    if (!id) return
-    window.clearTimeout(id)
-    timers.delete(id)
-  }
-  const sleep = (ms) => new Promise((resolve) => later(resolve, reduced() ? Math.min(ms, 40) : ms))
+  const anim = (node, frames, opts) => runAnim(node, frames, opts, timers.isDestroyed)
   const k = () => (n.mascot.offsetWidth || MASCOT_FRAME_WIDTH) / MASCOT_FRAME_WIDTH
 
-  function anim(node, frames, opts) {
-    if (!node || destroyed) return Promise.resolve()
-    const a = node.animate(frames, { ...opts, duration: reduced() ? 1 : opts.duration })
-    return a.finished.catch(() => {})
-  }
-  // 只取消脚本动画，保留 CSS 动画（例如星星的漂浮）。
-  function dropScripted(node) {
-    node?.getAnimations().forEach((a) => {
-      if (typeof CSSAnimation === 'undefined' || !(a instanceof CSSAnimation)) a.cancel()
-    })
+  // ───────── 文字气泡 ─────────
+  function hideNote() {
+    timers.cancelLater(noteTimer)
+    noteTimer = 0
+    if (n.note) delete n.note.dataset.on
   }
 
-  // ───────── 文字气泡 ─────────
-  let noteTimer = 0
   function say(text, ms = 1800) {
     if (!text || !n.note) return
     const pose = MASCOT_POSES[S.pose]
@@ -312,24 +304,33 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     root.style.setProperty('--sp-note-x', String(x))
     n.note.textContent = text
     n.note.dataset.on = 'true'
-    cancelLater(noteTimer)
-    noteTimer = later(() => { delete n.note.dataset.on }, ms)
+    timers.cancelLater(noteTimer)
+    noteTimer = timers.later(() => { delete n.note.dataset.on }, ms)
   }
 
-  // ───────── 视线与眨眼 ─────────
+  // ───────── 视线、眨眼与渲染调度 ─────────
+  function requestRender() {
+    if (raf || timers.isDestroyed() || !lifecycle.visible || document.hidden) return
+    raf = window.requestAnimationFrame(frame)
+  }
+
   function setGaze(gaze, el = null) {
     const changed = gaze !== S.gaze || el !== S.gazeEl
     S.gaze = gaze
     S.gazeEl = el
     if (changed && !S.sleeping && Math.random() < 0.45) blink()
+    requestRender()
   }
+
   function blink(twice = false) {
-    if (reduced() || S.sleeping) return
+    if (prefersReducedMotion() || S.sleeping) return
     S.blinkAt = performance.now()
     S.blinkTwice = twice
+    requestRender()
   }
+
   function scheduleBlink() {
-    later(() => {
+    timers.later(() => {
       if (!S.sleeping) blink(Math.random() < 0.22)
       scheduleBlink()
     }, rand(2400, 6200))
@@ -349,7 +350,7 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     if (S.gaze === 'pointer' && S.pointer) target = S.pointer
     else if (S.gaze === 'el' && S.gazeEl?.isConnected) target = targetPoint(S.gazeEl)
     else if (S.gaze === 'laptop') {
-      if (now > S.saccadeAt) {
+      if (!prefersReducedMotion() && now > S.saccadeAt) {
         if (S.mood === 'working' || n.idle.dataset.idle === 'typing') {
           // 读屏幕：一行里从左往右几小跳，再扫回下一行开头；偶尔停下来想一想。
           const R = S.read
@@ -367,14 +368,16 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
           S.saccadeAt = now + rand(1400, 2800)
         }
       }
-      return [(S.mirrored ? -0.55 : 0.55) + S.saccade[0], 0.74 + S.saccade[1]]
+      const saccade = prefersReducedMotion() ? [0, 0] : S.saccade
+      return [(S.mirrored ? -0.55 : 0.55) + saccade[0], 0.74 + saccade[1]]
     } else if (S.gaze === 'down') return [0.08, 0.92]
 
     if (!target) {
-      if (now > S.saccadeAt) {
+      if (!prefersReducedMotion() && now > S.saccadeAt) {
         S.saccade = Math.random() < 0.6 ? [0, 0] : [rand(-0.3, 0.3), rand(-0.16, 0.22)]
         S.saccadeAt = now + rand(900, 2400)
       }
+      if (prefersReducedMotion()) return null
       return S.saccade[0] || S.saccade[1] ? S.saccade : null
     }
     const dx = target[0] - ex
@@ -386,13 +389,19 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
 
   function frame(now) {
     raf = 0
-    if (destroyed || !S.visible || document.hidden) return
+    if (timers.isDestroyed() || !lifecycle.visible || document.hidden) {
+      lastFrameAt = 0
+      return
+    }
+    const dt = lastFrameAt ? Math.min(50, Math.max(1, now - lastFrameAt)) : 16.6667
+    lastFrameAt = now
+
     const rig = rigs[S.pose]
     const rect = rig.svg.getBoundingClientRect()
-    const snap = reduced()
+    const snap = prefersReducedMotion()
 
     let blinkAmount = 0
-    if (S.blinkAt) {
+    if (!snap && S.blinkAt) {
       const t = now - S.blinkAt
       blinkAmount = t < 0 ? 0 : t < 70 ? t / 70 : t < 175 ? 1 - (t - 70) / 105 : 0
       if (t >= 175) {
@@ -402,13 +411,14 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
         } else S.blinkAt = 0
       }
     }
-    if (now < S.blinkHold) blinkAmount = Math.max(blinkAmount, 0.82)
+    if (!snap && now < S.blinkHold) blinkAmount = Math.max(blinkAmount, 0.82)
+    if (!snap && S.pressHold) blinkAmount = Math.max(blinkAmount, 0.38)
 
     // 打盹时眼皮跟着呼吸微微起落；熟睡时已经合拢，不再动，免得眼缝一开一合。
-    const lidTarget = S.lid + (S.sulk ? 0.28 : 0) + (S.sleeping && !S.deep ? Math.sin(now / 950) * 0.035 : 0)
-    S.lidCur += (lidTarget - S.lidCur) * (snap ? 1 : S.lidEase)
-    S.lowerCur += (S.lower - S.lowerCur) * (snap ? 1 : 0.14)
-    S.flatCur += ((S.sulk ? 1 : 0) - S.flatCur) * (snap ? 1 : 0.12)
+    const lidTarget = S.lid + (S.sulk ? 0.28 : 0) + (!snap && S.sleeping && !S.deep ? Math.sin(now / 950) * 0.035 : 0)
+    S.lidCur += (lidTarget - S.lidCur) * (snap ? 1 : smoothStep(S.lidEase, dt))
+    S.lowerCur += (S.lower - S.lowerCur) * (snap ? 1 : smoothStep(0.14, dt))
+    S.flatCur += ((S.sulk ? 1 : 0) - S.flatCur) * (snap ? 1 : smoothStep(0.12, dt))
     const lidTop = Math.min(1, Math.max(S.lidCur, blinkAmount))
     const lidBottom = Math.max(0, Math.min(0.5, S.lowerCur))
     const lidSig = `${lidTop.toFixed(3)}|${lidBottom.toFixed(3)}|${S.flatCur.toFixed(2)}`
@@ -422,10 +432,11 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
       if (!leanVector) leanVector = v
       const tx = v ? v[0] * r.eye.travel[0] : r.rest[0]
       const ty = v ? v[1] * r.eye.travel[1] : r.rest[1]
-      const ease = snap ? 1 : 0.16
-      r.cur[0] += (tx - r.cur[0]) * ease
-      r.cur[1] += (ty - r.cur[1]) * ease
-      r.scale += (pupilTarget - r.scale) * (snap ? 1 : 0.18)
+      const eyeEase = snap ? 1 : smoothStep(0.16, dt)
+      const scaleEase = snap ? 1 : smoothStep(0.18, dt)
+      r.cur[0] += (tx - r.cur[0]) * eyeEase
+      r.cur[1] += (ty - r.cur[1]) * eyeEase
+      r.scale += (pupilTarget - r.scale) * scaleEase
 
       const px = r.center[0] + r.cur[0]
       const py = r.center[1] + r.cur[1]
@@ -450,41 +461,81 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
       r.glint2.setAttribute('cy', (py + pry * 0.32 * r.scale).toFixed(2))
     }
 
+    // 减少动态下关闭身体倾斜与毛绒弹簧，并停掉空转循环，仅在事件触发时按需重绘。
+    if (snap) {
+      S.lean = 0
+      if (n.lean && S.leanCss) {
+        n.lean.style.transform = ''
+        S.leanCss = ''
+      }
+      if (plush.isActive() || S.squashCss) {
+        plush.reset()
+        if (n.squash) n.squash.style.transform = ''
+        S.squashCss = ''
+      }
+      lastFrameAt = 0
+      return
+    }
+
     // 身体跟着视线微微探过去：以脚底为轴的斜切，桌面那条线不动。
     const leanMax = S.pose === 'stand' ? 2.2 : 1.1
     const leanTarget = S.gaze === 'pointer' && leanVector && !S.sleeping ? -leanVector[0] * leanMax * (S.hover ? 1.5 : 1) : 0
-    S.lean += (leanTarget - S.lean) * (snap ? 1 : 0.07)
+    S.lean += (leanTarget - S.lean) * smoothStep(0.07, dt)
     const leanCss = Math.abs(S.lean) < 0.01 ? '' : `skewX(${S.lean.toFixed(3)}deg)`
     if (n.lean && leanCss !== S.leanCss) {
       n.lean.style.transform = leanCss
       S.leanCss = leanCss
     }
 
+    // 毛绒弹簧按压与回弹：实时写入 squash 层，静止时清空以免干扰其他动画。
+    if (plush.isActive()) {
+      const spring = plush.step(dt, now)
+      if (n.squash && spring.transform !== S.squashCss) {
+        n.squash.style.transform = spring.transform
+        S.squashCss = spring.transform
+      }
+    } else if (S.squashCss) {
+      if (n.squash) n.squash.style.transform = ''
+      S.squashCss = ''
+    }
+
     raf = window.requestAnimationFrame(frame)
   }
-  function startLoop() {
-    if (!raf && !destroyed && S.visible && !document.hidden) raf = window.requestAnimationFrame(frame)
+
+  // ───────── 身体与毛绒按压 ─────────
+  function clearPlush() {
+    plush.reset()
+    S.pressHold = false
+    if (n.squash && S.squashCss) {
+      n.squash.style.transform = ''
+      S.squashCss = ''
+    }
   }
 
-  // ───────── 身体 ─────────
   function setIdle(kind) {
     if (kind) n.idle.dataset.idle = kind
     else delete n.idle.dataset.idle
   }
+
   function setPose(pose) {
     S.pose = pose
     root.dataset.pose = pose
+    requestRender()
   }
+
   async function swapPose(pose, instant = false) {
     if (S.pose === pose) return
-    if (instant || reduced()) {
+    if (instant || prefersReducedMotion()) {
+      dropScripted(n.swap)
       setPose(pose)
       return
     }
+    dropScripted(n.swap)
     await anim(n.swap, [
       { transform: 'scale(1)', opacity: 1 },
       { transform: 'scale(.9, .86)', opacity: 0 },
     ], { duration: 150, easing: 'ease-in', fill: 'forwards' })
+    if (timers.isDestroyed()) return
     setPose(pose)
     await anim(n.swap, [
       { transform: 'scale(.86, .9)', opacity: 0 },
@@ -493,46 +544,65 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     ], { duration: 340, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' })
     dropScripted(n.swap)
   }
-  function hop(height = 26) {
+
+  function hop(height = 18) {
+    if (prefersReducedMotion()) return
+    clearPlush()
+    dropScripted(n.squash)
+    dropScripted(n.shadow)
     const h = -height * k()
     anim(n.squash, [
       { transform: 'translateY(0) scale(1)' },
-      { transform: 'translateY(0) scale(1.06, .9)', offset: 0.18 },
-      { transform: `translateY(${h}px) scale(.96, 1.05)`, offset: 0.48 },
-      { transform: 'translateY(0) scale(1.05, .93)', offset: 0.78 },
+      { transform: 'translateY(0) scale(1.055, .91)', offset: 0.18 },
+      { transform: `translateY(${h}px) scale(.97, 1.035)`, offset: 0.48 },
+      { transform: 'translateY(0) scale(1.045, .935)', offset: 0.78 },
       { transform: 'translateY(0) scale(1)' },
-    ], { duration: 760, easing: 'ease-in-out' })
+    ], { duration: 720, easing: 'ease-in-out' })
     anim(n.shadow, [
       { transform: 'scale(1)', opacity: 1 },
-      { transform: 'scale(1.06)', opacity: 1, offset: 0.18 },
-      { transform: 'scale(.74)', opacity: 0.55, offset: 0.48 },
+      { transform: 'scale(1.05)', opacity: 1, offset: 0.18 },
+      { transform: 'scale(.76)', opacity: 0.58, offset: 0.48 },
       { transform: 'scale(1.04)', opacity: 1, offset: 0.78 },
       { transform: 'scale(1)', opacity: 1 },
-    ], { duration: 760, easing: 'ease-in-out' })
+    ], { duration: 720, easing: 'ease-in-out' })
   }
-  function squish() {
-    S.blinkHold = performance.now() + 220
-    anim(n.squash, [
-      { transform: 'scale(1)' },
-      { transform: 'scale(1.08, .88)', offset: 0.22 },
-      { transform: 'scale(.95, 1.06)', offset: 0.5 },
-      { transform: 'scale(1.02, .98)', offset: 0.75 },
-      { transform: 'scale(1)' },
-    ], { duration: 560, easing: 'ease-out' })
-  }
+
   function sigh() {
-    anim(n.squash, [
-      { transform: 'scale(1)' },
-      { transform: 'scale(1.025, .965)', offset: 0.45 },
-      { transform: 'scale(1)' },
-    ], { duration: 760, easing: 'ease-out' })
+    if (prefersReducedMotion()) return
+    dropScripted(n.squash)
+    plush.impulse(2.6)
+    requestRender()
   }
+
   function nudge() {
-    anim(n.squash, [
-      { transform: 'scale(1)' },
-      { transform: 'scale(.985, 1.02)', offset: 0.3 },
-      { transform: 'scale(1)' },
-    ], { duration: 320, easing: 'ease-out' })
+    if (prefersReducedMotion()) return
+    if (plush.isPressed()) return
+    dropScripted(n.squash)
+    plush.impulse(-2.8)
+    requestRender()
+  }
+
+  function pressDown(event) {
+    if (!event.isPrimary || event.button > 0) return
+    if (S.away || S.sleeping) return
+    hadPointerPress = true
+    activePointerId = event.pointerId
+    if (prefersReducedMotion()) return
+    dropScripted(n.squash)
+    dropScripted(n.shadow)
+    S.pressHold = true
+    plush.pressDown(performance.now())
+    requestRender()
+  }
+
+  function releasePress(event, cancelled = false) {
+    if (activePointerId !== null && event?.pointerId !== undefined && event.pointerId !== activePointerId) return
+    activePointerId = null
+    S.pressHold = false
+    if (cancelled) hadPointerPress = false
+    if (!plush.isPressed()) return
+    plush.pressUp(performance.now(), { cancelled })
+    requestRender()
   }
 
   function showLapStar(state) {
@@ -542,6 +612,7 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     }
     n.lapStar.dataset.state = state
   }
+
   function lapStarHiddenWhileTurned(turned) {
     if (n.lapStar.dataset.state === 'gone') return
     n.lapStar.style.opacity = turned ? '0' : ''
@@ -559,39 +630,55 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     S.mirrored = mirror
     root.dataset.mirrored = mirror ? 'true' : 'false'
     if (!mirror) dropScripted(n.turn)
+    requestRender()
   }
 
-  let sulkTimer = 0
   async function sulk() {
     S.sulk = true
     say('哼。', 1600)
     await turnTo(true)
-    cancelLater(sulkTimer)
-    sulkTimer = later(async () => {
+    timers.cancelLater(sulkTimer)
+    sulkTimer = timers.later(async () => {
       if (S.away) return
       S.sulk = false
       await turnTo(false)
     }, 3400)
   }
+
   async function leave() {
-    cancelLater(sulkTimer)
+    timers.cancelLater(sulkTimer)
+    interruptCheer()
+    clearPlush()
     S.away = true
-    S.pokes = 0
+    const token = ++leaveToken
+    const handoff = onLeaveRequest?.()
     say('不跟你玩了。', 1400)
-    await sleep(500)
-    lapStarHiddenWhileTurned(true)
-    await anim(n.slide, [
-      { transform: 'translateX(0)' },
-      { transform: 'translateX(-6%)', offset: 0.2 },
-      { transform: 'translateX(130%)', opacity: 0 },
-    ], { duration: 760, easing: 'ease-in', fill: 'forwards' })
-    // 轮班时换另一位顶上；没人顶班就过一会儿自己回来。
-    if (onLeave) {
-      if (reduced()) await new Promise((resolve) => later(resolve, 1300))
-      if (!destroyed) onLeave()
+
+    // 下一位准备好再退场；减少动态下先留在台上展示告别台词，不提前留空舞台。
+    const holdMs = prefersReducedMotion() ? 1300 : 500
+    await (handoff ? Promise.all([timers.wait(holdMs), handoff.ready]) : timers.wait(holdMs))
+    if (timers.isDestroyed() || token !== leaveToken || handoff?.isCancelled()) return
+
+    if (!prefersReducedMotion()) {
+      lapStarHiddenWhileTurned(true)
+      await anim(n.slide, [
+        { transform: 'translateX(0)', opacity: 1 },
+        { transform: 'translateX(-6%)', opacity: 1, offset: 0.2 },
+        { transform: 'translateX(130%)', opacity: 0 },
+      ], { duration: 760, easing: 'ease-in', fill: 'forwards' })
+      if (timers.isDestroyed() || token !== leaveToken || handoff?.isCancelled()) return
+    }
+
+    if (handoff) {
+      handoff.commit()
       return
     }
-    await sleep(2400)
+    if (onLeave) {
+      onLeave()
+      return
+    }
+    await timers.sleep(2400)
+    if (timers.isDestroyed() || token !== leaveToken) return
     await turnTo(false)
     S.sulk = false
     await anim(n.slide, [
@@ -600,7 +687,8 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     ], { duration: 520, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' })
     setGaze('pointer')
     blink(true)
-    await sleep(1300)
+    await timers.sleep(1300)
+    if (timers.isDestroyed() || token !== leaveToken) return
     await anim(n.slide, [
       { transform: 'translateX(68%)' },
       { transform: 'translateX(0)' },
@@ -610,10 +698,42 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     lapStarHiddenWhileTurned(false)
   }
 
+  function cancelLeave() {
+    if (!S.away) return
+    leaveToken += 1
+    S.away = false
+    S.sulk = false
+    wakePoke.reset()
+    timers.cancelLater(sulkTimer)
+    hideNote()
+
+    const currentStyle = getComputedStyle(n.slide)
+    const fromTransform = currentStyle.transform && currentStyle.transform !== 'none' ? currentStyle.transform : 'none'
+    const fromOpacity = Number.parseFloat(currentStyle.opacity)
+    const needsReturn = fromTransform !== 'none' || (Number.isFinite(fromOpacity) && fromOpacity < 0.99)
+
+    dropScripted(n.slide)
+    dropScripted(n.turn)
+    S.mirrored = false
+    root.dataset.mirrored = 'false'
+    lapStarHiddenWhileTurned(false)
+    if (S.pendingMoodSync && S.mood) {
+      void applyMood(S.mood, true)
+    } else {
+      restoreBase()
+    }
+    lifecycle.touch()
+    requestRender()
+
+    if (needsReturn && !prefersReducedMotion()) {
+      anim(n.slide, [
+        { transform: fromTransform, opacity: Number.isFinite(fromOpacity) ? fromOpacity : 1 },
+        { transform: 'translateX(0)', opacity: 1 },
+      ], { duration: 360, easing: 'cubic-bezier(.22,1,.36,1)' })
+    }
+  }
+
   // ───────── 打盹 ─────────
-  let redozeTimer = 0
-  let nodTimer = 0
-  let wakeTimer = 0
   function doze(deep = false, { guard = 0 } = {}) {
     S.sleeping = true
     S.deep = deep
@@ -621,51 +741,56 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     S.lid = deep ? 0.78 : 0.7
     S.lidEase = deep ? 0.18 : 0.035
     S.lower = deep ? 0.22 : 0
-    S.wakeGuard = guard ? performance.now() + guard : 0
+    lifecycle.setWakeGuard(guard)
     setGaze('down')
     setIdle('dozing')
     n.zzz.dataset.on = 'true'
-    cancelLater(nodTimer)
-    if (!deep) nodTimer = later(nodOff, rand(3200, 4400))
+    timers.cancelLater(nodTimer)
+    if (!deep) nodTimer = timers.later(nodOff, rand(3200, 4400))
+    requestRender()
   }
+
   // 打瞌睡时头一沉、猛地惊一下，眼睛睁开一瞬又慢慢合上，越睡越沉。
   function nodOff() {
-    if (!S.sleeping || S.deep || reduced()) return
+    if (!S.sleeping || S.deep || prefersReducedMotion()) return
+    clearPlush()
     anim(n.squash, [
       { transform: 'translate(0, 0) rotate(0)' },
       { transform: `translate(0, ${5 * k()}px) rotate(1deg)`, offset: 0.62, easing: 'ease-in' },
       { transform: `translate(0, ${-4 * k()}px) rotate(-.35deg)`, offset: 0.74, easing: 'ease-out' },
       { transform: 'translate(0, 0) rotate(0)' },
     ], { duration: 1700 })
-    later(() => {
+    timers.later(() => {
       if (!S.sleeping || S.deep) return
       S.lidEase = 0.4
       S.lid = 0.08
       setGaze('rest')
     }, 1060)
-    later(() => {
+    timers.later(() => {
       if (!S.sleeping || S.deep) return
       S.lidEase = 0.03
       S.lid = 0.84
       S.lower = 0.08
       setGaze('down')
     }, 1700)
-    nodTimer = later(nodOff, rand(6500, 9000))
+    nodTimer = timers.later(nodOff, rand(6500, 9000))
   }
+
   function wake(startle) {
     if (!S.sleeping) return
     S.sleeping = false
+    S.deep = false
     S.lidEase = 0.18
-    S.wakeGuard = 0
-    cancelLater(nodTimer)
-    cancelLater(wakeTimer)
-    wakeTimer = 0
+    lifecycle.setWakeGuard(0)
+    timers.cancelLater(nodTimer)
+    clearPlush()
     dropScripted(n.squash)
     delete n.zzz.dataset.on
     restoreBase()
-    S.lastActive = performance.now()
+    lifecycle.touch()
     S.glanced = false
     S.fidgeted = false
+    requestRender()
     if (!startle) return
     anim(n.squash, [
       { transform: 'translateY(0)' },
@@ -675,14 +800,14 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     blink(true)
     if (S.mood === 'night') {
       say('……都续上了，再睡会儿。', 1800)
-      cancelLater(redozeTimer)
-      redozeTimer = later(() => {
+      timers.cancelLater(redozeTimer)
+      redozeTimer = timers.later(() => {
         if (S.mood === 'night' && !S.sleeping) doze(true)
       }, 4200)
     } else say('我没睡！', 1500)
   }
 
-  // ───────── 心情 ─────────
+  // ───────── 心情与可打断庆祝 ─────────
   function restoreBase() {
     const base = MOOD_BASE[S.mood] || MOOD_BASE.armed
     setIdle(base.idle)
@@ -692,19 +817,31 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     setGaze(base.gaze)
   }
 
+  function interruptCheer() {
+    cheerToken += 1
+    timers.cancelLater(cheerTimer)
+    cheerTimer = 0
+    if (!S.cheering) return
+    S.cheering = false
+    hideNote()
+    dropScripted(n.swap)
+    dropScripted(n.squash)
+    dropScripted(n.shadow)
+    lapStarHiddenWhileTurned(false)
+  }
+
   function clearTransient() {
-    cancelLater(sulkTimer)
-    cancelLater(redozeTimer)
-    cancelLater(nodTimer)
-    cancelLater(wakeTimer)
-    cancelLater(workTimer)
-    wakeTimer = 0
+    interruptCheer()
+    timers.cancelLater(sulkTimer)
+    timers.cancelLater(redozeTimer)
+    timers.cancelLater(nodTimer)
+    timers.cancelLater(workTimer)
+    lifecycle.setWakeGuard(0)
     S.lidEase = 0.18
-    S.wakeGuard = 0
-    for (const node of [n.slide, n.turn]) dropScripted(node)
+    clearPlush()
+    for (const node of [n.slide, n.turn, n.swap, n.squash, n.shadow]) dropScripted(node)
     S.mirrored = false
     S.sulk = false
-    S.away = false
     root.dataset.mirrored = 'false'
     n.lapStar.style.opacity = ''
     S.sleeping = false
@@ -713,6 +850,8 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     S.cue = null
     S.cueEl = null
     delete n.sweat.dataset.on
+    hideNote()
+    rub.reset()
   }
 
   function fallDistance() {
@@ -720,13 +859,30 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     const desk = n.desk.getBoundingClientRect()
     return Math.max(0, desk.top - star.bottom + star.width * 0.12)
   }
-  async function dropStar(instant) {
+
+  function currentStarTransform() {
+    const raw = getComputedStyle(n.lapStar).transform
+    if (raw && raw !== 'none') {
+      try {
+        const m = new DOMMatrix(raw)
+        const deg = (Math.atan2(m.b, m.a) * 180) / Math.PI
+        return `translate(${m.e.toFixed(2)}px, ${m.f.toFixed(2)}px) rotate(${deg.toFixed(2)}deg)`
+      } catch {
+        return raw
+      }
+    }
+    const fallbackFall = S.fallenY > 0 ? S.fallenY : fallDistance()
+    return `translate(${(31 * k()).toFixed(2)}px, ${fallbackFall.toFixed(2)}px) rotate(74deg)`
+  }
+
+  async function dropStar(instant, token) {
     if (S.fallen) return
     S.fallen = true
     showLapStar('dead')
     const fall = fallDistance()
+    S.fallenY = fall
     const end = `translate(${31 * k()}px, ${fall}px) rotate(74deg)`
-    if (instant || reduced()) {
+    if (instant || prefersReducedMotion()) {
       n.lapStar.animate([{ transform: end }, { transform: end }], { duration: 1, fill: 'forwards' })
       return
     }
@@ -738,46 +894,62 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
       { transform: `translate(${30 * k()}px, ${fall - 6 * k()}px) rotate(72deg)`, offset: 0.93 },
       { transform: end },
     ], { duration: 1100, fill: 'forwards' })
+    if (token !== moodToken) return
   }
+
   async function pickUp() {
     if (!S.fallen) return
     S.fallen = false
-    const fall = fallDistance()
+    // 先从落地后的实时变换读出起点，再取消旧动画，避免第一帧跳回原位。
+    const from = currentStarTransform()
+    S.fallenY = 0
     say('捡回来了。', 1400)
     dropScripted(n.lapStar)
+    if (prefersReducedMotion()) return
     await anim(n.lapStar, [
-      { transform: `translate(${31 * k()}px, ${fall}px) rotate(74deg)` },
+      { transform: from },
       { transform: `translate(0, ${-24 * k()}px) rotate(-10deg)`, offset: 0.7 },
       { transform: 'translate(0, 0) rotate(0)' },
     ], { duration: 700, easing: 'cubic-bezier(.22,1,.36,1)' })
   }
 
-  function flightsIdle() {
-    return draining || Promise.resolve()
-  }
-
-  // 干活：一阵一阵地敲，停下来读一会儿屏幕，再接着敲。
-  let workTimer = 0
+  // 干活：一阵一阵地敲，停下来读一会儿屏幕，再接着敲；整个工作期间身体与电脑不呼吸。
   function workLoop(typing) {
-    cancelLater(workTimer)
-    if (destroyed || S.mood !== 'working' || S.cue || S.sleeping) return
+    timers.cancelLater(workTimer)
+    if (timers.isDestroyed() || S.mood !== 'working' || S.cue || S.sleeping) return
     setIdle(typing ? 'typing' : '')
-    workTimer = later(() => workLoop(!typing), typing ? rand(2200, 4600) : rand(800, 1900))
+    workTimer = timers.later(() => workLoop(!typing), typing ? rand(2200, 4600) : rand(800, 1900))
   }
 
   async function applyMood(mood, first) {
-    if (destroyed || S.mood === mood) return
+    if (timers.isDestroyed()) return
+    if (S.away) {
+      S.mood = mood
+      root.dataset.mood = mood
+      S.pendingMoodSync = true
+      return
+    }
+    if (S.mood === mood && !S.cheering && !S.pendingMoodSync) return
+    S.pendingMoodSync = false
+    const token = ++moodToken
     const prev = S.mood
     S.mood = mood
     root.dataset.mood = mood
     clearTransient()
-    if (prev === 'error' && S.fallen) await pickUp()
+
+    if (prev === 'error' && S.fallen) {
+      await pickUp()
+      if (timers.isDestroyed() || token !== moodToken) return
+    }
     if (S.fallen && mood !== 'error') {
       dropScripted(n.lapStar)
       S.fallen = false
+      S.fallenY = 0
     }
-    if (mood === 'kept' || mood === 'night') await flightsIdle()
-    if (destroyed || S.mood !== mood) return
+    if (mood === 'kept' || mood === 'night') {
+      await deliverer.flightsIdle()
+      if (timers.isDestroyed() || token !== moodToken) return
+    }
 
     n.headStar.dataset.on = mood === 'kept' ? 'true' : 'false'
     restoreBase()
@@ -785,170 +957,132 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
     if (mood === 'welcome' || mood === 'armed' || mood === 'paused') {
       showLapStar(mood === 'paused' ? 'still' : 'bob')
       await swapPose('desk', first)
+      if (timers.isDestroyed() || token !== moodToken) return
       if (mood === 'paused' && prev && !first) say('那我先歇会儿。', 1800)
     } else if (mood === 'working') {
       showLapStar('fast')
       await swapPose('desk', first)
+      if (timers.isDestroyed() || token !== moodToken) return
       workLoop(true)
     } else if (mood === 'kept') {
       showLapStar(null)
       await swapPose('stand', first)
-      hop()
+      if (timers.isDestroyed() || token !== moodToken) return
+      hop(18)
       if (!first) say('都续上啦！', 2000)
     } else if (mood === 'night') {
       showLapStar(null)
       await swapPose('desk', first)
+      if (timers.isDestroyed() || token !== moodToken) return
       doze(true)
     } else if (mood === 'error') {
       showLapStar('still')
       await swapPose('desk', first)
-      await sleep(first ? 520 : 160)
-      if (S.mood === 'error') await dropStar(false)
+      if (timers.isDestroyed() || token !== moodToken) return
+      await timers.sleep(first ? 520 : 160)
+      if (timers.isDestroyed() || token !== moodToken || S.mood !== 'error') return
+      await dropStar(false, token)
     }
-    S.lastActive = performance.now()
+    lifecycle.touch()
     S.glanced = false
     S.fidgeted = false
+    requestRender()
   }
 
-  // ───────── 送达：星星从电脑飞进名单 ─────────
-  async function flyStar(target) {
-    const from = n.lapStar
-    const a = from.getBoundingClientRect()
-    const b = target.getBoundingClientRect()
-    const star = document.createElement('img')
-    star.src = from.currentSrc || from.src
-    star.alt = ''
-    star.className = 'sp-m-flying'
-    star.setAttribute('aria-hidden', 'true')
-    star.style.left = `${a.left + window.scrollX}px`
-    star.style.top = `${a.top + window.scrollY}px`
-    star.style.inlineSize = `${a.width}px`
-    document.body.append(star)
-    flights.add(star)
-    nudge()
-    const prevGaze = [S.gaze, S.gazeEl]
-    setGaze('el', star)
-    const dx = b.left + b.width / 2 - (a.left + a.width / 2)
-    const dy = b.top + b.height / 2 - (a.top + a.height / 2)
-    const s = Math.max(0.2, b.width / Math.max(1, a.width))
-    const lift = Math.min(-90, dy * 0.25 - 120)
-    await anim(star, [
+  // ───────── 送达：星星从电脑飞进名单（多人错峰起飞） ─────────
+  const deliverer = createStarDeliverer({
+    root,
+    timers,
+    getOriginEl: () => n.lapStar,
+    canFly: () => lifecycle.visible && !S.away && n.lapStar.dataset.state !== 'gone',
+    flightFrames: (dx, dy, lift, s) => [
       { transform: 'translate(0, 0) scale(1) rotate(0)' },
       { transform: `translate(${dx * 0.18}px, ${lift}px) scale(1.25) rotate(120deg)`, offset: 0.32, easing: 'ease-in' },
       { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(340deg)` },
-    ], { duration: 1000, easing: 'cubic-bezier(.3,.1,.3,1)' })
-    star.remove()
-    flights.delete(star)
-    if (S.gaze === 'el' && S.gazeEl === star) setGaze(prevGaze[0] === 'el' ? 'laptop' : prevGaze[0], null)
-  }
-
-  async function drain() {
-    while (queue.length && !destroyed) {
-      const id = queue.shift()
-      inFlight = id
-      // 名单里的星槽看得见就飞进去；名单在屏幕外（多半是手机）就飞向扉页上的送达计数。
-      const slot = document.querySelector(`[data-spark-slot="${CSS.escape(String(id))}"]`)
-      const tally = root.ownerDocument.querySelector('[data-spark-tally]')
-      const target = inView(slot, true) ? slot : inView(tally, true) ? tally : null
-      const canFly = target && !reduced() && S.visible && inView(n.lapStar)
-        && n.lapStar.dataset.state !== 'gone'
-      if (canFly) {
-        S.flying += 1
-        await flyStar(target)
-        S.flying -= 1
+    ],
+    onLaunch: nudge,
+    onStarStart: (star) => {
+      if (!S.prevStarGaze) S.prevStarGaze = [S.gaze, S.gazeEl]
+      setGaze('el', star)
+    },
+    onStarEnd: (star) => {
+      if (deliverer.flying === 0 && S.prevStarGaze) {
+        const [prevGaze] = S.prevStarGaze
+        S.prevStarGaze = null
+        if (S.gaze === 'el' && (!S.gazeEl?.isConnected || S.gazeEl === star)) {
+          setGaze(prevGaze === 'el' ? 'laptop' : prevGaze, null)
+        }
       }
-      if (destroyed) return
-      inFlight = null
-      onLand?.(id)
-      if (canFly) await sleep(220)
-    }
-  }
-  function deliver(ids) {
-    for (const id of ids) if (!queue.includes(id) && id !== inFlight) queue.push(id)
-    if (!draining) {
-      draining = drain().finally(() => { draining = null })
-    }
-    return draining
-  }
+    },
+    onLand,
+  })
 
-  // ───────── 站起来竖大拇指：用户亲手做成一件事的时候 ─────────
+  // ───────── 站起来竖大拇指：业务状态更新时立即打断，绝不阻塞新任务 ─────────
   async function doCheer(text) {
-    if (destroyed || S.away || S.flying) return
+    if (timers.isDestroyed() || S.away || deliverer.flying > 0) return
     const mood = S.mood
     if (!mood || mood === 'working' || mood === 'error') return
-    // 不在屏幕上时（页面滚去看执行记录了）先记着，回到屏幕上再补演。
-    if (!S.seen || document.hidden) {
+    if (!lifecycle.seen || document.hidden) {
       S.missedCheer = { text, mood, at: performance.now() }
       return
     }
     S.missedCheer = null
-    if (reduced()) {
+    if (prefersReducedMotion()) {
       say(text, 2200)
       return
     }
     clearTransient()
     if (S.sleeping) wake(false)
+    const token = ++cheerToken
     S.cheering = true
     const standing = S.pose === 'stand'
     if (!standing) {
       lapStarHiddenWhileTurned(true)
       await swapPose('stand')
+      if (timers.isDestroyed() || token !== cheerToken || S.mood !== mood) return
     }
-    hop(standing ? 18 : 30)
+    hop(standing ? 14 : 18)
     setGaze('pointer')
     S.lid = 0
     S.lower = 0.38
     S.pupil = 1.08
     say(text, 2200)
-    await sleep(2700)
-    S.cheering = false
-    if (destroyed) return
-    if (!standing) await swapPose('desk')
-    lapStarHiddenWhileTurned(false)
-    restoreBase()
-    if (mood === 'night') doze(true)
-    S.lastActive = performance.now()
+    requestRender()
+    cheerTimer = timers.later(async () => {
+      cheerTimer = 0
+      if (timers.isDestroyed() || token !== cheerToken) return
+      S.cheering = false
+      if (!standing) await swapPose('desk')
+      if (timers.isDestroyed() || token !== cheerToken) return
+      lapStarHiddenWhileTurned(false)
+      restoreBase()
+      if (S.mood === 'night') doze(true)
+      lifecycle.touch()
+      requestRender()
+    }, 2700)
   }
 
-  // 摸一摸：鼠标在他身上来回蹭几下，他先眯眼，蹭久了站起来比个大拇指。
-  function onRub(x, now) {
-    const R = S.rub
-    if (now - R.at > 450) {
-      R.turns = 0
-      R.dir = 0
-    }
-    const dx = x - R.x
-    R.x = x
-    R.at = now
-    if (Math.abs(dx) < 3) return
-    const dir = Math.sign(dx)
-    if (R.dir && dir !== R.dir) R.turns += 1
-    R.dir = dir
-    if (S.sleeping || S.away || S.cheering || S.flying || S.cue || S.mood === 'working') return
-    if (R.turns === 3) {
-      S.lower = Math.max(S.lower, 0.42)
-      say('嘿嘿。', 1100)
-      later(() => {
-        if (!S.cheering && !S.sleeping) S.lower = (MOOD_BASE[S.mood] || MOOD_BASE.armed).lower
-      }, 1600)
-    }
-    if (R.turns >= 7 && now - R.praised > 15000) {
-      R.praised = now
-      R.turns = 0
-      chain = chain.then(() => doCheer('舒服！')).catch(() => {})
-    }
+  function replayCheer() {
+    const missed = S.missedCheer
+    if (!missed) return
+    S.missedCheer = null
+    if (missed.mood !== S.mood || performance.now() - missed.at > 30000) return
+    timers.later(() => {
+      if (S.mood !== missed.mood || !lifecycle.seen || document.hidden) return
+      void doCheer(missed.text)
+    }, 450)
   }
 
   // ───────── 按钮暗示：紧张 / 期待 ─────────
   function cue(kind, el = null, { quiet = false } = {}) {
-    if (destroyed || kind === S.cue) return
+    if (timers.isDestroyed() || kind === S.cue) return
     const prev = S.cue
     S.cue = kind
     S.cueEl = el
     if (kind) {
       if (S.away) return
       if (S.sleeping) wake(false)
-      S.lastActive = performance.now()
+      lifecycle.touch()
       setGaze(el ? 'el' : 'pointer', el)
       if (kind === 'nervous') {
         setIdle('nervous')
@@ -958,6 +1092,7 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
         S.pupil = 1.18
         S.lid = Math.min(S.lid, 0.08)
       }
+      requestRender()
       return
     }
     delete n.sweat.dataset.on
@@ -968,184 +1103,208 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
       sigh()
       say('呼……', 1100)
     }
+    requestRender()
   }
 
   // ───────── 戳他 ─────────
-  function onPoke() {
+  function onPoke(event) {
     const now = performance.now()
-    S.lastActive = now
-    if (S.away) return
-    if (S.sleeping) {
+    lifecycle.touch(now)
+    const fromPointer = hadPointerPress && event.detail > 0
+    hadPointerPress = false
+
+    const res = wakePoke.onClick({
+      isSleeping: S.sleeping,
+      isAway: S.away,
+      isCheering: S.cheering,
+      isBusy: S.mood === 'working',
+      now,
+    })
+
+    if (res.action === 'ignore' || res.action === 'wake-suppressed') return
+    if (res.action === 'wake') {
       wake(true)
       return
     }
-    if (S.cheering) {
-      squish()
-      return
+
+    S.blinkHold = now + 180
+    if (!fromPointer && !prefersReducedMotion()) {
+      dropScripted(n.squash)
+      plush.tap(now)
     }
-    if (S.mood === 'working') {
-      squish()
+    requestRender()
+
+    if (res.action === 'cheering') return
+    if (res.action === 'busy') {
       say(Math.random() < 0.5 ? '别闹，在忙呢。' : '嘘——', 1400)
       return
     }
-    S.pokes = now - S.lastPoke > 3500 ? 1 : S.pokes + 1
-    S.lastPoke = now
-    squish()
-    if (S.mood === 'kept' && S.pokes < 5) {
+    if (S.mood === 'kept' && res.pokes < 5) {
       S.lower = Math.max(S.lower, 0.36)
-      later(() => { if (S.mood === 'kept' && !S.sleeping) S.lower = MOOD_BASE.kept.lower }, 900)
-      if (S.pokes === 1) hop(14)
+      timers.later(() => {
+        if (S.mood === 'kept' && !S.sleeping && !S.cheering) {
+          S.lower = MOOD_BASE.kept.lower
+          requestRender()
+        }
+      }, 900)
     }
-    if (S.pokes === 5) {
-      sulk()
+    if (res.action === 'restless') {
+      void sulk()
       onRestless?.()
       return
     }
-    if (S.pokes >= 8) {
-      leave()
+    if (res.action === 'leave') {
+      void leave()
       return
     }
     const lines = POKE_LINES[S.mood] || POKE_LINES.armed
-    const line = lines[Math.min(S.pokes, lines.length) - 1]
-    if (line && (S.mood === 'welcome' || S.pokes > 1 || Math.random() < 0.6)) say(line, 1300)
+    const line = lines[Math.min(res.pokes, lines.length) - 1]
+    if (line && (S.mood === 'welcome' || res.pokes > 1 || Math.random() < 0.6)) say(line, 1300)
   }
 
   function onPointerEnter() {
     S.hover = true
+    requestRender()
   }
-  function onPointerLeave() {
+
+  function onPointerLeave(event) {
     S.hover = false
+    releasePress(event, true)
+    requestRender()
   }
-
-  // ───────── 闲着的时候 ─────────
-  function tick() {
-    if (destroyed || !S.visible || document.hidden) return
-    if (S.sleeping || S.away || S.cue || S.flying || S.cheering) return
-    const idleMs = performance.now() - S.lastActive
-    const mood = S.mood
-    if (!mood || mood === 'working' || mood === 'night') return
-    const dozeAfter = mood === 'paused' ? 6000 : mood === 'error' ? 30000 : 16000
-    if (idleMs > dozeAfter) {
-      doze(false)
-      return
-    }
-    if (mood === 'armed' && idleMs > 3600 && !S.glanced) {
-      S.glanced = true
-      const clock = document.querySelector('[data-spark-clock]')
-      if (clock) {
-        setGaze('el', clock)
-        later(() => { if (S.gaze === 'el' && S.gazeEl === clock) setGaze('laptop') }, 1500)
-        later(() => { if (S.gaze === 'laptop' && S.mood === 'armed' && !S.cue) setGaze('rest') }, 2900)
-      }
-    }
-    if (mood === 'armed' && idleMs > 10500 && !S.fidgeted) {
-      S.fidgeted = true
-      setGaze('laptop')
-      setIdle('typing')
-      later(() => {
-        if (S.mood === 'armed' && !S.cue && !S.sleeping) {
-          setIdle('')
-          setGaze('rest')
-        }
-      }, 1700)
-    }
-    if (mood === 'error' && idleMs > 2600) {
-      const lookingAtStar = S.gaze === 'el' && S.gazeEl === n.lapStar
-      if (Math.random() < 0.12) setGaze(lookingAtStar ? 'laptop' : 'el', lookingAtStar ? null : n.lapStar)
-    }
-  }
-
-  function onActivity(event) {
-    const now = performance.now()
-    S.lastActive = now
-    if (event && 'clientX' in event && event.pointerType !== undefined) {
-      S.pointer = [event.clientX, event.clientY]
-      // 不只靠 pointerenter：页面载入时鼠标正停在他身上，浏览器不会补发进入事件。
-      if (event.type === 'pointermove') {
-        S.hover = event.pointerType === 'mouse' && n.mascot.contains(event.target)
-        if (S.hover) onRub(event.clientX, now)
-      }
-    }
-    if (S.sleeping && !S.deep) {
-      // 刚切回页面时让人先看清他在睡，再被吵醒。
-      if (now < S.wakeGuard) {
-        if (!wakeTimer) {
-          wakeTimer = later(() => {
-            wakeTimer = 0
-            if (S.sleeping && !S.deep) wake(true)
-          }, S.wakeGuard - now)
-        }
-      } else wake(true)
-    }
-    if (!S.cue && !S.sleeping && (S.gaze === 'rest' || (S.gaze === 'el' && S.gazeEl?.dataset?.sparkClock !== undefined))) {
-      const base = MOOD_BASE[S.mood] || MOOD_BASE.armed
-      if (base.gaze === 'pointer') setGaze('pointer')
-    }
-    if (S.mood === 'armed' && n.idle.dataset.idle === 'typing' && !S.cue) setIdle('')
-  }
-  const onScroll = () => onActivity(null)
 
   function onThemeChange() {
     const dark = isDarkTheme()
     if (dark === S.dark) return
     S.dark = dark
     blink(true)
+    requestRender()
   }
 
-  // ───────── 生命周期 ─────────
-  const io = 'IntersectionObserver' in window
-    ? new IntersectionObserver(([entry]) => {
-      S.visible = entry.isIntersecting
-      S.seen = entry.isIntersecting && entry.intersectionRatio >= 0.3
-      if (S.visible) startLoop()
-      if (S.seen) replayCheer()
-    }, { threshold: [0, 0.3] })
-    : null
-  function replayCheer() {
-    const missed = S.missedCheer
-    if (!missed) return
-    S.missedCheer = null
-    if (missed.mood !== S.mood || performance.now() - missed.at > 30000) return
-    later(() => {
-      if (S.mood !== missed.mood || !S.seen || document.hidden) return
-      chain = chain.then(() => doCheer(missed.text)).catch(() => {})
-    }, 450)
+  function onReducedChange() {
+    lastFrameAt = 0
+    requestRender()
   }
-  io?.observe(root)
+
+  // ───────── 生命周期与共享交互调度 ─────────
+  const lifecycle = createCastLifecycle({
+    root,
+    buttonEl: n.mascot,
+    timers,
+    wakePoke,
+    rub,
+    getState: () => ({
+      mood: S.mood,
+      sleeping: S.sleeping,
+      deep: S.deep,
+      away: S.away,
+      busy: Boolean(S.cue || deliverer.flying > 0 || S.cheering),
+      canRub: !S.sleeping && !S.away && !S.cheering && deliverer.flying === 0 && !S.cue && S.mood !== 'working',
+    }),
+    dozeAfterMs: (mood) => {
+      if (!mood || mood === 'working' || mood === 'night') return null
+      if (mood === 'paused') return 6000
+      if (mood === 'error') return 30000
+      return 16000
+    },
+    onWake: () => wake(true),
+    onDoze: ({ deep, guard }) => doze(deep, { guard }),
+    onRubEvent: (kind) => {
+      if (kind === 'tickle') {
+        S.lower = Math.max(S.lower, 0.42)
+        say('嘿嘿。', 1100)
+        requestRender()
+        timers.later(() => {
+          if (!S.cheering && !S.sleeping) {
+            S.lower = (MOOD_BASE[S.mood] || MOOD_BASE.armed).lower
+            requestRender()
+          }
+        }, 1600)
+      } else if (kind === 'praise') {
+        void doCheer('舒服！')
+      }
+    },
+    onPointerTrack: (event, onTarget) => {
+      S.pointer = [event.clientX, event.clientY]
+      if (event.type === 'pointermove') {
+        S.hover = event.pointerType === 'mouse' && onTarget
+      }
+      requestRender()
+    },
+    onActivity: () => {
+      if (!S.cue && !S.sleeping && (S.gaze === 'rest' || (S.gaze === 'el' && S.gazeEl?.dataset?.sparkClock !== undefined))) {
+        const base = MOOD_BASE[S.mood] || MOOD_BASE.armed
+        if (base.gaze === 'pointer') setGaze('pointer')
+      }
+      if (S.mood === 'armed' && n.idle.dataset.idle === 'typing' && !S.cue) setIdle('')
+      requestRender()
+    },
+    onIdleTick: (idleMs, mood) => {
+      if (mood === 'armed' && idleMs > 3600 && !S.glanced) {
+        S.glanced = true
+        const clock = document.querySelector('[data-spark-clock]')
+        if (clock) {
+          setGaze('el', clock)
+          timers.later(() => { if (S.gaze === 'el' && S.gazeEl === clock) setGaze('laptop') }, 1500)
+          timers.later(() => { if (S.gaze === 'laptop' && S.mood === 'armed' && !S.cue) setGaze('rest') }, 2900)
+        }
+      }
+      if (mood === 'armed' && idleMs > 10500 && !S.fidgeted) {
+        S.fidgeted = true
+        setGaze('laptop')
+        setIdle('typing')
+        timers.later(() => {
+          if (S.mood === 'armed' && !S.cue && !S.sleeping) {
+            setIdle('')
+            setGaze('rest')
+          }
+        }, 1700)
+      }
+      if (mood === 'error' && idleMs > 2600) {
+        const lookingAtStar = S.gaze === 'el' && S.gazeEl === n.lapStar
+        if (Math.random() < 0.12) setGaze(lookingAtStar ? 'laptop' : 'el', lookingAtStar ? null : n.lapStar)
+      }
+    },
+    onViewportChange: ({ visible, seen }) => {
+      if (visible) {
+        lastFrameAt = 0
+        requestRender()
+      } else {
+        lastFrameAt = 0
+      }
+      if (seen) replayCheer()
+    },
+    onVisibilityReturn: ({ gone, visible, seen }) => {
+      if (seen) replayCheer()
+      const sleepy = S.mood === 'welcome' || S.mood === 'armed' || S.mood === 'paused' || S.mood === 'kept'
+      if (gone > 5000 && sleepy && visible && !S.sleeping && !S.away && !S.cue && deliverer.flying === 0 && !S.cheering && !prefersReducedMotion()) {
+        doze(false, { guard: 1600 })
+      }
+      lastFrameAt = 0
+      requestRender()
+    },
+  })
+
   const themeObserver = new MutationObserver(onThemeChange)
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
   darkQuery?.addEventListener?.('change', onThemeChange)
-  // 切到别的标签页再回来，他已经睡着了。
-  let hiddenAt = 0
-  const onVisibility = () => {
-    if (document.hidden) {
-      hiddenAt = performance.now()
-      return
-    }
-    const away = hiddenAt ? performance.now() - hiddenAt : 0
-    hiddenAt = 0
-    if (S.seen) replayCheer()
-    const sleepy = S.mood === 'welcome' || S.mood === 'armed' || S.mood === 'paused' || S.mood === 'kept'
-    if (away > 5000 && sleepy && S.visible && !S.sleeping && !S.away && !S.cue && !S.flying && !S.cheering && !reduced()) {
-      doze(false, { guard: 1600 })
-    }
-    startLoop()
-  }
+  const unsubReduced = subscribeReducedMotion(onReducedChange)
 
-  window.addEventListener('pointermove', onActivity, { passive: true })
-  window.addEventListener('pointerdown', onActivity, { passive: true })
-  window.addEventListener('keydown', onScroll)
-  window.addEventListener('scroll', onScroll, { passive: true })
-  document.addEventListener('visibilitychange', onVisibility)
+  const onPointerUp = (event) => releasePress(event, false)
+  const onPointerCancel = (event) => releasePress(event, true)
+  window.addEventListener('resize', requestRender, { passive: true })
   n.mascot.addEventListener('click', onPoke)
+  n.mascot.addEventListener('pointerdown', pressDown)
+  n.mascot.addEventListener('pointerup', onPointerUp)
+  n.mascot.addEventListener('pointercancel', onPointerCancel)
   n.mascot.addEventListener('pointerenter', onPointerEnter)
   n.mascot.addEventListener('pointerleave', onPointerLeave)
-  const tickTimer = window.setInterval(tick, 400)
 
   setPose('desk')
   root.dataset.mirrored = 'false'
   scheduleBlink()
-  startLoop()
+  requestRender()
+
   // 换班上来：从右边滑进画框坐好。
   if (enter) {
     root.dataset.entering = 'true'
@@ -1158,47 +1317,39 @@ export function createSparkMascot(root, { onLand, onLeave, onRestless, enter = f
 
   return {
     setMood(mood, { first = false } = {}) {
-      chain = chain.then(() => applyMood(mood, first)).catch(() => {})
-      return chain
+      return applyMood(mood, first)
     },
     cue,
-    deliver,
+    deliver: deliverer.deliver,
     cheer(scene) {
       const text = CHEER_LINES[scene]
-      if (!text) return chain
-      chain = chain.then(() => doCheer(text)).catch(() => {})
-      return chain
+      if (!text) return Promise.resolve()
+      return doCheer(text)
     },
+    cancelLeave,
     destroy() {
-      destroyed = true
+      timers.destroy()
       if (raf) window.cancelAnimationFrame(raf)
-      window.clearInterval(tickTimer)
-      for (const id of timers) window.clearTimeout(id)
-      timers.clear()
-      for (const star of flights) star.remove()
-      flights.clear()
-      // 换班时还没飞完的星星直接落地，名单和计数不会卡住。
-      const pending = inFlight === null ? [...queue] : [inFlight, ...queue]
-      queue.length = 0
-      inFlight = null
-      io?.disconnect()
+      raf = 0
+      deliverer.destroy()
+      lifecycle.destroy()
       themeObserver.disconnect()
       darkQuery?.removeEventListener?.('change', onThemeChange)
-      window.removeEventListener('pointermove', onActivity)
-      window.removeEventListener('pointerdown', onActivity)
-      window.removeEventListener('keydown', onScroll)
-      window.removeEventListener('scroll', onScroll)
-      document.removeEventListener('visibilitychange', onVisibility)
+      unsubReduced()
+      window.removeEventListener('resize', requestRender)
       n.mascot.removeEventListener('click', onPoke)
+      n.mascot.removeEventListener('pointerdown', pressDown)
+      n.mascot.removeEventListener('pointerup', onPointerUp)
+      n.mascot.removeEventListener('pointercancel', onPointerCancel)
       n.mascot.removeEventListener('pointerenter', onPointerEnter)
       n.mascot.removeEventListener('pointerleave', onPointerLeave)
       for (const node of [n.slide, n.turn, n.swap, n.squash, n.shadow, n.lapStar]) node?.getAnimations().forEach((a) => a.cancel())
       if (n.lean) n.lean.style.transform = ''
+      if (n.squash) n.squash.style.transform = ''
       n.lapStar.style.opacity = ''
       delete n.zzz.dataset.on
       delete n.sweat.dataset.on
       delete n.note.dataset.on
-      pending.forEach((id) => onLand?.(id))
     },
   }
 }

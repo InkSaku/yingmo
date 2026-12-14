@@ -184,14 +184,18 @@ function boundCover({
   const messages = Array.isArray(cfg.messages) ? cfg.messages : []
   const hasSavedConfig = Boolean(cfg.schedule_time && messages.length > 0)
   const autoOn = Boolean(cfg.auto_run_enabled)
-  const wasEnabled = Boolean(data.account_profile?.plan_was_enabled)
+  const planPaused = data.plan_state
+    ? data.plan_state === 'paused'
+    : (!autoOn && Boolean(data.account_profile?.plan_was_enabled))
   const workerOnline = Boolean(data.worker?.online)
   const broken = BROKEN_SESSION_STATUSES.has(data.session_status)
   const liveSchedule = autoOn && !broken && Boolean(data.validation_ready) && data.selected_count > 0
   const pendingSendCount = Array.isArray(data.pending_send) ? data.pending_send.length : 0
   const tally = delivery.tally
+  const shownDelivered = Math.max(0, tally.delivered - landingCount)
+  const landing = landingCount > 0
   const chineseDay = formatChineseLocalDay(data.local_day)
-  const rhythm = deriveRhythmDays(data, delivery)
+  const rhythm = deriveRhythmDays(data, delivery, { deliveredToday: shownDelivered })
   const jitter = Number(cfg.jitter_minutes ?? 30)
   const canScanNow = broken && workerOnline && data.credential_storage_ready
 
@@ -261,9 +265,9 @@ function boundCover({
     }
   } else if (!autoOn) {
     primary = {
-      statusText: wasEnabled ? '自动已暂停' : '检查已通过',
-      tone: wasEnabled ? 'muted' : 'ok',
-      ctaLabel: busy === 'toggle-plan' ? '正在开启…' : (wasEnabled ? '恢复每日计划' : '开启每日计划'),
+      statusText: planPaused ? '自动已暂停' : '检查已通过',
+      tone: planPaused ? 'muted' : 'ok',
+      ctaLabel: busy === 'toggle-plan' ? '正在开启…' : (planPaused ? '恢复每日计划' : '开启每日计划'),
       ctaDisabled: Boolean(busy),
       onPrimary: () => onToggleAutoRun(true),
       note: '开启后每天按计划时间自动发送。',
@@ -287,6 +291,15 @@ function boundCover({
       note: tally.hasAnyUncertainToday
         ? '今日另有待核对投递，本次仅发给未投递的好友。'
         : '',
+    }
+  } else if (landing) {
+    primary = {
+      statusText: '正在送达',
+      tone: 'ink',
+      ctaLabel: '查看执行记录',
+      ctaDisabled: false,
+      onPrimary: onScrollHistory,
+      note: `已确认 ${shownDelivered} / ${tally.selected} 位，星星正在落进名单。`,
     }
   } else {
     primary = {
@@ -312,16 +325,17 @@ function boundCover({
     secondary = { label: '编辑计划', onClick: onOpenPlanEditor, disabled: Boolean(busy) }
   }
 
-  // 值班角色的心情：出错 > 干活 > 已续上（深夜睡着）> 暂停 > 等着
+  // 值班角色的心情：出错 > 干活 / 飞星落定中 > 已续上（深夜睡着）> 暂停 > 等着
+  // 标题、计数、七日刻度与角色动作共用 shownDelivered，等星星落定再一起切到「已续上」。
   const hour = beijingHour()
   const night = hour >= 22 || hour < 5
-  const keptAll = tally.selected > 0 && tally.delivered === tally.selected && !tally.hasAnyUncertainToday
+  const keptAll = tally.selected > 0 && shownDelivered === tally.selected && !tally.hasAnyUncertainToday
   const uncertainHold = tally.hasAnyUncertainToday && pendingSendCount === 0
   let mood = 'armed'
   if (broken || uncertainHold) mood = 'error'
-  else if (activeJobs.length > 0) mood = 'working'
+  else if (activeJobs.length > 0 || landing) mood = 'working'
   else if (keptAll) mood = night ? 'night' : 'kept'
-  else if (!autoOn && wasEnabled) mood = 'paused'
+  else if (planPaused) mood = 'paused'
 
   const nextDisplay = formatNextRunDisplay(data.next_run_at, data.local_day, cfg.schedule_time)
   const nextWord = liveSchedule ? eveningWord(nextDisplay.dayWord, nextDisplay.clock) : ''
@@ -331,10 +345,13 @@ function boundCover({
   let titleText = primary.statusText
   let clockTitle = null
   let lede = primary.note || tally.note
-  if (mood === 'working') {
+  if (activeJobs.length > 0 && mood === 'working') {
     const kind = activeJobs[0].kind
     titleText = WORKING_TITLES[kind] || '正在处理'
     lede = workerOnline ? (WORKING_LEDES[kind] || primary.note) : primary.note
+  } else if (landing && mood === 'working') {
+    titleText = '正在送达'
+    lede = `已确认 ${shownDelivered} / ${tally.selected} 位，星星正在落进名单。`
   } else if (mood === 'kept' || mood === 'night') {
     titleText = night ? '已续上，晚安' : `${hour >= 18 ? '今晚' : '今天'}已续上`
     lede = night
@@ -342,8 +359,8 @@ function boundCover({
       : `${tally.selected} 位好友都确认送达了。${nextPhrase ? `${nextPhrase} 继续。` : ''}`
   } else if (liveSchedule && !contactsDirty && !uncertainHold && pendingSendCount > 0) {
     clockTitle = { word: nextWord, clock: nextDisplay.clock }
-    lede = primary.note || (tally.delivered > 0
-      ? `已送达 ${tally.delivered} 位，剩下 ${pendingSendCount} 位到点再发${jitterPhrase}。`
+    lede = primary.note || (shownDelivered > 0
+      ? `已送达 ${shownDelivered} 位，剩下 ${pendingSendCount} 位到点再发${jitterPhrase}。`
       : `替你给 ${pendingSendCount} 位好友续上火花${jitter > 0 ? `${jitterPhrase}送出` : ''}。`)
   }
   // 大标题本身就是状态时，眉行不再重复；只有标题是发送时刻时才补一句状态。
@@ -373,7 +390,6 @@ function boundCover({
   }
 
   const canToggleAuto = !broken && !busy && (autoOn || (data.validation_ready && hasSavedConfig && data.selected_count > 0 && !contactsDirty))
-  const shownDelivered = Math.max(0, tally.delivered - landingCount)
 
   return {
     mood,

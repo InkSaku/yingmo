@@ -65,6 +65,13 @@ export default function SparkPage() {
     [data],
   )
   const landings = useSparkLandings(delivery.contactStatusMap, selectedIds, mascotRef)
+  const landingCount = useMemo(() => {
+    let count = 0
+    for (const id of landings.incoming) {
+      if (selectedIds.has(id) && delivery.contactStatusMap.get(id) === 'delivered') count += 1
+    }
+    return count
+  }, [delivery.contactStatusMap, landings.incoming, selectedIds])
   useSparkCheers(spark.settledJob, data, mascotRef)
   const activeJobs = useMemo(
     () => (Array.isArray(data?.jobs) ? data.jobs : []).filter((job) => ACTIVE_JOB_STATUSES.has(job.status)),
@@ -218,7 +225,7 @@ export default function SparkPage() {
               busy={spark.busy}
               canQueue={canQueue}
               canDryRun={canDryRun}
-              landingCount={landings.incoming.size}
+              landingCount={landingCount}
               mascotRef={mascotRef}
               onLand={landings.land}
               onSaveSelection={() => { void spark.saveSelection() }}

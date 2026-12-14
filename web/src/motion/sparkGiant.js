@@ -1,9 +1,18 @@
-import { inView } from './sparkMascot.js'
+import {
+  anim as runAnim,
+  createCastLifecycle,
+  createRubDetector,
+  createStarDeliverer,
+  createTimerPool,
+  createWakePokeController,
+  dropScripted,
+  prefersReducedMotion,
+} from './sparkCastCore.js'
 
 // 灭建国（D-140）：续火花的第二位值班角色。大块头挤在小学生课桌后面，
 // 用全部的严肃对付最小的事；笑点是冷面反差，脸上不演情绪。
 // 他没有可动的眼睛，靠六张姿势照轮换着演。接口与奶蛙（motion/sparkMascot.js）相同：
-// setMood、cue、deliver、cheer(scene)、destroy。
+// setMood、cue、deliver、cheer(scene)、cancelLeave、destroy。
 
 // left / width：姿势照在画框里的横向位置与宽度（画框宽的百分比），底边都贴桌线；
 // 各姿势按课桌中心对齐。head：头的左上角（画框的百分比），台词从这里往左上方长。
@@ -68,18 +77,14 @@ const CHEER_SCENES = new Set(['bind', 'check', 'sync', 'auto'])
 
 const HEAVY = 'cubic-bezier(.5, 0, .2, 1)'
 const SETTLE = 'cubic-bezier(.22, 1, .36, 1)'
-// 被戳时沉下去的位置：块头大，只沉一点。
-const SUNK = 'translateY(.6%) scale(1.004, .992)'
+// 被戳时沉下去的位置：块头大，沉重而克制，松手不弹跳。
+const SUNK = 'translateY(.85%) scale(1.006, .988)'
 // 角色不在屏幕上时错过的竖拇指，回来后多久之内还补演。
 const CHEER_REPLAY_MS = 30000
 
-const reduceQuery = typeof window !== 'undefined' && window.matchMedia
-  ? window.matchMedia('(prefers-reduced-motion: reduce)')
-  : null
-const reduced = () => Boolean(reduceQuery?.matches)
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)]
 
-export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = false } = {}) {
+export function createSparkGiant(root, { onLand, onLeave, onLeaveRequest, onRestless, enter = false } = {}) {
   const pick = (name) => root.querySelector(`[data-g="${name}"]`)
   const n = {
     box: pick('box'),
@@ -91,6 +96,10 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
   }
   const poses = [...root.querySelectorAll('[data-g-pose]')]
 
+  const timers = createTimerPool()
+  const rub = createRubDetector()
+  const wakePoke = createWakePokeController()
+
   const S = {
     mood: null,
     pose: null,
@@ -98,82 +107,50 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
     dozing: false,
     away: false,
     cheering: false,
-    flying: 0,
-    pokes: 0,
-    lastPoke: 0,
-    lastActive: performance.now(),
-    wokeAt: -Infinity,
-    pressAt: -Infinity,
-    wakeGuard: 0,
     tantrumLine: '',
     missedCheer: null,
-    rub: { x: 0, dir: 0, turns: 0, at: 0, praised: -Infinity },
-    visible: true,
-    seen: true,
   }
 
-  let destroyed = false
-  let chain = Promise.resolve()
-  const queue = []
-  let draining = null
-  let inFlight = null
-  const timers = new Set()
-  const flights = new Set()
+  let moodToken = 0
+  let leaveToken = 0
+  let holdTimer = 0
+  let noteTimer = 0
+  let lineTimer = 0
+  let pressing = null
+  let activePointerId = null
+  let pressStartAt = 0
+  let hadPointerPress = false
 
-  function later(fn, ms) {
-    const id = window.setTimeout(() => {
-      timers.delete(id)
-      if (!destroyed) fn()
-    }, ms)
-    timers.add(id)
-    return id
-  }
-  function cancelLater(id) {
-    if (!id) return
-    window.clearTimeout(id)
-    timers.delete(id)
-  }
-  // wait 是真实的停顿（台词要看得清）；sleep 是动画节拍，减弱动态时几乎不等。
-  const wait = (ms) => new Promise((resolve) => later(resolve, ms))
-  const sleep = (ms) => wait(reduced() ? Math.min(ms, 40) : ms)
-
-  function anim(node, frames, opts) {
-    if (!node || destroyed) return Promise.resolve()
-    const a = node.animate(frames, { ...opts, duration: reduced() ? 1 : opts.duration })
-    return a.finished.catch(() => {})
-  }
-  function dropScripted(node) {
-    node?.getAnimations().forEach((a) => {
-      if (typeof CSSAnimation === 'undefined' || !(a instanceof CSSAnimation)) a.cancel()
-    })
-  }
+  const anim = (node, frames, opts) => runAnim(node, frames, opts, timers.isDestroyed)
 
   // ───────── 台词：挂在头的左上方往左长，在逗号、感叹号、问号后面换行 ─────────
-  let noteTimer = 0
   function placeNote(pose) {
     const [x, y] = GIANT_POSES[pose].head
     n.note.style.insetInlineEnd = `${101 - x}%`
     n.note.style.insetBlockEnd = `${98 - y}%`
     n.note.style.maxInlineSize = `${x - 3}%`
   }
+
   // 稍后才说的话（换心情、移开「立即发送」）排在这里；先说了别的就作废。
-  let lineTimer = 0
   function sayLater(text, ms) {
-    cancelLater(lineTimer)
-    lineTimer = later(() => {
+    timers.cancelLater(lineTimer)
+    lineTimer = timers.later(() => {
       lineTimer = 0
       if (!S.away) say(text)
     }, ms)
   }
+
   function hideNote() {
-    cancelLater(lineTimer)
+    timers.cancelLater(lineTimer)
     lineTimer = 0
-    cancelLater(noteTimer)
+    timers.cancelLater(noteTimer)
+    noteTimer = 0
     delete n.note.dataset.on
   }
+
   function say(text, ms) {
     if (!text || !n.note) return
-    cancelLater(lineTimer)
+    timers.cancelLater(lineTimer)
     lineTimer = 0
     const parts = text.match(/[^，！？]+[，！？]?/g) || [text]
     n.note.replaceChildren(...parts.map((part) => {
@@ -182,8 +159,8 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
       return span
     }))
     n.note.dataset.on = 'true'
-    cancelLater(noteTimer)
-    noteTimer = later(() => { delete n.note.dataset.on }, ms || Math.min(3400, 1300 + text.length * 150))
+    timers.cancelLater(noteTimer)
+    noteTimer = timers.later(() => { delete n.note.dataset.on }, ms || Math.min(3400, 1300 + text.length * 150))
   }
 
   // ───────── 姿势 ─────────
@@ -194,11 +171,13 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
     for (const el of poses) el.toggleAttribute('data-on', el.dataset.gPose === pose)
     placeNote(pose)
   }
+
   const moodAsleep = () => S.mood === 'night' || S.mood === 'paused'
   function setZzz(on) {
     if (on) n.zzz.dataset.on = 'true'
     else delete n.zzz.dataset.on
   }
+
   // 回到这个心情该有的样子；悬停「立即发送」时仍举着手机眯眼看。
   function restPose() {
     const nervous = S.cue === 'nervous' && (S.mood === 'armed' || S.mood === 'kept')
@@ -207,36 +186,55 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
     setZzz(moodAsleep())
   }
 
-  // 块头大，被戳只往下沉一下。按下就沉，松手回弹；连戳时从当前位置接着动，不回原位重来。
+  // ───────── 沉重物理反馈：按下略沉，松手克制回位，极短点击补一次轻微下沉，砸桌才释放力量 ─────────
   const joltNow = () => {
     const value = getComputedStyle(n.jolt).transform
     return !value || value === 'none' ? 'none' : value
   }
-  let pressing = null
-  function pressDown(event) {
-    if (!event.isPrimary || event.button > 0) return
-    S.pressAt = performance.now()
-    if (S.away || reduced()) return
-    const from = joltNow()
-    dropScripted(n.jolt)
-    pressing = n.jolt.animate([{ transform: from }, { transform: SUNK }], { duration: 70, easing: 'ease-out', fill: 'forwards' })
-  }
-  function pressUp() {
-    if (!pressing) return
-    const from = joltNow()
-    pressing.cancel()
-    pressing = null
-    anim(n.jolt, [{ transform: from }, { transform: 'none' }], { duration: 300, easing: SETTLE })
-  }
+
   function thud() {
+    if (prefersReducedMotion()) return
     const from = joltNow()
     dropScripted(n.jolt)
     anim(n.jolt, [
       { transform: from, easing: 'ease-out' },
-      { transform: SUNK, offset: 0.2, easing: SETTLE },
+      { transform: SUNK, offset: 0.24, easing: SETTLE },
       { transform: 'none' },
-    ], { duration: 380 })
+    ], { duration: 360 })
   }
+
+  function pressDown(event) {
+    if (!event.isPrimary || event.button > 0) return
+    if (S.away || S.dozing) return
+    hadPointerPress = true
+    activePointerId = event.pointerId
+    pressStartAt = performance.now()
+    if (prefersReducedMotion()) return
+    const from = joltNow()
+    dropScripted(n.jolt)
+    pressing = n.jolt.animate(
+      [{ transform: from }, { transform: SUNK }],
+      { duration: 75, easing: 'ease-out', fill: 'forwards' },
+    )
+  }
+
+  function releasePress(event, cancelled = false) {
+    if (activePointerId !== null && event?.pointerId !== undefined && event.pointerId !== activePointerId) return
+    activePointerId = null
+    if (cancelled) hadPointerPress = false
+    if (!pressing) return
+    const heldMs = performance.now() - pressStartAt
+    const from = joltNow()
+    pressing.cancel()
+    pressing = null
+    // 同帧按下抬起的极短点击补一次轻微下沉，避免只有台词、毫无反馈。
+    if (!cancelled && heldMs < 65) {
+      thud()
+      return
+    }
+    anim(n.jolt, [{ transform: from }, { transform: 'none' }], { duration: 300, easing: SETTLE })
+  }
+
   // 换上竖拇指时落定一下。
   function settle() {
     anim(n.jolt, [
@@ -245,9 +243,10 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
       { transform: 'none' },
     ], { duration: 640, easing: SETTLE })
   }
+
   // 一拳：人往下一顿，桌线跟着震。
   function slam() {
-    if (reduced()) return
+    if (prefersReducedMotion()) return
     anim(n.jolt, [
       { transform: 'translateY(0)' },
       { transform: 'translateY(-1.2%)', offset: 0.14 },
@@ -265,21 +264,18 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
   }
 
   // ───────── 打盹：闲久了、或切走标签页再回来，趴在桌上睡着 ─────────
-  let wakeTimer = 0
   function doze({ guard = 0 } = {}) {
     S.dozing = true
-    S.wakeGuard = guard ? performance.now() + guard : 0
+    lifecycle.setWakeGuard(guard)
     setPose('sleep')
     setZzz(true)
   }
+
   function wake() {
     if (!S.dozing) return
     S.dozing = false
-    S.wakeGuard = 0
-    cancelLater(wakeTimer)
-    wakeTimer = 0
-    S.wokeAt = performance.now()
-    S.lastActive = S.wokeAt
+    lifecycle.setWakeGuard(0)
+    lifecycle.touch()
     restPose()
     anim(n.jolt, [
       { transform: 'none' },
@@ -289,38 +285,46 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
     say(pickOne(RANDOM.wake))
   }
 
-  // ───────── 心情 ─────────
-  let holdTimer = 0
+  // ───────── 心情与即时打断 ─────────
   function clearTransient() {
-    cancelLater(holdTimer)
-    cancelLater(wakeTimer)
+    timers.cancelLater(holdTimer)
     holdTimer = 0
-    wakeTimer = 0
+    lifecycle.setWakeGuard(0)
     S.cheering = false
     hideNote()
     S.dozing = false
-    S.wakeGuard = 0
     S.cue = null
+    if (pressing) {
+      pressing.cancel()
+      pressing = null
+    }
     dropScripted(n.jolt)
-  }
-  function flightsIdle() {
-    return draining || Promise.resolve()
+    rub.reset()
   }
 
   async function applyMood(mood, first) {
-    if (destroyed || S.mood === mood) return
+    if (timers.isDestroyed()) return
+    if (S.away) {
+      S.mood = mood
+      n.box.dataset.mood = mood
+      return
+    }
+    if (S.mood === mood && !S.cheering && !holdTimer) return
+    const token = ++moodToken
     const prev = S.mood
     S.mood = mood
     n.box.dataset.mood = mood
     clearTransient()
-    if (mood === 'kept' || mood === 'night') await flightsIdle()
-    if (destroyed || S.mood !== mood) return
+    if (mood === 'kept' || mood === 'night') {
+      await deliverer.flightsIdle()
+      if (timers.isDestroyed() || token !== moodToken) return
+    }
     if (!S.away) restPose()
-    S.lastActive = performance.now()
+    lifecycle.touch()
     if (first || !prev || S.away) {
       if (mood === 'error') {
-        await sleep(520)
-        if (S.mood === 'error') slam()
+        await timers.sleep(520)
+        if (!timers.isDestroyed() && token === moodToken && S.mood === 'error') slam()
       }
       return
     }
@@ -331,82 +335,38 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
           : ''
     if (line) sayLater(line, 360)
     if (mood === 'error') {
-      await sleep(380)
-      if (S.mood === 'error') slam()
+      await timers.sleep(380)
+      if (!timers.isDestroyed() && token === moodToken && S.mood === 'error') slam()
     }
   }
 
-  // ───────── 送达：星星从手机上方飞进名单 ─────────
-  async function flyStar(target) {
-    const from = n.star
-    const a = from.getBoundingClientRect()
-    const b = target.getBoundingClientRect()
-    const star = document.createElement('img')
-    star.src = from.currentSrc || from.src
-    star.alt = ''
-    star.className = 'sp-m-flying'
-    star.setAttribute('aria-hidden', 'true')
-    star.style.left = `${a.left + window.scrollX}px`
-    star.style.top = `${a.top + window.scrollY}px`
-    star.style.inlineSize = `${a.width}px`
-    document.body.append(star)
-    flights.add(star)
-    thud()
-    const dx = b.left + b.width / 2 - (a.left + a.width / 2)
-    const dy = b.top + b.height / 2 - (a.top + a.height / 2)
-    const s = Math.max(0.2, b.width / Math.max(1, a.width))
-    const lift = Math.min(-90, dy * 0.25 - 120)
-    await anim(star, [
+  // ───────── 送达：星星从手机上方飞进名单（多人错峰起飞） ─────────
+  const deliverer = createStarDeliverer({
+    root,
+    timers,
+    getOriginEl: () => n.star,
+    canFly: () => lifecycle.visible && !S.away,
+    flightFrames: (dx, dy, lift, s) => [
       { transform: 'translate(0, 0) scale(1) rotate(0)', opacity: 0 },
       { transform: `translate(${dx * 0.06}px, ${lift * 0.3}px) scale(1.1) rotate(40deg)`, opacity: 1, offset: 0.12 },
       { transform: `translate(${dx * 0.18}px, ${lift}px) scale(1.25) rotate(120deg)`, offset: 0.32, easing: 'ease-in' },
       { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(340deg)`, opacity: 1 },
-    ], { duration: 1000, easing: 'cubic-bezier(.3,.1,.3,1)' })
-    star.remove()
-    flights.delete(star)
-  }
-
-  async function drain() {
-    while (queue.length && !destroyed) {
-      const id = queue.shift()
-      inFlight = id
-      // 名单里的星槽看得见就飞进去；名单在屏幕外（多半是手机）就飞向扉页上的送达计数。
-      const slot = document.querySelector(`[data-spark-slot="${CSS.escape(String(id))}"]`)
-      const tally = root.ownerDocument.querySelector('[data-spark-tally]')
-      const target = inView(slot, true) ? slot : inView(tally, true) ? tally : null
-      const canFly = target && !reduced() && S.visible && !S.away && inView(n.star)
-      if (canFly) {
-        S.flying += 1
-        await flyStar(target)
-        S.flying -= 1
-      }
-      if (destroyed) return
-      inFlight = null
-      onLand?.(id)
-      if (canFly) await sleep(220)
-    }
-  }
-  function deliver(ids) {
-    for (const id of ids) if (!queue.includes(id) && id !== inFlight) queue.push(id)
-    if (!draining) {
-      draining = drain().finally(() => { draining = null })
-    }
-    return draining
-  }
+    ],
+    onLaunch: thud,
+    onLand,
+  })
 
   // ───────── 竖拇指：用户亲手做成一件事的时候 ─────────
-  // 两秒多后自己回位；期间换了心情（比如刚开启又暂停）就立刻按新心情来。
-  // 他不在屏幕上时（页面滚去看执行记录了）先记着，回到屏幕上再补演。
   function doCheer(line) {
-    if (destroyed || S.away || S.flying) return
+    if (timers.isDestroyed() || S.away || deliverer.flying > 0) return
     const mood = S.mood
     if (!mood || mood === 'working' || mood === 'error') return
-    if (!S.seen || document.hidden) {
+    if (!lifecycle.seen || document.hidden) {
       S.missedCheer = { line, mood, at: performance.now() }
       return
     }
     S.missedCheer = null
-    if (reduced()) {
+    if (prefersReducedMotion()) {
       say(line, 2600)
       return
     }
@@ -416,64 +376,38 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
     setPose('thumb')
     settle()
     say(line, 2800)
-    holdTimer = later(() => {
+    holdTimer = timers.later(() => {
       holdTimer = 0
       S.cheering = false
       if (S.away) return
       restPose()
-      S.lastActive = performance.now()
+      lifecycle.touch()
     }, 2900)
   }
+
   function replayCheer() {
     const missed = S.missedCheer
     if (!missed) return
     S.missedCheer = null
     if (missed.mood !== S.mood || performance.now() - missed.at > CHEER_REPLAY_MS) return
-    later(() => {
-      if (S.mood === missed.mood && S.seen && !document.hidden) doCheer(missed.line)
+    timers.later(() => {
+      if (S.mood === missed.mood && lifecycle.seen && !document.hidden) doCheer(missed.line)
     }, 450)
   }
 
-  // 摸一摸：鼠标在他身上来回蹭，三下开口，蹭够了竖个拇指。
-  function onRub(x, now) {
-    const R = S.rub
-    if (now - R.at > 450) {
-      R.turns = 0
-      R.dir = 0
-    }
-    const dx = x - R.x
-    R.x = x
-    R.at = now
-    if (Math.abs(dx) < 3) return
-    const dir = Math.sign(dx)
-    if (R.dir && dir !== R.dir) R.turns += 1
-    R.dir = dir
-    if (S.dozing || moodAsleep() || S.away || S.cheering || S.flying || S.cue || S.mood === 'working') return
-    if (R.turns === 3) say(LINES.rub[0], 1600)
-    if (R.turns >= 7 && now - R.praised > 15000) {
-      R.praised = now
-      R.turns = 0
-      chain = chain.then(() => doCheer(LINES.rub[1])).catch(() => {})
-    }
-  }
-
   // ───────── 按钮暗示：悬停「立即发送」时眯眼把手机举远了看 ─────────
-  // 第二个参数是按钮元素，奶蛙用它看过去；灭建国低头看手机，不用。
   function cue(kind, ...rest) {
     const quiet = Boolean(rest[1]?.quiet)
-    if (destroyed || kind === S.cue) return
+    if (timers.isDestroyed() || kind === S.cue) return
     const prev = S.cue
     S.cue = kind
     if (kind) {
       if (S.away || S.cheering) return
       if (S.dozing) {
         S.dozing = false
-        S.wakeGuard = 0
-        cancelLater(wakeTimer)
-        wakeTimer = 0
-        S.wokeAt = performance.now()
+        lifecycle.setWakeGuard(0)
       }
-      S.lastActive = performance.now()
+      lifecycle.touch()
       if (!holdTimer) restPose()
       return
     }
@@ -482,14 +416,15 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
     if (prev === 'nervous' && !quiet) sayLater(LINES.phew, 150)
   }
 
-  // ───────── 戳他 ─────────
+  // ───────── 戳他与可取消退场 ─────────
   function holdSlam() {
-    cancelLater(holdTimer)
-    holdTimer = later(() => {
+    timers.cancelLater(holdTimer)
+    holdTimer = timers.later(() => {
       holdTimer = 0
       if (!S.away && !S.cheering) restPose()
     }, 2700)
   }
+
   function tantrum(kept) {
     setZzz(false)
     setPose('slam')
@@ -499,6 +434,7 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
     holdSlam()
     onRestless?.()
   }
+
   // 砸完桌接着戳：还在气头上，同一句话再撂一遍，姿势不回去。
   function fume() {
     setZzz(false)
@@ -508,122 +444,148 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
   }
 
   async function leave(kept) {
-    cancelLater(holdTimer)
+    timers.cancelLater(holdTimer)
     holdTimer = 0
+    S.cheering = false
     S.away = true
-    S.pokes = 0
+    const token = ++leaveToken
+    const handoff = onLeaveRequest?.()
     say(kept ? LINES.keptPoke8 : LINES.poke8, 2600)
-    await wait(2300)
-    if (destroyed) return
-    await anim(n.box, [
-      { opacity: 1, transform: 'none' },
-      { opacity: 0, transform: 'translateX(14%)' },
-    ], { duration: 700, easing: 'ease-in', fill: 'forwards' })
-    if (destroyed) return
+
+    await (handoff ? Promise.all([timers.wait(2300), handoff.ready]) : timers.wait(2300))
+    if (timers.isDestroyed() || token !== leaveToken || handoff?.isCancelled()) return
+
+    if (!prefersReducedMotion()) {
+      await anim(n.box, [
+        { opacity: 1, transform: 'none' },
+        { opacity: 0, transform: 'translateX(14%)' },
+      ], { duration: 700, easing: 'ease-in', fill: 'forwards' })
+      if (timers.isDestroyed() || token !== leaveToken || handoff?.isCancelled()) return
+    }
+
+    if (handoff) {
+      handoff.commit()
+      return
+    }
     if (onLeave) {
       onLeave()
       return
     }
-    // 没人顶班时，过一会儿自己回来。
-    await wait(6000)
-    if (destroyed) return
+    await timers.wait(6000)
+    if (timers.isDestroyed() || token !== leaveToken) return
     dropScripted(n.box)
     S.away = false
     restPose()
     await arrive()
   }
 
-  function onPoke() {
+  function cancelLeave() {
+    if (!S.away) return
+    leaveToken += 1
+    S.away = false
+    wakePoke.reset()
+    timers.cancelLater(holdTimer)
+    holdTimer = 0
+    hideNote()
+
+    const currentStyle = getComputedStyle(n.box)
+    const fromTransform = currentStyle.transform && currentStyle.transform !== 'none' ? currentStyle.transform : 'none'
+    const fromOpacity = Number.parseFloat(currentStyle.opacity)
+    const needsReturn = fromTransform !== 'none' || (Number.isFinite(fromOpacity) && fromOpacity < 0.99)
+
+    dropScripted(n.box)
+    restPose()
+    lifecycle.touch()
+
+    if (needsReturn && !prefersReducedMotion()) {
+      anim(n.box, [
+        { opacity: Number.isFinite(fromOpacity) ? fromOpacity : 1, transform: fromTransform },
+        { opacity: 1, transform: 'none' },
+      ], { duration: 360, easing: SETTLE })
+    }
+  }
+
+  function onPoke(event) {
     const now = performance.now()
-    S.lastActive = now
-    if (S.away) return
-    // 按下鼠标时已经把他吵醒了，这一下不再算戳。
-    if (now - S.wokeAt < 500) return
-    // 鼠标和触屏在按下时已经沉过了；键盘戳才在这里沉一下。
-    if (now - S.pressAt > 800) thud()
-    if (S.dozing) {
+    lifecycle.touch(now)
+    const fromPointer = hadPointerPress && event.detail > 0
+    hadPointerPress = false
+
+    const res = wakePoke.onClick({
+      isSleeping: S.dozing,
+      isAway: S.away,
+      isCheering: S.cheering,
+      isBusy: S.mood === 'working',
+      now,
+    })
+
+    if (res.action === 'ignore' || res.action === 'wake-suppressed') return
+    if (res.action === 'wake') {
       wake()
       return
     }
-    if (S.cheering) return
-    if (S.mood === 'working') {
+
+    // 鼠标和触屏在按下/抬起时已处理下沉；键盘或程序触发的点击在这里补一次沉重下沉。
+    if (!fromPointer) thud()
+    if (res.action === 'cheering') return
+    if (res.action === 'busy') {
       say(pickOne(RANDOM.busy))
       return
     }
-    S.pokes = now - S.lastPoke > 3500 ? 1 : S.pokes + 1
-    S.lastPoke = now
+
     const kept = S.mood === 'kept' || S.mood === 'night'
-    if (S.pokes === 5) {
+    if (res.action === 'restless') {
       tantrum(kept)
       return
     }
-    if (S.pokes >= 8) {
-      leave(kept)
+    if (res.action === 'leave') {
+      void leave(kept)
       return
     }
-    if (S.pokes > 5) {
+    if (res.pokes > 5) {
       fume()
       return
     }
     const lines = POKE_LINES[S.mood] || POKE_LINES.armed
-    say(lines[Math.min(S.pokes, lines.length) - 1])
+    say(lines[Math.min(res.pokes, lines.length) - 1])
   }
 
-  // ───────── 闲着的时候 ─────────
-  function tick() {
-    if (destroyed || !S.visible || document.hidden) return
-    if (S.dozing || S.away || S.cue || S.flying || S.cheering || holdTimer) return
-    const mood = S.mood
-    if (!mood || mood === 'working' || moodAsleep()) return
-    const dozeAfter = mood === 'error' ? 30000 : 16000
-    if (performance.now() - S.lastActive > dozeAfter) doze()
-  }
-
-  function onActivity(event) {
-    const now = performance.now()
-    S.lastActive = now
-    if (event?.type === 'pointermove' && event.pointerType === 'mouse' && event.target instanceof Node && n.box.contains(event.target)) {
-      onRub(event.clientX, now)
-    }
-    if (!S.dozing) return
-    // 刚切回页面时让人先看清他在睡，再被吵醒。
-    if (now < S.wakeGuard) {
-      if (!wakeTimer) {
-        wakeTimer = later(() => {
-          wakeTimer = 0
-          wake()
-        }, S.wakeGuard - now)
+  // ───────── 生命周期与共享交互调度 ─────────
+  const lifecycle = createCastLifecycle({
+    root,
+    buttonEl: n.box,
+    timers,
+    wakePoke,
+    rub,
+    getState: () => ({
+      mood: S.mood,
+      sleeping: S.dozing,
+      deep: false,
+      away: S.away,
+      busy: Boolean(S.cue || deliverer.flying > 0 || S.cheering || holdTimer),
+      canRub: !S.dozing && !moodAsleep() && !S.away && !S.cheering && deliverer.flying === 0 && !S.cue && S.mood !== 'working',
+    }),
+    dozeAfterMs: (mood) => {
+      if (!mood || mood === 'working' || mood === 'night' || mood === 'paused') return null
+      return mood === 'error' ? 30000 : 16000
+    },
+    onWake: wake,
+    onDoze: ({ guard }) => doze({ guard }),
+    onRubEvent: (kind) => {
+      if (kind === 'tickle') say(LINES.rub[0], 1600)
+      else if (kind === 'praise') doCheer(LINES.rub[1])
+    },
+    onViewportChange: ({ seen }) => {
+      if (seen) replayCheer()
+    },
+    onVisibilityReturn: ({ gone, visible, seen }) => {
+      if (seen) replayCheer()
+      const sleepy = S.mood === 'welcome' || S.mood === 'armed' || S.mood === 'kept'
+      if (gone > 5000 && sleepy && visible && !S.dozing && !S.away && !S.cue && deliverer.flying === 0 && !S.cheering && !holdTimer && !prefersReducedMotion()) {
+        doze({ guard: 1600 })
       }
-      return
-    }
-    wake()
-  }
-  const onScroll = () => onActivity(null)
-
-  // ───────── 生命周期 ─────────
-  // visible：舞台在屏幕附近，闲着的小动作和飞星照常；seen：真的露出了一截，庆祝才演给人看。
-  const io = 'IntersectionObserver' in window
-    ? new IntersectionObserver(([entry]) => {
-      S.visible = entry.isIntersecting
-      S.seen = entry.isIntersecting && entry.intersectionRatio >= 0.3
-      if (S.seen) replayCheer()
-    }, { threshold: [0, 0.3] })
-    : null
-  io?.observe(root)
-  let hiddenAt = 0
-  const onVisibility = () => {
-    if (document.hidden) {
-      hiddenAt = performance.now()
-      return
-    }
-    const gone = hiddenAt ? performance.now() - hiddenAt : 0
-    hiddenAt = 0
-    if (S.seen) replayCheer()
-    const sleepy = S.mood === 'welcome' || S.mood === 'armed' || S.mood === 'kept'
-    if (gone > 5000 && sleepy && S.visible && !S.dozing && !S.away && !S.cue && !S.flying && !S.cheering && !holdTimer && !reduced()) {
-      doze({ guard: 1600 })
-    }
-  }
+    },
+  })
 
   // 换班上来：从桌后慢慢坐稳。
   function arrive() {
@@ -633,58 +595,45 @@ export function createSparkGiant(root, { onLand, onLeave, onRestless, enter = fa
     ], { duration: 640, easing: SETTLE })
   }
 
-  window.addEventListener('pointermove', onActivity, { passive: true })
-  window.addEventListener('pointerdown', onActivity, { passive: true })
-  window.addEventListener('keydown', onScroll)
-  window.addEventListener('scroll', onScroll, { passive: true })
-  document.addEventListener('visibilitychange', onVisibility)
+  const onPointerUp = (event) => releasePress(event, false)
+  const onPointerCancel = (event) => releasePress(event, true)
+  const onPointerLeave = (event) => releasePress(event, true)
   n.box.addEventListener('click', onPoke)
   n.box.addEventListener('pointerdown', pressDown)
-  n.box.addEventListener('pointerup', pressUp)
-  n.box.addEventListener('pointercancel', pressUp)
-  n.box.addEventListener('pointerleave', pressUp)
-  const tickTimer = window.setInterval(tick, 400)
+  n.box.addEventListener('pointerup', onPointerUp)
+  n.box.addEventListener('pointercancel', onPointerCancel)
+  n.box.addEventListener('pointerleave', onPointerLeave)
 
   if (enter) arrive()
 
   return {
     setMood(mood, { first = false } = {}) {
-      chain = chain.then(() => applyMood(mood, first)).catch(() => {})
-      return chain
+      return applyMood(mood, first)
     },
     cue,
-    deliver,
+    deliver: deliverer.deliver,
     cheer(scene) {
-      if (!CHEER_SCENES.has(scene)) return chain
-      chain = chain.then(() => doCheer(LINES[scene])).catch(() => {})
-      return chain
+      if (!CHEER_SCENES.has(scene)) return Promise.resolve()
+      doCheer(LINES[scene])
+      return Promise.resolve()
     },
+    cancelLeave,
     destroy() {
-      destroyed = true
-      window.clearInterval(tickTimer)
-      for (const id of timers) window.clearTimeout(id)
-      timers.clear()
-      for (const star of flights) star.remove()
-      flights.clear()
-      // 换班时还没飞完的星星直接落地，名单和计数不会卡住。
-      const pending = inFlight === null ? [...queue] : [inFlight, ...queue]
-      queue.length = 0
-      inFlight = null
-      io?.disconnect()
-      window.removeEventListener('pointermove', onActivity)
-      window.removeEventListener('pointerdown', onActivity)
-      window.removeEventListener('keydown', onScroll)
-      window.removeEventListener('scroll', onScroll)
-      document.removeEventListener('visibilitychange', onVisibility)
+      timers.destroy()
+      deliverer.destroy()
+      lifecycle.destroy()
+      if (pressing) {
+        pressing.cancel()
+        pressing = null
+      }
       n.box.removeEventListener('click', onPoke)
       n.box.removeEventListener('pointerdown', pressDown)
-      n.box.removeEventListener('pointerup', pressUp)
-      n.box.removeEventListener('pointercancel', pressUp)
-      n.box.removeEventListener('pointerleave', pressUp)
+      n.box.removeEventListener('pointerup', onPointerUp)
+      n.box.removeEventListener('pointercancel', onPointerCancel)
+      n.box.removeEventListener('pointerleave', onPointerLeave)
       for (const node of [n.box, n.jolt, n.desk]) node?.getAnimations().forEach((a) => a.cancel())
       delete n.zzz.dataset.on
       delete n.note.dataset.on
-      pending.forEach((id) => onLand?.(id))
     },
   }
 }

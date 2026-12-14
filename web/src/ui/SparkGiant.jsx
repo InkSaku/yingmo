@@ -29,12 +29,13 @@ export const GIANT_IMAGE_URLS = [...Object.values(IMAGES).map((image) => image.s
 // 续火花扉页右侧的灭建国（D-140），和奶蛙轮班（见 SparkCast.jsx）。
 // 心情由页面按真实状态给出，姿势和台词由 motion/sparkGiant.js 负责；ref 与奶蛙相同。
 // 写作业那一张拆成三层：身体、笔、压在笔上的手指，只有笔在动。
-export function SparkGiant({ mood, onLand, onLeave, onRestless, enter = false, autoFocus = false, ref }) {
+export function SparkGiant({ mood, onLand, onLeave, onLeaveRequest, onRestless, enter = false, autoFocus = false, ref }) {
   const rootRef = useRef(null)
   const engineRef = useRef(null)
   const moodRef = useRef(mood)
   const onLandRef = useRef(onLand)
   const onLeaveRef = useRef(onLeave)
+  const onLeaveRequestRef = useRef(onLeaveRequest)
   const onRestlessRef = useRef(onRestless)
   const enterRef = useRef(enter)
   const autoFocusRef = useRef(autoFocus)
@@ -42,13 +43,15 @@ export function SparkGiant({ mood, onLand, onLeave, onRestless, enter = false, a
   useEffect(() => {
     onLandRef.current = onLand
     onLeaveRef.current = onLeave
+    onLeaveRequestRef.current = onLeaveRequest
     onRestlessRef.current = onRestless
-  }, [onLand, onLeave, onRestless])
+  }, [onLand, onLeave, onLeaveRequest, onRestless])
 
   useLayoutEffect(() => {
     const engine = createSparkGiant(rootRef.current, {
       onLand: (id) => onLandRef.current?.(id),
       onLeave: onLeaveRef.current ? () => onLeaveRef.current?.() : undefined,
+      onLeaveRequest: onLeaveRequestRef.current ? () => onLeaveRequestRef.current?.() : undefined,
       onRestless: () => onRestlessRef.current?.(),
       enter: enterRef.current,
     })
@@ -70,6 +73,7 @@ export function SparkGiant({ mood, onLand, onLeave, onRestless, enter = false, a
   useImperativeHandle(ref, () => ({
     cue: (kind, el, options) => engineRef.current?.cue(kind, el, options),
     cheer: (scene) => engineRef.current?.cheer(scene),
+    cancelLeave: () => engineRef.current?.cancelLeave(),
     deliver: (ids) => {
       if (engineRef.current) return engineRef.current.deliver(ids)
       ids.forEach((id) => onLandRef.current?.(id))

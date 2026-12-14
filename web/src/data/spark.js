@@ -207,11 +207,12 @@ function shiftIsoDay(isoDay, offsetDays) {
   return `${y}-${m}-${d}`
 }
 
-export function deriveRhythmDays(data, delivery) {
+export function deriveRhythmDays(data, delivery, { deliveredToday } = {}) {
   const localDay = data?.local_day || beijingIsoDate(new Date())
   const jobs = Array.isArray(data?.jobs) ? data.jobs : []
   const contacts = Array.isArray(data?.contacts) ? data.contacts : []
   const tally = delivery?.tally || { selected: 0, delivered: 0, hasAnyUncertainToday: false }
+  const shownDelivered = deliveredToday ?? tally.delivered
   const broken = BROKEN_SESSION_STATUSES.has(data?.session_status)
 
   const sendJobsByDay = new Map()
@@ -231,7 +232,7 @@ export function deriveRhythmDays(data, delivery) {
 
     if (isToday) {
       if (broken || tally.hasAnyUncertainToday) state = 'alert'
-      else if (tally.selected > 0 && tally.delivered === tally.selected) state = 'done'
+      else if (tally.selected > 0 && shownDelivered === tally.selected) state = 'done'
       else state = 'pending'
     } else if (iso && sendJobsByDay.has(iso)) {
       const dayJobs = sendJobsByDay.get(iso)

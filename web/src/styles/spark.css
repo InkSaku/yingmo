@@ -921,9 +921,10 @@
   pointer-events: none;
 }
 
-/* 不同心情的身体小动作 */
+/* 不同心情的身体小动作；干活或敲键盘时停掉整体呼吸，只让爪子和眼睛动（D-134） */
 .sp-m-idle { animation: spMBreath 4.6s ease-in-out infinite; }
-.sp-m-idle[data-idle="typing"] { animation: spMBreath 3.2s ease-in-out infinite; }
+.sp-stage[data-mood="working"] .sp-m-idle,
+.sp-m-idle[data-idle="typing"] { animation: none; }
 .sp-m-idle[data-idle="nervous"] { animation: spMJitter .09s linear infinite; }
 .sp-m-idle[data-idle="dozing"] { animation: spMDoze 3.8s ease-in-out infinite; }
 .sp-m-idle[data-idle="tilted"] {
@@ -1044,7 +1045,7 @@
   transition: opacity .3s var(--sp-ease), transform .4s var(--sp-ease);
   pointer-events: none;
 }
-.sp-stage[data-pose="stand"] .sp-m-note { inset-block-end: calc(434 * var(--sp-u)); }
+.sp-stage[data-pose="stand"] .sp-m-note { inset-block-end: calc(462 * var(--sp-u)); }
 .sp-m-note[data-on="true"] { opacity: 1; transform: none; }
 /* 换班上来时星星先不露面，等奶蛙滑进来坐好 */
 .sp-stage[data-entering] :is(.sp-m-lap-star, .sp-m-head-star) { opacity: 0; }
