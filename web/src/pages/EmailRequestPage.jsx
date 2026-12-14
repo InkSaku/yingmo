@@ -80,7 +80,7 @@ export default function EmailRequestPage({ registration = false }) {
           error={error?.field === 'email' ? error.message : undefined}
           required
         />
-        <AuthError error={error} />
+        <AuthError error={error?.field === 'email' ? null : error} />
         {sentTo && (
           <AuthReceipt>
             {registration

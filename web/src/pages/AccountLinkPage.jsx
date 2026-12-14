@@ -35,6 +35,10 @@ export default function AccountLinkPage({ registration = false, token = '', disc
   const charCount = [...passwordValue].length
   const lengthOk = charCount >= 8 && charCount <= 128
   const matchOk = Boolean(confirmValue) && passwordValue === confirmValue
+  const usernameError = error?.field === 'username' || error?.code === 'USERNAME_TAKEN' ? error.message : undefined
+  const passwordError = error?.field === 'password' ? error.message : undefined
+  const confirmationError = error?.field === 'confirmation' ? error.message : undefined
+  const fieldErrorShown = Boolean(usernameError || passwordError || confirmationError)
 
   useLayoutEffect(() => {
     if (validLink) return
@@ -53,7 +57,7 @@ export default function AccountLinkPage({ registration = false, token = '', disc
     void run(async () => {
       if (registration && !USERNAME_RE.test(username)) {
         usernameField.current?.focus()
-        throw fieldError('username', '用户名需为 3–32 位字母、数字、_ 或 -。')
+        throw fieldError('username', '需为 3–32 位字母、数字、_ 或 -。')
       }
       const length = [...password].length
       if (length < 8 || length > 128) {
@@ -152,7 +156,7 @@ export default function AccountLinkPage({ registration = false, token = '', disc
               maxLength={32}
               placeholder="3–32 位 · 字母数字 _-"
               required
-              error={error?.field === 'username' || error?.code === 'USERNAME_TAKEN' ? error.message : undefined}
+              error={usernameError}
             />
           )}
           <PasswordField
@@ -163,7 +167,7 @@ export default function AccountLinkPage({ registration = false, token = '', disc
             placeholder="8–128 个字符"
             value={passwordValue}
             onChange={(event) => setPasswordValue(event.currentTarget.value)}
-            error={error?.field === 'password' ? error.message : undefined}
+            error={passwordError}
           />
           <PasswordField
             ref={confirmationField}
@@ -173,7 +177,7 @@ export default function AccountLinkPage({ registration = false, token = '', disc
             placeholder="再输入一遍"
             value={confirmValue}
             onChange={(event) => setConfirmValue(event.currentTarget.value)}
-            error={error?.field === 'confirmation' ? error.message : undefined}
+            error={confirmationError}
           />
           <p className="auth-hints" aria-live="polite" aria-atomic="true">
             <span className={`auth-hint-item${lengthOk ? ' is-ok' : ''}`}>
@@ -183,7 +187,7 @@ export default function AccountLinkPage({ registration = false, token = '', disc
               {matchOk ? '两次密码已一致' : '两次密码需一致'}
             </span>
           </p>
-          <AuthError error={error} />
+          <AuthError error={fieldErrorShown ? null : error} />
           <div className="auth-actions">
             <Link className="auth-text-link" to={restart}>{restartLabel}</Link>
             <AuthSubmit busy={busy} label={registration ? '创建账号' : '保存新密码'} pending="正在保存…" />

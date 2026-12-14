@@ -17,6 +17,9 @@ export function LoginPage({ studio = false }) {
   const passwordField = useRef(null)
   const { busy, error, clear, run } = useAccountAction()
   const credentialsInvalid = error?.code === 'INVALID_CREDENTIALS'
+  // 账号或密码错误时两栏都标红，那句话写在密码栏：焦点和选区都落在那里。
+  const passwordError = credentialsInvalid || error?.field === 'password' ? error.message : undefined
+  const identifierError = error?.field === 'identifier' ? error.message : undefined
 
   function submit(event) {
     event.preventDefault()
@@ -63,7 +66,8 @@ export function LoginPage({ studio = false }) {
           defaultValue={presetIdentifier}
           maxLength={254}
           required
-          error={credentialsInvalid || error?.field === 'identifier' ? error.message : undefined}
+          invalid={credentialsInvalid}
+          error={identifierError}
         />
         <PasswordField
           ref={passwordField}
@@ -71,9 +75,9 @@ export function LoginPage({ studio = false }) {
           name="password"
           autoComplete="current-password"
           autoFocus={Boolean(presetIdentifier)}
-          error={credentialsInvalid || error?.field === 'password' ? error.message : undefined}
+          error={passwordError}
         />
-        <AuthError error={error} />
+        <AuthError error={identifierError || passwordError ? null : error} />
         <div className="auth-actions">
           {!studio && <Link className="auth-text-link" to={sparkAccountPath('forgot-password', next)}>忘记密码</Link>}
           <AuthSubmit busy={busy} label="登录" pending="正在登录…" />
