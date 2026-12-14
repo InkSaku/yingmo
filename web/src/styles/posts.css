@@ -1544,3 +1544,19 @@
 @media (prefers-reduced-motion: reduce) {
   .posts-main[data-arrival] :is(.posts-cinema-inner, .posts-folio-sheet > :is(.posts-anthology, .posts-folio-state), .posts-sup--title) { animation: none; }
 }
+
+/* 触屏上分类页签、封面编号、「更多文章」和回到顶部的点按范围扩到约 44 像素高，
+   相邻页签之间的空隙平分给两侧；墨线按页签本身定位，热区放在看不见的伪元素上，不挪动它（D-153）。 */
+@media (pointer: coarse) {
+  :is(.posts-text-link, .posts-colophon-top, .posts-plate-tick) { position: relative; }
+  :is(.posts-tab, .posts-text-link, .posts-colophon-top)::before,
+  .posts-plate-tick::after {
+    position: absolute;
+    inset: var(--posts-hit-y) var(--posts-hit-x, 0px);
+    content: '';
+  }
+  .posts-tab { --posts-hit-y: -2px; --posts-hit-x: calc(clamp(18px, 2.2vw, 28px) / -2); }
+  .posts-plate-tick { --posts-hit-y: -2px; --posts-hit-x: -6px; }
+  .posts-text-link { --posts-hit-y: -2px; }
+  .posts-colophon-top { --posts-hit-y: -4px; }
+}

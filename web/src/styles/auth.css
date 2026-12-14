@@ -451,3 +451,11 @@
     transition: none;
   }
 }
+
+/* 触屏上输入框与「显示」至少 44 像素见方；「显示」右缘照旧对齐输入线，文字链接只扩看不见的热区（D-153）。 */
+@media (pointer: coarse) {
+  .auth-field__input { min-block-size: 44px; }
+  .auth-pw-toggle { min-block-size: 44px; min-inline-size: 44px; margin-inline-end: -4px; }
+  .auth-text-link { position: relative; }
+  .auth-text-link::before { position: absolute; inset: -2px 0; content: ''; }
+}

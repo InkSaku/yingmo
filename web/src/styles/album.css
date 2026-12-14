@@ -326,6 +326,7 @@ body:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; }
   background: var(--mono-paper);
 }
 .album-focus-tools button {
+  min-inline-size: 44px;
   min-block-size: 44px;
   padding: 0 4px;
   border: 0;
@@ -458,4 +459,10 @@ body:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   .album-skel .album-wheel { animation: none; opacity: .4; }
   .album-page[data-arrival] :is(.album-content > :not(.album-skel), .album-count, .album-tabs) { animation: none; }
+}
+
+/* 触屏上「翻看」「全览」的点按范围扩到页签之间空隙的一半，字位不动（D-153）。 */
+@media (pointer: coarse) {
+  .album-tab { position: relative; }
+  .album-tab::before { position: absolute; inset: 0 calc(clamp(18px, 2.4vw, 32px) / -2); content: ''; }
 }

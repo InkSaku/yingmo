@@ -458,7 +458,9 @@
 .archive-month-btn {
   position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
+  white-space: nowrap;
   min-block-size: 32px;
   padding: 2px 1px;
   color: var(--arch-muted);
@@ -1195,4 +1197,30 @@
 .archive-toc-body[data-arrival] > :not(.archive-skeleton) { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
 @media (prefers-reduced-motion: reduce) {
   .archive-toc-body[data-arrival] > :not(.archive-skeleton) { animation: none; }
+}
+
+/* 触屏上把年月尺、翻阅方式、年份、翻页与回到顶部的点按范围扩到约 44 像素高，
+   相邻两项之间的空隙平分给两侧。只扩看不见的热区，字位、间距和下划线都不动（D-153）。 */
+@media (pointer: coarse) {
+  :is(.archive-browse-modes .browse-index-tab, .archive-year-tab, .archive-month-btn, .archive-month-reset,
+    .archive-pager-num, .archive-pager-ctrl, .archive-back-top) {
+    position: relative;
+  }
+  :is(.archive-browse-modes .browse-index-tab, .archive-year-tab, .archive-month-btn, .archive-month-reset,
+    .archive-pager-num, .archive-pager-ctrl, .archive-back-top)::before {
+    position: absolute;
+    inset: var(--arch-hit-y) var(--arch-hit-x, 0px);
+    content: '';
+  }
+  .archive-browse-modes .browse-index-tab { --arch-hit-y: -6px; --arch-hit-x: -7px; }
+  .archive-year-tab { --arch-hit-y: -4px; --arch-hit-x: -9px; }
+  .archive-month-btn { --arch-hit-y: -6px; --arch-hit-x: -7px; }
+  .archive-month-reset { --arch-hit-y: -12px; }
+  .archive-pager-num { --arch-hit-y: -6px; --arch-hit-x: -5px; }
+  .archive-pager-ctrl, .archive-back-top { --arch-hit-y: -4px; }
+  /* 手机上月份尺是横向滚动条，给扩出的热区留出上下位置，免得它自己能上下滚。 */
+  .archive-month-track { padding-block: 6px; margin-block: -6px; }
+}
+@media (pointer: coarse) and (max-width: 640px) {
+  .archive-pager-num { --arch-hit-x: -2px; }
 }
