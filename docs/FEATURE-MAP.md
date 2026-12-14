@@ -76,7 +76,7 @@ D-139 恢复公开阅读。下文的「公开」对应数据库里的 `public`�
 | 路径 | 用途 |
 |---|---|
 | `POST /register` | 提交邮箱，发送 24 小时有效的注册链接。重发使用同一接口 |
-| `POST /email-verification/confirm` | 使用邮件链接中的令牌设置用户名和密码并创建读者账号 |
+| `POST /email-verification/confirm` | 使用邮件链接中的令牌设置用户名和密码并创建读者账号；带 `sign_in: true` 时同时签发会话，注册完直接登录（D-172） |
 | `POST /login`、`POST /refresh`、`POST /logout` | 用用户名或邮箱登录、续期与退出。Refresh Token 由 HttpOnly Cookie 管理，续期与退出校验 CSRF |
 | `POST /password-reset/request`、`POST /password-reset/confirm` | 发送 30 分钟有效的重置链接，设置新密码并使该账号的既有会话失效 |
 
