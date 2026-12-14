@@ -8,7 +8,7 @@ from app.common.responses import error_response, success_response
 from app.common.time import community_time
 from app.extensions import db
 from app.media_memory import public_album_images
-from app.models import Media, Post, PostType
+from app.models import ArticleSlug, Media, Post, PostType
 from app.models.media import gallery_order
 from app.posts.browsing import public_category, public_post_entries, serialize_public_post_entry
 
@@ -56,38 +56,73 @@ def _query_year_plates():
     year_expr = extract("year", calendar_time)
     month_expr = extract("month", calendar_time)
     day_expr = extract("day", calendar_time)
-    stmt = (
-        public_album_images()
-        .add_columns(year_expr, month_expr, day_expr)
-        .order_by(
-            year_expr.desc(),
-            time_expr.desc(),
-            Post.id.desc(),
-            case((Media.id == Post.cover_media_id, 0), else_=1),
-            *gallery_order(),
-        )
+    cover_first = case((Media.id == Post.cover_media_id, 0), else_=1)
+    # 窗口函数在库内直接收敛为每年最多两张实拍（优先不同篇目，同篇仅作兜底），避免全表拉入 Python（D-176）。
+    per_post_rank = func.row_number().over(
+        partition_by=(year_expr, Post.id),
+        order_by=(cover_first, *gallery_order()),
     )
-    plates = {}
-    seen_posts = {}
-    fallbacks = {}
-    for media, post, slug, bucket_year, bucket_month, bucket_day in db.session.execute(stmt):
-        if bucket_year is None or bucket_month is None or bucket_day is None:
-            continue
-        key = str(int(bucket_year))
-        year_list = plates.setdefault(key, [])
-        if len(year_list) >= 2:
-            continue
-        used_posts = seen_posts.setdefault(key, set())
-        plate = _serialize_year_plate(media, post, slug, bucket_month, bucket_day)
-        if post.id not in used_posts:
-            used_posts.add(post.id)
-            year_list.append(plate)
-        elif key not in fallbacks:
-            fallbacks[key] = plate
+    ranked_posts = (
+        public_album_images()
+        .with_only_columns(
+            Media.id.label("media_id"),
+            Post.id.label("post_id"),
+            ArticleSlug.slug.label("slug"),
+            year_expr.label("bucket_year"),
+            month_expr.label("bucket_month"),
+            day_expr.label("bucket_day"),
+            time_expr.label("entry_time"),
+            per_post_rank.label("post_rank"),
+        )
+        .where(year_expr.is_not(None), month_expr.is_not(None), day_expr.is_not(None))
+        .subquery()
+    )
+    per_year_rank = func.row_number().over(
+        partition_by=ranked_posts.c.bucket_year,
+        order_by=(ranked_posts.c.post_rank.asc(), ranked_posts.c.entry_time.desc(), ranked_posts.c.post_id.desc()),
+    )
+    ranked_years = (
+        db.select(ranked_posts, per_year_rank.label("year_rank"))
+        .where(ranked_posts.c.post_rank <= 2)
+        .subquery()
+    )
+    selected = db.session.execute(
+        db.select(
+            ranked_years.c.media_id,
+            ranked_years.c.post_id,
+            ranked_years.c.slug,
+            ranked_years.c.bucket_year,
+            ranked_years.c.bucket_month,
+            ranked_years.c.bucket_day,
+        )
+        .where(ranked_years.c.year_rank <= 2)
+        .order_by(ranked_years.c.bucket_year.desc(), ranked_years.c.year_rank.asc())
+    ).all()
+    if not selected:
+        return {}
 
-    for key, fallback in fallbacks.items():
-        if len(plates.get(key, [])) == 1:
-            plates[key].append(fallback)
+    media_by_id = {
+        media.id: media
+        for media in db.session.scalars(
+            db.select(Media).where(Media.id.in_({row.media_id for row in selected}))
+        )
+    }
+    posts_by_id = {
+        post.id: post
+        for post in db.session.scalars(
+            db.select(Post).where(Post.id.in_({row.post_id for row in selected}))
+        )
+    }
+    plates = {}
+    for row in selected:
+        media = media_by_id.get(row.media_id)
+        post = posts_by_id.get(row.post_id)
+        if media is None or post is None:
+            continue
+        key = str(int(row.bucket_year))
+        plates.setdefault(key, []).append(
+            _serialize_year_plate(media, post, row.slug, row.bucket_month, row.bucket_day)
+        )
     return plates
 
 

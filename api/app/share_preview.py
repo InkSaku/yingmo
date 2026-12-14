@@ -1,5 +1,7 @@
+from collections import OrderedDict
 import json
 import re
+import threading
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -267,7 +269,34 @@ def spark_account_page(page):
     )
 
 
-def _share_jpeg(source, variant):
+_SHARE_JPEG_CACHE_SIZE = 32
+_SHARE_JPEG_CACHE = OrderedDict()
+_SHARE_JPEG_LOCK = threading.Lock()
+
+
+def clear_share_jpeg_cache():
+    with _SHARE_JPEG_LOCK:
+        _SHARE_JPEG_CACHE.clear()
+
+
+def _share_jpeg_cached(cache_key, loader):
+    if cache_key is not None:
+        with _SHARE_JPEG_LOCK:
+            cached = _SHARE_JPEG_CACHE.get(cache_key)
+            if cached is not None:
+                _SHARE_JPEG_CACHE.move_to_end(cache_key)
+                return send_file(BytesIO(cached), mimetype="image/jpeg", conditional=False, max_age=0)
+    payload = loader()
+    if cache_key is not None:
+        with _SHARE_JPEG_LOCK:
+            _SHARE_JPEG_CACHE[cache_key] = payload
+            _SHARE_JPEG_CACHE.move_to_end(cache_key)
+            while len(_SHARE_JPEG_CACHE) > _SHARE_JPEG_CACHE_SIZE:
+                _SHARE_JPEG_CACHE.popitem(last=False)
+    return send_file(BytesIO(payload), mimetype="image/jpeg", conditional=False, max_age=0)
+
+
+def _encode_share_jpeg(source, variant):
     size = SHARE_IMAGE_SIZE[variant]
     try:
         with Image.open(source) as image:
@@ -283,13 +312,19 @@ def _share_jpeg(source, variant):
             preview.save(output, "JPEG", quality=88, optimize=True)
     except OSError:
         abort(404)
-    output.seek(0)
-    return send_file(output, mimetype="image/jpeg", conditional=False, max_age=0)
+    return output.getvalue()
 
 
 @bp.get("/api/v1/share/home/<any(wide,square):variant>.jpg")
 def home_image(variant):
-    return _share_jpeg(HOME_PHOTO, variant)
+    try:
+        mtime_ns = HOME_PHOTO.stat().st_mtime_ns
+    except OSError:
+        abort(404)
+    return _share_jpeg_cached(
+        ("home", str(HOME_PHOTO), mtime_ns, variant),
+        lambda: _encode_share_jpeg(HOME_PHOTO, variant),
+    )
 
 
 @bp.get("/api/v1/share/covers/<public_id>/<any(wide,square):variant>.jpg")
@@ -309,10 +344,16 @@ def album_image(public_id, variant):
 def _share_media_jpeg(photo, variant):
     if photo is None:
         abort(404)
-    display = read_image_display(photo)
-    if display is None:
-        abort(404)
-    return _share_jpeg(BytesIO(display), variant)
+    known_key = photo.display_key if photo.display_key and photo.display_key != photo.storage_key else None
+    cache_key = ("media", photo.public_id, known_key, variant) if known_key else None
+
+    def build():
+        display = read_image_display(photo)
+        if display is None:
+            abort(404)
+        return _encode_share_jpeg(BytesIO(display), variant)
+
+    return _share_jpeg_cached(cache_key, build)
 
 
 @bp.get("/assets/<path:filename>")

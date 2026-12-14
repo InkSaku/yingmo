@@ -1,3 +1,5 @@
+from collections import Counter
+
 from flask import Blueprint, request
 from sqlalchemy import func, or_
 
@@ -6,10 +8,11 @@ from app.common.pagination import pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db
 from app.models import Category, Post, PostType, Tag, post_tags
-from app.posts.browsing import public_post_entries, serialize_public_post_page
+from app.posts.browsing import public_post_entries, serialize_public_post_entry
 from app.search.hits import search_hit
 
 bp = Blueprint("search", __name__)
+_IN_CHUNK_SIZE = 500
 
 
 def _query_text():
@@ -27,6 +30,67 @@ def _post_search(query):
     )
 
 
+def _category_facets(matched_rows):
+    counts = Counter(
+        category_id
+        for _, category_id, post_type in matched_rows
+        if post_type == PostType.ARTICLE.value and category_id is not None
+    )
+    if not counts:
+        return []
+    categories = []
+    ids = list(counts)
+    for start in range(0, len(ids), _IN_CHUNK_SIZE):
+        categories.extend(
+            db.session.scalars(
+                db.select(Category).where(
+                    Category.id.in_(ids[start:start + _IN_CHUNK_SIZE]),
+                    Category.is_active.is_(True),
+                )
+            ).all()
+        )
+    categories.sort(key=lambda item: (-counts[item.id], item.id))
+    return [
+        {"id": item.id, "name": item.name, "slug": item.slug, "count": counts[item.id]}
+        for item in categories[:20]
+    ]
+
+
+def _tag_facets(post_ids):
+    if not post_ids:
+        return []
+    if len(post_ids) <= _IN_CHUNK_SIZE:
+        count = func.count(post_tags.c.post_id).label("count")
+        rows = db.session.execute(
+            db.select(Tag.id, Tag.name, Tag.slug, count)
+            .join(post_tags, post_tags.c.tag_id == Tag.id)
+            .where(Tag.is_active.is_(True), post_tags.c.post_id.in_(post_ids))
+            .group_by(Tag.id, Tag.name, Tag.slug)
+            .order_by(count.desc(), Tag.id)
+            .limit(20)
+        ).mappings()
+        return [dict(row) for row in rows]
+
+    counts = Counter()
+    tags = {}
+    for start in range(0, len(post_ids), _IN_CHUNK_SIZE):
+        chunk = post_ids[start:start + _IN_CHUNK_SIZE]
+        rows = db.session.execute(
+            db.select(Tag.id, Tag.name, Tag.slug, func.count(post_tags.c.post_id))
+            .join(post_tags, post_tags.c.tag_id == Tag.id)
+            .where(Tag.is_active.is_(True), post_tags.c.post_id.in_(chunk))
+            .group_by(Tag.id, Tag.name, Tag.slug)
+        )
+        for tag_id, name, slug, chunk_count in rows:
+            counts[tag_id] += chunk_count
+            tags[tag_id] = (name, slug)
+    ordered = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:20]
+    return [
+        {"id": tag_id, "name": tags[tag_id][0], "slug": tags[tag_id][1], "count": total_count}
+        for tag_id, total_count in ordered
+    ]
+
+
 @bp.get("")
 def search():
     q = _query_text()
@@ -36,36 +100,32 @@ def search():
     if not args:
         return error_response("VALIDATION_ERROR", "分页参数不合法。", 422)
     page, size = args
-    post_stmt = _post_search(q)
-    matches = post_stmt.with_only_columns(Post.id, Post.category_id, Post.post_type).subquery()
-    total = db.session.scalar(db.select(func.count()).select_from(matches))
+    # 一次全文匹配同时产出排序后的命中清单，避免对 MEDIUMTEXT 正文重复执行四次 LIKE 扫描（D-176）。
+    matched_rows = db.session.execute(
+        _post_search(q)
+        .with_only_columns(Post.id, Post.category_id, Post.post_type)
+        .order_by(semantic_time_expression().desc(), Post.id.desc())
+    ).all()
+    total = len(matched_rows)
     data = {"posts": [], "category_facets": [], "tag_facets": []}
     if total:
-        data["posts"] = serialize_public_post_page(
-            post_stmt, page, size, total, timestamp=semantic_time_expression(),
-            hit=lambda post, rendered_html: search_hit(post, q, rendered_html=rendered_html),
-        )
-        count = func.count(matches.c.id).label("count")
-        category_rows = db.session.execute(
-            db.select(Category.id, Category.name, Category.slug, count)
-            .join(matches, matches.c.category_id == Category.id)
-            .where(Category.is_active.is_(True), matches.c.post_type == PostType.ARTICLE.value)
-            .group_by(Category.id, Category.name, Category.slug)
-            .order_by(count.desc(), Category.id)
-            .limit(20)
-        ).mappings()
-        data["category_facets"] = [dict(row) for row in category_rows]
-
-        tag_rows = db.session.execute(
-            db.select(Tag.id, Tag.name, Tag.slug, count)
-            .join(post_tags, post_tags.c.tag_id == Tag.id)
-            .join(matches, matches.c.id == post_tags.c.post_id)
-            .where(Tag.is_active.is_(True))
-            .group_by(Tag.id, Tag.name, Tag.slug)
-            .order_by(count.desc(), Tag.id)
-            .limit(20)
-        ).mappings()
-        data["tag_facets"] = [dict(row) for row in tag_rows]
+        offset = (page - 1) * size
+        page_ids = [post_id for post_id, _, _ in matched_rows[offset:offset + size]]
+        if page_ids:
+            by_id = {
+                post.id: (post, slug)
+                for post, slug in db.session.execute(
+                    public_post_entries().where(Post.id.in_(page_ids))
+                )
+            }
+            hit = lambda post, rendered_html: search_hit(post, q, rendered_html=rendered_html)
+            data["posts"] = [
+                serialize_public_post_entry(*by_id[post_id], hit=hit)
+                for post_id in page_ids
+                if post_id in by_id
+            ]
+        data["category_facets"] = _category_facets(matched_rows)
+        data["tag_facets"] = _tag_facets([post_id for post_id, _, _ in matched_rows])
     return success_response(data, meta=pagination_meta(page, size, total))
 
 

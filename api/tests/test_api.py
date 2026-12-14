@@ -3106,3 +3106,106 @@ def test_document_head_emits_modulepreload_and_home_imagesrcset(app, client, tmp
     assert '<link rel="preload" as="style" crossorigin href="/assets/PostsPage-qa.css">' in posts_html
     assert '<link rel="modulepreload" crossorigin href="/assets/PostsPage-qa.js">' in posts_html
     assert "waterside-qa.webp" not in posts_html
+
+
+def test_share_jpeg_cache_avoids_reencoding_and_respects_revocation(client, author, monkeypatch):
+    from app import share_preview
+
+    share_preview.clear_share_jpeg_cache()
+    calls = 0
+    real_encode = share_preview._encode_share_jpeg
+
+    def counting_encode(source, variant):
+        nonlocal calls
+        calls += 1
+        return real_encode(source, variant)
+
+    monkeypatch.setattr(share_preview, "_encode_share_jpeg", counting_encode)
+    assert client.get(f"{API}/share/home/wide.jpg").status_code == 200
+    assert client.get(f"{API}/share/home/wide.jpg").status_code == 200
+    assert calls == 1
+
+    photo, _ = upload_jpeg(client, author, filename="share-cache.jpg", size=(1200, 800))
+    post = create_article(client, author, "share-cache-post", cover_media_id=photo["id"])
+    cover_url = f"{API}/share/covers/{photo['public_id']}/square.jpg"
+    first = client.get(cover_url)
+    second = client.get(cover_url)
+    assert first.status_code == 200 and second.status_code == 200
+    assert second.headers["Cache-Control"] == "private, no-store"
+    assert calls == 2
+
+    saved = response_data(client.get(f"{POSTS}/me/{post['id']}", headers=author))
+    response_data(client.patch(
+        f"{POSTS}/{post['id']}", headers=author,
+        json={"expected_version": saved["edit_version"], "visibility": "private"},
+    ))
+    assert client.get(cover_url).status_code == 404
+
+
+def test_search_runs_single_like_scan_and_preserves_facets(app, client, author):
+    from sqlalchemy import event
+
+    cat = response_data(client.post(CATEGORIES, headers=author, json={"name": "系统", "slug": "sys"}), 201)
+    create_article(
+        client, author, "search-opt-1", title="缓存笔记", body="讨论条件缓存策略。",
+        category_id=cat["id"], tag_names=["缓存", "性能"],
+    )
+    create_article(
+        client, author, "search-opt-2", title="索引记录", body="补充条件缓存与索引。",
+        category_id=cat["id"], tag_names=["缓存"],
+    )
+    note = response_data(client.post(POSTS, headers=author, json={
+        "post_type": "note", "body": "一条提到条件缓存的随记。", "tag_names": ["性能"],
+    }), 201)
+    response_data(client.post(f"{POSTS}/{note['id']}/publish", headers=author, json={}))
+
+    like_queries = []
+
+    def track(_conn, _cursor, statement, _params, _ctx, _execmany):
+        if "LIKE" in statement.upper():
+            like_queries.append(statement)
+
+    with app.app_context():
+        event.listen(db.engine, "before_cursor_execute", track)
+        try:
+            resp = client.get(f"{API}/search?q=条件缓存")
+        finally:
+            event.remove(db.engine, "before_cursor_execute", track)
+
+    assert resp.status_code == 200
+    assert len(like_queries) == 1
+    payload = resp.get_json()
+    assert payload["meta"]["pagination"]["total"] == 3
+    assert len(payload["data"]["posts"]) == 3
+    assert payload["data"]["category_facets"] == [{"id": cat["id"], "name": "系统", "slug": "sys", "count": 2}]
+    assert {item["name"]: item["count"] for item in payload["data"]["tag_facets"]} == {"缓存": 2, "性能": 2}
+
+
+def test_archive_year_plates_prefers_distinct_posts_and_falls_back(app, client, author):
+    from datetime import datetime, timezone
+
+    p1a, _ = upload_jpeg(client, author, filename="y26-1a.jpg", size=(1200, 800))
+    p1b, _ = upload_jpeg(client, author, filename="y26-1b.jpg", size=(1200, 800))
+    p2a, _ = upload_jpeg(client, author, filename="y26-2a.jpg", size=(1200, 800))
+    p3a, _ = upload_jpeg(client, author, filename="y25-1a.jpg", size=(1200, 800))
+    p3b, _ = upload_jpeg(client, author, filename="y25-1b.jpg", size=(1200, 800))
+    p3c, _ = upload_jpeg(client, author, filename="y25-1c.jpg", size=(1200, 800))
+
+    post_26_a = create_article(
+        client, author, "y26-a", cover_media_id=p1a["id"], attach_image_ids=[p1b["id"]],
+        body=f"图 [[ym-media:{p1b['id']}]]",
+    )
+    post_26_b = create_article(client, author, "y26-b", cover_media_id=p2a["id"], body="单图")
+    post_25 = create_article(
+        client, author, "y25-only", cover_media_id=p3a["id"], attach_image_ids=[p3b["id"], p3c["id"]],
+        body=f"两张 [[ym-media:{p3b['id']}]] [[ym-media:{p3c['id']}]]",
+    )
+    with app.app_context():
+        db.session.get(Post, post_26_a["id"]).published_at = datetime(2026, 6, 2, tzinfo=timezone.utc)
+        db.session.get(Post, post_26_b["id"]).published_at = datetime(2026, 5, 1, tzinfo=timezone.utc)
+        db.session.get(Post, post_25["id"]).published_at = datetime(2025, 8, 15, tzinfo=timezone.utc)
+        db.session.commit()
+
+    plates = response_data(client.get(f"{API}/archive"))["year_plates"]
+    assert [item["photo"]["id"] for item in plates["2026"]] == [p1a["id"], p2a["id"]]
+    assert [item["photo"]["id"] for item in plates["2025"]] == [p3a["id"], p3b["id"]]
