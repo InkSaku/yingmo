@@ -57,11 +57,12 @@ def _safe_storage_archive_path(key):
 
 
 def _media_paths(rows):
+    # 照片有原图、展示图、缩略图；文章附件只有 storage_key（D-179）。
     return sorted({
         _safe_storage_archive_path(row[column])
         for row in rows
         for column in ("storage_key", "display_key", "thumbnail_key")
-        if row[column]
+        if row.get(column)
     })
 
 
@@ -97,7 +98,7 @@ def create_backup(output_path):
             checksums["database.json"] = hashlib.sha256(database_bytes).hexdigest()
 
             storage = get_storage()
-            for archive_path in _media_paths(tables["media"]["rows"]):
+            for archive_path in _media_paths(tables["media"]["rows"] + tables["attachments"]["rows"]):
                 key = archive_path.removeprefix("storage/")
                 content = storage.read_if_exists(key)
                 if content is None:
@@ -155,6 +156,9 @@ def _verify_archive(archive):
     # 早期备份没有置顶名单，恢复后按最新文章补位。
     if "article_pins" not in backup_tables:
         expected_tables.remove("article_pins")
+    # 早期备份没有文章附件（D-179）。
+    if "attachments" not in backup_tables:
+        expected_tables.remove("attachments")
     if backup_tables != expected_tables:
         raise ValueError("backup schema does not match current application schema")
     rows_by_table = {}
@@ -166,7 +170,7 @@ def _verify_archive(archive):
         if any(not isinstance(row, dict) or set(row) != set(columns) for row in item["rows"]):
             raise ValueError(f"backup row shape is invalid: {table.name}")
         rows_by_table[table.name] = item["rows"]
-    for name in _media_paths(rows_by_table["media"]):
+    for name in _media_paths(rows_by_table["media"] + rows_by_table.get("attachments", [])):
         if name not in checksums:
             raise ValueError(f"backup is missing referenced media: {name}")
     return rows_by_table, list(checksums)

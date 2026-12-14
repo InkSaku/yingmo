@@ -7,12 +7,13 @@ from sqlalchemy.orm import Session
 
 from app.common.markdown import (
     MEDIA_PLACEHOLDER_RE,
+    file_ids_in_html,
     media_ids_in_html,
     media_ids_in_markdown,
     plain_text_from_html,
     render_safe_markdown_document,
 )
-from app.models import Media, Post
+from app.models import Attachment, Media, Post
 
 
 def shown_media_ids(body, content_format):
@@ -21,6 +22,13 @@ def shown_media_ids(body, content_format):
     if content_format == "markdown":
         return media_ids_in_html(render_safe_markdown_document(body)["html"])
     return media_ids_in_markdown(body)
+
+
+def shown_file_ids(body, content_format):
+    """正文里读者看得到的附件。只有 Markdown 文章渲染附件，代码里的占位符不算（D-179）。"""
+    if not body or content_format != "markdown":
+        return set()
+    return file_ids_in_html(render_safe_markdown_document(body)["html"])
 
 
 SHORT_ESSAY_MAX_RAW = 80
@@ -135,15 +143,31 @@ def sync_shown_in_body(session, _flush_context, _instances):
     """
     posts = {}
     candidates = []
+    files = []
     for instance in (*session.new, *session.dirty):
         if isinstance(instance, Post) and instance.id is not None and _changed(instance, "body", "content_format"):
             posts[instance.id] = instance
         elif isinstance(instance, Media) and _changed(instance, "bound_type", "bound_id"):
             candidates.append(instance)
+        elif isinstance(instance, Attachment) and _changed(instance, "post_id"):
+            files.append(instance)
     if posts:
         candidates += session.scalars(
             select(Media).where(Media.bound_type == "post", Media.bound_id.in_(list(posts)))
         ).all()
+        files += session.scalars(
+            select(Attachment).where(Attachment.post_id.in_(list(posts)))
+        ).all()
+
+    files_by_post = {}
+    for attachment in files:
+        if attachment.post_id is None or attachment.id is None:
+            attachment.shown_in_body = False
+            continue
+        if attachment.post_id not in files_by_post:
+            post = posts.get(attachment.post_id) or session.get(Post, attachment.post_id)
+            files_by_post[attachment.post_id] = shown_file_ids(post.body, post.content_format) if post else set()
+        attachment.shown_in_body = attachment.id in files_by_post[attachment.post_id]
 
     shown_by_post = {}
     for media in candidates:

@@ -17,6 +17,8 @@ from markdown.util import AtomicString
 
 
 MEDIA_PLACEHOLDER_RE = re.compile(r"\[\[ym-media:(\d+)\]\]")
+# 正文里的附件（D-179）。渲染成一个空的 <a data-file-id>，由前端按附件清单排成文件行。
+FILE_PLACEHOLDER_RE = re.compile(r"\[\[ym-file:(\d{1,18})\]\]")
 HEADING_ANCHOR_RE = re.compile(r"[ \t]+\{#(ym-h-[a-zA-Z0-9-]+)\}[ \t]*$")
 
 
@@ -212,11 +214,23 @@ class InternalMediaInlineProcessor(InlineProcessor):
         return element, match.start(0), match.end(0)
 
 
+class InternalFileInlineProcessor(InlineProcessor):
+    def handleMatch(self, match, data):
+        element = etree.Element("a")
+        element.set("data-file-id", match.group(1))
+        return element, match.start(0), match.end(0)
+
+
 class InternalMediaExtension(Extension):
     def extendMarkdown(self, md):
         md.inlinePatterns.register(
             InternalMediaInlineProcessor(MEDIA_PLACEHOLDER_RE.pattern),
             "ym_internal_media",
+            175,
+        )
+        md.inlinePatterns.register(
+            InternalFileInlineProcessor(FILE_PLACEHOLDER_RE.pattern),
+            "ym_internal_file",
             175,
         )
 
@@ -738,6 +752,8 @@ def allowed_attribute(tag, name, value):
     if tag == "a":
         if name in {"href", "title"}:
             return True
+        if name == "data-file-id":
+            return re.fullmatch(r"[0-9]{1,18}", value) is not None
         if name == "id":
             return FRAGMENT_ID_RE.fullmatch(value) is not None
         return name == "class" and value in {"footnote-ref", "footnote-backref"}
@@ -885,6 +901,7 @@ class _SafeHtmlReader(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.media_ids = set()
+        self.file_ids = set()
         self._parts = []
         self._open = []
         # A list whose words all sit in in-page links (#…) is a hand-written
@@ -904,6 +921,9 @@ class _SafeHtmlReader(HTMLParser):
         # Placeholders inside code never become <img>, so only real images count.
         if media_id and re.fullmatch(r"[0-9]{1,18}", media_id):
             self.media_ids.add(int(media_id))
+        file_id = attrs.get("data-file-id") if tag == "a" else None
+        if file_id and re.fullmatch(r"[0-9]{1,18}", file_id):
+            self.file_ids.add(int(file_id))
         if tag in self.LISTS:
             if not self._list_depth:
                 self._list_start = len(self._parts)
@@ -959,6 +979,17 @@ def _read_safe_html(value):
 def media_ids_in_html(value):
     """IDs of the media placeholders a reader actually sees as images."""
     return _read_safe_html(value).media_ids
+
+
+def file_ids_in_html(value):
+    """IDs of the attachments a reader actually sees in the article (D-179)."""
+    return _read_safe_html(value).file_ids
+
+
+def file_ids_in_markdown(value):
+    if not value:
+        return set()
+    return {int(match.group(1)) for match in FILE_PLACEHOLDER_RE.finditer(value)}
 
 
 def plain_text_from_html(value):

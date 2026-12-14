@@ -9,7 +9,7 @@ from flask_jwt_extended import jwt_required
 from app.common.auth import current_user
 from app.common.responses import error_response
 from app.extensions import db
-from app.models import Media, Post
+from app.models import Attachment, Media, Post
 from app.posts.service import current_article_slug
 from app.storage import get_storage
 
@@ -41,6 +41,9 @@ def export_my_data():
         Media.owner_id == actor.id,
         Media.deleted_at.is_(None),
     ).order_by(Media.id.asc())).all()
+    attachments = db.session.scalars(db.select(Attachment).where(
+        Attachment.owner_id == actor.id,
+    ).order_by(Attachment.id.asc())).all()
     archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
         manifest = {
@@ -50,6 +53,7 @@ def export_my_data():
             "counts": {
                 "posts": len(posts),
                 "media": len(media),
+                "attachments": len(attachments),
             },
         }
         bundle.writestr("manifest.json", _json_bytes(manifest))
@@ -88,6 +92,17 @@ def export_my_data():
                 data["archive_path"] = path
             media_manifest.append(data)
         bundle.writestr("media.json", _json_bytes(media_manifest))
+        # 文章附件（D-179）：正文里的 [[ym-file:ID]] 对应 files/ID-文件名。
+        attachment_manifest = []
+        for item in attachments:
+            data = item.to_dict(management=True)
+            data["archive_path"] = None
+            if storage.exists(item.storage_key):
+                path = f"files/{item.id}-{_safe_filename(item.filename, item.public_id)}"
+                bundle.writestr(path, storage.read(item.storage_key))
+                data["archive_path"] = path
+            attachment_manifest.append(data)
+        bundle.writestr("attachments.json", _json_bytes(attachment_manifest))
     archive.seek(0)
     response = send_file(
         archive,

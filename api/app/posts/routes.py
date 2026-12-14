@@ -10,6 +10,7 @@ from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.access import can_read_post, readable_post_predicate, semantic_time_expression
+from app.attachments import bind_body_attachments, owner_body_attachments, public_post_attachments
 from app.common.auth import current_account, current_user, is_author
 from app.common.markdown import remove_media_placeholders, render_safe_markdown_document
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
@@ -76,6 +77,10 @@ def _serialize(post, include_body=True, *, management=False):
         data["bound_media"] = [
             item.to_dict(include_manage_paths=management) for item in media
         ]
+        if management:
+            data["attachments"] = [
+                item.to_dict(management=True) for item in owner_body_attachments(post.author, post.body)
+            ]
         if data.get("cover_media") and management:
             data["cover_media"] = post.cover_media.to_dict(include_manage_paths=True)
         data["reading_minutes"] = (
@@ -257,6 +262,9 @@ def _apply_patch(post, actor, data):
         if data["content_format"] not in {"markdown", "plain"}:
             raise DomainError("VALIDATION_ERROR", "content_format 不合法。", 422)
         post.content_format = data["content_format"]
+
+    if "body" in data or "post_type" in data:
+        bind_body_attachments(post, actor)
 
     if "occurred_at" in data:
         if post.post_type != PostType.NOTE.value:
@@ -722,6 +730,7 @@ def get_by_slug(slug):
     ).all()
     cover = next((photo for photo in photos if photo.id == post.cover_media_id), None)
     detail = serialize_public_article(post, current, cover, photos=photos)
+    detail["attachments"] = [item.to_dict() for item in public_post_attachments(post)]
     detail.update(_public_article_neighbors(post))
     detail["continuation"] = continuation_detail(post, actor_id=None)
     return success_response(detail)

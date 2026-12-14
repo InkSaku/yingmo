@@ -1504,15 +1504,25 @@ def test_backup_restore_rolls_back_database_and_media_after_a_write_fails(app, c
         assert {key: storage.read(key) for key in keys} == original
 
 
-def test_backup_verify_rejects_missing_media_even_with_matching_checksums(app, client, author, tmp_path):
+@pytest.mark.parametrize("missing_kind", ["thumbnail", "attachment"])
+def test_backup_verify_rejects_missing_media_even_with_matching_checksums(app, client, author, tmp_path, missing_kind):
     photo, _ = upload_jpeg(client, author)
+    attachment = response_data(client.post(
+        f"{UPLOADS}/files", headers=author,
+        data={"file": (BytesIO(b"%PDF-1.4\n"), "paper.pdf")}, content_type="multipart/form-data",
+    ), 201)
     runner = app.test_cli_runner()
     complete = tmp_path / "complete.zip"
     incomplete = tmp_path / "incomplete.zip"
     result = runner.invoke(args=["backup-create", "--output", str(complete)])
     assert result.exit_code == 0, result.output
     with app.app_context():
-        missing = f"storage/{db.session.get(Media, photo['id']).thumbnail_key}"
+        from app.models import Attachment
+        key = (
+            db.session.get(Media, photo["id"]).thumbnail_key if missing_kind == "thumbnail"
+            else db.session.get(Attachment, attachment["id"]).storage_key
+        )
+        missing = f"storage/{key}"
     with ZipFile(complete) as source, ZipFile(incomplete, "w") as target:
         checksums = json.loads(source.read("checksums.json"))
         del checksums[missing]
@@ -1520,6 +1530,7 @@ def test_backup_verify_rejects_missing_media_even_with_matching_checksums(app, c
             target.writestr(name, source.read(name))
         target.writestr("checksums.json", json.dumps(checksums))
 
+    assert runner.invoke(args=["backup-verify", "--input", str(complete)]).exit_code == 0
     result = runner.invoke(args=["backup-verify", "--input", str(incomplete)])
     assert result.exit_code == 1
     assert f"backup is missing referenced media: {missing}" in result.output
@@ -3209,3 +3220,111 @@ def test_archive_year_plates_prefers_distinct_posts_and_falls_back(app, client, 
     plates = response_data(client.get(f"{API}/archive"))["year_plates"]
     assert [item["photo"]["id"] for item in plates["2026"]] == [p1a["id"], p2a["id"]]
     assert [item["photo"]["id"] for item in plates["2025"]] == [p3a["id"], p3b["id"]]
+
+
+# ---------- 文章附件（D-179） ----------
+
+def upload_file(client, headers, content=b"%PDF-1.4\n%test\n", filename="论文.pdf"):
+    return client.post(
+        f"{UPLOADS}/files", headers=headers,
+        data={"file": (BytesIO(content), filename)}, content_type="multipart/form-data",
+    )
+
+
+def test_article_attachments_follow_the_body_and_the_article(client, author, reader):
+    pdf = response_data(upload_file(client, author), 201)
+    table = response_data(upload_file(client, author, b"col\n1\n", "数据.csv"), 201)
+    in_code = response_data(upload_file(client, author, b"x", "code.txt"), 201)
+    assert pdf["mime_type"] == "application/pdf" and pdf["opens_inline"] is True
+    assert table["opens_inline"] is False and table["filename"] == "数据.csv"
+
+    # 还没写进任何一篇：只有作者能取
+    assert client.get(pdf["path"]).status_code == 404
+    assert client.get(pdf["path"], headers=reader).status_code == 404
+    assert client.get(pdf["path"], headers=author).status_code == 200
+
+    body = (
+        f"论文附在这里：\n\n[[ym-file:{pdf['id']}]]\n\n数据 [[ym-file:{table['id']}]] 一并附上。\n\n"
+        f"占位符这样写：\n\n```text\n[[ym-file:{in_code['id']}]]\n```"
+    )
+    post = create_article(client, author, "with-files", published=False, body=body)
+    for item in (pdf, table):
+        assert client.get(item["path"]).status_code == 404
+    studio = response_data(client.get(f"{POSTS}/me/{post['id']}", headers=author))
+    assert {item["id"] for item in studio["attachments"]} == {pdf["id"], table["id"], in_code["id"]}
+    response_data(client.post(f"{POSTS}/{post['id']}/publish", headers=author, json={}))
+
+    detail = response_data(client.get(f"{POSTS}/slug/with-files"))
+    assert [item["id"] for item in detail["attachments"]] == [pdf["id"], table["id"]]
+    assert f'<a data-file-id="{pdf["id"]}"></a>' in detail["rendered_html"]
+    assert "post_id" not in detail["attachments"][0]
+
+    opened = client.get(pdf["path"])
+    assert opened.status_code == 200 and opened.data.startswith(b"%PDF-")
+    assert opened.mimetype == "application/pdf"
+    assert opened.headers["Content-Disposition"].startswith("inline")
+    assert client.get(pdf["path"], headers={"If-None-Match": opened.headers["ETag"]}).status_code == 304
+    saved = client.get(table["path"], headers=reader)
+    assert saved.status_code == 200 and saved.data == b"col\n1\n"
+    assert saved.mimetype == "application/octet-stream"
+    assert saved.headers["Content-Disposition"].startswith("attachment")
+    assert "filename*=UTF-8''" in saved.headers["Content-Disposition"]
+    assert "sandbox" in saved.headers["Content-Security-Policy"]
+    assert client.get(in_code["path"]).status_code == 404
+
+    # 改成仅自己，读者就取不到；改回公开又能取
+    edit = f"{POSTS}/{post['id']}"
+    response_data(client.patch(edit, headers=author, json={"visibility": "private"}))
+    assert client.get(pdf["path"]).status_code == 404
+    assert client.get(pdf["path"], headers=reader).status_code == 404
+    response_data(client.patch(edit, headers=author, json={"visibility": "public"}))
+    assert client.get(pdf["path"]).status_code == 200
+
+    # 从正文删掉，立刻取不到；恢复修订时跟着正文回来
+    edited = response_data(client.patch(edit, headers=author, json={"body": "只剩文字。"}))
+    assert client.get(pdf["path"]).status_code == 404
+    assert response_data(client.get(f"{POSTS}/slug/with-files"))["attachments"] == []
+    revisions_url = f"{POSTS}/me/{post['id']}/revisions"
+    revision = next(item for item in response_data(client.get(revisions_url, headers=author))
+                    if "body" in item["changed_fields"])
+    response_data(client.post(
+        f"{revisions_url}/{revision['id']}/restore", headers=author,
+        json={"expected_version": edited["edit_version"]},
+    ))
+    assert client.get(pdf["path"]).status_code == 200
+
+    # 已经归到这一篇的附件，写进另一篇也不会在那一篇公开
+    create_article(client, author, "borrow", body=f"借用：[[ym-file:{table['id']}]]")
+    assert response_data(client.get(f"{POSTS}/slug/borrow"))["attachments"] == []
+
+
+def test_attachment_uploads_are_author_only_and_never_served_as_pages(app, client, author, reader):
+    assert client.post(f"{UPLOADS}/files").status_code == 401
+    assert upload_file(client, reader).status_code == 403
+
+    photo = BytesIO()
+    Image.new("RGB", (4, 4)).save(photo, "JPEG")
+    refused = upload_file(client, author, photo.getvalue(), "walk.jpg")
+    assert refused.status_code == 422 and "插入图片" in refused.get_json()["error"]["message"]
+    assert upload_file(client, author, b"", "empty.txt").status_code == 422
+
+    page = response_data(upload_file(client, author, b"<script>alert(1)</script>", "../../evil.html"), 201)
+    assert page["filename"] == "evil.html"
+    served = client.get(page["path"], headers=author)
+    assert served.mimetype == "application/octet-stream"
+    assert served.headers["Content-Disposition"].startswith("attachment")
+    named_pdf = response_data(upload_file(client, author, b"not a pdf", "fake.pdf"), 201)
+    assert named_pdf["opens_inline"] is False and named_pdf["mime_type"] == "application/octet-stream"
+
+    export = client.get(f"{API}/data/export", headers=author)
+    assert export.status_code == 200
+    with ZipFile(BytesIO(export.data)) as bundle:
+        listed = json.loads(bundle.read("attachments.json"))
+        exported = next(item for item in listed if item["id"] == page["id"])
+        assert bundle.read(exported["archive_path"]) == b"<script>alert(1)</script>"
+
+    # 附件接口单独放宽请求体，其余接口仍按全站上限
+    app.config.update(MAX_CONTENT_LENGTH=2048, FILE_MAX_BYTES=8192)
+    assert upload_file(client, author, b"a" * 4096, "data.bin").status_code == 201
+    too_large = upload_file(client, author, b"a" * 8193, "data.bin")
+    assert too_large.status_code == 413 and "8 KB" in too_large.get_json()["error"]["message"]

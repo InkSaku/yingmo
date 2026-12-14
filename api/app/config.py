@@ -69,6 +69,8 @@ class BaseConfig:
     S3_SECRET_ACCESS_KEY = os.getenv("S3_SECRET_ACCESS_KEY", "").strip()
     IMAGE_MAX_BYTES = int(os.getenv("IMAGE_MAX_BYTES", str(15 * 1024 * 1024)))
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(32 * 1024 * 1024)))
+    # 文章附件单个上限（D-179）。只有附件上传接口放宽请求体，其余接口仍按 MAX_CONTENT_LENGTH。
+    FILE_MAX_BYTES = int(os.getenv("FILE_MAX_BYTES", str(50 * 1024 * 1024)))
     SITE_URL = os.getenv("SITE_URL", "http://localhost:5173").rstrip("/")
     WEB_DIST_DIR = BASE_DIR.parent / "web" / "dist"
     TRUST_PROXY_COUNT = int(os.getenv("TRUST_PROXY_COUNT", "0"))

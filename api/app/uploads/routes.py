@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from io import BytesIO
 import hashlib
+import mimetypes
 import re
 from pathlib import Path
 import shutil
@@ -13,12 +14,13 @@ from flask_jwt_extended import jwt_required
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func
 
-from app.common.auth import current_user
+from app.attachments import can_read_attachment
+from app.common.auth import current_account, current_user
 from app.common.markdown import remove_media_placeholders
 from app.common.pagination import descending_cursor_page, pagination_meta, parse_pagination
 from app.common.responses import error_response, success_response
 from app.extensions import db, limiter
-from app.models import Media, Post, PostType, User
+from app.models import Attachment, Media, Post, PostType, User
 from app.media_memory import (
     can_read_media,
     display_storage_key,
@@ -649,3 +651,109 @@ def owner_media_duplicates():
     for item in rows:
         groups.setdefault(item.content_sha256,[]).append(item.to_dict(include_manage_paths=True))
     return success_response([{"sha256":key,"items":items} for key,items in groups.items()])
+
+
+# ---------- 文章附件（D-179） ----------
+
+_FILENAME_UNSAFE = re.compile(r"[\x00-\x1f\x7f/\\]")
+_EXTENSION = re.compile(r"\.[a-z0-9]{1,15}")
+
+
+def _attachment_filename(raw_name):
+    name = _FILENAME_UNSAFE.sub("", Path(raw_name or "").name).strip().strip(".")
+    if not name:
+        return "文件"
+    if len(name) <= 255:
+        return name
+    stem, suffix = Path(name).stem, Path(name).suffix[:16]
+    return stem[:255 - len(suffix)] + suffix
+
+
+def _looks_like_image(raw):
+    try:
+        return Image.open(BytesIO(raw)).format in ALLOWED_FORMATS
+    except Exception:
+        return False
+
+
+@bp.post("/files")
+@jwt_required(locations=["headers"])
+@limiter.limit(lambda: current_app.config["RATE_LIMIT_UPLOAD"])
+def upload_file():
+    actor = current_user()
+    if actor is None:
+        return error_response("ACCOUNT_RESTRICTED", "当前账号无法继续使用。", 403)
+    limit = current_app.config["FILE_MAX_BYTES"]
+    # 只给附件放宽请求体；表单边界与文件名另留 1 MB。
+    request.max_content_length = limit + 1024 * 1024
+    file = request.files.get("file")
+    if file is None:
+        return error_response("VALIDATION_ERROR", "缺少 file。", 422)
+    raw = file.read(limit + 1)
+    if len(raw) > limit:
+        size = f"{limit / 1024 ** 2:g} MB" if limit >= 1024 ** 2 else f"{limit / 1024:g} KB"
+        return error_response("PAYLOAD_TOO_LARGE", f"文件不得超过 {size}。", 413)
+    if not raw:
+        return error_response("VALIDATION_ERROR", "文件是空的。", 422)
+    if _looks_like_image(raw):
+        # 原图带拍摄时间和地点；照片只公开重新编码的展示图（D-032）。
+        return error_response("VALIDATION_ERROR", "图片请用「插入图片」上传，那样会去掉拍摄地点等信息。", 422)
+    filename = _attachment_filename(file.filename)
+    if raw.startswith(b"%PDF-"):
+        mime = "application/pdf"
+    else:
+        mime = (mimetypes.guess_type(filename)[0] or "application/octet-stream")[:120]
+        if mime == "application/pdf":
+            mime = "application/octet-stream"
+    suffix = Path(filename).suffix.lower()
+    public_id = str(uuid.uuid4())
+    storage_key = f"files/{public_id}{suffix if _EXTENSION.fullmatch(suffix) else ''}"
+    get_storage().put(storage_key, raw, mime)
+    attachment = Attachment(
+        public_id=public_id, owner_id=actor.id, filename=filename, mime_type=mime,
+        byte_size=len(raw), content_sha256=hashlib.sha256(raw).hexdigest(), storage_key=storage_key,
+    )
+    db.session.add(attachment)
+    db.session.commit()
+    return success_response(attachment.to_dict(management=True), 201)
+
+
+@bp.get("/files/<public_id>")
+@limiter.exempt
+@jwt_required(optional=True, locations=["headers"])
+def file_download(public_id):
+    actor = current_account()
+    attachment = db.session.scalar(db.select(Attachment).where(Attachment.public_id == public_id))
+    if not can_read_attachment(actor, attachment):
+        return error_response("RESOURCE_NOT_FOUND", "文件不存在。", 404)
+    allow_conditional = actor is None and not request.headers.get("Authorization")
+    etag = (
+        hashlib.sha256(f"file:{attachment.public_id}:{attachment.storage_key}".encode("utf-8")).hexdigest()[:24]
+        if allow_conditional else None
+    )
+    if (not_modified := _conditional_not_modified(etag)) is not None:
+        return not_modified
+    payload = get_storage().read_if_exists(attachment.storage_key)
+    if payload is None:
+        return error_response("RESOURCE_NOT_FOUND", "文件不存在。", 404)
+    # PDF 用浏览器自带的阅读器打开；其余一律按下载处理，浏览器不会把它当网页执行。
+    response = send_file(
+        BytesIO(payload),
+        mimetype="application/pdf" if attachment.is_pdf else "application/octet-stream",
+        as_attachment=not attachment.is_pdf,
+        download_name=attachment.filename,
+        conditional=False,
+        max_age=0,
+    )
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'none'; object-src 'self'; frame-ancestors 'none'"
+        if attachment.is_pdf else "default-src 'none'; sandbox; frame-ancestors 'none'"
+    )
+    if etag:
+        g.conditional_public_media = True
+        response.set_etag(etag)
+        response.headers["Cache-Control"] = "private, no-cache"
+        response.vary.add("Authorization")
+        response.headers.pop("Pragma", None)
+        response.headers.pop("Expires", None)
+    return response
