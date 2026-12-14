@@ -55,11 +55,13 @@ function NoteSpread({ note, photo, featured, companion, onOpen, linkState }) {
   const label = photo.alt_text?.trim() || '照片随记'
   const count = note.visual_count
 
+  // 带文字的随记，照片和正文通向同一条：键盘只停在正文上，一条按一次 Tab；读屏照常读到照片链接。
   return (
     <div className="note-spread" data-portrait={portrait || undefined} data-featured={featured || undefined}
       data-photo-only={photoOnly || undefined}>
       <Link className={photoOnly ? 'note-spread-photo note-entry note-entry--photo-only' : 'note-spread-photo'}
         to={note.url} state={linkState} data-note-id={note.id} data-note-photo={!photoOnly || undefined}
+        tabIndex={photoOnly ? undefined : -1}
         aria-label={photoOnly ? `${dateLabel(time)} · ${label}` : `查看${note.title ? `《${note.title}》的` : '这条随记的'}照片`}
         onClick={onOpen} style={{ '--note-photo-ratio': publicImageAspectRatio(photo) }}>
         <span className="note-print"><PublicImage media={photo} /></span>
