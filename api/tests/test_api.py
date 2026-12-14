@@ -2991,3 +2991,116 @@ def test_article_alt_text_follows_save_version_and_image_ownership(client, autho
     restored = response_data(client.post(f"{history}/{revision['id']}/restore", headers=author,
                                          json={"expected_version": saved["edit_version"]}))
     assert restored["post"]["cover_media"]["alt_text"] == "原说明"
+
+
+def test_markdown_render_cache_isolates_callers_and_modes(monkeypatch):
+    import markdown as md_lib
+    from app.common.markdown import clear_markdown_cache, plain_text_from_html, render_safe_markdown_document
+
+    clear_markdown_cache()
+    builds = 0
+    real_markdown = md_lib.Markdown
+
+    def counting_markdown(*args, **kwargs):
+        nonlocal builds
+        builds += 1
+        return real_markdown(*args, **kwargs)
+
+    monkeypatch.setattr(md_lib, "Markdown", counting_markdown)
+    source = "## 第一节\n\n第一行\n第二行"
+    first = render_safe_markdown_document(source)
+    first["outline"].append({"id": "mutated", "level": 2, "label": "polluted"})
+    second = render_safe_markdown_document(source)
+    assert builds == 1
+    assert second["html"] == first["html"]
+    assert [item["label"] for item in second["outline"]] == ["第一节"]
+
+    with_breaks = render_safe_markdown_document(source, preserve_line_breaks=True)
+    assert builds == 2
+    assert "<br" in with_breaks["html"]
+    assert render_safe_markdown_document(source, preserve_line_breaks=True)["html"] == with_breaks["html"]
+    assert builds == 2
+    assert plain_text_from_html(second["html"]) == "第一行 第二行"
+
+
+def test_latest_omits_cover_plates_without_include_featured(client, author):
+    photo, _ = upload_jpeg(client, author, filename="home-check.jpg", size=(1200, 800))
+    create_article(client, author, "home-check-post", cover_media_id=photo["id"])
+    compact_meta = client.get(f"{LATEST}?page_size=1").get_json()["meta"]
+    assert "cover_plates" not in compact_meta
+    featured_meta = client.get(f"{LATEST}?page_size=1&include_featured=1").get_json()["meta"]
+    assert len(featured_meta["cover_plates"]) == 1
+
+
+def test_public_image_etag_304_respects_revocation_and_exempts_rate_limit(app, client, author, monkeypatch):
+    photo, _ = upload_jpeg(client, author, filename="etag-photo.jpg", size=(1200, 800))
+    post = create_article(client, author, "etag-article", cover_media_id=photo["id"])
+
+    for path in (f"{UPLOADS}/images/{photo['public_id']}", f"{UPLOADS}/images/{photo['public_id']}/thumbnail"):
+        first = client.get(path)
+        assert first.status_code == 200
+        assert first.headers["Cache-Control"] == "private, no-cache"
+        assert "Authorization" in first.headers.get("Vary", "")
+        assert "X-RateLimit-Remaining" not in first.headers
+        etag = first.headers.get("ETag")
+        assert etag
+
+        with app.app_context():
+            storage = get_storage()
+            monkeypatch.setattr(storage, "read_if_exists", lambda _key: (_ for _ in ()).throw(AssertionError("should not read storage on 304")))
+            cached = client.get(path, headers={"If-None-Match": etag})
+        assert cached.status_code == 304
+        assert cached.data == b""
+        assert cached.headers["ETag"] == etag
+        assert cached.headers["Cache-Control"] == "private, no-cache"
+        monkeypatch.undo()
+
+        authed = client.get(path, headers=author)
+        assert authed.status_code == 200
+        assert authed.headers["Cache-Control"] == "private, no-store"
+        assert "ETag" not in authed.headers
+
+    # 撤回公开后，即使携带先前有效的 ETag 也必须立刻返回 404，不泄露旧图。
+    saved = response_data(client.get(f"{POSTS}/me/{post['id']}", headers=author))
+    response_data(client.patch(
+        f"{POSTS}/{post['id']}", headers=author,
+        json={"expected_version": saved["edit_version"], "visibility": "private"},
+    ))
+    revoked = client.get(f"{UPLOADS}/images/{photo['public_id']}", headers={"If-None-Match": etag})
+    assert revoked.status_code == 404
+    assert revoked.headers["Cache-Control"] == "private, no-store"
+
+
+def test_document_head_emits_modulepreload_and_home_imagesrcset(app, client, tmp_path):
+    dist = tmp_path / "dist-preload"
+    (dist / ".vite").mkdir(parents=True)
+    (dist / "index.html").write_text(
+        '<!doctype html><html><head><title>映墨</title>'
+        '<script nonce="__YINGMO_THEME_NONCE__"></script>'
+        '<script type="module" crossorigin src="/assets/index-qa.js"></script>'
+        '</head><body><div id="root"></div></body></html>',
+        encoding="utf-8",
+    )
+    (dist / ".vite" / "manifest.json").write_text(
+        '{'
+        '"index.html": {"file": "assets/index-qa.js", "isEntry": true},'
+        '"_shared.js": {"file": "assets/shared-qa.js"},'
+        '"src/pages/WelcomePage.jsx": {"file": "assets/WelcomePage-qa.js", "isDynamicEntry": true, "imports": ["index.html", "_shared.js"]},'
+        '"src/pages/PostsPage.jsx": {"file": "assets/PostsPage-qa.js", "isDynamicEntry": true, "imports": ["index.html"]},'
+        '"src/assets/home/waterside.webp": {"file": "assets/waterside-qa.webp"},'
+        '"src/assets/home/waterside-1280.webp": {"file": "assets/waterside-1280-qa.webp"}'
+        '}',
+        encoding="utf-8",
+    )
+    app.config["WEB_DIST_DIR"] = dist
+
+    home_html = client.get("/").get_data(as_text=True)
+    assert '<link rel="modulepreload" crossorigin href="/assets/WelcomePage-qa.js">' in home_html
+    assert '<link rel="modulepreload" crossorigin href="/assets/shared-qa.js">' in home_html
+    assert 'href="/assets/index-qa.js"' not in home_html
+    assert 'imagesrcset="/assets/waterside-1280-qa.webp 1280w, /assets/waterside-qa.webp 2048w"' in home_html
+    assert 'imagesizes="100vw"' in home_html
+
+    posts_html = client.get("/posts").get_data(as_text=True)
+    assert '<link rel="modulepreload" crossorigin href="/assets/PostsPage-qa.js">' in posts_html
+    assert "waterside-qa.webp" not in posts_html

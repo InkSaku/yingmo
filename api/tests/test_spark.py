@@ -591,3 +591,19 @@ def test_sending_follows_a_rename_and_harvest_links_by_sec_uid(spark_app):
     assert set(contacts) == {"宁宁", "阿若"}
     assert contacts["宁宁"]["short_id"] == "aning_new_id" and contacts["宁宁"]["id"] == contact_id
     assert not contacts["阿若"]["has_conversation"]
+
+
+def test_worker_heartbeat_throttles_writes_within_interval(spark_app, monkeypatch):
+    from app.spark import worker as spark_worker
+
+    clock = [100.0]
+    monkeypatch.setattr(spark_worker.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(spark_worker, "_last_heartbeat_at", None)
+    with spark_app.app_context():
+        assert spark_worker.heartbeat(min_interval=10) is True
+        clock[0] = 104.0
+        assert spark_worker.heartbeat(min_interval=10) is False
+        clock[0] = 110.0
+        assert spark_worker.heartbeat(min_interval=10) is True
+        clock[0] = 111.0
+        assert spark_worker.heartbeat() is True

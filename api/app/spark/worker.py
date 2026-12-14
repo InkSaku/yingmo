@@ -23,7 +23,15 @@ from .login_session import claim_login, sweep_sessions, assert_login_active, run
 from .lock import worker_lock
 
 
-def heartbeat():
+HEARTBEAT_INTERVAL_SECONDS = 10
+_last_heartbeat_at = None
+
+
+def heartbeat(*, min_interval=0):
+    global _last_heartbeat_at
+    now_mono = time.monotonic()
+    if min_interval > 0 and _last_heartbeat_at is not None and now_mono - _last_heartbeat_at < min_interval:
+        return False
     begin_account_write()
     worker = db.session.get(SparkWorkerState, 1)
     if worker is None:
@@ -31,6 +39,8 @@ def heartbeat():
         db.session.add(worker)
     worker.heartbeat_at = now_utc()
     db.session.commit()
+    _last_heartbeat_at = now_mono
+    return True
 
 
 def recover_interrupted():
@@ -77,7 +87,7 @@ def run_subprocess(app, job_id, lock_fd, *, login=False):
     reason = None
     try:
         while process.poll() is None:
-            heartbeat()
+            heartbeat(min_interval=HEARTBEAT_INTERVAL_SECONDS)
             try:
                 assert_login_active(job_id) if login else assert_active(job_id)
             except (Cancelled, LoginBrowserError):
@@ -154,8 +164,9 @@ def main():
         with worker_lock(app.config["SPARK_WORKER_LOCK"]) as lock_fd:
             recover_interrupted()
             sweep_sessions(recover=True)
+            heartbeat()
             while True:
-                heartbeat()
+                heartbeat(min_interval=HEARTBEAT_INTERVAL_SECONDS)
                 sweep_sessions()
                 schedule_due()
                 work = next_work()
