@@ -454,6 +454,38 @@
   to { opacity: 1; transform: scale(1); }
 }
 
+/* 手机上的多图随记：一条横向照片条，原生滚动与吸附，右缘露出下一张。 */
+.note-photo-sequence[data-strip] {
+  --note-photo-height: max(195px, min(62svh, calc(100cqi * var(--note-photo-tallest, .75))));
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+.note-photo-strip {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-inline: calc(-1 * var(--note-side, 0px));
+  padding: 4px var(--note-side, 0px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--note-side, 0px);
+  scrollbar-width: none;
+}
+.note-photo-strip::-webkit-scrollbar { display: none; }
+.note-photo-slide {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: min(100cqi, calc(var(--note-photo-height) * var(--note-photo-ratio, 1.3333)));
+  block-size: var(--note-photo-height);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+.note-photo-slide > :is(.photo-trigger, .public-image) { inline-size: 100%; }
+
 @media (max-width: 900px) {
   .note-spread { column-gap: clamp(32px, 6vw, 54px); }
   .note-spread-notes { padding-block-start: clamp(23px, 5vw, 45px); gap: clamp(24px, 4vw, 36px); }
