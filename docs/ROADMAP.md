@@ -607,6 +607,13 @@ B4 在隔离演示库用 Chrome 走通注册、重发邮件、用名称和邮箱
 - [x] `gunicorn.conf.py` 补 `max_requests = 1000`（抖动 100）回收碎片；续火花心跳写库节流至 10 秒（保留 2 秒轮询）。
 - 验证：后端 `pytest` 98 项通过，前端 `npm run check`（ESLint 0 警告 + 构建 + 包体预算）与 41 项前端测试全通过。
 
+## 加载与服务端优化 · 第二轮（D-175）
+
+- [x] 切换 `@fontsource-variable/noto-serif-sc` 替代静态 200/300/400 三字重，消除各页 `200.css` / `300.css` 重复加载与跨页重复字形分片（2× 截图对比 200/400 像素 0 差异）。
+- [x] `preloadReaderPages()` 等到 `window.load` 且 `#root main` 脱离 `aria-busy` 后静默 1.2 秒再启动，不抢占首屏接口与封面图带宽。
+- [x] 服务端 HTML 从 Vite 清单补当前路由 `<link rel="preload" as="style" crossorigin>`，消除页面级 CSS 二次串行往返。
+- [ ] 线上 Nginx 为 `/assets/mermaid/renderer.html` 与 `renderer.js` 回源 Flask，发布并复测公网瀑布。
+
 ## 续火花（D-068）
 
 - 博客首页入口调整（D-139）

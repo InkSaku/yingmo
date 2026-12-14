@@ -1303,3 +1303,11 @@
 - **前端首屏瘦身**：`LoginPage` 与 `NotFoundPage` 改按需加载，将 `noto-serif-sc/300.css` 移出入口样式表；后端输出页面 HTML 时借 Vite `.vite/manifest.json` 补齐当前路由的 `<link rel="modulepreload">`；首页三张实拍封面补齐响应式 `srcset`（首图预加载同步带 `imagesrcset`）。
 - **稳态微调**：`gunicorn.conf.py` 增加 `max_requests` 与抖动以定期回收内存碎片；续火花 `worker.py` 维持 2 秒轮询不拖慢扫码和手动发送，仅将心跳写库节流至每 10 秒一次（判活阈值仍为 30 秒）。
 - 此条补充 D-032、D-078、D-115 与 D-155。
+
+### D-175 可变宋体、延后空闲预取与页面样式预载（2026-12-14）
+
+- D-174 上线后的公网瀑布实测显示，中文字体与样式已占冷打开流量的近一半（`/posts` 静态 200/300/400 三字重共拉取 25 个 `.woff2` 约 913 KB 与 3 份共 163 KB gzip 字体 CSS），且空闲预取在挂载后 ~50 ms 即启动，与当前页接口和封面图争抢小水管带宽；页面级 CSS 需等 `index.js` 执行后才发起请求，多花一轮往返。
+- **可变宋体替换**：以 `@fontsource-variable/noto-serif-sc` 替代 `@fontsource/noto-serif-sc`（200/300/400 三套静态字重），在 `tokens.css` 的宋体栈前加入 `'Noto Serif SC Variable'` 并保留 `'Noto Serif SC'` 兜底，删除各页面零散的 `200.css` / `300.css` 引入。实测单可变分片 58.3 KB（小于双静态字重 61.2 KB、较三字重 89.9 KB 降 35%），整站字体样式收敛为入口单份 `wght.css`（~30 KB gzip），2× 截图核对 200/400 字重像素零差异、300 肉眼一致，多页跳转复用同一套字形分片。
+- **空闲预取退让当前页**：`web/src/app/pageLoaders.js` 改为等到 `window.load` 完成、`#root main` 挂载且内部无 `aria-busy="true"` 后再静默 1.2 秒启动逐页空闲预取（上限等待 8 秒兜底），省流量或 2G 网络跳过，避免抢占首屏接口与主图带宽。
+- **路由样式预载与 Mermaid 沙箱头**：`api/app/share_preview.py` 与 `share_head.html` 从 Vite 清单提取当前路由页面 CSS 输出 `<link rel="preload" as="style" crossorigin>`，消除次级样式串行往返；线上 Nginx 将 `/assets/mermaid/renderer.html` 与 `renderer.js` 精准回源 Flask，恢复 `max_age=0` 与 `SAMEORIGIN / sandbox` 响应头。
+- 此条补充 D-021、D-074、D-113 与 D-174。
