@@ -8,6 +8,8 @@ fontsource 把思源宋体可变字体按字频切成一百来片，每片约 19
 决定，响应可以长期缓存。切不出来（缺依赖、构建产物不全）时返回 503，前端改用原分片。
 """
 import base64
+from contextlib import contextmanager
+import hashlib
 import json
 import os
 import threading
@@ -15,6 +17,11 @@ import time
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None
 
 from flask import Blueprint, current_app, g, request, send_file
 
@@ -33,10 +40,95 @@ _prune_lock = threading.Lock()
 _generated_since_prune = 0
 PRUNE_EVERY = 64
 TOUCH_AFTER_SECONDS = 86400
+LOCK_STRIPES = 64
+_inflight_guard = threading.Lock()
+_inflight = {}
+_cut_guard = threading.Lock()
+_cut_limit = 0
+_cut_semaphore = None
 
 
 class SubsetUnavailable(Exception):
     pass
+
+
+class SubsetBusy(Exception):
+    pass
+
+
+@contextmanager
+def _key_lock(cache_key):
+    """同一进程内合并对相同子集的并发生成，避免重复切字。"""
+    with _inflight_guard:
+        entry = _inflight.get(cache_key)
+        if entry is None:
+            lock = threading.Lock()
+            _inflight[cache_key] = [lock, 1]
+        else:
+            lock = entry[0]
+            entry[1] += 1
+    lock.acquire()
+    try:
+        yield
+    finally:
+        lock.release()
+        with _inflight_guard:
+            entry = _inflight[cache_key]
+            entry[1] -= 1
+            if entry[1] == 0:
+                del _inflight[cache_key]
+
+
+@contextmanager
+def _file_lock(root, cache_key):
+    """跨 Gunicorn worker 合并相同子集的并发生成；目录不可写时静默退回无锁。"""
+    if fcntl is None:
+        yield
+        return
+    bucket = hashlib.sha256(cache_key.encode("ascii")).digest()[0] % LOCK_STRIPES
+    lock_path = root / ".locks" / f"{bucket:02x}.lock"
+    handle = None
+    try:
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(lock_path, "a+b")
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+    except OSError:
+        if handle is not None:
+            try:
+                handle.close()
+            except OSError:
+                pass
+        yield
+        return
+    try:
+        yield
+    finally:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        try:
+            handle.close()
+        except OSError:
+            pass
+
+
+@contextmanager
+def _cut_slot(limit, timeout):
+    """限制单个 worker 内的并发切字数，超时返回 503 交由前端回退整片。"""
+    global _cut_limit, _cut_semaphore
+    limit = max(1, int(limit))
+    with _cut_guard:
+        if _cut_semaphore is None or _cut_limit != limit:
+            _cut_semaphore = threading.BoundedSemaphore(limit)
+            _cut_limit = limit
+        sem = _cut_semaphore
+    if not sem.acquire(timeout=max(0.0, float(timeout))):
+        raise SubsetBusy("font subset queue timed out")
+    try:
+        yield
+    finally:
+        sem.release()
 
 
 @lru_cache(maxsize=2)
@@ -132,8 +224,15 @@ def _subset(source, codepoints):
 def _write_atomic(path, payload):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    temp.write_bytes(payload)
-    os.replace(temp, path)
+    try:
+        temp.write_bytes(payload)
+        os.replace(temp, path)
+    except Exception:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def _prune(root, max_bytes):
@@ -202,21 +301,35 @@ def serif_subset(token, key):
                 os.utime(path)
         except OSError:
             pass
-    else:
-        source = Path(current_app.config["WEB_DIST_DIR"]) / file
-        if not source.is_file():
-            return error_response("SERVICE_UNAVAILABLE", "字体暂时无法生成。", 503)
-        try:
-            payload = _subset(source, selected)
-        except SubsetUnavailable as exc:
-            current_app.logger.warning("Serif subset unavailable: %s", exc)
-            return error_response("SERVICE_UNAVAILABLE", "字体暂时无法生成。", 503)
-        try:
-            _write_atomic(path, payload)
-        except OSError as exc:
-            # 缓存目录写不进（权限、磁盘满）时照样把字体给出去，只是下次还要再切。
-            current_app.logger.warning("Serif subset cache not writable: %s", exc)
-            return _font_response(BytesIO(payload))
+        return _font_response(path)
+
+    cache_key = f"{token}/{key}"
+    generated = False
+    with _key_lock(cache_key):
+        if not path.is_file():
+            root = Path(current_app.config["FONT_SUBSET_CACHE_DIR"])
+            with _file_lock(root, cache_key):
+                if not path.is_file():
+                    source = Path(current_app.config["WEB_DIST_DIR"]) / file
+                    if not source.is_file():
+                        return error_response("SERVICE_UNAVAILABLE", "字体暂时无法生成。", 503)
+                    try:
+                        with _cut_slot(
+                            current_app.config["FONT_SUBSET_MAX_CONCURRENCY"],
+                            current_app.config["FONT_SUBSET_QUEUE_TIMEOUT_SECONDS"],
+                        ):
+                            payload = _subset(source, selected)
+                    except (SubsetUnavailable, SubsetBusy) as exc:
+                        current_app.logger.warning("Serif subset unavailable: %s", exc)
+                        return error_response("SERVICE_UNAVAILABLE", "字体暂时无法生成。", 503)
+                    try:
+                        _write_atomic(path, payload)
+                    except OSError as exc:
+                        # 缓存目录写不进（权限、磁盘满）时照样把字体给出去，只是下次还要再切。
+                        current_app.logger.warning("Serif subset cache not writable: %s", exc)
+                        return _font_response(BytesIO(payload))
+                    generated = True
+    if generated:
         _after_generate()
     return _font_response(path)
 

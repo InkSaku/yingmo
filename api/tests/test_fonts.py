@@ -1,5 +1,8 @@
+import concurrent.futures
 import json
 import os
+import threading
+import time
 from io import BytesIO
 
 import pytest
@@ -7,7 +10,8 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
-from app import fonts
+from app import create_app, fonts
+from app.extensions import limiter
 
 
 CODEPOINTS = [0x41, 0x42, 0x4E2D, 0x6587, 0x58A8, 0x6620, 0x7684, 0x4E00, 0x662F, 0x5199]
@@ -159,3 +163,134 @@ def test_prune_removes_oldest_subsets_over_the_cap(tmp_path):
     fonts._prune(tmp_path, 3000)
 
     assert sorted(p.name for p in folder.iterdir()) == ["3.woff2", "4.woff2"]
+
+
+def test_concurrent_requests_for_same_subset_cut_once(app, serif_dist, monkeypatch):
+    calls = []
+    original = fonts._subset
+    barrier = threading.Barrier(8)
+
+    def slow_cut(source, codepoints):
+        calls.append(codepoints)
+        time.sleep(0.04)
+        return original(source, codepoints)
+
+    monkeypatch.setattr(fonts, "_subset", slow_cut)
+    path = f"/api/v1/fonts/serif/v1/7.AbCd1234/{_key('映墨中文')}.woff2"
+
+    def fetch():
+        local_client = app.test_client(use_cookies=False)
+        barrier.wait(timeout=5)
+        response = local_client.get(path)
+        return response.status_code, response.data
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda _: fetch(), range(8)))
+
+    assert all(status == 200 for status, _ in results)
+    assert len({body for _, body in results}) == 1
+    assert len(calls) == 1
+    assert not fonts._inflight
+
+
+def test_different_subsets_respect_max_concurrency_budget(app, serif_dist, monkeypatch):
+    app.config["FONT_SUBSET_MAX_CONCURRENCY"] = 2
+    app.config["FONT_SUBSET_QUEUE_TIMEOUT_SECONDS"] = 5.0
+    original = fonts._subset
+    guard = threading.Lock()
+    active = 0
+    peak = 0
+    calls = 0
+
+    def tracked_cut(source, codepoints):
+        nonlocal active, peak, calls
+        with guard:
+            active += 1
+            peak = max(peak, active)
+            calls += 1
+        try:
+            time.sleep(0.05)
+            return original(source, codepoints)
+        finally:
+            with guard:
+                active -= 1
+
+    monkeypatch.setattr(fonts, "_subset", tracked_cut)
+    chars = ["A", "B", "中", "文", "墨", "映"]
+    barrier = threading.Barrier(len(chars))
+
+    def fetch(ch):
+        local_client = app.test_client(use_cookies=False)
+        barrier.wait(timeout=5)
+        return local_client.get(f"/api/v1/fonts/serif/v1/7.AbCd1234/{_key(ch)}.woff2").status_code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(chars)) as pool:
+        statuses = list(pool.map(fetch, chars))
+
+    assert statuses == [200] * len(chars)
+    assert calls == len(chars)
+    assert peak <= 2
+
+
+def test_queue_timeout_returns_503_for_fallback(app, serif_dist, monkeypatch):
+    app.config["FONT_SUBSET_MAX_CONCURRENCY"] = 1
+    app.config["FONT_SUBSET_QUEUE_TIMEOUT_SECONDS"] = 0.05
+    original = fonts._subset
+    entered = threading.Event()
+    release = threading.Event()
+
+    def blocking_cut(source, codepoints):
+        entered.set()
+        release.wait(timeout=5)
+        return original(source, codepoints)
+
+    monkeypatch.setattr(fonts, "_subset", blocking_cut)
+
+    def first_request():
+        return app.test_client(use_cookies=False).get(f"/api/v1/fonts/serif/v1/7.AbCd1234/{_key('中')}.woff2").status_code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(first_request)
+        assert entered.wait(timeout=5)
+        second_status = app.test_client(use_cookies=False).get(
+            f"/api/v1/fonts/serif/v1/7.AbCd1234/{_key('文')}.woff2"
+        ).status_code
+        release.set()
+        first_status = first.result(timeout=5)
+
+    assert first_status == 200
+    assert second_status == 503
+
+
+def test_rate_limit_counts_uncached_cuts_and_exempts_cached_hits(serif_dist, tmp_path):
+    prev_defaults = list(limiter.limit_manager._default_limits)
+    prev_enabled = limiter.enabled
+    try:
+        limited_app = create_app(
+            "development",
+            config_overrides={
+                "TESTING": True,
+                "SECRET_KEY": "font-rate-limit-test-secret-key-not-for-deployment",
+                "JWT_SECRET_KEY": "font-rate-limit-test-jwt-key-not-for-deployment",
+                "SQLALCHEMY_DATABASE_URI": "sqlite://",
+                "RATELIMIT_ENABLED": True,
+                "RATELIMIT_STORAGE_URI": "memory://",
+                "RATELIMIT_DEFAULT": "1 per minute",
+                "RATE_LIMIT_FONT_SUBSET": "2 per minute",
+                "WEB_DIST_DIR": serif_dist,
+                "FONT_SUBSET_CACHE_DIR": tmp_path / "rl-font-subsets",
+                "SPARK_WORKER_LOCK": str(tmp_path / "spark-rl.lock"),
+            },
+        )
+        limited_client = limited_app.test_client(use_cookies=False)
+        a = f"/api/v1/fonts/serif/v1/7.AbCd1234/{_key('中')}.woff2"
+        b = f"/api/v1/fonts/serif/v1/7.AbCd1234/{_key('文')}.woff2"
+        c = f"/api/v1/fonts/serif/v1/7.AbCd1234/{_key('墨')}.woff2"
+
+        # A 现切（第 1 次）、A 命中缓存 2 次、B 现切（第 2 次）、B 命中缓存、C 超限、A 仍命中缓存。
+        statuses = [limited_client.get(url).status_code for url in (a, a, a, b, b, c, a)]
+        assert statuses == [200, 200, 200, 200, 200, 429, 200]
+    finally:
+        limiter.limit_manager.set_default_limits(prev_defaults)
+        limiter.enabled = prev_enabled
+        limiter.reset()

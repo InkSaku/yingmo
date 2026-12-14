@@ -81,6 +81,8 @@ class BaseConfig:
     FONT_SUBSET_CACHE_DIR = Path(os.getenv("FONT_SUBSET_CACHE_DIR", BASE_DIR / "instance" / "font-subsets")).expanduser()
     FONT_SUBSET_CACHE_MAX_MB = int(os.getenv("FONT_SUBSET_CACHE_MAX_MB", "256"))
     RATE_LIMIT_FONT_SUBSET = os.getenv("RATE_LIMIT_FONT_SUBSET", "240 per minute")
+    FONT_SUBSET_MAX_CONCURRENCY = max(1, int(os.getenv("FONT_SUBSET_MAX_CONCURRENCY", "2")))
+    FONT_SUBSET_QUEUE_TIMEOUT_SECONDS = float(os.getenv("FONT_SUBSET_QUEUE_TIMEOUT_SECONDS", "5"))
     TRUST_PROXY_COUNT = int(os.getenv("TRUST_PROXY_COUNT", "0"))
 
     SPARK_CREDENTIAL_KEY = os.getenv("SPARK_CREDENTIAL_KEY", "").strip()
