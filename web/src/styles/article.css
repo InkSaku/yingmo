@@ -663,23 +663,37 @@
     min-inline-size: 0;
     max-inline-size: 13rem;
     max-block-size: calc(100dvh - 98px);
-    padding: 2px 8px 7px 3px;
+    display: flex;
+    flex-direction: column;
+    padding: 0 8px 7px 3px;
+  }
+  /* 长目录只在刻度列表里滚：「返回文章」「目录」钉在上面，进度与连载留在下面，滚动的条目不会从缝里漏出来。
+     列表随当前刻度自动滚动，不露原生滚动条；两侧留出焦点框的位置。 */
+  .article-left-rail > *,
+  .article-left-rail .article-outline > * { flex: none; }
+  .article-left-rail > .article-back { display: flex; margin-block-end: 2px; }
+  .article-left-rail .article-outline-toggle { inline-size: 100%; }
+  .article-left-rail > .article-outline {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+  .article-left-rail .article-outline > .article-outline-links,
+  .article-left-rail > .article-series[open] {
+    min-block-size: 0;
+    margin-inline: -5px;
+    padding: 5px;
     overflow-y: auto;
-    /* 目录平时只露刻度，侧栏随当前刻度自动滚动，不再露出原生滚动条。 */
+    overscroll-behavior: contain;
     scrollbar-width: none;
   }
-  .article-left-rail::-webkit-scrollbar { display: none; }
-  .article-left-rail > .article-back { margin-block-end: 2px; }
-  /* 长目录随当前刻度滚动时，「返回文章」和「目录」开关钉在侧栏顶部。 */
-  .article-left-rail > .article-back,
-  .article-left-rail .article-outline-toggle {
-    position: sticky;
-    z-index: 1;
-    background: var(--mono-paper);
-  }
-  .article-left-rail > .article-back { display: flex; inset-block-start: 0; }
-  .article-left-rail .article-outline-toggle { inline-size: 100%; inset-block-start: 42px; }
-  .article-left-rail:not(:has(> .article-back)) .article-outline-toggle { inset-block-start: 0; }
+  .article-left-rail .article-outline > .article-outline-links { flex: 0 1 auto; }
+  /* 展开的连载先排满，最多占侧栏一半，余下的高度留给刻度列表。 */
+  .article-left-rail > .article-series[open] { max-block-size: calc((100dvh - 98px) / 2); }
+  .article-left-rail .article-outline-links::-webkit-scrollbar,
+  .article-left-rail .article-series::-webkit-scrollbar { display: none; }
+  .article-left-rail .article-readout { margin-block-start: 6px; }
   .article-reading .article-title { font-size: clamp(2.55rem, 4.5vw, 3.75rem); }
   .article-reading .article-prose .article-numbered-section { grid-template-columns: minmax(0, 1fr); }
   .article-reading .article-prose .article-section-no { position: absolute; inset: .3em calc(100% + 17px) auto auto; }

@@ -415,20 +415,21 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
   // 手机上连载关系由篇末的「接着写」和续篇入口交代，不为它单独常驻底栏。
   const hasOutline = items.length > 2
 
-  // 长目录超出侧栏时，让当前刻度跟着正文留在侧栏视野里；读者正在侧栏里翻看时不抢。
+  // 长目录超出侧栏时，只滚刻度列表，让当前刻度跟着正文留在视野里；读者正在侧栏里翻看时不抢。
   useEffect(() => {
     const aside = rail.current
-    if (!wide || !aside || aside.scrollHeight <= aside.clientHeight + 1) return
+    const list = aside?.querySelector('.article-outline-links')
+    if (!wide || !list || list.scrollHeight <= list.clientHeight + 1) return
     if (aside.matches(':hover') || aside.contains(document.activeElement)) return
-    const active = aside.querySelector('.article-outline-links [aria-current="location"]')
+    const active = list.querySelector('[aria-current="location"]')
     if (!active) return
-    const bounds = aside.getBoundingClientRect()
+    const bounds = list.getBoundingClientRect()
     const { top, bottom } = active.getBoundingClientRect()
     const margin = Math.min(96, bounds.height * 0.2)
     if (top >= bounds.top + margin && bottom <= bounds.bottom - margin) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    aside.scrollTo({
-      top: Math.max(0, aside.scrollTop + top - bounds.top - bounds.height * 0.4),
+    list.scrollTo({
+      top: Math.max(0, list.scrollTop + top - bounds.top - bounds.height * 0.4),
       behavior: reduced ? 'auto' : 'smooth',
     })
   }, [current, wide])
