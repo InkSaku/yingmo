@@ -62,6 +62,7 @@ D-139 恢复公开阅读。下文的「公开」对应数据库里的 `public`�
 | `GET /uploads/files/<public_id>` | 文章附件（D-179）。公开已发布文章正文里显示出来的附件对访客开放，其余返回 404。PDF 以 `inline` 打开，其余以 `application/octet-stream` 加 `attachment` 下载并带 `sandbox` 内容安全策略。匿名读取附 `ETag` 与 `Cache-Control: private, no-cache` |
 | `GET /uploads/link-previews/<public_id>` | 链接预览的小图（D-180）：对方网页配图重新编码的 WebP，去掉元数据，按随机地址直接给，附 `ETag` |
 | `GET /share/album/<public_id>/wide.jpg` 与 `/square.jpg` | 相册照片的横版和方形 JPEG。每次读取按相册的可见范围核对，超出范围时返回 404 |
+| `GET /fonts/serif/v1/<分片>.<哈希>/<位图>.woff2` | 宋体子集（D-182）：只含位图选中的字，从构建产物里的原分片切出，存进磁盘缓存，响应 `public, max-age=31536000, immutable`。分片不存在或位图写法不对时返回 404，切不出来时返回 503，前端改用整片。现切的请求单独限流，命中缓存不计 |
 
 `GET /posts/latest?include_featured=1` 在 `meta.featured_articles` 返回大屏篇目（最多三篇，附 `is_pinned`），并在 `meta.cover_plates` 返回大屏兜底实拍图版（D-174）。`data` 仍按发布时间和 ID 倒序分页。
 

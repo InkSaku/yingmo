@@ -50,6 +50,33 @@ caddy run --config deploy/Caddyfile --adapter caddyfile
 
 正式站点启动后，从外部网络检查 `/api/v1/health`、首页分享图及微信卡片。用读者和作者会话复验登录、令牌刷新、已发布文章和媒体的访问权限。
 
+## 宋体子集与预压缩（D-182）
+
+更新到 D-182 时，在 `api/` 的虚拟环境里重装依赖。新增的 `fonttools[woff]` 含 brotli。没装时，字体子集接口返回 `503`，页面改用整片字体，显示正常，但流量不会减少。
+
+```sh
+pip install -r requirements.txt
+```
+
+字体子集缓存放在发布目录之外，属主为运行 Gunicorn 的用户。分片哈希没变时，新版本可以接着用旧缓存。上限 `FONT_SUBSET_CACHE_MAX_MB` 默认为 256。
+
+```sh
+FONT_SUBSET_CACHE_DIR=/var/cache/yingmo/font-subsets
+```
+
+缓存命中可以由 Nginx 直接发，不进 Gunicorn。把下面这段放在转发 `/api/` 的 location 之前。`@yingmo_app` 换成转发到 `127.0.0.1:8101` 的命名 location。没有的话，新建一个，转发头与 `/api/` 相同。不加这段时，Flask 读磁盘发文件，结果相同。
+
+```nginx
+location ~ ^/api/v1/fonts/serif/(v1/[\w-]+\.[\w-]+/[\w-]+\.woff2)$ {
+    root /var/cache/yingmo/font-subsets;
+    types { font/woff2 woff2; }
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    try_files /$1 @yingmo_app;
+}
+```
+
+`web/dist` 里 1 KB 以上的文本资源旁边已有 `.br` 和 `.gz`。在发 `/assets/` 的 location 里加 `gzip_static on;`。装了 Ubuntu 软件源里的 `libnginx-mod-http-brotli-static` 后，再加 `brotli_static on;`。没开时，Nginx 照旧现压，这些文件不会用到。改完用 `nginx -t` 检查，再重载 Nginx。
+
 ## 备份与恢复
 
 备份归档包含账户、稿件、原图和派生媒体，按私有数据保管。在应用停止写入期间备份与恢复，以保持数据库和媒体存储一致。恢复会覆盖目标库中的应用表及归档中的同名媒体。先将目标库迁移到当前版本，再校验和恢复。续火花接入前的版本 1 归档可恢复到当前库，新表从空数据开始。
