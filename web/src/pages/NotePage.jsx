@@ -84,7 +84,9 @@ function NoteContent({ note, back, contentRef, titleRef, arrival, searchHit, lan
   useSearchHitLanding(contentRef, searchHit, landingKey, '.note-copy')
   const gallery = note.gallery_media
   const { content, photos } = useMemo(() => {
-    const markdown = renderMarkdown({ html: note.rendered_html, media: note.bound_media, title: note.title, paperCode: true })
+    const markdown = renderMarkdown({
+      html: note.rendered_html, media: note.bound_media, linkPreviews: note.link_previews, title: note.title, paperCode: true,
+    })
     return { content: markdown.content, photos: [...markdown.photos, ...gallery.map((media) => ({ media }))] }
   }, [note, gallery])
 

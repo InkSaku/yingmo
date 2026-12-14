@@ -4,6 +4,7 @@ import { PublicImage, publicImageAspectRatio, publicImagePath } from '../media/P
 import { GalleryPhoto } from '../media/PhotoGallery.jsx'
 import { CodeBlock } from './CodeBlock.jsx'
 import { ContentFile } from './ContentFile.jsx'
+import { ContentLinkPreview, hasLinkPreview, standaloneLink } from './ContentLinkPreview.jsx'
 import { MathExpression } from './MathExpression.jsx'
 import { MermaidDiagram } from './MermaidDiagram.jsx'
 import { scrollArticleContent } from './scrollArticleContent.js'
@@ -257,12 +258,21 @@ function renderChildren(parent, prefix, context, repeatedTitle = null) {
     figures = []
   }
 
+  const topLevel = parent.nodeType === Node.DOCUMENT_FRAGMENT_NODE
   for (const [index, node] of parent.childNodes.entries()) {
     const key = `${prefix}-${index}`
     const file = fileParagraph(node)
     if (file) {
       flushPhotos()
       children.push(renderFile(file, key, context, false))
+      continue
+    }
+    // 单独成段的链接排成预览（D-180）；列表、引用里的链接照旧。
+    const link = topLevel ? standaloneLink(node) : null
+    const preview = link && context.linkPreviewsByUrl.get(link.href)
+    if (link && hasLinkPreview(link.href, preview)) {
+      flushPhotos()
+      children.push(<ContentLinkPreview key={key} href={link.href} text={link.text} preview={preview} />)
       continue
     }
     const image = photoParagraph(node)
@@ -307,7 +317,8 @@ export function prepareArticle(html, cover, title) {
 }
 
 export function renderMarkdown({
-  html, media = EMPTY_MEDIA, files = EMPTY_MEDIA, fileOpener, title, cover, imageComponent, articleLayout, promoteLead,
+  html, media = EMPTY_MEDIA, files = EMPTY_MEDIA, fileOpener, linkPreviews = EMPTY_MEDIA, title, cover, imageComponent,
+  articleLayout, promoteLead,
   paperCode = articleLayout, diagramRenderer, routeFragments, showMathErrors = false,
 }) {
   const photos = new Map()
@@ -319,6 +330,7 @@ export function renderMarkdown({
 
   const mediaById = new Map(media.map((item) => [Number(item.id), item]))
   const filesById = new Map(files.map((item) => [Number(item.id), item]))
+  const linkPreviewsByUrl = new Map(linkPreviews.map((item) => [item.url, item]))
   const plates = new Map()
   let plateCount = coverPlate ?? 0
   if (articleLayout) {
@@ -334,7 +346,7 @@ export function renderMarkdown({
   } : null
   const renderDiagram = diagramRenderer?.(template.content.querySelectorAll('pre > code[class="language-mermaid" i]').length)
   const context = {
-    mediaById, filesById, fileOpener, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0,
+    mediaById, filesById, fileOpener, linkPreviewsByUrl, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0,
     routeFragments, showMathErrors,
   }
   let lead = null
@@ -342,7 +354,8 @@ export function renderMarkdown({
     const paragraph = repeatedTitle ? repeatedTitle.nextElementSibling : first
     // 只有章节前的独立首段可排成卷首导语。链接、媒体与公式仍在原文位置。
     if (paragraph?.localName === 'p' && paragraph.textContent.trim()
-      && paragraph.textContent.length <= 280 && !paragraph.querySelector('a, img, [id], [data-math]')) {
+      && paragraph.textContent.length <= 280 && !paragraph.querySelector('a, img, [id], [data-math]')
+      && !standaloneLink(paragraph)) {
       lead = renderNode(paragraph, 'article-opening', context)
       paragraph.remove()
     }
