@@ -94,37 +94,57 @@ export function QuickInsertPopover({
   )
 }
 
+// 仍按整篇识别围栏和公式，只复用着色结果未变的行。分组不产生 DOM，光标测量仍按行号取子元素。
+const INK_GROUP_SIZE = 64
+
+function sameLine(a, b) {
+  return a.kind === b.kind && a.block === b.block && a.edge === b.edge && a.level === b.level
+    && a.parts.length === b.parts.length
+    && a.parts.every((part, i) => part.kind === b.parts[i].kind && part.text === b.parts[i].text)
+}
+
+const InkGroup = memo(function InkGroup({ lines, last, mediaLabels, fileLabels }) {
+  return lines.map((item, index) => (
+    <div
+      key={index}
+      className="ink-line"
+      data-kind={item.kind}
+      data-block={item.block}
+      data-edge={item.edge}
+      data-level={item.level}
+    >
+      {item.parts.length
+        ? item.parts.map((part, partIndex) => {
+          if (!part.kind) return part.text
+          const [, type, id] = (item.kind === 'media' && /^\[\[ym-(media|file):(\d+)\]\]$/.exec(part.text)) || []
+          const caption = id ? (type === 'file' ? fileLabels : mediaLabels).get(Number(id)) : undefined
+          return (
+            <span key={partIndex} className="ink" data-ink={part.kind} data-caption={caption}>
+              {part.text}
+            </span>
+          )
+        })
+        : '\u200b'}
+      {/* 文本框里行尾的换行符也占宽度；块末尾补一个，换行位置才一致 */}
+      {!last || index < lines.length - 1 ? '\n' : null}
+    </div>
+  ))
+}, (a, b) => a.last === b.last && a.mediaLabels === b.mediaLabels && a.fileLabels === b.fileLabels
+  && a.lines.length === b.lines.length && a.lines.every((line, i) => sameLine(line, b.lines[i])))
+
 // 着墨层：每个源码行一个块，块内只改颜色与底色，字位与文本框逐字对齐。
 // 末尾多垫一行，和文本框自增长时留出的空行一致。
 // 空行要放零宽空格撑出行高；行尾的换行符留在块里，块末尾的换行不会多出空行。
 const InkLayer = memo(function InkLayer({ lines, mediaLabels, fileLabels }) {
+  const groups = []
+  for (let i = 0; i < lines.length; i += INK_GROUP_SIZE) {
+    const end = i + INK_GROUP_SIZE
+    groups.push(<InkGroup key={i} lines={lines.slice(i, end)} last={end >= lines.length}
+      mediaLabels={mediaLabels} fileLabels={fileLabels} />)
+  }
   return (
     <div className="canvas-body-mirror canvas-ink-layer" aria-hidden="true">
-      {lines.map((item, index) => (
-        <div
-          key={index}
-          className="ink-line"
-          data-kind={item.kind}
-          data-block={item.block}
-          data-edge={item.edge}
-          data-level={item.level}
-        >
-          {item.parts.length
-            ? item.parts.map((part, partIndex) => {
-              if (!part.kind) return part.text
-              const [, type, id] = (item.kind === 'media' && /^\[\[ym-(media|file):(\d+)\]\]$/.exec(part.text)) || []
-              const caption = id ? (type === 'file' ? fileLabels : mediaLabels).get(Number(id)) : undefined
-              return (
-                <span key={partIndex} className="ink" data-ink={part.kind} data-caption={caption}>
-                  {part.text}
-                </span>
-              )
-            })
-            : '\u200b'}
-          {/* 文本框里行尾的换行符也占宽度；块末尾补一个，换行位置才一致 */}
-          {index < lines.length - 1 ? '\n' : null}
-        </div>
-      ))}
+      {groups}
       <div className="ink-line">{'\u200b'}</div>
     </div>
   )
