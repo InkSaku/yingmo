@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createArticleDraftQueue } from '../../src/data/offlineStudioDraft.js'
 import { studioSaveStatus } from '../../src/data/studioSaveStatus.js'
 import { studioSaveFailure } from '../../src/data/studioDraft.js'
 import { writingScrollDelta } from '../../src/ui/writingCaret.js'
@@ -11,6 +12,62 @@ const saved = {
 const editing = { ...saved, dirty: true }
 const network = { code: 'NETWORK_ERROR', status: 0 }
 const failed = { ...editing, saveError: studioSaveFailure(network, { draft: false }) }
+
+function localQueue(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const page = Object.assign(new EventTarget(), { document: new EventTarget() })
+  return { page, queue: createArticleDraftQueue(page) }
+}
+
+test('文章停笔 160 ms 只写最新版，连续输入每秒补写一次', t => {
+  const { queue } = localQueue(t)
+  const writes = []
+  for (let i = 0; i < 11; i++) {
+    queue.schedule(() => writes.push(i))
+    t.mock.timers.tick(100)
+  }
+  assert.deepEqual(writes, [9])
+  t.mock.timers.tick(59)
+  assert.deepEqual(writes, [9])
+  t.mock.timers.tick(1)
+  assert.deepEqual(writes, [9, 10])
+})
+
+test('切后台、断网、离开和手动保存立即写入，多个离开事件不重复写', t => {
+  const { page, queue } = localQueue(t)
+  const writes = []
+  const write = () => writes.push(writes.length)
+  for (const event of ['offline', 'pagehide', 'beforeunload']) {
+    queue.schedule(write)
+    page.dispatchEvent(new Event(event))
+  }
+  queue.schedule(write)
+  page.document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(writes.length, 3)
+  page.document.visibilityState = 'hidden'
+  page.document.dispatchEvent(new Event('visibilitychange'))
+  page.dispatchEvent(new Event('pagehide'))
+  assert.equal(writes.length, 4)
+  queue.schedule(write)
+  assert.equal(writes.length, 5)
+  page.document.visibilityState = 'visible'
+  queue.schedule(write)
+  queue.flush()
+  assert.equal(writes.length, 6)
+  t.mock.timers.tick(1200)
+  assert.equal(writes.length, 6)
+})
+
+test('回执取消待写的旧稿，关页时首次写入失败也要立即警告', t => {
+  const { page, queue } = localQueue(t)
+  queue.schedule(() => assert.fail('不应恢复旧版本'))
+  queue.cancel()
+  t.mock.timers.tick(1200)
+  queue.schedule(() => false)
+  const event = new Event('beforeunload', { cancelable: true })
+  page.dispatchEvent(event)
+  assert.ok(event.defaultPrevented)
+})
 
 test('正文输入避开真实的工具栏和缩小的手机视口，位置合适时不滚动', () => {
   for (const [top, limit] of [[843, 839], [779, 778], [465, 402]]) {

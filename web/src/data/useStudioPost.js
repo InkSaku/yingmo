@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   createStudioDraft,
   getStudioPost,
@@ -9,7 +9,7 @@ import {
   AUTOSAVE_DELAY, hasInvalidDraftSlug, hasStudioPostChanges, isTransientSaveError, notePhotos, pendingImages, studioPostChanges, studioPostForm,
   studioSaveFailure,
 } from './studioDraft.js'
-import { readOfflineDraft, removeOfflineDraft, writeOfflineDraft } from './offlineStudioDraft.js'
+import { createArticleDraftQueue, readOfflineDraft, removeOfflineDraft, writeOfflineDraft } from './offlineStudioDraft.js'
 import { scheduleNoteAutosave } from './noteAutosave.js'
 import { insertPhoto, keepNotePhotos } from './notePhotos.js'
 import { confirmWritingPosition, newNotePosition } from './writingPosition.js'
@@ -65,6 +65,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
   const [model, setModel] = useState(() => readyPost(null, postId ? null : session.offline, postType))
   const current = useRef(model)
   const record = useRef(session.offline)
+  const [localDraft] = useState(createArticleDraftQueue)
   const mounted = useRef(false)
   const flight = useRef(null)
   const readingConflict = useRef(false)
@@ -86,6 +87,8 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
   }, [])
 
   const remember = useCallback((next, { settled = false } = {}) => {
+    // 回执已合并保存途中新增的改动，撤销、恢复版本和解决冲突也以这次写入为准。
+    localDraft.cancel()
     if ((settled || !flight.current) && !hasStudioPostChanges(next.post, next.form, next.uploads)) {
       removeOfflineDraft(record.current)
       record.current = null
@@ -108,13 +111,24 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
       record.current = stored
     }
     if (mounted.current) setLocalAvailable(Boolean(stored))
-    return stored?.data?.savedAt ?? null
-  }, [session])
+    // null 表示已清除副本，undefined 表示写入失败。
+    return stored?.data.savedAt
+  }, [localDraft, session])
 
-  useEffect(() => {
+  const writeCurrent = useCallback(() => {
+    const next = current.current
+    const savedAt = remember(next)
+    if (savedAt !== undefined) show({ ...next, localSavedAt: savedAt })
+    return savedAt !== undefined
+  }, [remember, show])
+
+  useLayoutEffect(() => {
     mounted.current = true
-    return () => { mounted.current = false }
-  }, [])
+    return () => {
+      mounted.current = false
+      localDraft.flush()
+    }
+  }, [localDraft])
 
   useEffect(() => {
     if (!session.postId) return
@@ -174,10 +188,16 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
     // 纯文字修改不改变媒体列表，否则会让分栏校样逐键重排。
     const uploads = images.length ? [...previous.uploads, ...images] : previous.uploads
     const next = { ...previous, form: { ...previous.form, ...partial }, uploads }
-    const savedAt = remember(next)
-    show({ ...next, localSavedAt: savedAt ?? previous.localSavedAt })
+    if (session.postType === 'article' && !images.length && mounted.current) {
+      show(next)
+      localDraft.schedule(writeCurrent)
+    } else {
+      // 随记和新上传的媒体沿用即时保存。
+      const savedAt = remember(next)
+      show({ ...next, localSavedAt: savedAt ?? previous.localSavedAt })
+    }
     if (!previous.conflict) setSaveError(error => errorAfterEdit(error, next))
-  }, [remember, show])
+  }, [localDraft, remember, session.postType, show, writeCurrent])
 
   function addNoteImage(image, beforeId, restoredBody) {
     const fields = insertPhoto(current.current, image, beforeId)
@@ -246,9 +266,11 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
   }, [remember, session.postType, show])
 
   const save = useCallback(async (mode = 'auto', slug, options = {}) => {
+    localDraft.flush()
     if (flight.current) {
       if (mode === 'auto' && !(options.leaving && postType === 'note')) return false
       await flight.current
+      localDraft.flush()
       if (options.leaving && current.current.post && current.current.post.status !== 'draft') return false
     }
     const submitted = current.current
@@ -358,7 +380,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
       flight.current = null
       if (mounted.current) setSaving(false)
     }
-  }, [acknowledge, onPostAssigned, pendingPublication, postType, remember, session, show])
+  }, [acknowledge, localDraft, onPostAssigned, pendingPublication, postType, remember, session, show])
 
   // 草稿暂时存不上时，隔 5、10、20、40、60 秒再试；作者接着打字也会重试，存上后从头计。
   useEffect(() => {
@@ -380,6 +402,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
     void saveRef.current('auto', undefined, { leaving: true })
   }, [])
 
+  // 单独更新本机时间戳时，不重启 1.2 秒的服务器自动保存计时。
   useEffect(() => {
     if (pauseAutosave || loading || loadError || !online || !autoSaveable || saving || model.conflict) return
     if (saveError && saveError.code !== 'NOTE_UNPUBLISHED') return
@@ -388,7 +411,8 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
     if (postType === 'note') return scheduleNoteAutosave(save, model.uploads.length ? 0 : AUTOSAVE_DELAY)
     const timer = setTimeout(() => { void save() }, AUTOSAVE_DELAY)
     return () => clearTimeout(timer)
-  }, [model, autoSaveable, loading, loadError, online, save, saveError, saving, postType, pauseAutosave])
+  }, [model.form, model.uploads, model.post, model.conflict, autoSaveable, loading, loadError, online,
+    save, saveError, saving, postType, pauseAutosave])
 
   async function resolveConflict(keepLocal) {
     const previous = current.current
@@ -445,6 +469,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
       ? { ...saveError, message: '暂时连不上服务器，本机也未能保存。离开前请先复制正文。' }
       : saveError,
     localAvailable,
+    flushOfflineDraft: localDraft.flush,
     dirty,
     edit,
     addNoteImage,

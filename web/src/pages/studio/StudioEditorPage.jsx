@@ -140,7 +140,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
 
   const studio = useStudioPost(user.id, postId, assignPost, { draftKey: location.state?.draftKey })
   const uploader = useStudioUpload()
-  const { post, form, edit, save, uploads, loading, loadError, retryLoad, saving, dirty, online, conflict } = studio
+  const { post, form, edit, save, flushOfflineDraft, uploads, loading, loadError, retryLoad, saving, dirty, online, conflict } = studio
   const notebook = useNotebookImport({ form, edit })
   const starter = useContinuationDraftStarter()
 
@@ -518,8 +518,9 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const validation = checkSave && dirty ? saveProblem : ''
   const saveEdits = useCallback(async () => {
     setCheckSave(Boolean(saveProblem))
-    if (!saveProblem) await save('manual')
-  }, [saveProblem, save])
+    if (saveProblem) flushOfflineDraft()
+    else await save('manual')
+  }, [saveProblem, save, flushOfflineDraft])
 
   const openDrawer = useCallback((nextTab = 'settings', section = null) => {
     setCheckSave(false)
@@ -548,8 +549,11 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const startContinuation = useCallback(async () => {
     if (!post?.id || uploadBusy) return
     const nextDraft = await starter.start(post.id)
-    if (nextDraft) void navigate(`/studio/${nextDraft.id}`)
-  }, [post?.id, uploadBusy, starter, navigate])
+    if (nextDraft) {
+      flushOfflineDraft()
+      void navigate(`/studio/${nextDraft.id}`)
+    }
+  }, [post?.id, uploadBusy, starter, navigate, flushOfflineDraft])
 
   const jumpToBodyRange = useCallback(({ start, end }, { closeSide = false, source } = {}) => {
     if (mobilePreviewOnly) showProof(false)
@@ -968,7 +972,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       <header className="canvas-bar">
         <div className="canvas-bar-inner">
           <div className="canvas-bar-left">
-            <Link ref={backRef} className="lp-btn editor-back-btn" to={listPath} onClick={returnToList} aria-label="返回文章列表" title="返回文章列表">
+            <Link ref={backRef} className="lp-btn editor-back-btn" to={listPath} onClickCapture={flushOfflineDraft}
+              onClick={returnToList} aria-label="返回文章列表" title="返回文章列表">
               <StudioEditorMark name="left" size={18} /><span>文章</span>
             </Link>
             <StudioSaveStatus
