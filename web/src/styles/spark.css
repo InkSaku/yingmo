@@ -1339,6 +1339,8 @@
 
 .sp-section {
   min-inline-size: 0;
+  /* 从扉页跳到好友或执行记录时，标题落在吸顶书眉下方，不被盖住（D-183）。 */
+  scroll-margin-block-start: 76px;
 }
 
 .sp-sec-head {

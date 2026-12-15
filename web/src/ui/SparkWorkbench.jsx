@@ -31,8 +31,19 @@ export function SparkAttentionBar({
   onOpenAccount,
   onOpenUncertain,
 }) {
+  const [checking, setChecking] = useState(false)
   const items = []
   const workerOnline = Boolean(data.worker?.online)
+
+  async function recheck() {
+    if (checking) return
+    setChecking(true)
+    try {
+      await onRefresh()
+    } finally {
+      setChecking(false)
+    }
+  }
   const liveLogin = Boolean(data.login_session && LIVE_LOGIN_STATUSES.has(data.login_session.status))
 
   if (!data.credential_storage_ready) {
@@ -41,9 +52,10 @@ export function SparkAttentionBar({
       tone: 'danger',
       title: '暂时不能保存登录信息',
       body: '续火花还不能加密保存抖音登录信息，扫码要等它恢复；好友选择与计划仍可先保存。',
-      actionLabel: onRefresh ? '重新检测' : '',
-      onAction: onRefresh,
+      actionLabel: onRefresh ? (checking ? '检测中…' : '重新检测') : '',
+      onAction: onRefresh ? recheck : null,
       actionDisabled: Boolean(busy),
+      actionBusy: checking,
     })
   }
 
@@ -53,9 +65,10 @@ export function SparkAttentionBar({
       tone: 'warn',
       title: '后台服务暂未连接',
       body: '扫码、同步好友与发送要等后台服务恢复；好友选择与计划仍可先保存。',
-      actionLabel: onRefresh ? '重新检测' : '',
-      onAction: onRefresh,
+      actionLabel: onRefresh ? (checking ? '检测中…' : '重新检测') : '',
+      onAction: onRefresh ? recheck : null,
       actionDisabled: Boolean(busy),
+      actionBusy: checking,
     })
   }
 
@@ -130,6 +143,7 @@ export function SparkAttentionBar({
               type="button"
               className={`sp-link${item.tone === 'danger' ? ' sp-link--danger' : ''}`}
               disabled={Boolean(item.actionDisabled)}
+              aria-busy={item.actionBusy || undefined}
               onClick={item.onAction}
             >
               {item.actionLabel}
@@ -543,6 +557,7 @@ export function SparkHistorySection({
   onRetryKind,
   onOpenScan,
 }) {
+  const [refreshing, setRefreshing] = useState(false)
   const [logFilter, setLogFilter] = useState('all')
   const [openIds, setOpenIds] = useState(() => new Set())
   const workerOnline = Boolean(data.worker?.online)
@@ -604,9 +619,18 @@ export function SparkHistorySection({
           type="button"
           className="sp-link"
           disabled={Boolean(busy)}
-          onClick={onRefresh}
+          aria-busy={refreshing || undefined}
+          onClick={async () => {
+            if (refreshing) return
+            setRefreshing(true)
+            try {
+              await onRefresh()
+            } finally {
+              setRefreshing(false)
+            }
+          }}
         >
-          刷新
+          {refreshing ? '刷新中…' : '刷新'}
         </button>
       </header>
 

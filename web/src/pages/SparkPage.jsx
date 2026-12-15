@@ -34,6 +34,8 @@ import {
 import { useSparkLandings } from '../ui/useSparkLandings.js'
 import { useSparkCheers } from '../ui/useSparkCheers.js'
 
+const MIN_FEEDBACK_MS = 450
+
 export default function SparkPage() {
   const { user } = useAuth()
   const notifications = useSparkNotifications()
@@ -100,8 +102,31 @@ export default function SparkPage() {
 
   function focusFriends() {
     setScope('all')
-    scrollToSection('spark-friends')
-    setTimeout(() => searchInputRef.current?.focus({ preventScroll: true }), 180)
+    // 等「全部」名册排出来再滚：滚动距离按展开后的页面算，不会停在半路（D-183）。
+    window.requestAnimationFrame(() => {
+      scrollToSection('spark-friends')
+      window.setTimeout(() => searchInputRef.current?.focus({ preventScroll: true }), 180)
+    })
+  }
+
+  // 手动刷新与重新检测：总能看到「检测中」一下，结果没变也说一声，免得像没点到（D-183）。
+  async function refreshWithFeedback() {
+    const [next] = await Promise.all([
+      spark.reload({ fresh: true }),
+      new Promise((resolve) => { window.setTimeout(resolve, MIN_FEEDBACK_MS) }),
+    ])
+    return next
+  }
+
+  async function handleRecheck() {
+    const next = await refreshWithFeedback()
+    if (!next) return
+    if (!next.credential_storage_ready) spark.setToast('仍不能加密保存登录信息，请稍后再试。')
+    else if (!next.worker?.online) spark.setToast('后台服务仍未连接，恢复后这里会自动更新。')
+  }
+
+  async function handleRefreshHistory() {
+    await Promise.all([refreshWithFeedback(), notifications.refreshUnread()])
   }
 
   function handleOpenReceipts() {
@@ -208,7 +233,7 @@ export default function SparkPage() {
                 data={data}
                 delivery={delivery}
                 busy={spark.busy}
-                onRefresh={() => { void spark.reload() }}
+                onRefresh={handleRecheck}
                 onOpenScan={() => { void handleStartScan(false) }}
                 onOpenAccount={() => setModal('account')}
                 onOpenUncertain={() => setModal('uncertain')}
@@ -250,7 +275,7 @@ export default function SparkPage() {
                   onStartScan={() => { void handleStartScan(false) }}
                   onResumeScan={() => setModal('scan')}
                   onBackup={() => setModal('backup')}
-                  onRefresh={spark.reload}
+                  onRefresh={handleRecheck}
                 >
                   {binding}
                 </SparkOnboarding>
@@ -290,10 +315,7 @@ export default function SparkPage() {
                   busy={spark.busy}
                   canQueue={canQueue}
                   canDryRun={canDryRun}
-                  onRefresh={() => {
-                    void spark.reload()
-                    void notifications.refreshUnread()
-                  }}
+                  onRefresh={handleRefreshHistory}
                   onCancelJob={(jobId) => { void spark.cancelJob(jobId) }}
                   onDismissSettledJob={spark.dismissSettledJob}
                   onRetryKind={(kind) => { void handleQueue(kind) }}
