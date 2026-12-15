@@ -193,6 +193,16 @@ def _stand_in(font, cmap):
     return []
 
 
+@lru_cache(maxsize=32)
+def _unpacked_source(source, _mtime_ns):
+    """每个 worker 只留常用分片的 SFNT 字节。不能共享会被 Subsetter 改写的 TTFont。"""
+    from fontTools.ttLib.woff2 import decompress
+
+    output = BytesIO()
+    decompress(source, output)
+    return output.getvalue()
+
+
 def _subset(source, codepoints):
     try:
         from fontTools import subset
@@ -200,7 +210,10 @@ def _subset(source, codepoints):
     except ImportError as exc:
         raise SubsetUnavailable("fontTools is not installed") from exc
     try:
-        font = TTFont(source)
+        # 解开 Brotli 并重建整片 glyf/loca 是小子集的主要开销。文件名含内容哈希，
+        # 原地替换也通过 mtime 失效。仍用原版 WOFF2 写入器，v1 缓存可继续用。
+        raw = _unpacked_source(source, source.stat().st_mtime_ns)
+        font = TTFont(BytesIO(raw))
         options = subset.Options()
         options.flavor = "woff2"
         # 保留全部排版特性与微调，切出来的字形和原分片一模一样。

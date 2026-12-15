@@ -294,3 +294,28 @@ def test_rate_limit_counts_uncached_cuts_and_exempts_cached_hits(serif_dist, tmp
         limiter.limit_manager.set_default_limits(prev_defaults)
         limiter.enabled = prev_enabled
         limiter.reset()
+
+
+def test_unpacked_slice_reused_without_sharing_mutable_glyphs(serif_dist, monkeypatch):
+    from fontTools.ttLib import woff2
+
+    source = next((serif_dist / "assets").glob("*.woff2"))
+    calls = []
+    decompress = woff2.decompress
+
+    def track(path, output):
+        calls.append(path)
+        decompress(path, output)
+
+    monkeypatch.setattr(woff2, "decompress", track)
+    for text in ("中文", "映墨", "A写"):
+        data = fonts._subset(source, list(map(ord, text)))
+        font = TTFont(BytesIO(data))
+        assert font.flavor == "woff2"
+        assert set(font.getBestCmap()) == set(map(ord, text))
+    assert calls == [source]
+
+    new_time = source.stat().st_mtime_ns + 1_000_000_000
+    os.utime(source, ns=(new_time, new_time))
+    fonts._subset(source, [ord("中")])
+    assert calls == [source, source]
