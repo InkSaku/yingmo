@@ -192,8 +192,10 @@
   display: inline-block;
   transition: transform .24s var(--sp-ease);
 }
-.sp-cta:hover:not(:disabled) { opacity: .86; }
-.sp-cta:hover:not(:disabled) .sp-arrow { transform: translateX(3px); }
+@media (hover: hover) {
+  .sp-cta:hover:not(:disabled) { opacity: .86; }
+  .sp-cta:hover:not(:disabled) .sp-arrow { transform: translateX(3px); }
+}
 .sp-cta:disabled { opacity: .36; cursor: not-allowed; }
 
 .sp-btn-hair {
@@ -216,9 +218,11 @@
   transition: border-color .2s var(--sp-ease), color .2s var(--sp-ease);
 }
 .sp-btn-hair--sm { min-block-size: 32px; padding: 0 11px; font-size: .75rem; }
-.sp-btn-hair:hover:not(:disabled) { border-color: var(--sp-ink); }
 .sp-btn-hair--danger { color: var(--sp-danger); border-color: color-mix(in srgb, var(--sp-danger) 42%, transparent); }
-.sp-btn-hair--danger:hover:not(:disabled) { border-color: var(--sp-danger); }
+@media (hover: hover) {
+  .sp-btn-hair:hover:not(:disabled) { border-color: var(--sp-ink); }
+  .sp-btn-hair--danger:hover:not(:disabled) { border-color: var(--sp-danger); }
+}
 .sp-btn-hair:disabled { opacity: .38; cursor: not-allowed; }
 
 .sp-link {
@@ -238,12 +242,33 @@
   touch-action: manipulation;
   transition: color .18s var(--sp-ease), text-decoration-color .18s var(--sp-ease);
 }
-.sp-link:hover:not(:disabled) { color: var(--sp-ink); text-decoration-color: var(--sp-ink); }
 .sp-link--strong { color: var(--sp-ink); text-decoration-color: var(--sp-hairline-ink); }
 .sp-link--quiet { font-size: .76rem; color: var(--sp-faint); min-block-size: 24px; }
 .sp-link--danger { color: var(--sp-danger); text-decoration-color: color-mix(in srgb, var(--sp-danger) 38%, transparent); }
-.sp-link--danger:hover:not(:disabled) { color: var(--sp-danger); text-decoration-color: var(--sp-danger); }
+/* 悬停只给鼠标：触屏点完不会停在悬停样子（按钮发灰、箭头右移，D-183）。 */
+@media (hover: hover) {
+  .sp-link:hover:not(:disabled) { color: var(--sp-ink); text-decoration-color: var(--sp-ink); }
+  .sp-link--danger:hover:not(:disabled) { color: var(--sp-danger); text-decoration-color: var(--sp-danger); }
+}
 .sp-link:disabled { opacity: .36; cursor: not-allowed; }
+
+/* ---------- 点按反馈（D-183） ----------
+   提交途中各控件会暂时禁用以防重复提交。禁用先只挡点击，0.35 秒后还没回来才变淡，
+   一次普通保存就不会让整页闪一下灰；真正不能用的控件同样在片刻后淡下去。恢复可用时立刻复原。 */
+:is(.spark-page, .spark-dialog) :is(.sp-cta, .sp-btn-hair, .sp-link, .sp-greeting-slip, .sp-switch, .sp-check):disabled {
+  transition: opacity .2s var(--sp-ease) .35s;
+}
+/* 按下即有回应：深一档，松手淡回。按下态不走过渡，短促的一点也看得见。 */
+.sp-cta:active:not(:disabled) { opacity: .7; transition-duration: 0s; }
+.sp-btn-hair:active:not(:disabled) { background: color-mix(in srgb, currentColor 8%, transparent); }
+:is(.sp-link:not(.sp-link--danger), .sp-hdr-link, .sp-tab, .sp-duty-pick, .sp-colophon-top):active:not(:disabled) {
+  color: var(--sp-ink);
+  transition-duration: 0s;
+}
+.sp-greeting-slip:active:not(:disabled) .sp-greeting-quote { color: var(--sp-ink); }
+.sp-switch:active:not(:disabled) .sp-switch-thumb { inline-size: 15px; }
+.sp-switch[aria-checked="true"]:active:not(:disabled) .sp-switch-thumb { transform: translateX(13px); }
+.sp-friend-row:active .sp-check:not(:disabled) { border-color: var(--sp-ink); }
 
 .sp-subtle {
   margin: 0;
@@ -564,7 +589,9 @@
   letter-spacing: .16em;
 }
 .sp-cta--lg .sp-arrow { transition: transform .3s var(--sp-ease); }
-.sp-cta--lg:hover:not(:disabled) .sp-arrow { transform: translateX(6px); }
+@media (hover: hover) {
+  .sp-cta--lg:hover:not(:disabled) .sp-arrow { transform: translateX(6px); }
+}
 
 .sp-cover-readings {
   margin-block-start: 40px;

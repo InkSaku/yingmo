@@ -162,6 +162,7 @@ export function SparkCover(props) {
 function boundCover({
   data,
   delivery,
+  autoRunIntent = null,
   activeJobs,
   contactsDirty,
   busy,
@@ -389,7 +390,10 @@ function boundCover({
     }
   }
 
-  const canToggleAuto = !broken && !busy && (autoOn || (data.validation_ready && hasSavedConfig && data.selected_count > 0 && !contactsDirty))
+  // 开关点下去立刻换位（D-183）；提交途中不再变灰，重复点按在这里挡掉，等服务端回话。
+  const toggling = busy === 'toggle-plan'
+  const switchOn = autoRunIntent ?? autoOn
+  const canToggleAuto = !broken && (!busy || toggling) && (autoOn || (data.validation_ready && hasSavedConfig && data.selected_count > 0 && !contactsDirty))
 
   return {
     mood,
@@ -507,10 +511,11 @@ function boundCover({
               type="button"
               role="switch"
               className="sp-switch"
-              aria-checked={autoOn}
+              aria-checked={switchOn}
               aria-label="每日自动发送"
+              aria-busy={toggling || undefined}
               disabled={!canToggleAuto}
-              onClick={() => onToggleAutoRun(!autoOn)}
+              onClick={() => { if (!toggling) onToggleAutoRun(!autoOn) }}
               title={
                 !canToggleAuto && !autoOn
                   ? '需先选好友、保存计划并通过模拟检查后方可开启'

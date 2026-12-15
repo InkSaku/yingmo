@@ -41,6 +41,8 @@ export function useSpark({ onSendJobSettled } = {}) {
   const [selection, setSelection] = useState({})
   const [contactsDirty, setContactsDirty] = useState(false)
   const [settledJob, setSettledJob] = useState(null)
+  // 开关点下去先换到目标位置，接口回来再以服务端为准；失败就退回（D-183）。
+  const [autoRunIntent, setAutoRunIntent] = useState(null)
 
   const selectionOrderRef = useRef([])
   const contactsDirtyRef = useRef(false)
@@ -291,6 +293,7 @@ export function useSpark({ onSendJobSettled } = {}) {
 
   const toggleAutoRun = useCallback(async (enabled) => {
     setBusy('toggle-plan')
+    setAutoRunIntent(Boolean(enabled))
     try {
       const response = await saveSparkConfig({ auto_run_enabled: Boolean(enabled) })
       acceptWrite(response.data)
@@ -304,7 +307,10 @@ export function useSpark({ onSendJobSettled } = {}) {
       showToast(error.message || (enabled ? '开启计划失败。' : '暂停计划失败。'))
       return { ok: false, error: error.message }
     } finally {
-      if (mountedRef.current) setBusy('')
+      if (mountedRef.current) {
+        setBusy('')
+        setAutoRunIntent(null)
+      }
     }
   }, [acceptWrite, showToast])
 
@@ -479,6 +485,7 @@ export function useSpark({ onSendJobSettled } = {}) {
     loading,
     loadError,
     busy,
+    autoRunIntent,
     toast,
     setToast: showToast,
     now,

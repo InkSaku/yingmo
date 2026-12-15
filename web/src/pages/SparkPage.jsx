@@ -221,6 +221,7 @@ export default function SparkPage() {
               activeJobs={activeJobs}
               contactsDirty={spark.contactsDirty}
               busy={spark.busy}
+              autoRunIntent={spark.autoRunIntent}
               canQueue={canQueue}
               canDryRun={canDryRun}
               landingCount={landingCount}
