@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useRef, useState } from 'react'
+import { createContext, memo, useCallback, useContext, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { findReadingAnchor, isPlainLinkClick } from '../app/readingPosition.js'
 import { ArticlePhotoCaption, renderMarkdown } from '../content/MarkdownContent.jsx'
 import { applyLayout, diagramBlocks } from '../content/studioDiagramBlocks.js'
@@ -30,8 +30,24 @@ function PreviewDiagram({ code, index, count }) {
   return <StudioDiagram source={code} onApply={block?.source === code ? apply : null} />
 }
 
+// renderMarkdown 返回的是节点数组。复用整棵正文，避免更新字数或光标时再次逐项核对。
+// 图表仍能单独从 DiagramEditing 取得最新的回写权限。
+const PreviewProse = memo(function PreviewProse({ content, onJump }) {
+  return (
+    <PdfViewerProvider authenticated>
+      <div className="markdown-content article-prose studio-preview-prose" data-studio-preview-source
+        onClickCapture={onJump}>
+        {content}
+      </div>
+    </PdfViewerProvider>
+  )
+})
+
 export function StudioPreview({ edit, form, post, media, files, onOpenFile, linkPreviews, cover, preview, outline, cursorOffset, locatedFromProof, stats, isNarrow = false, onLocate }) {
-  const { html, isCurrent, message, pending, retry } = preview
+  const { message, pending, retry } = preview
+  const html = useDeferredValue(preview.html)
+  // 回包到达后，屏幕上可能仍是前一份校样。等新正文提交后再允许反查、跟随和图表回写。
+  const isCurrent = preview.isCurrent && html === preview.html
   const [proofSize, setProofSize] = useState('md')
   const headingRef = useRef(null)
   const proofRef = useRef(null)
@@ -51,18 +67,18 @@ export function StudioPreview({ edit, form, post, media, files, onOpenFile, link
     },
   }), [html, title, media, files, onOpenFile, linkPreviews, cover, promoteLead])
   const plain = form.content_format === 'plain'
-  const section = useMemo(() => previewSection(outline, sourceHeadings, cursorOffset),
-    [outline, sourceHeadings, cursorOffset])
-  usePreviewPosition(proofRef, section, isNarrow, isCurrent || plain || !form.body.trim(), locatedFromProof)
-  const source = form.body.replace(/\r\n?/g, '\n')
-  const category = post?.category?.id === form.category_id ? post?.category?.name : undefined
   const hasText = Boolean(form.body.trim())
+  const section = useMemo(() => isCurrent ? previewSection(outline, sourceHeadings, cursorOffset) : null,
+    [isCurrent, outline, sourceHeadings, cursorOffset])
+  usePreviewPosition(proofRef, section, isNarrow, isCurrent || plain || !hasText, locatedFromProof)
+  const source = plain || isCurrent ? form.body.replace(/\r\n?/g, '\n') : null
+  const category = post?.category?.id === form.category_id ? post?.category?.name : undefined
   const isEmpty = !title && !hasText && !cover
   const place = form.show_location ? [form.location.trim(), post?.mood].filter(Boolean).join(' · ') : ''
   const dayText = post?.published_at ? dateLabel(post.published_at) : (post?.updated_at ? dateLabel(post.updated_at) : '')
   const kicker = [dayText, category, place].filter(Boolean).join(' · ')
 
-  function jumpWithinPreview(event) {
+  const jumpWithinPreview = useCallback((event) => {
     if (!isPlainLinkClick(event)) return
     const prose = event.currentTarget
     const link = event.target.closest?.('a[href]')
@@ -84,7 +100,7 @@ export function StudioPreview({ edit, form, post, media, files, onOpenFile, link
     if (!target || !pane) return
     target.focus({ preventScroll: true })
     alignPreview(pane, target, isNarrow)
-  }
+  }, [form.slug, post?.slug, isNarrow])
 
   return (
     <div className="canvas-proof" ref={proofRef}>
@@ -153,12 +169,9 @@ export function StudioPreview({ edit, form, post, media, files, onOpenFile, link
           )}
           {hasText && (plain
             ? <p className="studio-preview-plain" data-studio-preview-source>{source}</p>
-            : <PdfViewerProvider authenticated>
-                <div className="markdown-content article-prose studio-preview-prose" data-studio-preview-source
-                  onClickCapture={jumpWithinPreview}>
-                  <DiagramEditing.Provider value={editing}>{content}</DiagramEditing.Provider>
-                </div>
-              </PdfViewerProvider>)}
+            : <DiagramEditing.Provider value={editing}>
+                <PreviewProse content={content} onJump={jumpWithinPreview} />
+              </DiagramEditing.Provider>)}
           <ContinuationSource post={post} preview />
           <footer className="studio-preview-colophon" aria-hidden="true">
             <span>映墨 · 预览</span>
