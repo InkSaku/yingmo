@@ -6,7 +6,7 @@ from flask import current_app
 from flask.cli import with_appcontext
 
 from app.extensions import db
-from app.models import AccountToken, Media, RefreshSession, User, UserRole
+from app.models import AccountToken, Media, MediaKind, RefreshSession, User, UserRole
 from app.models.session import revoke_account_sessions
 from app.common.auth import begin_account_write
 from app.storage import get_storage
@@ -130,7 +130,7 @@ def register_commands(app):
         paths=set()
         for media in rows:
             paths.update([
-                key for key in (media.storage_key, media.display_key, media.thumbnail_key) if key
+                key for key in (media.storage_key, media.display_key, media.medium_key, media.thumbnail_key) if key
             ])
             db.session.delete(media)
         db.session.commit()
@@ -148,6 +148,23 @@ def register_commands(app):
             db.session.delete(row)
         db.session.commit()
         click.echo(f"deleted expired sessions: {len(rows)}")
+
+    @app.cli.command("backfill-medium-images")
+    @with_appcontext
+    def backfill_medium_images():
+        """给 D-185 之前上传的照片补长边 1280 的中间图。可重复执行，已有的跳过。"""
+        from app.media_memory import create_image_medium
+
+        rows = db.session.scalars(db.select(Media).where(
+            Media.medium_key.is_(None), Media.deleted_at.is_(None),
+            Media.kind.in_((MediaKind.IMAGE, MediaKind.LIVE_PHOTO_IMAGE)),
+        ).order_by(Media.id)).all()
+        created = 0
+        for media in rows:
+            if create_image_medium(media):
+                created += 1
+                db.session.commit()
+        click.echo(f"backfilled medium images: created={created}, skipped={len(rows) - created}")
 
     @app.cli.command("backfill-attachment-previews")
     @click.option("--force", is_flag=True, default=False, help="重新生成所有已有附件的预览与缩略图。")

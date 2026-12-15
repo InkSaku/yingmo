@@ -58,6 +58,8 @@ class Media(db.Model):
     height = db.Column(db.Integer, nullable=True)
     storage_key = db.Column(db.String(500), nullable=False, unique=True)
     display_key = db.Column(db.String(500), nullable=True, unique=True)
+    # 长边 1280 的中间图；原图本来就不大、或旧图还没回填时为空，前端改用展示图（D-185）。
+    medium_key = db.Column(db.String(500), nullable=True)
     thumbnail_key = db.Column(db.String(500), nullable=True)
     live_photo_pair_id = db.Column(db.String(36), nullable=True, index=True)
     bound_type = db.Column(db.String(30), nullable=True)
@@ -77,7 +79,7 @@ class Media(db.Model):
         public = {
             key: data[key] for key in (
                 "id", "public_id", "kind", "width", "height", "alt_text", "caption", "alignment",
-                "display_size", "is_illustration", "read_path", "display_path", "thumbnail_path", "created_at",
+                "display_size", "is_illustration", "read_path", "display_path", "medium_path", "thumbnail_path", "created_at",
             )
         }
         public["is_notebook_diagram"] = bool(
@@ -109,6 +111,7 @@ class Media(db.Model):
         }
         data["read_path"] = f"/api/v1/uploads/images/{self.public_id}"
         data["display_path"] = data["read_path"]
+        data["medium_path"] = f"/api/v1/uploads/images/{self.public_id}/medium" if self.medium_key else None
         data["thumbnail_path"] = (
             None
             if self.kind == MediaKind.LIVE_PHOTO_VIDEO

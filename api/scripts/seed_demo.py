@@ -35,7 +35,7 @@ from app import create_app  # noqa: E402
 from app.common.auth import is_author  # noqa: E402
 from app.config import DevelopmentConfig  # noqa: E402
 from app.extensions import db  # noqa: E402
-from app.media_memory import display_storage_key, encode_image_derivatives  # noqa: E402
+from app.media_memory import display_storage_key, encode_image_derivatives, medium_storage_key  # noqa: E402
 from app.models import Media, Post, PostStatus, PostType, PostVisibility, User, UserRole  # noqa: E402
 from app.posts.service import publish_post  # noqa: E402
 from app.storage import get_storage  # noqa: E402
@@ -190,18 +190,22 @@ def store_photo(filename, post, timestamp, written_keys, *, with_gps=False):
     with Image.open(BytesIO(raw)) as original:
         image = ImageOps.exif_transpose(original)
         width, height = image.size
-        display, thumbnail = encode_image_derivatives(image)
+        display, medium, thumbnail = encode_image_derivatives(image)
 
     public_id = str(uuid4())
     original_key = f"images/{public_id}.jpg"
     display_key = display_storage_key(public_id)
+    medium_key = medium_storage_key(public_id) if medium else None
     thumbnail_key = f"thumbnails/{public_id}.webp"
     storage = get_storage()
     for key, payload, mime in (
         (original_key, raw, "image/jpeg"),
         (display_key, display, "image/webp"),
+        (medium_key, medium, "image/webp"),
         (thumbnail_key, thumbnail, "image/webp"),
     ):
+        if key is None:
+            continue
         written_keys.append(key)
         storage.put(key, payload, mime)
 
@@ -210,7 +214,7 @@ def store_photo(filename, post, timestamp, written_keys, *, with_gps=False):
         mime_type="image/jpeg", byte_size=len(raw), width=width, height=height,
         original_filename=filename, content_sha256=hashlib.sha256(raw).hexdigest(),
         alt_text=PHOTO_ALT[filename], storage_key=original_key, display_key=display_key,
-        thumbnail_key=thumbnail_key, created_at=timestamp,
+        medium_key=medium_key, thumbnail_key=thumbnail_key, created_at=timestamp,
     )
     db.session.add(media)
     return media

@@ -1,4 +1,6 @@
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
+import hashlib
 from html.parser import HTMLParser
 from io import BytesIO
 import json
@@ -7,13 +9,17 @@ from shutil import copytree
 from uuid import uuid4
 from zipfile import ZipFile
 
+from botocore.exceptions import ClientError
+from botocore.response import StreamingBody
+from botocore.stub import Stubber
 import pytest
 from PIL import Image, TiffImagePlugin
+from sqlalchemy import event
 
 from app.common.time import community_today
 from app.extensions import db
 from app.models import ArticleSlug, Media, Post, PostRevision, Tag, User
-from app.storage import get_storage
+from app.storage import S3PrivateStorage, get_storage
 
 
 API = "/api/v1"
@@ -1314,10 +1320,14 @@ def test_public_photo_derivatives_strip_exif(client, author):
     exif[271] = "Demo camera"
     exif[274] = 6
     exif[34853] = {1: "N", 2: (zero, zero, zero), 3: "E", 4: (zero, zero, zero)}
-    photo, _ = upload_jpeg(client, author, (1200, 800), exif=exif)
+    photo, _ = upload_jpeg(client, author, (1800, 1200), exif=exif)
     create_article(client, author, "walk", cover_media_id=photo["id"])
 
-    for path, size in [(photo["display_path"], (800, 1200)), (photo["thumbnail_path"], (427, 640))]:
+    for path, size in [
+        (photo["display_path"], (1200, 1800)),
+        (photo["medium_path"], (853, 1280)),
+        (photo["thumbnail_path"], (427, 640)),
+    ]:
         response = client.get(path)
         assert response.status_code == 200
         assert response.mimetype == "image/webp"
@@ -1329,6 +1339,89 @@ def test_public_photo_derivatives_strip_exif(client, author):
     response = client.get(photo["original_download_path"], headers=author)
     with Image.open(BytesIO(response.data)) as original:
         assert original.getexif().get_ifd(34853)[1] == "N"
+
+
+def test_medium_image_follows_visibility_and_backfills_old_photos(app, client, author, reader):
+    small, _ = upload_jpeg(client, author, (1280, 853), filename="small.jpg")
+    assert small["medium_path"] is None
+    # 没有中间图时，接口退回展示图。
+    create_article(client, author, "small-photo", cover_media_id=small["id"])
+    fallback = client.get(f"{UPLOADS}/images/{small['public_id']}/medium")
+    assert fallback.status_code == 200 and fallback.data == client.get(small["display_path"]).data
+
+    photo, _ = upload_jpeg(client, author, (2400, 1600), filename="large.jpg")
+    path = photo["medium_path"]
+    assert path == f"{UPLOADS}/images/{photo['public_id']}/medium"
+    post = create_article(client, author, "large-photo", cover_media_id=photo["id"])
+    assert client.get(path).status_code == 200
+    assert response_data(client.get(f"{POSTS}/slug/large-photo"))["cover_media"]["medium_path"] == path
+    assert {item["id"]: item["medium_path"] for item in response_data(client.get(ALBUM))} == {
+        small["id"]: None, photo["id"]: path,
+    }
+
+    with app.app_context():
+        media = db.session.get(Media, photo["id"])
+        before = get_storage().read_if_exists(media.medium_key)
+        get_storage().delete(media.medium_key)
+        media.medium_key = None
+        db.session.commit()
+    runner = app.test_cli_runner()
+    first = runner.invoke(args=["backfill-medium-images"])
+    assert first.exit_code == 0 and "created=1, skipped=1" in first.output
+    again = runner.invoke(args=["backfill-medium-images"])
+    assert again.exit_code == 0 and "created=0, skipped=1" in again.output
+    with app.app_context():
+        assert get_storage().read_if_exists(db.session.get(Media, photo["id"]).medium_key)
+    with Image.open(BytesIO(client.get(path).data)) as restored, Image.open(BytesIO(before)) as original:
+        assert restored.size == original.size == (1280, 853)
+        assert not {"exif", "xmp", "icc_profile"} & restored.info.keys()
+
+    response_data(client.patch(f"{POSTS}/{post['id']}", headers=author, json={"visibility": "private"}))
+    assert client.get(path).status_code == 404
+    assert client.get(path, headers=reader).status_code == 404
+    assert client.get(path, headers=author).status_code == 200
+
+
+def test_backup_includes_medium_images(app, client, author, tmp_path):
+    from app.backup import create_backup
+
+    photo, _ = upload_jpeg(client, author, (2400, 1600))
+    with app.app_context():
+        key = db.session.get(Media, photo["id"]).medium_key
+        create_backup(tmp_path / "with-medium.zip")
+    with ZipFile(tmp_path / "with-medium.zip") as archive:
+        assert f"storage/{key}" in archive.namelist()
+
+
+def test_backup_from_before_medium_images_still_restores(app, client, author, tmp_path):
+    from app.backup import create_backup, restore_backup, verify_backup
+
+    photo, _ = upload_jpeg(client, author, (2400, 1600))
+    source, old = tmp_path / "current.zip", tmp_path / "old.zip"
+    with app.app_context():
+        key = db.session.get(Media, photo["id"]).medium_key
+        create_backup(source)
+        # 还原成没有 medium_key 那一列、也没有中间图文件的旧备份。
+        with ZipFile(source) as archive:
+            database = json.loads(archive.read("database.json"))
+            table = next(item for item in database["tables"] if item["name"] == "media")
+            table["columns"].remove("medium_key")
+            for row in table["rows"]:
+                del row["medium_key"]
+            payload = json.dumps(database).encode()
+            checksums = json.loads(archive.read("checksums.json"))
+            del checksums[f"storage/{key}"]
+            checksums["database.json"] = hashlib.sha256(payload).hexdigest()
+            with ZipFile(old, "w") as output:
+                output.writestr("database.json", payload)
+                output.writestr("checksums.json", json.dumps(checksums))
+                for name in set(checksums) - {"database.json"}:
+                    output.writestr(name, archive.read(name))
+        verify_backup(old)
+        restore_backup(old)
+        assert db.session.get(Media, photo["id"]).medium_key is None
+    result = app.test_cli_runner().invoke(args=["backfill-medium-images"])
+    assert result.exit_code == 0 and "created=1" in result.output
 
 
 def test_original_photo_stays_on_author_interface(client, author, reader):
@@ -3044,10 +3137,17 @@ def test_latest_omits_cover_plates_without_include_featured(client, author):
 
 
 def test_public_image_etag_304_respects_revocation_and_exempts_rate_limit(app, client, author, monkeypatch):
-    photo, _ = upload_jpeg(client, author, filename="etag-photo.jpg", size=(1200, 800))
+    photo, _ = upload_jpeg(client, author, filename="etag-photo.jpg", size=(1600, 1200))
+    small, _ = upload_jpeg(client, author, filename="etag-small.jpg", size=(1200, 800))
     post = create_article(client, author, "etag-article", cover_media_id=photo["id"])
+    create_article(client, author, "etag-small-article", cover_media_id=small["id"])
 
-    for path in (f"{UPLOADS}/images/{photo['public_id']}", f"{UPLOADS}/images/{photo['public_id']}/thumbnail"):
+    for path in (
+        f"{UPLOADS}/images/{photo['public_id']}/thumbnail",
+        f"{UPLOADS}/images/{photo['public_id']}/medium",
+        f"{UPLOADS}/images/{small['public_id']}/medium",
+        f"{UPLOADS}/images/{photo['public_id']}",
+    ):
         first = client.get(path)
         assert first.status_code == 200
         assert first.headers["Cache-Control"] == "private, no-cache"
@@ -3058,7 +3158,7 @@ def test_public_image_etag_304_respects_revocation_and_exempts_rate_limit(app, c
 
         with app.app_context():
             storage = get_storage()
-            monkeypatch.setattr(storage, "read_if_exists", lambda _key: (_ for _ in ()).throw(AssertionError("should not read storage on 304")))
+            monkeypatch.setattr(storage, "open_if_exists", lambda _key: (_ for _ in ()).throw(AssertionError("should not read storage on 304")))
             cached = client.get(path, headers={"If-None-Match": etag})
         assert cached.status_code == 304
         assert cached.data == b""
@@ -3077,9 +3177,10 @@ def test_public_image_etag_304_respects_revocation_and_exempts_rate_limit(app, c
         f"{POSTS}/{post['id']}", headers=author,
         json={"expected_version": saved["edit_version"], "visibility": "private"},
     ))
-    revoked = client.get(f"{UPLOADS}/images/{photo['public_id']}", headers={"If-None-Match": etag})
-    assert revoked.status_code == 404
-    assert revoked.headers["Cache-Control"] == "private, no-store"
+    for suffix in ("", "/medium", "/thumbnail"):
+        revoked = client.get(f"{UPLOADS}/images/{photo['public_id']}{suffix}", headers={"If-None-Match": etag})
+        assert revoked.status_code == 404
+        assert revoked.headers["Cache-Control"] == "private, no-store"
 
 
 def test_document_head_emits_modulepreload_and_home_imagesrcset(app, client, tmp_path):
@@ -3328,6 +3429,131 @@ def test_attachment_uploads_are_author_only_and_never_served_as_pages(app, clien
     assert upload_file(client, author, b"a" * 4096, "data.bin").status_code == 201
     too_large = upload_file(client, author, b"a" * 8193, "data.bin")
     assert too_large.status_code == 413 and "8 KB" in too_large.get_json()["error"]["message"]
+
+
+def test_stored_files_are_sent_in_pieces(app, client, author, monkeypatch):
+    """取图与下载边读边发，不整份读进内存（D-188）。"""
+    content = b"%PDF-1.4\n" + bytes(range(256)) * 400
+    pdf = response_data(upload_file(client, author, content), 201)
+    photo, _ = upload_jpeg(client, author, filename="pieces.jpg", size=(1600, 1200))
+    create_article(client, author, "pieces", cover_media_id=photo["id"], body=f"[[ym-file:{pdf['id']}]]")
+    image = f"{UPLOADS}/images/{photo['public_id']}"
+    manage = f"{UPLOADS}/manage/images/{photo['public_id']}"
+    with app.app_context():
+        storage = get_storage()
+        media = db.session.get(Media, photo["id"])
+        stored = {
+            pdf["path"]: content,
+            image: storage.read(media.display_key),
+            f"{image}/medium": storage.read(media.medium_key),
+            f"{image}/thumbnail": storage.read(media.thumbnail_key),
+            manage: storage.read(media.storage_key),
+            f"{manage}/display": storage.read(media.display_key),
+            f"{manage}/thumbnail": storage.read(media.thumbnail_key),
+            f"{manage}/original": storage.read(media.storage_key),
+        }
+
+    opened = []
+    open_file = storage.open_if_exists
+
+    def remember(key):
+        found = open_file(key)
+        opened.append(found[0])
+        return found
+
+    def whole_file(_key):
+        raise AssertionError("should not load the whole file")
+
+    monkeypatch.setattr(storage, "open_if_exists", remember)
+    monkeypatch.setattr(storage, "read", whole_file)
+    monkeypatch.setattr(storage, "read_if_exists", whole_file)
+    for path, expected in stored.items():
+        headers = author if "/manage/" in path else {}
+        with client.get(path, headers=headers) as response:
+            assert response.status_code == 200
+            assert response.headers["Content-Length"] == str(len(expected))
+            pieces = list(response.iter_encoded())
+        assert b"".join(pieces) == expected
+        assert max(map(len, pieces)) <= 8192
+        # 中途断开与只取响应头时，文件也要关上。
+        with client.get(path, headers=headers) as response:
+            next(response.iter_encoded())
+        with client.head(path, headers=headers) as response:
+            assert response.headers["Content-Length"] == str(len(expected))
+            assert response.data == b""
+    assert len(opened) == len(stored) * 3 and all(stream.closed for stream in opened)
+    monkeypatch.undo()
+
+    for file in (storage.root / "files").iterdir():
+        file.unlink()
+    missing = client.get(pdf["path"])
+    assert missing.status_code == 404
+    assert missing.get_json()["error"]["message"] == "文件不存在。"
+
+
+def test_object_storage_opens_files_without_reading_them(app):
+    app.config.update(
+        S3_BUCKET="qa-bucket", S3_REGION="us-east-1",
+        S3_ACCESS_KEY_ID="qa", S3_SECRET_ACCESS_KEY="qa",
+    )
+    storage = S3PrivateStorage(app)
+    raw = BytesIO(b"a" * 20000)
+    asked = {"Bucket": "qa-bucket", "Key": "yingmo-media/files/a.pdf"}
+    with Stubber(storage.client) as stub:
+        stub.add_response("get_object", {"Body": StreamingBody(raw, 20000), "ContentLength": 20000}, asked)
+        stream, size = storage.open_if_exists("files/a.pdf")
+        assert size == 20000 and raw.tell() == 0
+        assert stream.read(8192) == b"a" * 8192 and raw.tell() == 8192
+        stream.close()
+        assert raw.closed
+        stub.add_client_error("get_object", "NoSuchKey", http_status_code=404, expected_params=asked)
+        assert storage.open_if_exists("files/a.pdf") is None
+        stub.add_client_error("get_object", "AccessDenied", http_status_code=403, expected_params=asked)
+        with pytest.raises(ClientError):
+            storage.open_if_exists("files/a.pdf")
+        stub.assert_no_pending_responses()
+    with pytest.raises(ValueError):
+        storage.open_if_exists("../outside")
+
+
+@contextmanager
+def recorded_queries(app):
+    statements = []
+
+    def remember(_connection, _cursor, statement, *_args):
+        statements.append(statement)
+
+    with app.app_context():
+        engine = db.engine
+    event.listen(engine, "before_cursor_execute", remember)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, "before_cursor_execute", remember)
+
+
+def test_checking_who_may_read_a_file_leaves_the_article_text_alone(app, client, author, reader):
+    """每张图、每个附件都要核对权限，正文不跟着读出来（D-188）。"""
+    pdf = response_data(upload_file(client, author, _sample_pdf()), 201)
+    photo, _ = upload_jpeg(client, author, filename="light.jpg", size=(1600, 1200))
+    post = create_article(client, author, "light", cover_media_id=photo["id"], body=f"[[ym-file:{pdf['id']}]]")
+    image = f"{UPLOADS}/images/{photo['public_id']}"
+    paths = (image, f"{image}/medium", f"{image}/thumbnail", pdf["path"], f"{pdf['path']}/thumbnail")
+    etags = {path: client.get(path).headers["ETag"] for path in paths}
+
+    with recorded_queries(app) as statements:
+        for path in paths:
+            for headers in ({}, reader, author):
+                assert client.get(path, headers=headers).status_code == 200
+            assert client.get(path, headers={"If-None-Match": etags[path]}).status_code == 304
+    assert any("posts" in statement for statement in statements)
+    assert not any("posts.body" in statement for statement in statements)
+
+    response_data(client.patch(f"{POSTS}/{post['id']}", headers=author, json={"visibility": "private"}))
+    for path in paths:
+        for headers in ({}, reader, {"If-None-Match": etags[path]}):
+            assert client.get(path, headers=headers).status_code == 404
+        assert client.get(path, headers=author).status_code == 200
 
 
 def _sample_pdf(title="Deep Residual Learning", lines=("Abstract", "Deeper neural networks are more difficult to train."), *, pages=2, width=420, height=595):

@@ -60,11 +60,11 @@ def _safe_storage_archive_path(key):
 
 
 def _media_paths(rows):
-    # 照片有原图、展示图、缩略图；文章附件有原文件与可选首页缩略图（D-179、D-181）。
+    # 照片有原图、展示图、中间图、缩略图；文章附件有原文件与可选首页缩略图（D-179、D-181）。
     return sorted({
         _safe_storage_archive_path(row[column])
         for row in rows
-        for column in ("storage_key", "display_key", "thumbnail_key")
+        for column in ("storage_key", "display_key", "medium_key", "thumbnail_key")
         if row.get(column)
     })
 
@@ -171,11 +171,15 @@ def _verify_archive(archive):
     for item in table_items:
         table = db.metadata.tables[item["name"]]
         columns = [column.name for column in table.columns]
+        # 早期备份没有中间图（D-185），恢复后用 backfill-medium-images 补。
+        before_medium = table.name == "media" and "medium_key" not in (item.get("columns") or ())
+        if before_medium:
+            columns.remove("medium_key")
         if item.get("columns") != columns or not isinstance(item.get("rows"), list):
             raise ValueError(f"backup schema does not match table: {table.name}")
         if any(not isinstance(row, dict) or set(row) != set(columns) for row in item["rows"]):
             raise ValueError(f"backup row shape is invalid: {table.name}")
-        rows_by_table[table.name] = item["rows"]
+        rows_by_table[table.name] = [{**row, "medium_key": None} for row in item["rows"]] if before_medium else item["rows"]
     for name in _media_paths(rows_by_table["media"] + rows_by_table.get("attachments", [])):
         if name not in checksums:
             raise ValueError(f"backup is missing referenced media: {name}")

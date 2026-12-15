@@ -3,7 +3,7 @@ from io import BytesIO
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import and_, func, or_
 
-from app.access import can_read_post, readable_post_predicate
+from app.access import can_read_post, post_access, readable_post_predicate
 from app.common.auth import is_author
 from app.extensions import db
 from app.models import ArticleSlug, Media, MediaKind, Post, PostType
@@ -12,7 +12,9 @@ from app.posts.browsing import serialize_browse_post
 from app.storage import get_storage
 
 
+# 三档派生图的长边。前端 web/src/media/PublicImage.jsx 按显示尺寸选档，改这里要同步改那边。
 DISPLAY_MAX_SIZE = (2560, 2560)
+MEDIUM_MAX_SIZE = (1280, 1280)
 THUMBNAIL_MAX_SIZE = (640, 640)
 
 
@@ -20,8 +22,23 @@ def display_storage_key(public_id):
     return f"displays/{public_id}.webp"
 
 
+def medium_storage_key(public_id):
+    return f"mediums/{public_id}.webp"
+
+
+def _encode_medium(display):
+    """展示图长边不超过 1280 时返回 None：再缩没有意义，前端直接用展示图。"""
+    if max(display.size) <= max(MEDIUM_MAX_SIZE):
+        return None
+    medium = display.copy()
+    medium.thumbnail(MEDIUM_MAX_SIZE)
+    buffer = BytesIO()
+    medium.save(buffer, "WEBP", quality=82, method=6)
+    return buffer.getvalue()
+
+
 def encode_image_derivatives(image):
-    """Return metadata-free display and thumbnail WebP payloads."""
+    """Return metadata-free display, medium (or None) and thumbnail WebP payloads."""
     display = image.copy()
     display.thumbnail(DISPLAY_MAX_SIZE)
     if display.mode not in ("RGB", "RGBA"):
@@ -34,7 +51,7 @@ def encode_image_derivatives(image):
     thumbnail.thumbnail(THUMBNAIL_MAX_SIZE)
     thumbnail_buffer = BytesIO()
     thumbnail.save(thumbnail_buffer, "WEBP", quality=82, method=6)
-    return display_buffer.getvalue(), thumbnail_buffer.getvalue()
+    return display_buffer.getvalue(), _encode_medium(display), thumbnail_buffer.getvalue()
 
 
 def ensure_image_display(media):
@@ -45,7 +62,7 @@ def ensure_image_display(media):
         return media.display_key
     try:
         with Image.open(BytesIO(storage.read(media.storage_key))) as image:
-            display_bytes, _ = encode_image_derivatives(ImageOps.exif_transpose(image))
+            display_bytes, _, _ = encode_image_derivatives(ImageOps.exif_transpose(image))
     except (FileNotFoundError, UnidentifiedImageError, OSError):
         return None
     key = display_storage_key(media.public_id)
@@ -55,14 +72,40 @@ def ensure_image_display(media):
     return key
 
 
-def read_image_display(media):
-    storage = get_storage()
+def _load_image_display(media, load):
     if media.display_key and media.display_key != media.storage_key:
-        payload = storage.read_if_exists(media.display_key)
-        if payload is not None:
-            return payload
+        stored = load(media.display_key)
+        if stored is not None:
+            return stored
     key = ensure_image_display(media)
-    return storage.read_if_exists(key) if key else None
+    return load(key) if key else None
+
+
+def read_image_display(media):
+    return _load_image_display(media, get_storage().read_if_exists)
+
+
+def open_image_display(media):
+    """同 read_image_display，但只打开供逐块发送，返回（流, 字节数）或 None。"""
+    return _load_image_display(media, get_storage().open_if_exists)
+
+
+def create_image_medium(media):
+    """给还没有中间图的旧图补一档，从已去掉元数据的展示图缩。不提交事务。"""
+    payload = read_image_display(media)
+    if payload is None:
+        return False
+    try:
+        with Image.open(BytesIO(payload)) as display:
+            medium = _encode_medium(display)
+    except (UnidentifiedImageError, OSError):
+        return False
+    if medium is None:
+        return False
+    key = medium_storage_key(media.public_id)
+    get_storage().put(key, medium, "image/webp")
+    media.medium_key = key
+    return True
 
 
 def public_post_images():
@@ -115,11 +158,12 @@ def can_read_media(actor, media):
     if media.bound_type == "avatar":
         return is_author(actor) or is_current_author_avatar(media)
     if actor is None:
-        return db.session.scalar(public_post_images().where(Media.id == media.id)) is not None
+        visible = public_post_images().where(Media.id == media.id).with_only_columns(Media.id)
+        return db.session.scalar(visible) is not None
     if media.owner_id == actor.id and media.bound_type is None:
         return True
     if media.bound_type == "post":
-        return can_read_post(actor.id, db.session.get(Post, media.bound_id))
+        return can_read_post(actor.id, post_access(media.bound_id))
     return media.owner_id == actor.id
 
 

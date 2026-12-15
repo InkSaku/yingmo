@@ -15,7 +15,7 @@ from zipfile import BadZipFile, ZipFile
 from PIL import Image
 from sqlalchemy import select
 
-from app.access import can_read_post
+from app.access import can_read_post, post_access
 from app.common.auth import is_author
 from app.common.markdown import file_ids_in_markdown
 from app.extensions import db
@@ -310,7 +310,7 @@ def can_read_attachment(actor, attachment):
         return True
     if attachment.post_id is None or not attachment.shown_in_body:
         return False
-    post = db.session.get(Post, attachment.post_id)
+    post = post_access(attachment.post_id)
     if post is None or post.author_id != attachment.owner_id or post.post_type != PostType.ARTICLE.value:
         return False
     return can_read_post(actor.id if actor else None, post)

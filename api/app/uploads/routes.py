@@ -25,8 +25,9 @@ from app.media_memory import (
     can_read_media,
     display_storage_key,
     encode_image_derivatives,
+    medium_storage_key,
     public_album_images,
-    read_image_display,
+    open_image_display,
     logical_media_item,
     resolve_logical_media,
 )
@@ -141,10 +142,13 @@ def _write_image_files(raw,image,fmt,public_id):
     original,thumb=_paths(public_id,ext)
     display=display_storage_key(public_id)
     get_storage().put(original,raw,mime)
-    display_bytes,thumbnail_bytes=encode_image_derivatives(image)
+    display_bytes,medium_bytes,thumbnail_bytes=encode_image_derivatives(image)
     get_storage().put(display,display_bytes,"image/webp")
+    medium=medium_storage_key(public_id) if medium_bytes else None
+    if medium:
+        get_storage().put(medium,medium_bytes,"image/webp")
     get_storage().put(thumb,thumbnail_bytes,"image/webp")
-    return mime,original,display,thumb
+    return mime,original,display,medium,thumb
 
 
 @bp.post("/images")
@@ -166,7 +170,7 @@ def upload_image():
             return error_response("VALIDATION_ERROR","图片格式暂不支持，请选择 JPEG/JPG、PNG、WebP、HEIC/HEIF、GIF、BMP、TIFF 或 AVIF 图片。",422)
         return error_response("VALIDATION_ERROR","文件不是有效图片。",422)
     public_id=str(uuid.uuid4())
-    mime,original,display,thumb=_write_image_files(raw,image,fmt,public_id)
+    mime,original,display,medium,thumb=_write_image_files(raw,image,fmt,public_id)
     content_sha256=hashlib.sha256(raw).hexdigest()
     duplicate=db.session.scalar(db.select(Media).where(
         Media.owner_id==actor.id,
@@ -176,7 +180,7 @@ def upload_image():
     media=Media(
         public_id=public_id,owner_id=actor.id,kind="image",mime_type=mime,
         byte_size=len(raw),width=image.width,height=image.height,
-        storage_key=original,display_key=display,thumbnail_key=thumb,content_sha256=content_sha256,
+        storage_key=original,display_key=display,medium_key=medium,thumbnail_key=thumb,content_sha256=content_sha256,
         original_filename=Path(file.filename or "image").name[:255],
     )
     db.session.add(media); db.session.commit()
@@ -204,7 +208,7 @@ def upload_live_photo():
             return error_response("PAYLOAD_TOO_LARGE","Live Photo 单文件不得超过 15 MB。",413)
         return error_response("VALIDATION_ERROR","Live Photo 文件格式不合法。",422)
     pair_id=str(uuid.uuid4()); image_public_id=str(uuid.uuid4()); video_public_id=str(uuid.uuid4())
-    image_mime,image_path,display_path,thumb_path=_write_image_files(
+    image_mime,image_path,display_path,medium_path,thumb_path=_write_image_files(
         image_raw,image_obj,image_fmt,image_public_id
     )
     video_path=_video_path(video_public_id,video_ext)
@@ -216,7 +220,7 @@ def upload_live_photo():
     image_media=Media(
         public_id=image_public_id,owner_id=actor.id,kind="live_photo_image",mime_type=image_mime,
         byte_size=len(image_raw),width=image_obj.width,height=image_obj.height,
-        storage_key=image_path,display_key=display_path,thumbnail_key=thumb_path,
+        storage_key=image_path,display_key=display_path,medium_key=medium_path,thumbnail_key=thumb_path,
         live_photo_pair_id=pair_id,content_sha256=hashlib.sha256(image_raw).hexdigest(),
         original_filename=Path(image_file.filename or "live-photo-image").name[:255],
     )
@@ -350,8 +354,16 @@ def _conditional_not_modified(etag):
     return response
 
 
-def _media_file_response(payload, mimetype, *, conditional_etag=None):
-    response = send_file(BytesIO(payload), mimetype=mimetype, conditional=False, max_age=0)
+def _send_stored(stored, mimetype, **options):
+    """把存储里的文件边读边发，不先整份读进内存（D-188）。"""
+    stream, size = stored
+    response = send_file(stream, mimetype=mimetype, conditional=False, max_age=0, **options)
+    response.content_length = size
+    return response
+
+
+def _media_file_response(stored, mimetype, *, conditional_etag=None):
+    response = _send_stored(stored, mimetype)
     if conditional_etag:
         g.conditional_public_media = True
         response.set_etag(conditional_etag)
@@ -375,19 +387,19 @@ def image(public_id):
         etag = _public_media_etag("video", media, storage_key) if allow_conditional else None
         if (not_modified := _conditional_not_modified(etag)) is not None:
             return not_modified
-        payload=get_storage().read_if_exists(storage_key)
+        stored=get_storage().open_if_exists(storage_key)
     else:
         known_key = media.display_key if media.display_key and media.display_key != media.storage_key else None
         etag = _public_media_etag("display", media, known_key) if allow_conditional else None
         if (not_modified := _conditional_not_modified(etag)) is not None:
             return not_modified
-        payload=read_image_display(media)
+        stored=open_image_display(media)
         if allow_conditional and etag is None and media.display_key and media.display_key != media.storage_key:
             etag = _public_media_etag("display", media, media.display_key)
-    if payload is None:
+    if stored is None:
         return error_response("RESOURCE_NOT_FOUND","媒体文件不存在。",404)
     mime=("video/mp4" if media.kind=="live_photo_video" and media.display_key != media.storage_key else media.mime_type) if media.kind=="live_photo_video" else "image/webp"
-    return _media_file_response(payload, mime, conditional_etag=etag)
+    return _media_file_response(stored, mime, conditional_etag=etag)
 
 
 @bp.get("/link-previews/<public_id>")
@@ -400,34 +412,47 @@ def link_preview_image(public_id):
     etag = f"link-preview-{preview.image_public_id}"
     if (not_modified := _conditional_not_modified(etag)) is not None:
         return not_modified
-    payload = get_storage().read_if_exists(preview.image_key)
-    if payload is None:
+    stored = get_storage().open_if_exists(preview.image_key)
+    if stored is None:
         return error_response("RESOURCE_NOT_FOUND", "图片不存在。", 404)
-    return _media_file_response(payload, "image/webp", conditional_etag=etag)
+    return _media_file_response(stored, "image/webp", conditional_etag=etag)
+
+
+def _smaller_image(public_id, variant, key_column):
+    """缩略图与中间图共用：先核验权限，再发这一档；没有这一档时发展示图。"""
+    actor=current_user(); media=db.session.scalar(db.select(Media).where(Media.public_id==public_id))
+    if media is None or media.kind=="live_photo_video" or not can_read_media(actor,media):
+        return error_response("RESOURCE_NOT_FOUND","媒体不存在。",404)
+    allow_conditional = actor is None and not request.headers.get("Authorization")
+    key = getattr(media, key_column)
+    has_variant = bool(key and key != media.storage_key)
+    if has_variant:
+        etag = _public_media_etag(variant, media, key) if allow_conditional else None
+    else:
+        known_key = media.display_key if media.display_key and media.display_key != media.storage_key else None
+        etag = _public_media_etag(f"{variant}-display", media, known_key) if allow_conditional else None
+    if (not_modified := _conditional_not_modified(etag)) is not None:
+        return not_modified
+    stored = get_storage().open_if_exists(key) if has_variant else open_image_display(media)
+    if allow_conditional and not has_variant and etag is None and media.display_key and media.display_key != media.storage_key:
+        etag = _public_media_etag(f"{variant}-display", media, media.display_key)
+    if stored is None:
+        return error_response("RESOURCE_NOT_FOUND","媒体文件不存在。",404)
+    return _media_file_response(stored, "image/webp", conditional_etag=etag)
 
 
 @bp.get("/images/<public_id>/thumbnail")
 @limiter.exempt
 @jwt_required(optional=True, locations=["headers"])
 def thumbnail(public_id):
-    actor=current_user(); media=db.session.scalar(db.select(Media).where(Media.public_id==public_id))
-    if media is None or media.kind=="live_photo_video" or not can_read_media(actor,media):
-        return error_response("RESOURCE_NOT_FOUND","媒体不存在。",404)
-    allow_conditional = actor is None and not request.headers.get("Authorization")
-    use_thumb = bool(media.thumbnail_key and media.thumbnail_key != media.storage_key)
-    if use_thumb:
-        etag = _public_media_etag("thumb", media, media.thumbnail_key) if allow_conditional else None
-    else:
-        known_key = media.display_key if media.display_key and media.display_key != media.storage_key else None
-        etag = _public_media_etag("thumb-display", media, known_key) if allow_conditional else None
-    if (not_modified := _conditional_not_modified(etag)) is not None:
-        return not_modified
-    payload = get_storage().read_if_exists(media.thumbnail_key) if use_thumb else read_image_display(media)
-    if allow_conditional and not use_thumb and etag is None and media.display_key and media.display_key != media.storage_key:
-        etag = _public_media_etag("thumb-display", media, media.display_key)
-    if payload is None:
-        return error_response("RESOURCE_NOT_FOUND","媒体文件不存在。",404)
-    return _media_file_response(payload, "image/webp", conditional_etag=etag)
+    return _smaller_image(public_id, "thumb", "thumbnail_key")
+
+
+@bp.get("/images/<public_id>/medium")
+@limiter.exempt
+@jwt_required(optional=True, locations=["headers"])
+def medium(public_id):
+    return _smaller_image(public_id, "medium", "medium_key")
 
 
 @bp.get("/album")
@@ -471,10 +496,10 @@ def owner_image(public_id):
         return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
     if media is None or media.owner_id != actor.id or media.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND","媒体不存在。",404)
-    payload=get_storage().read_if_exists(media.storage_key)
-    if payload is None:
+    stored=get_storage().open_if_exists(media.storage_key)
+    if stored is None:
         return error_response("RESOURCE_NOT_FOUND","媒体文件不存在。",404)
-    return send_file(BytesIO(payload),mimetype=media.mime_type,conditional=False,max_age=0)
+    return _send_stored(stored, media.mime_type)
 
 
 @bp.get("/manage/images/<public_id>/thumbnail")
@@ -485,10 +510,10 @@ def owner_thumbnail(public_id):
         return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
     if media is None or media.owner_id != actor.id or media.deleted_at is not None or media.kind=="live_photo_video":
         return error_response("RESOURCE_NOT_FOUND","媒体不存在。",404)
-    payload=get_storage().read_if_exists(media.thumbnail_key or media.storage_key)
-    if payload is None:
+    stored=get_storage().open_if_exists(media.thumbnail_key or media.storage_key)
+    if stored is None:
         return error_response("RESOURCE_NOT_FOUND","媒体文件不存在。",404)
-    return send_file(BytesIO(payload),mimetype="image/webp" if media.thumbnail_key else media.mime_type,conditional=False,max_age=0)
+    return _send_stored(stored, "image/webp" if media.thumbnail_key else media.mime_type)
 
 
 @bp.get("/manage/images/<public_id>/display")
@@ -501,10 +526,10 @@ def owner_display(public_id):
         Media.public_id == public_id, Media.owner_id == actor.id,
         Media.deleted_at.is_(None), Media.kind.in_(("image", "live_photo_image")),
     ))
-    payload = read_image_display(media) if media is not None else None
-    if payload is None:
+    stored = open_image_display(media) if media is not None else None
+    if stored is None:
         return error_response("RESOURCE_NOT_FOUND", "图片不存在。", 404)
-    return send_file(BytesIO(payload), mimetype="image/webp", conditional=False, max_age=0)
+    return _send_stored(stored, "image/webp")
 
 
 @bp.get("/manage/images/<public_id>/original")
@@ -515,14 +540,11 @@ def owner_original(public_id):
         return error_response("ACCOUNT_RESTRICTED","当前账号无法继续使用。",403)
     if media is None or media.owner_id != actor.id or media.deleted_at is not None:
         return error_response("RESOURCE_NOT_FOUND","媒体不存在。",404)
-    payload=get_storage().read_if_exists(media.storage_key)
-    if payload is None:
+    stored=get_storage().open_if_exists(media.storage_key)
+    if stored is None:
         return error_response("RESOURCE_NOT_FOUND","媒体文件不存在。",404)
     filename=media.original_filename or f"{media.public_id}{Path(media.storage_key).suffix}"
-    return send_file(
-        BytesIO(payload),mimetype=media.mime_type,
-        as_attachment=True,download_name=filename,conditional=False,max_age=0,
-    )
+    return _send_stored(stored, media.mime_type, as_attachment=True, download_name=filename)
 
 
 @bp.get("/manage/media")
@@ -758,10 +780,10 @@ def file_thumbnail(public_id):
     )
     if (not_modified := _conditional_not_modified(etag)) is not None:
         return not_modified
-    payload = get_storage().read_if_exists(attachment.thumbnail_key)
-    if payload is None:
+    stored = get_storage().open_if_exists(attachment.thumbnail_key)
+    if stored is None:
         return error_response("RESOURCE_NOT_FOUND", "缩略图不存在。", 404)
-    return _media_file_response(payload, "image/webp", conditional_etag=etag)
+    return _media_file_response(stored, "image/webp", conditional_etag=etag)
 
 
 @bp.get("/manage/files/<public_id>/thumbnail")
@@ -775,10 +797,10 @@ def owner_file_thumbnail(public_id):
     ))
     if attachment is None or not attachment.thumbnail_key:
         return error_response("RESOURCE_NOT_FOUND", "缩略图不存在。", 404)
-    payload = get_storage().read_if_exists(attachment.thumbnail_key)
-    if payload is None:
+    stored = get_storage().open_if_exists(attachment.thumbnail_key)
+    if stored is None:
         return error_response("RESOURCE_NOT_FOUND", "缩略图不存在。", 404)
-    return send_file(BytesIO(payload), mimetype="image/webp", conditional=False, max_age=0)
+    return _send_stored(stored, "image/webp")
 
 
 @bp.get("/files/<public_id>")
@@ -796,17 +818,15 @@ def file_download(public_id):
     )
     if (not_modified := _conditional_not_modified(etag)) is not None:
         return not_modified
-    payload = get_storage().read_if_exists(attachment.storage_key)
-    if payload is None:
+    stored = get_storage().open_if_exists(attachment.storage_key)
+    if stored is None:
         return error_response("RESOURCE_NOT_FOUND", "文件不存在。", 404)
     # PDF 用浏览器自带的阅读器打开；其余一律按下载处理，浏览器不会把它当网页执行。
-    response = send_file(
-        BytesIO(payload),
-        mimetype="application/pdf" if attachment.is_pdf else "application/octet-stream",
+    response = _send_stored(
+        stored,
+        "application/pdf" if attachment.is_pdf else "application/octet-stream",
         as_attachment=not attachment.is_pdf,
         download_name=attachment.filename,
-        conditional=False,
-        max_age=0,
     )
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; object-src 'self'; frame-ancestors 'none'"

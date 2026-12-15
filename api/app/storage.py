@@ -1,3 +1,4 @@
+import os
 from pathlib import Path, PurePosixPath
 
 from botocore.config import Config
@@ -28,6 +29,14 @@ class LocalPrivateStorage:
             return self.read(key)
         except FileNotFoundError:
             return None
+
+    def open_if_exists(self, key):
+        """打开文件供逐块发送，返回（流, 字节数），用完要关闭流。没有这个文件时返回 None。"""
+        try:
+            stream = self._path(key).open("rb")
+        except FileNotFoundError:
+            return None
+        return stream, os.fstat(stream.fileno()).st_size
 
     def exists(self, key):
         return self._path(key).is_file()
@@ -69,18 +78,29 @@ class S3PrivateStorage:
             kwargs["ContentType"] = content_type
         self.client.put_object(**kwargs)
 
-    def read(self, key):
-        return self.client.get_object(Bucket=self.bucket, Key=self._key(key))["Body"].read()
+    def _get(self, key):
+        return self.client.get_object(Bucket=self.bucket, Key=self._key(key))
 
-    def read_if_exists(self, key):
-        """Read in one round trip; a separate exists() check would add a HEAD per image."""
+    def _get_if_exists(self, key):
+        """Fetch in one round trip; a separate exists() check would add a HEAD per image."""
         from botocore.exceptions import ClientError
         try:
-            return self.read(key)
+            return self._get(key)
         except ClientError as error:
             if error.response.get("ResponseMetadata", {}).get("HTTPStatusCode") == 404:
                 return None
             raise
+
+    def read(self, key):
+        return self._get(key)["Body"].read()
+
+    def read_if_exists(self, key):
+        stored = self._get_if_exists(key)
+        return None if stored is None else stored["Body"].read()
+
+    def open_if_exists(self, key):
+        stored = self._get_if_exists(key)
+        return None if stored is None else (stored["Body"], stored["ContentLength"])
 
     def exists(self, key):
         from botocore.exceptions import ClientError
