@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ACTIVE_JOB_STATUSES,
+  arrangeFriends,
   BROKEN_SESSION_STATUSES,
   cleanEventReason,
   daysBetween,
@@ -318,21 +319,10 @@ export function SparkFriendsPanel({
     [contacts, selection],
   )
 
-  const filtered = useMemo(() => {
-    const list = contacts.filter((contact) => {
-      if (scope === 'selected' && !selection[contact.id]) return false
-      if (!query) return true
-      const formerNames = Array.isArray(contact.previous_names) ? contact.previous_names.join(' ') : ''
-      const hay = `${contact.display_name || ''} ${contact.nickname || ''} ${contact.short_id || ''} ${formerNames}`.toLowerCase()
-      return hay.includes(query)
-    })
-    return list.sort((a, b) => {
-      const sa = selection[a.id] ? 0 : 1
-      const sb = selection[b.id] ? 0 : 1
-      if (sa !== sb) return sa - sb
-      return (b.streak_days || 0) - (a.streak_days || 0) || a.id - b.id
-    })
-  }, [contacts, query, scope, selection])
+  const filtered = useMemo(
+    () => arrangeFriends(contacts, { scope, query, selection }),
+    [contacts, query, scope, selection],
+  )
 
   const canSync = canQueue && workerOnline && !broken
   const syncClock = data.contacts_updated_at ? formatBeijingClock(data.contacts_updated_at) : ''
@@ -422,30 +412,6 @@ export function SparkFriendsPanel({
         </label>
       </div>
 
-      {contactsDirty && (
-        <div className="sp-dirty-strip" role="status">
-          <span>已调整好友选择，保存后生效</span>
-          <div className="sp-dirty-acts">
-            <button
-              type="button"
-              className="sp-link"
-              disabled={Boolean(busy)}
-              onClick={onResetSelection}
-            >
-              撤销
-            </button>
-            <button
-              type="button"
-              className="sp-btn-hair"
-              disabled={Boolean(busy)}
-              onClick={onSaveSelection}
-            >
-              {busy === 'contacts' ? '保存中…' : '保存选择'}
-            </button>
-          </div>
-        </div>
-      )}
-
       {filtered.length > 0 ? (
         <ul className="sp-friend-list">
           {filtered.map((contact, idx) => {
@@ -503,6 +469,30 @@ export function SparkFriendsPanel({
               ? '还没有勾选需要续火花的好友。切到「全部」勾选接收人后保存。'
               : '没有匹配这个关键词的好友。'}
         </p>
+      )}
+
+      {contactsDirty && (
+        <div className="sp-dirty-strip" role="status">
+          <span>已调整好友选择，保存后生效</span>
+          <div className="sp-dirty-acts">
+            <button
+              type="button"
+              className="sp-link"
+              disabled={Boolean(busy)}
+              onClick={onResetSelection}
+            >
+              撤销
+            </button>
+            <button
+              type="button"
+              className="sp-btn-hair"
+              disabled={Boolean(busy)}
+              onClick={onSaveSelection}
+            >
+              {busy === 'contacts' ? '保存中…' : '保存选择'}
+            </button>
+          </div>
+        </div>
       )}
 
       {syncClock && <p className="sp-section-footnote">上次同步 {syncClock}</p>}

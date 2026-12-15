@@ -431,6 +431,26 @@ export function configAffectsValidation(nextConfig, currentConfig) {
   return nextMessages.some((msg, index) => msg !== prevMessages[index])
 }
 
+// 好友名册的成员与次序跟着「已保存」的勾选走，不跟手上正在改的勾选走（D-183）：
+// 勾上或取消一位，这一行原地变勾，不跳到顶上，也不从「已选」里消失；保存或撤销后再重排。
+// 「已选」里同时留着这次新勾上的人，免得勾完切过来找不到。
+export function arrangeFriends(contacts, { scope = 'all', query = '', selection = {} } = {}) {
+  const needle = String(query || '').trim().toLowerCase()
+  const list = (Array.isArray(contacts) ? contacts : []).filter((contact) => {
+    if (scope === 'selected' && !contact.selected && !selection[contact.id]) return false
+    if (!needle) return true
+    const formerNames = Array.isArray(contact.previous_names) ? contact.previous_names.join(' ') : ''
+    const hay = `${contact.display_name || ''} ${contact.nickname || ''} ${contact.short_id || ''} ${formerNames}`.toLowerCase()
+    return hay.includes(needle)
+  })
+  return list.sort((a, b) => {
+    const sa = a.selected ? 0 : 1
+    const sb = b.selected ? 0 : 1
+    if (sa !== sb) return sa - sb
+    return (b.streak_days || 0) - (a.streak_days || 0) || a.id - b.id
+  })
+}
+
 export function contactNamesForDay(contact, localDay) {
   const names = new Set()
   if (contact?.display_name) names.add(contact.display_name)

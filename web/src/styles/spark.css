@@ -1460,16 +1460,20 @@
   letter-spacing: .04em;
 }
 
-/* 未保存好友提示条 */
+/* 待保存条排在名册之后、贴住屏幕底边（D-183）：出现时不把上面的好友往下推，手指下那一行不换人。 */
 .sp-dirty-strip {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px 20px;
-  padding: 12px 0;
-  margin-block-end: 18px;
-  border-block-end: 1px solid var(--sp-hairline-strong);
+  margin-block-start: 22px;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+  border-block-start: 1px solid var(--sp-hairline-strong);
+  background: var(--sp-paper);
   font-family: var(--sp-serif);
   font-size: .82rem;
   color: var(--sp-ink);
@@ -2855,6 +2859,10 @@
   flex-direction: column;
   gap: 8px;
   pointer-events: none;
+}
+/* 有待保存条时，轻提示让到它上方，不盖住「保存选择」（D-183）。 */
+.spark-page:has(.sp-dirty-strip) .spark-toast-host {
+  inset-block-end: calc(96px + env(safe-area-inset-bottom, 0px));
 }
 .sp-toast {
   display: inline-flex;
