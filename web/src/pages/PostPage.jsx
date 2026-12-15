@@ -4,14 +4,14 @@ import { scrollToTop, useReadingReturn, visitReadingAnchor } from '../app/readin
 import { Header } from '../app/Shell.jsx'
 import { ArticlePhotoCaption, isPhotograph, renderMarkdown } from '../content/MarkdownContent.jsx'
 import { useSearchHitLanding } from '../content/searchHitLanding.js'
+import { pauseForJump } from '../content/typesetQueue.js'
 import { chineseMonthDayLabel } from '../data/feedFormat.js'
 import { articleHistoryPlace, resumeReadingPlace, useReadingPlaceRecorder, useSavedReadingPlace } from '../data/readingPlace.js'
 import { usePost } from '../data/usePost.js'
 import { useReadingSettings } from '../data/useReadingSettings.js'
 import { GalleryPhoto, PhotoGallery } from '../media/PhotoGallery.jsx'
 import { PdfViewerProvider } from '../media/PdfViewer.jsx'
-import { peekImageUrl } from '../media/imageCache.js'
-import { PublicImage, publicImagePath } from '../media/PublicImage.jsx'
+import { PublicImage } from '../media/PublicImage.jsx'
 import { arriveAtArticlePhoto, clearArticlePhoto, leaveArticlePhoto } from '../motion/articlePhotoFlight.js'
 import { ArticleContents, ArticleEndNavigation, ArticleReadingSettings, isWideReadingLayout, useWideReadingLayout } from '../ui/ArticleTools.jsx'
 import { ContinuationSource } from '../ui/ContinuationViews.jsx'
@@ -23,19 +23,35 @@ import '../styles/article.css'
 const FRONT_ID = 'article/front'
 const END_ID = 'article/end'
 
-function keepAnchorInView(article, anchor) {
+function keepAnchorInView(article, anchor, arrived) {
   if (typeof ResizeObserver === 'undefined') return
   const events = ['pointerdown', 'wheel', 'keydown']
-  const observer = new ResizeObserver(() => anchor.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  const observer = new ResizeObserver(() => {
+    anchor.scrollIntoView({ block: 'start', behavior: 'instant' })
+    aligned = { height: article.offsetHeight, top: anchor.getBoundingClientRect().top }
+  })
+  let aligned = null
+  let holding = true
   function stop() {
+    holding = false
     observer.disconnect()
+    window.removeEventListener('scroll', noticeScroll)
     for (const event of events) window.removeEventListener(event, stop, true)
+  }
+  // Dragging the scrollbar or paging with a screen reader sends none of the events
+  // above. The target moving while the article keeps its height means the reader scrolled.
+  function noticeScroll() {
+    if (aligned?.height === article.offsetHeight
+      && Math.abs(anchor.getBoundingClientRect().top - aligned.top) > 2) stop()
   }
 
   // Images and diagrams can change the height above a deep link. Give scroll
   // control back as soon as the reader interacts with the page.
   for (const event of events) window.addEventListener(event, stop, { capture: true, passive: true })
-  observer.observe(article)
+  window.addEventListener('scroll', noticeScroll, { passive: true })
+  // A smooth jump is still on its way. Hold the target once it lands.
+  if (arrived) arrived.then(() => { if (holding) observer.observe(article) })
+  else observer.observe(article)
   return stop
 }
 
@@ -57,7 +73,7 @@ function OpeningImage({ cover, plate, total, waiting = false }) {
       data-reading-photo={photo ? cover.id : undefined}
     >
       {waiting ? (
-        <PublicImage media={cover} eager thumbnailOnly={!peekImageUrl(publicImagePath(cover))} />
+        <PublicImage media={cover} eager cachedOnly />
       ) : (
         <>
           <GalleryPhoto media={cover} eager progressive />
@@ -242,7 +258,7 @@ function Article({ post, title, articleRef, shellRef, back, arrival, searchHit, 
   const { content, lead, photos, coverPlate, plateCount, photoStops } = useMemo(
     () => renderMarkdown({
       html: post.rendered_html, media: post.bound_media, files: post.attachments, linkPreviews: post.link_previews,
-      title, cover, articleLayout: true, promoteLead: !summary, routeFragments: true,
+      title, cover, articleLayout: true, promoteLead: !summary, routeFragments: true, deferTypesetting: true,
     }),
     [post.rendered_html, post.bound_media, post.attachments, post.link_previews, title, cover, summary],
   )
@@ -368,14 +384,21 @@ export default function PostPage() {
 
     if (sameArticle && hash && !isWideReadingLayout()) {
       // 移动端目录收起后再定位，长距离跳转直接显示目标章节。
-      const frame = requestAnimationFrame(() => visitReadingAnchor(articleRef.current, hash))
-      return () => cancelAnimationFrame(frame)
+      let release
+      const frame = requestAnimationFrame(() => {
+        const anchor = visitReadingAnchor(articleRef.current, hash)
+        if (anchor) release = keepAnchorInView(articleRef.current, anchor)
+      })
+      return () => {
+        cancelAnimationFrame(frame)
+        release?.()
+      }
     }
 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const smooth = sameArticle && previous.hash !== hash && !reduce
     const anchor = visitReadingAnchor(articleRef.current, hash, smooth ? 'smooth' : 'instant')
-    if (anchor) return sameArticle ? undefined : keepAnchorInView(articleRef.current, anchor)
+    if (anchor) return keepAnchorInView(articleRef.current, anchor, smooth ? pauseForJump() : undefined)
     if (previous?.slug !== slug || (previous?.hash && !hash)) {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }

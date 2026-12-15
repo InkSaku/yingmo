@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { scrollArticleContent } from './scrollArticleContent.js'
+import { createTypesetQueue } from './typesetQueue.js'
 
 const OPTIONS = {
   output: 'htmlAndMathml',
@@ -10,7 +11,21 @@ const OPTIONS = {
   maxSize: 10,
 }
 
-export function MathExpression({ expression, displayMode, articleLayout, showError }) {
+let katexReady = null
+
+function loadKatex() {
+  katexReady ??= Promise.all([import('katex'), import('katex/dist/katex.min.css')])
+    .then(([{ default: katex }]) => katex)
+    .catch((error) => {
+      katexReady = null
+      throw error
+    })
+  return katexReady
+}
+
+const queueFormula = createTypesetQueue({ margin: '100%', ahead: true, prepare: loadKatex })
+
+export function MathExpression({ expression, displayMode, articleLayout, showError, deferred }) {
   const [result, setResult] = useState(null)
   const [canScroll, setCanScroll] = useState(false)
   const frame = useRef(null)
@@ -20,20 +35,21 @@ export function MathExpression({ expression, displayMode, articleLayout, showErr
   useEffect(() => {
     if (!validLength) return
     let active = true
-    async function typeset() {
+    const typeset = (katex) => {
+      if (!active) return
       let html = ''
       try {
-        const [{ default: katex }] = await Promise.all([
-          import('katex'),
-          import('katex/dist/katex.min.css'),
-        ])
-        if (active) html = katex.renderToString(source, { ...OPTIONS, displayMode })
+        html = katex.renderToString(source, { ...OPTIONS, displayMode })
       } catch { /* 保留 TeX 原文。 */ }
-      if (active) setResult({ source, displayMode, html })
+      setResult({ source, displayMode, html })
     }
-    typeset()
-    return () => { active = false }
-  }, [source, displayMode, validLength])
+    const cancel = deferred ? queueFormula(frame.current, typeset) : undefined
+    if (!deferred) loadKatex().catch(() => undefined).then(typeset)
+    return () => {
+      active = false
+      cancel?.()
+    }
+  }, [source, displayMode, validLength, deferred])
 
   const current = result?.source === source && result.displayMode === displayMode ? result : null
   const html = current?.html
@@ -60,7 +76,7 @@ export function MathExpression({ expression, displayMode, articleLayout, showErr
     : undefined
 
   // 已关闭 KaTeX 的 trust，仅挂载它生成的 HTML 与 MathML。
-  const props = { ref: trackOverflow ? frame : undefined, className, ...region }
+  const props = { ref: frame, className, ...region }
   if (html) return <Tag {...props} dangerouslySetInnerHTML={{ __html: html }} />
 
   // 等待 KaTeX 时也会暂显原文，只在本条确实失败后提示作者。

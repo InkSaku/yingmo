@@ -65,8 +65,22 @@ function readingLine() {
   return Math.max(0, header?.getBoundingClientRect().bottom ?? 0) + 24
 }
 
+const FORMULA = '.content-math-inline, .content-math-block'
+
+// 公式和图表排版前后文字不同，一律按原文取，排到一半时也认得出同一段。
+function sourceText(element) {
+  if (element.matches('.content-diagram')) {
+    return element.querySelector('[data-source]')?.dataset.source ?? element.querySelector('pre')?.textContent
+  }
+  const copy = element.cloneNode(true)
+  for (const formula of copy.matches(FORMULA) ? [copy] : copy.querySelectorAll(FORMULA)) {
+    formula.textContent = (formula.querySelector('annotation') ?? formula).textContent
+  }
+  return copy.textContent
+}
+
 function fingerprint(element) {
-  return (element.textContent || '').replace(/\s+/g, '').slice(0, 32)
+  return (sourceText(element) || '').replace(/\s+/g, '').slice(0, 32)
 }
 
 function headingLabel(heading, outline) {

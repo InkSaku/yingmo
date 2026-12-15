@@ -643,6 +643,16 @@ button.content-file-thumb { cursor: pointer; }
   font: 400 .82rem/1.5 var(--ps-font-mono);
   color: var(--mono-muted);
 }
+/* 还没滑到的图先留出大致的位置（D-186），画好后正文少挪动。这时打印，印出源码。 */
+.content-diagram-status[data-source] {
+  display: grid;
+  place-items: center;
+  min-block-size: 20rem;
+}
+@media print {
+  .content-diagram-status[data-source] { display: block; min-block-size: 0; font-size: 0; }
+  .content-diagram-status[data-source]::after { content: attr(data-source); font-size: .82rem; white-space: pre-wrap; }
+}
 .content-diagram-source summary {
   inline-size: fit-content;
   min-block-size: 44px;

@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 // 从搜索结果点进正文：停在第一处命中，轻轻标出来（D-143）。
 // 只找读者看得到的正文：跳过公式、图表、按钮、读屏隐藏的装饰和页内目录链接，与后端的命中规则一致。
 const HIGHLIGHT_NAME = 'yingmo-search-hit'
-const SKIPPED = 'svg, .katex, .content-diagram, .content-code-toolbar, button, [aria-hidden="true"], .ps-sr-only'
+const SKIPPED = 'svg, .content-math-inline, .content-math-block, .content-diagram, .content-code-toolbar, button, [aria-hidden="true"], .ps-sr-only'
 const BLOCK = 'p, li, td, th, dt, dd, pre, blockquote, figcaption, h1, h2, h3, h4, h5, h6, .article-lead'
 const TAKEOVER_EVENTS = ['pointerdown', 'wheel', 'keydown', 'touchstart']
 const HOLD_MS = 4000

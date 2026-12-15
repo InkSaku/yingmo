@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { getAttachmentBlob } from '../api/files.js'
 import { cycleDialogFocus } from '../app/dialogFocus.js'
 import { fileSizeLabel } from '../content/ContentFile.jsx'
 import { openStudioFileInTab, saveStudioFile } from '../data/studioFiles.js'
-import { openPdfDocument } from './pdfEngine.js'
 import '../styles/pdf-viewer.css'
 
 function pad2(number) {
@@ -98,7 +96,7 @@ function PageThumb({ doc, pageNumber, active, stripRef, onSelect }) {
   )
 }
 
-export default function PdfViewerDialog({ file, authenticated, onClose }) {
+export default function PdfViewerDialog({ file, session, authenticated, onRetry, onClose }) {
   const closeRef = useRef(null)
   const canvasRef = useRef(null)
   const stageRef = useRef(null)
@@ -110,7 +108,6 @@ export default function PdfViewerDialog({ file, authenticated, onClose }) {
   const [zoomed, setZoomed] = useState(false)
   const [rendering, setRendering] = useState(false)
   const [pageError, setPageError] = useState('')
-  const [retryKey, setRetryKey] = useState(0)
   const [stageWidth, setStageWidth] = useState(() => (typeof window === 'undefined' ? 800 : window.innerWidth))
 
   const title = file.preview_title || file.filename
@@ -152,45 +149,20 @@ export default function PdfViewerDialog({ file, authenticated, onClose }) {
     }
   }, [])
 
-  // 按需拉取 PDF 字节并用本地 PDF.js 打开
+  // 下载与启动阅读器从点开那一刻就开始了，这里只等结果
   useEffect(() => {
-    let cancelled = false
-    let loadingTask = null
-    let loadedDoc = null
-    const controller = new AbortController()
-
-    async function load() {
-      try {
-        const { data } = await getAttachmentBlob(file.path, { authenticated, signal: controller.signal })
-        if (cancelled) return
-        const bytes = new Uint8Array(await data.arrayBuffer())
-        if (cancelled) return
-        const opened = await openPdfDocument(bytes)
-        loadingTask = opened.task
-        const pdf = await opened.promise
-        if (cancelled) {
-          void pdf.destroy()
-          return
-        }
-        loadedDoc = pdf
-        setDocState({ status: 'ready', doc: pdf, numPages: pdf.numPages, error: '' })
-      } catch (error) {
-        if (cancelled || error?.code === 'REQUEST_ABORTED') return
-        const message = error?.status === 404
-          ? '这份文件当前无法读取，可能已被撤回或移除。'
-          : (error?.message || 'PDF 暂时无法在页内渲染，可以直接新标签打开或下载。')
-        setDocState({ status: 'error', doc: null, numPages: 0, error: message })
-      }
-    }
-
-    load()
-    return () => {
-      cancelled = true
-      controller.abort()
-      try { loadingTask?.destroy() } catch { /* ignore */ }
-      try { loadedDoc?.destroy() } catch { /* ignore */ }
-    }
-  }, [file.path, authenticated, retryKey])
+    let current = true
+    session.pdf.then((pdf) => {
+      if (current && pdf) setDocState({ status: 'ready', doc: pdf, numPages: pdf.numPages, error: '' })
+    }, (error) => {
+      if (!current || error?.code === 'REQUEST_ABORTED') return
+      const message = error?.status === 404
+        ? '这份文件当前无法读取，可能已被撤回或移除。'
+        : (error?.name === 'ApiError' ? error.message : 'PDF 暂时无法在页内渲染，可以直接新标签打开或下载。')
+      setDocState({ status: 'error', doc: null, numPages: 0, error: message })
+    })
+    return () => { current = false }
+  }, [session])
 
   // 渲染当前页到高清 Canvas，快速切页时立即取消前一次未完成绘制
   useEffect(() => {
@@ -296,7 +268,7 @@ export default function PdfViewerDialog({ file, authenticated, onClose }) {
 
   function retryLoad() {
     setDocState({ status: 'loading', doc: null, numPages: file.page_count || 0, error: '' })
-    setRetryKey((key) => key + 1)
+    onRetry()
   }
 
   const pageNumbers = docState.doc

@@ -166,7 +166,8 @@ function renderNode(node, key, context, parentTag) {
     const language = /^language-([-\w+.]+)$/i.exec(code?.getAttribute('class') ?? '')?.[1].toLowerCase()
     if (language === 'mermaid') {
       if (context.renderDiagram) return context.renderDiagram(code.textContent, context.diagramIndex++, key)
-      return <MermaidDiagram key={key} source={code.textContent} article={context.paperCode} />
+      return <MermaidDiagram key={key} source={code.textContent} article={context.paperCode}
+        deferred={context.deferTypesetting} />
     }
     return <CodeBlock key={key} code={node.textContent} language={language} article={context.paperCode} />
   }
@@ -174,7 +175,7 @@ function renderNode(node, key, context, parentTag) {
   if (math !== null && ((tag === 'span' && node.classList.contains('math-inline'))
     || (tag === 'div' && node.classList.contains('math-block')))) {
     return <MathExpression key={key} expression={math} displayMode={tag === 'div'}
-      articleLayout={Boolean(context.article)} showError={context.showMathErrors} />
+      articleLayout={Boolean(context.article)} showError={context.showMathErrors} deferred={context.deferTypesetting} />
   }
 
   const props = { key }
@@ -320,6 +321,7 @@ export function renderMarkdown({
   html, media = EMPTY_MEDIA, files = EMPTY_MEDIA, fileOpener, linkPreviews = EMPTY_MEDIA, title, cover, imageComponent,
   articleLayout, promoteLead,
   paperCode = articleLayout, diagramRenderer, routeFragments, showMathErrors = false,
+  deferTypesetting = false,
 }) {
   const photos = new Map()
   if (!imageComponent && publicImagePath(cover)) photos.set(cover.id, { media: cover })
@@ -347,7 +349,7 @@ export function renderMarkdown({
   const renderDiagram = diagramRenderer?.(template.content.querySelectorAll('pre > code[class="language-mermaid" i]').length)
   const context = {
     mediaById, filesById, fileOpener, linkPreviewsByUrl, photos, imageComponent, article, paperCode, renderDiagram, diagramIndex: 0,
-    routeFragments, showMathErrors,
+    routeFragments, showMathErrors, deferTypesetting,
   }
   let lead = null
   if (promoteLead) {
