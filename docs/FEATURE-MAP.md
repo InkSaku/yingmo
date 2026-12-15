@@ -62,7 +62,7 @@ D-139 恢复公开阅读。下文的「公开」对应数据库里的 `public`�
 | `GET /uploads/files/<public_id>` 与 `/thumbnail` | 文章附件及其首页预览缩略图（D-179、D-181）。公开已发布文章正文里显示出来的附件与缩略图对访客开放，其余返回 404。PDF 以 `inline` 打开，其余以 `application/octet-stream` 加 `attachment` 下载并带 `sandbox` 内容安全策略；`/thumbnail` 返回 PDF 首页去元数据 WebP。匿名读取均附 `ETag` 与 `Cache-Control: private, no-cache`，文件边读边发（D-188）。作者在写作后台另通过 `GET /uploads/manage/files/<public_id>/thumbnail` 读取草稿缩略图 |
 | `GET /uploads/link-previews/<public_id>` | 链接预览的小图（D-180）：对方网页配图重新编码的 WebP，去掉元数据，按随机地址直接给，附 `ETag` |
 | `GET /share/album/<public_id>/wide.jpg` 与 `/square.jpg` | 相册照片的横版和方形 JPEG。每次读取按相册的可见范围核对，超出范围时返回 404 |
-| `GET /fonts/serif/v1/<分片>.<哈希>/<位图>.woff2` | 宋体子集（D-182）：只含位图选中的字，从构建产物里的原分片切出，存进磁盘缓存，响应 `public, max-age=31536000, immutable`。分片不存在或位图写法不对时返回 404，切不出来或切字排队超时时返回 503，前端改用整片。同一冷子集跨线程与跨 worker 合并生成；现切的请求单独限流并限制单 worker 并发，命中缓存不计。认证表单不采集输入值，写作后台 `/studio*` 与续火花 `/tools/spark` 直接使用静态整片 |
+| `GET /fonts/serif/v1/<分片>.<哈希>/<位图>.woff2` | 宋体子集（D-182、D-189）。首屏等骨架退出或超时再切字，按当前页完整分片字集编码，整片所需字形都已覆盖时跳过。后端复用解包后的源分片，子集存进磁盘缓存，可用 `flask --app run.py warm-serif-subsets` 预热公开页面（[部署说明](DEPLOY.md)）。响应 `public, max-age=31536000, immutable`。分片不存在或位图写法不对时返回 404，切不出来或切字排队超时时返回 503，前端改用整片。同一冷子集跨线程与跨 worker 合并生成；现切的请求单独限流并限制单 worker 并发，命中缓存不计。认证表单不采集输入值，写作后台 `/studio*` 与续火花 `/tools/spark` 直接使用静态整片 |
 
 `GET /posts/latest?include_featured=1` 在 `meta.featured_articles` 返回大屏篇目（最多三篇，附 `is_pinned`），并在 `meta.cover_plates` 返回大屏兜底实拍图版（D-174）。`data` 仍按发布时间和 ID 倒序分页。
 
