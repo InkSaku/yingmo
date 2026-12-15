@@ -211,6 +211,34 @@ def plan_state_for(account, cfg=None):
     return "paused" if plan_marked_paused(account.account_profile) else "ready_to_enable"
 
 
+# 因为要重新检查而关掉每日自动发送时，记下原先是开着的；重新检查通过后自动开回来（D-184）。
+# 手动暂停、换号或同号重连不走这条：那几种由用户自己决定何时再开。
+PLAN_RESUME_KEY = "plan_resume_after_check"
+
+
+def hold_plan_for_recheck(account, was_enabled):
+    if was_enabled:
+        account.account_profile = {**(account.account_profile or {}), PLAN_RESUME_KEY: True}
+
+
+def drop_plan_resume(account):
+    profile = account.account_profile or {}
+    if profile.get(PLAN_RESUME_KEY):
+        account.account_profile = {**profile, PLAN_RESUME_KEY: False}
+
+
+def resume_plan_after_check(account):
+    profile = account.account_profile or {}
+    if not profile.get(PLAN_RESUME_KEY) or not validation_ready(account) or not account.config_saved_at:
+        return False
+    account.config = {**config_for(account), "auto_run_enabled": True}
+    account.account_profile = {**profile, PLAN_RESUME_KEY: False, "plan_paused": False}
+    # 和手动开启一样换一版计划，今天被取消的定时任务不会挡住重新排上的那一次。
+    account.plan_revision += 1
+    reset_schedule(account)
+    return True
+
+
 def require_plan_validation(account):
     if account.onboarding_required and (not account.config_saved_at or not validation_ready(account)):
         raise SparkError("请先保存问候计划，并对当前账号和好友完成模拟检查。", 409, "SPARK_CHECK_REQUIRED")
@@ -259,6 +287,7 @@ def schedule_due(now=None):
             continue
         cfg = config_for(account)
         if account.onboarding_required and cfg["auto_run_enabled"] and not validation_ready(account):
+            hold_plan_for_recheck(account, True)
             account.config = {**cfg, "auto_run_enabled": False}
             cancel_jobs(account, sources=("daily", "retry"))
             resume_schedule(account, now)
@@ -366,6 +395,7 @@ def overview(account):
             "step_progress": {"completed": steps, "current_step": next((i + 1 for i, done in enumerate(steps) if not done), 4)},
             "validation_ready": validation_ready(account),
             "plan_state": plan_state_for(account, cfg),
+            "plan_resume_after_check": bool(profile.get(PLAN_RESUME_KEY) and not cfg["auto_run_enabled"]),
             "reconnection_diff": {"missing_selected": [c.display_name for c in contacts if c.selected and c.profile.get("missing_in_sync")],
                                   "ambiguous_selected": [c.display_name for c in contacts if c.selected and c.profile.get("ambiguous")]},
             "credential_updated_at": isoformat_utc(account.credential_updated_at), "config": config_for(account),

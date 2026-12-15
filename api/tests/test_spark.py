@@ -673,6 +673,93 @@ def test_plan_state_tracks_ready_pause_recheck_and_rebind(spark_app):
     assert data(client.get(SPARK, headers=headers))["plan_state"] == "ready_to_enable"
 
 
+def test_check_restores_plan_turned_off_for_recheck(spark_app):
+    """改好友或问候要重新检查时，原先开着的每日自动发送在检查通过后自动开回来（D-184）。"""
+    class Flaky(Platform):
+        fail = False
+
+        def send(self, contact, message, dry_run, before_send):
+            if self.fail:
+                return "failed", "无法定位输入框"
+            return super().send(contact, message, dry_run, before_send)
+
+    client = spark_app.test_client()
+    headers = login(client, "xiaoyu")
+    platform = Flaky(names=("阿宁", "小满"))
+    enabled = checked_plan(spark_app, client, headers, platform)
+    assert enabled["plan_state"] == "enabled" and not enabled["plan_resume_after_check"]
+    ids = {contact["display_name"]: contact["id"] for contact in enabled["contacts"]}
+
+    def pick(*names):
+        return data(client.put(f"{SPARK}/contacts", headers=headers, json={
+            "entries": [{"id": ids[name], "selected": name in names} for name in ids],
+        }))
+
+    def check(status="succeeded"):
+        data(queue_job(client, headers, "dry_run"), 202)
+        assert work_once(spark_app, platform)["status"] == status
+        return data(client.get(SPARK, headers=headers))
+
+    # 改好友：先关上每日自动发送，记下检查通过后要恢复；检查前再改问候也还记得。
+    changed = pick("阿宁")
+    assert changed["plan_state"] == "needs_recheck" and changed["plan_resume_after_check"]
+    assert not changed["config"]["auto_run_enabled"] and changed["next_run_at"] is None
+    again = data(client.put(f"{SPARK}/config", headers=headers, json={"messages": ["晚安"], "auto_run_enabled": False}))
+    assert again["plan_state"] == "needs_recheck" and again["plan_resume_after_check"]
+
+    # 检查没过不恢复，下一次通过再恢复；模拟检查不发任何消息。
+    platform.fail = True
+    failed = check("failed")
+    assert failed["plan_state"] == "needs_recheck" and failed["plan_resume_after_check"]
+    platform.fail = False
+    restored = check()
+    assert restored["plan_state"] == "enabled" and restored["config"]["auto_run_enabled"]
+    assert restored["next_run_at"] and not restored["plan_resume_after_check"]
+    assert platform.sent == []
+
+    # 检查前亲手拨过开关，就以那一次为准。
+    pick("阿宁", "小满")
+    off = data(client.put(f"{SPARK}/config", headers=headers, json={"auto_run_enabled": False}))
+    assert not off["plan_resume_after_check"]
+    assert check()["plan_state"] == "ready_to_enable"
+
+    # 手动暂停后改好友，检查通过后仍然关着。
+    data(client.put(f"{SPARK}/config", headers=headers, json={"auto_run_enabled": True}))
+    assert data(client.put(f"{SPARK}/config", headers=headers, json={"auto_run_enabled": False}))["plan_state"] == "paused"
+    assert not pick("阿宁")["plan_resume_after_check"]
+    assert not check()["config"]["auto_run_enabled"]
+
+    # 后台兜底在检查失效时关掉计划，也记下要恢复。
+    data(client.put(f"{SPARK}/config", headers=headers, json={"auto_run_enabled": True}))
+    with spark_app.app_context():
+        account = db.session.scalar(db.select(SparkAccount))
+        account.validated_at = None
+        db.session.commit()
+        schedule_due()
+    held = data(client.get(SPARK, headers=headers))
+    assert not held["config"]["auto_run_enabled"] and held["plan_resume_after_check"]
+    assert check()["plan_state"] == "enabled"
+
+    # 今天的定时任务因改好友被取消，恢复后今天这一次照常排上，不被取消的那条挡住。
+    now = now_utc()
+    with spark_app.app_context():
+        account = db.session.scalar(db.select(SparkAccount))
+        account.next_run_at = now - timedelta(minutes=1)
+        db.session.commit()
+        schedule_due(now)
+        cancelled_id = db.session.scalar(db.select(SparkJob.id).where(SparkJob.source == "daily"))
+    pick("阿宁", "小满")
+    assert check()["plan_state"] == "enabled"
+    with spark_app.app_context():
+        assert db.session.get(SparkJob, cancelled_id).status == "cancelled"
+        account = db.session.scalar(db.select(SparkAccount))
+        account.next_run_at = now - timedelta(minutes=1)
+        db.session.commit()
+        schedule_due(now)
+        daily = db.session.scalars(db.select(SparkJob).where(SparkJob.source == "daily", SparkJob.status == "queued")).all()
+        assert len(daily) == 1 and daily[0].id != cancelled_id
+
+
 def test_worker_heartbeat_throttles_writes_within_interval(spark_app, monkeypatch):
     from app.spark import worker as spark_worker
 

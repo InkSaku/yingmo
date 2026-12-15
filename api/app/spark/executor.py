@@ -18,8 +18,8 @@ from .context import _execution
 from .credentials import CredentialError, decrypt_state
 from .errors import failure
 from .names import identity_key, is_placeholder_name
-from .service import (config_for, contact_names_for_day, enqueue, local_now, reset_schedule, resume_schedule, selected_contacts,
-                      sending_plan_fingerprint, validation_fingerprint, validation_ready)
+from .service import (config_for, contact_names_for_day, enqueue, local_now, reset_schedule, resume_plan_after_check, resume_schedule,
+                      selected_contacts, sending_plan_fingerprint, validation_fingerprint, validation_ready)
 
 
 class Cancelled(Exception):
@@ -657,6 +657,7 @@ def execute_job(job_id, driver_factory=None, *, sleep=time.sleep):
                     account.session_status = "ready"
                 if same_binding and job.kind == "dry_run" and events and len(events) == len(selected_contacts(account)) and all(e["status"] == "succeeded" for e in events) and checked_fingerprint == validation_fingerprint(account):
                     account.validation_fingerprint, account.validated_at = checked_fingerprint, now_utc()
+                    resume_plan_after_check(account)
                 if (same_binding and not job.cancel_requested and job.kind == "send" and retry_names
                     and job.source != "retry" and job.status not in ("expired", "blocked")):
                     enqueue(account, "send", "retry", f"{job.local_day}:retry", scheduled_at=now_utc() + timedelta(minutes=45),

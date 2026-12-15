@@ -15,8 +15,8 @@ from app.models.spark import now_utc
 from .login_interaction import require_preview, queue_interaction
 from .notifications import notify_send_result
 from .credentials import CredentialError, credential_cipher, validate_state
-from .service import (SparkError, cancel_jobs, config_for, enqueue, get_account, overview, require_plan_validation,
-                      reset_schedule, resume_schedule, summary, validate_config, validation_fingerprint)
+from .service import (SparkError, cancel_jobs, config_for, drop_plan_resume, enqueue, get_account, hold_plan_for_recheck, overview,
+                      require_plan_validation, reset_schedule, resume_schedule, summary, validate_config, validation_fingerprint)
 from .login_session import bind_state, invalidate_sessions, start_session, owned_session, valid_session, confirm_session, finish
 
 bp = Blueprint("spark", __name__)
@@ -75,6 +75,11 @@ def save_config(actor):
     fingerprint_changed = validation_fingerprint(account) != previous_fingerprint
     if fingerprint_changed:
         account.onboarding_required = True
+    if set(data) == {"auto_run_enabled"}:
+        # 用户亲手拨了开关，就按这一次为准，不再等检查后自动恢复。
+        drop_plan_resume(account)
+    elif fingerprint_changed:
+        hold_plan_for_recheck(account, previous["auto_run_enabled"])
     if any(key != "auto_run_enabled" for key in data):
         account.config_saved_at = now_utc()
     if account.config["auto_run_enabled"]:
@@ -163,6 +168,7 @@ def save_contacts(actor):
     if validation_fingerprint(account) != previous_fingerprint:
         account.onboarding_required = True
         account.validation_fingerprint = account.validated_at = None
+        hold_plan_for_recheck(account, config_for(account)["auto_run_enabled"])
         account.config = {**config_for(account), "auto_run_enabled": False}
         account.account_profile = {**(account.account_profile or {}), "plan_paused": False}
         cancel_jobs(account, sources=("daily", "retry"))
