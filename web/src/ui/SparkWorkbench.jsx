@@ -323,6 +323,11 @@ export function SparkFriendsPanel({
     () => arrangeFriends(contacts, { scope, query, selection }),
     [contacts, query, scope, selection],
   )
+  // 同步与采集排队或进行时，按钮原地写着进行中；结果直接更新到下面的名册，不把页面拽到执行记录。
+  const runningKind = useMemo(() => {
+    const job = (Array.isArray(data.jobs) ? data.jobs : []).find((item) => ACTIVE_JOB_STATUSES.has(item.status))
+    return job?.kind || ''
+  }, [data.jobs])
 
   const canSync = canQueue && workerOnline && !broken
   const syncClock = data.contacts_updated_at ? formatBeijingClock(data.contacts_updated_at) : ''
@@ -344,7 +349,7 @@ export function SparkFriendsPanel({
             disabled={!canSync}
             onClick={onSync}
           >
-            {busy === 'sync' ? '正在同步…' : '同步好友'}
+            {busy === 'sync' || runningKind === 'sync' ? '正在同步…' : '同步好友'}
           </button>
           <span className="sp-slash-sep" aria-hidden="true">/</span>
           <button
@@ -362,7 +367,7 @@ export function SparkFriendsPanel({
             disabled={!canSync}
             onClick={onHarvest}
           >
-            {busy === 'harvest' ? '采集中…' : '采集抖音号'}
+            {busy === 'harvest' || runningKind === 'harvest' ? '采集中…' : '采集抖音号'}
           </button>
         </div>
       </header>

@@ -17,6 +17,7 @@ import {
   configAffectsValidation,
   createRequestId,
   LIVE_LOGIN_STATUSES,
+  mergeSparkJob,
 } from './spark.js'
 
 function buildSelection(contacts) {
@@ -43,7 +44,9 @@ export function useSpark({ onSendJobSettled } = {}) {
 
   const selectionOrderRef = useRef([])
   const contactsDirtyRef = useRef(false)
-  const inFlightRef = useRef(false)
+  const inFlightRef = useRef(null)
+  // 每次写操作成功后加一：在它之前出发的轮询带回的是旧状态，回来时直接丢掉（D-183）。
+  const writeSeqRef = useRef(0)
   const hasDataRef = useRef(false)
   const mountedRef = useRef(true)
   const toastTimerRef = useRef(null)
@@ -126,33 +129,50 @@ export function useSpark({ onSendJobSettled } = {}) {
     }
   }, [onSendJobSettled])
 
-  const load = useCallback(async ({ signal, silent = false } = {}) => {
-    if (inFlightRef.current) return null
-    inFlightRef.current = true
-    if (!silent && !hasDataRef.current) {
-      setLoading(true)
-      setLoadError(null)
+  // fresh：写操作之后要的是此刻的状态。若有轮询在路上，先等它回来再重新拉一次，不拿它的旧结果交差。
+  const load = useCallback(async ({ signal, silent = false, fresh = false } = {}) => {
+    while (inFlightRef.current) {
+      if (!fresh) return null
+      await inFlightRef.current
     }
-    try {
-      const response = await getSparkOverview({ signal })
-      if (signal?.aborted || !mountedRef.current) return null
-      acceptOverview(response.data)
-      return response.data
-    } catch (error) {
-      if (signal?.aborted || !mountedRef.current || error?.code === 'REQUEST_ABORTED' || error?.code === 'SESSION_CHANGED') {
+    const seq = writeSeqRef.current
+    const run = (async () => {
+      if (!silent && !hasDataRef.current) {
+        setLoading(true)
+        setLoadError(null)
+      }
+      try {
+        const response = await getSparkOverview({ signal })
+        if (signal?.aborted || !mountedRef.current) return null
+        if (seq !== writeSeqRef.current) return null
+        acceptOverview(response.data)
+        return response.data
+      } catch (error) {
+        if (signal?.aborted || !mountedRef.current || error?.code === 'REQUEST_ABORTED' || error?.code === 'SESSION_CHANGED') {
+          return null
+        }
+        if (!hasDataRef.current) {
+          setLoadError(error)
+          setLoading(false)
+        } else if (!silent) {
+          showToast(error.message || '刷新状态失败，请稍后重试。')
+        }
         return null
       }
-      if (!hasDataRef.current) {
-        setLoadError(error)
-        setLoading(false)
-      } else if (!silent) {
-        showToast(error.message || '刷新状态失败，请稍后重试。')
-      }
-      return null
+    })()
+    inFlightRef.current = run
+    try {
+      return await run
     } finally {
-      inFlightRef.current = false
+      if (inFlightRef.current === run) inFlightRef.current = null
     }
   }, [acceptOverview, showToast])
+
+  // 写操作带回的整页状态就是最新的，顺手作废路上的旧轮询。
+  const acceptWrite = useCallback((next, options) => {
+    writeSeqRef.current += 1
+    acceptOverview(next, options)
+  }, [acceptOverview])
 
   useEffect(() => {
     mountedRef.current = true
@@ -222,7 +242,7 @@ export function useSpark({ onSendJobSettled } = {}) {
           return Number(right.selected) - Number(left.selected)
         })
       const response = await saveSparkContacts(entries)
-      acceptOverview(response.data, { resetSelection: true })
+      acceptWrite(response.data, { resetSelection: true })
       showToast('好友选择已保存。')
       return { ok: true, data: response.data }
     } catch (error) {
@@ -231,7 +251,7 @@ export function useSpark({ onSendJobSettled } = {}) {
     } finally {
       if (mountedRef.current) setBusy('')
     }
-  }, [acceptOverview, data, selection, showToast])
+  }, [acceptWrite, data, selection, showToast])
 
   const addManualContact = useCallback(async (displayName) => {
     const trimmed = String(displayName || '').trim()
@@ -239,7 +259,7 @@ export function useSpark({ onSendJobSettled } = {}) {
     setBusy('add-contact')
     try {
       const response = await saveSparkContacts([{ display_name: trimmed, selected: false }])
-      acceptOverview(response.data)
+      acceptWrite(response.data)
       showToast(`已添加好友「${trimmed}」。`)
       return { ok: true, data: response.data }
     } catch (error) {
@@ -247,7 +267,7 @@ export function useSpark({ onSendJobSettled } = {}) {
     } finally {
       if (mountedRef.current) setBusy('')
     }
-  }, [acceptOverview, showToast])
+  }, [acceptWrite, showToast])
 
   const savePlan = useCallback(async (patch) => {
     if (!data) return { ok: false, error: '数据尚未加载。' }
@@ -259,7 +279,7 @@ export function useSpark({ onSendJobSettled } = {}) {
         auto_run_enabled: needsRecheck ? false : Boolean(data.config?.auto_run_enabled),
       }
       const response = await saveSparkConfig(payload)
-      acceptOverview(response.data)
+      acceptWrite(response.data)
       showToast(needsRecheck ? '问候计划已保存，请重新模拟检查后再开启。' : '发送计划已保存。')
       return { ok: true, data: response.data, needsRecheck }
     } catch (error) {
@@ -267,13 +287,13 @@ export function useSpark({ onSendJobSettled } = {}) {
     } finally {
       if (mountedRef.current) setBusy('')
     }
-  }, [acceptOverview, data, showToast])
+  }, [acceptWrite, data, showToast])
 
   const toggleAutoRun = useCallback(async (enabled) => {
     setBusy('toggle-plan')
     try {
       const response = await saveSparkConfig({ auto_run_enabled: Boolean(enabled) })
-      acceptOverview(response.data)
+      acceptWrite(response.data)
       showToast(
         enabled
           ? `每日计划已开启，北京时间 ${response.data.config.schedule_time}。`
@@ -286,13 +306,14 @@ export function useSpark({ onSendJobSettled } = {}) {
     } finally {
       if (mountedRef.current) setBusy('')
     }
-  }, [acceptOverview, showToast])
+  }, [acceptWrite, showToast])
 
   const startLoginSession = useCallback(async ({ forceNew = false } = {}) => {
     setBusy('login')
     try {
       await createSparkLoginSession({ forceNew })
-      const updated = await load({ silent: true })
+      writeSeqRef.current += 1
+      const updated = await load({ silent: true, fresh: true })
       return { ok: true, data: updated }
     } catch (error) {
       showToast(error.message || '发起扫码连接失败。')
@@ -306,23 +327,23 @@ export function useSpark({ onSendJobSettled } = {}) {
     setBusy('confirm-login')
     try {
       const response = await confirmSparkLoginSession(sessionId)
-      acceptOverview(response.data, { resetSelection: true })
+      acceptWrite(response.data, { resetSelection: true })
       showToast('账号已连接，正在后台同步好友。')
       return { ok: true, data: response.data }
     } catch (error) {
-      await load({ silent: true })
+      await load({ silent: true, fresh: true })
       return { ok: false, error: error.message || '确认连接失败，请重新扫码。' }
     } finally {
       if (mountedRef.current) setBusy('')
     }
-  }, [acceptOverview, load, showToast])
+  }, [acceptWrite, load, showToast])
 
   const cancelLogin = useCallback(async (sessionId) => {
     if (!sessionId) return { ok: true }
     setBusy('cancel-login')
     try {
       const response = await cancelSparkLoginSession(sessionId)
-      acceptOverview(response.data)
+      acceptWrite(response.data)
       showToast('已取消本次连接。')
       return { ok: true, data: response.data }
     } catch (error) {
@@ -331,14 +352,14 @@ export function useSpark({ onSendJobSettled } = {}) {
     } finally {
       if (mountedRef.current) setBusy('')
     }
-  }, [acceptOverview, showToast])
+  }, [acceptWrite, showToast])
 
   const uploadCredentials = useCallback(async (file) => {
     if (!file) return { ok: false, error: '请选择登录态文件。' }
     setBusy('import')
     try {
       const response = await uploadSparkCredentials(file)
-      acceptOverview(response.data, { resetSelection: true })
+      acceptWrite(response.data, { resetSelection: true })
       showToast('登录态已上传，点击「同步好友」核对联系人。')
       return { ok: true, data: response.data }
     } catch (error) {
@@ -346,7 +367,7 @@ export function useSpark({ onSendJobSettled } = {}) {
     } finally {
       if (mountedRef.current) setBusy('')
     }
-  }, [acceptOverview, showToast])
+  }, [acceptWrite, showToast])
 
   const downloadHelper = useCallback(async () => {
     setBusy('helper')
@@ -374,7 +395,7 @@ export function useSpark({ onSendJobSettled } = {}) {
     setBusy('unbind')
     try {
       const response = await unbindSparkAccount()
-      acceptOverview(response.data, { resetSelection: true })
+      acceptWrite(response.data, { resetSelection: true })
       showToast('已解绑抖音账号，登录态与好友名单已清除。')
       return { ok: true, data: response.data }
     } catch (error) {
@@ -383,7 +404,7 @@ export function useSpark({ onSendJobSettled } = {}) {
     } finally {
       if (mountedRef.current) setBusy('')
     }
-  }, [acceptOverview, showToast])
+  }, [acceptWrite, showToast])
 
   const beginManualSendAttempt = useCallback(() => {
     sendRequestIdRef.current = createRequestId()
@@ -400,9 +421,16 @@ export function useSpark({ onSendJobSettled } = {}) {
     setBusy(kind)
     try {
       const response = await createSparkJob(kind, effectiveId)
-      if (response.data?.id) watchedJobIdsRef.current.add(response.data.id)
       if (kind === 'send') sendRequestIdRef.current = ''
-      await load({ silent: true })
+      writeSeqRef.current += 1
+      if (response.data?.id) {
+        // 任务已并进页面，界面已经是进行中；整页状态在后台补拉，不让按钮多等一个来回。
+        watchedJobIdsRef.current.add(response.data.id)
+        if (mountedRef.current) setData((current) => mergeSparkJob(current, response.data))
+        void load({ silent: true, fresh: true })
+      } else {
+        await load({ silent: true, fresh: true })
+      }
       const messages = {
         sync: '好友同步已排队，结果会自动更新。',
         harvest: '抖音号采集已排队，完成后会自动更新。',
@@ -413,7 +441,7 @@ export function useSpark({ onSendJobSettled } = {}) {
       return { ok: true, job: response.data }
     } catch (error) {
       if (error?.code === 'SPARK_BUSY') {
-        await load({ silent: true })
+        await load({ silent: true, fresh: true })
         showToast('已有任务在排队或运行，请在下方执行记录查看进度。')
         return { ok: false, error: '已有任务在排队或运行，请稍候。', code: error.code }
       }
@@ -431,8 +459,10 @@ export function useSpark({ onSendJobSettled } = {}) {
   const cancelJob = useCallback(async (jobId) => {
     setBusy(`cancel-${jobId}`)
     try {
-      await cancelSparkJob(jobId)
-      await load({ silent: true })
+      const response = await cancelSparkJob(jobId)
+      writeSeqRef.current += 1
+      if (response.data?.id && mountedRef.current) setData((current) => mergeSparkJob(current, response.data))
+      void load({ silent: true, fresh: true })
       onSendJobSettled?.()
       showToast('已请求取消任务，状态会自动更新。')
       return { ok: true }

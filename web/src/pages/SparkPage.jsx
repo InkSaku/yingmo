@@ -138,12 +138,10 @@ export default function SparkPage() {
     }
   }
 
+  // 提交后留在原处：扉页标题、角色和按钮原地换成进行中，不把页面拽到执行记录（D-183）。
   async function handleQueue(kind) {
     const result = await spark.queueJob(kind)
-    if (result.ok) {
-      setModal(null)
-      scrollToSection('spark-history')
-    }
+    if (result.ok) setModal(null)
     return result
   }
 

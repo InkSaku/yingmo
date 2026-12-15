@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { arrangeFriends } from '../../src/data/spark.js'
+import { arrangeFriends, mergeSparkJob } from '../../src/data/spark.js'
 
 const contacts = [
   { id: 1, display_name: '老周', selected: true, streak_days: 385 },
@@ -34,3 +34,13 @@ test('保存后按新的已选重排，搜索仍认改名前的名字', () => {
   assert.deepEqual(names(arrangeFriends(contacts, { scope: 'all', query: '木头', selection: saved })), ['木木'])
 })
 
+test('刚提交的任务并到最前，同一任务只留一条，不改原数据', () => {
+  const data = { bound: true, jobs: [{ id: 'old', status: 'succeeded' }] }
+  const next = mergeSparkJob(data, { id: 'new', status: 'queued', kind: 'dry_run' })
+  assert.deepEqual(next.jobs.map((j) => j.id), ['new', 'old'])
+  assert.equal(data.jobs.length, 1)
+  const again = mergeSparkJob(next, { id: 'new', status: 'running', kind: 'dry_run' })
+  assert.deepEqual(again.jobs.map((j) => `${j.id}:${j.status}`), ['new:running', 'old:succeeded'])
+  assert.equal(mergeSparkJob(null, { id: 'x' }), null)
+  assert.equal(mergeSparkJob(data, null), data)
+})

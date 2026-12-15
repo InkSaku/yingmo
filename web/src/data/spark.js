@@ -451,6 +451,13 @@ export function arrangeFriends(contacts, { scope = 'all', query = '', selection 
   })
 }
 
+// 刚提交的任务先并进页面数据，标题、角色和按钮立刻换成进行中，不等下一次轮询（D-183）。
+export function mergeSparkJob(data, job) {
+  if (!data || !job?.id) return data
+  const jobs = Array.isArray(data.jobs) ? data.jobs : []
+  return { ...data, jobs: [job, ...jobs.filter((item) => item.id !== job.id)] }
+}
+
 export function contactNamesForDay(contact, localDay) {
   const names = new Set()
   if (contact?.display_name) names.add(contact.display_name)
