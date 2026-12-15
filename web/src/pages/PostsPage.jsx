@@ -324,7 +324,7 @@ export default function PostsPage() {
           ref={folio}
           data-switching={switching || undefined}
         >
-          <header className="posts-ruler" ref={ruler}>
+          <header className="posts-ruler" ref={ruler} aria-busy={categories.loading || undefined}>
             <h1 ref={title} tabIndex={-1} className="posts-ruler-title">
               <span>文章</span>
               {totalCount != null && <sup className="posts-sup posts-sup--title">{totalCount}</sup>}
