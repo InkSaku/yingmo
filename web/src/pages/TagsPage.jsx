@@ -155,7 +155,7 @@ export default function TagsPage() {
   const groups = useMemo(() => groupTagsByInitial(items), [items])
   const ready = !loading && !error && items.length > 0
   const arrived = useArrival(loading)
-  const photoPath = ready ? publicImagePath(photo) : null
+  const photoPath = ready ? photo?.medium_path || publicImagePath(photo) : null
   const image = useImage(photoPath)
   const photoUrl = image?.url
   // 照片加载期间保留它的尺寸，避免返回时列表的位置被重新计算。

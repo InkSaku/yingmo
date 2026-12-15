@@ -13,7 +13,22 @@ import { SearchArt } from '../ui/SearchArt.jsx'
 import { searchEmptyArt } from '../ui/searchArt/empty.js'
 import { searchErrorArt } from '../ui/searchArt/error.js'
 import { searchIdleArt } from '../ui/searchArt/idle.js'
+import { useArrival } from '../ui/useArrival.js'
 import '../styles/search.css'
+
+const TOP_TAG_COUNT = 6
+const TAG_ROWS_KEY = 'yingmo:search-tag-rows'
+
+// 标签还没取到时先占几格：按这台设备上次显示的个数，第一次打开按最多的算（D-185）。
+function savedTagRows() {
+  try {
+    const saved = localStorage.getItem(TAG_ROWS_KEY)
+    const rows = Number(saved)
+    return saved !== null && Number.isInteger(rows) && rows >= 0 && rows <= TOP_TAG_COUNT ? rows : TOP_TAG_COUNT
+  } catch {
+    return TOP_TAG_COUNT
+  }
+}
 
 const SITE_ROUTES = [
   { to: '/archive', name: '归档', desc: '按年月看' },
@@ -402,9 +417,24 @@ export default function SearchPage() {
   const topTags = useMemo(
     () => [...tagIndex.items]
       .sort((a, b) => (b.visible_post_count - a.visible_post_count) || a.name.localeCompare(b.name, 'zh-CN'))
-      .slice(0, 6),
+      .slice(0, TOP_TAG_COUNT),
     [tagIndex.items],
   )
+  const tagsArrived = useArrival(tagIndex.loading)
+  const [waitingTagRows] = useState(savedTagRows)
+  const tagsFailed = Boolean(tagIndex.error) && topTags.length === 0
+  const tagRows = tagIndex.loading || tagsFailed ? waitingTagRows : topTags.length
+  const tagsCaption = useRef(null)
+  const rememberTagsFocus = useFocusAfterPending(tagIndex.loading, tagsCaption)
+
+  useEffect(() => {
+    if (tagIndex.loading || tagIndex.error) return
+    try {
+      localStorage.setItem(TAG_ROWS_KEY, String(topTags.length))
+    } catch {
+      // 存不进去时，下次仍按最多的个数占位。
+    }
+  }, [tagIndex.loading, tagIndex.error, topTags.length])
 
   const trimmedDraft = draftQuery.trim()
   const suggestions = useSearchSuggestions(draftQuery, focused && !composing && dismissedFor !== trimmedDraft)
@@ -705,22 +735,41 @@ export default function SearchPage() {
                 <SearchArt art={searchIdleArt} />
               </div>
               <div className="search-idle-blocks">
-                {topTags.length > 0 && (
-                  <div>
-                    <h2 className="search-idle-caption">常用标签</h2>
-                    <ul className="search-idle-tags">
-                      {topTags.map((tag) => (
-                        <li key={tag.id}>
-                          <Link className="search-idle-tag" to={`/tags/${encodeURIComponent(tag.slug)}`}>
-                            <span className="search-idle-tag-name">
-                              <span className="search-aside-prefix" aria-hidden="true">#</span>
-                              {tag.name}
-                            </span>
-                            <span className="search-idle-tag-count">{tag.visible_post_count} 篇</span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
+                {tagRows > 0 && (
+                  <div aria-busy={tagIndex.loading || undefined}>
+                    <h2 className="search-idle-caption" ref={tagsCaption} tabIndex={-1}>常用标签</h2>
+                    {tagsFailed ? (
+                      <div className="search-idle-tags">
+                        <p className="search-idle-tag-wait search-idle-tag-failed" role="status">
+                          标签没取到。
+                          <button type="button" className="search-text-link"
+                            onClick={(event) => { rememberTagsFocus(event); tagIndex.retry() }}>再试一次</button>
+                        </p>
+                        {Array.from({ length: tagRows - 1 }, (_, index) => (
+                          <span key={index} className="search-idle-tag-wait" aria-hidden="true" />
+                        ))}
+                      </div>
+                    ) : tagIndex.loading ? (
+                      <ul className="search-idle-tags wait-skel" aria-hidden="true">
+                        {Array.from({ length: tagRows }, (_, index) => (
+                          <li key={index} className="search-idle-tag-wait"><i /></li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <ul className="search-idle-tags" data-arrival={tagsArrived || undefined}>
+                        {topTags.map((tag) => (
+                          <li key={tag.id}>
+                            <Link className="search-idle-tag" to={`/tags/${encodeURIComponent(tag.slug)}`}>
+                              <span className="search-idle-tag-name">
+                                <span className="search-aside-prefix" aria-hidden="true">#</span>
+                                {tag.name}
+                              </span>
+                              <span className="search-idle-tag-count">{tag.visible_post_count} 篇</span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 )}
 

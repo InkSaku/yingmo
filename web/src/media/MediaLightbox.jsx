@@ -9,7 +9,7 @@ import { canFlyPhoto, flyPhoto } from '../motion/photoFlight.js'
 import { photoEase, prefersReducedMotion } from '../motion/photoMotion.js'
 import { InkArrow } from '../ui/InkArrow.jsx'
 import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
-import { preloadImage } from './imageCache.js'
+import { peekImageUrl, preloadImage } from './imageCache.js'
 import { attachLightboxGestures } from './lightboxGestures.js'
 import { publicImagePath } from './PublicImage.jsx'
 
@@ -19,7 +19,8 @@ const RAIL_LOAD_WINDOW = 10
 
 function LightboxFrame({ photo, preview = false, frameRef }) {
   const { media, alt } = photo
-  const thumbnail = media.thumbnail_path
+  // 灯箱始终看最大的一档；它在路上时先垫页面上已经有的中间图，没有再垫缩略图。
+  const thumbnail = !preview && peekImageUrl(media.medium_path) ? media.medium_path : media.thumbnail_path
   const display = publicImagePath(media)
   const preferred = useImage(preview ? thumbnail || display : display)
   const fallback = useImage(!preview && thumbnail !== display ? thumbnail : null)

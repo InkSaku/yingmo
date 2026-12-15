@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { prefersReducedMotion } from '../motion/photoMotion.js'
 import { GalleryPhoto } from './PhotoGallery.jsx'
 import { preloadImage } from './imageCache.js'
-import { PublicImage, publicImageAspectRatio, publicImagePath } from './PublicImage.jsx'
+import { pickImagePath, PublicImage, publicImageAspectRatio, publicImagePath } from './PublicImage.jsx'
 
 const NARROW = '(max-width: 580px)'
 const DEFAULT_RATIO = 4 / 3
@@ -117,11 +117,17 @@ export function NotePhotoSequence({ media, index, onSelect, imageComponent: Imag
   const count = media.length
   const active = media[index]
   const neighbor = (index + 1) % count
-  const nextPath = count > 1 && !narrow && !Image ? publicImagePath(media[neighbor]) : null
+  const stage = useRef(null)
+  const nextPhoto = count > 1 && !narrow && !Image && publicImagePath(media[neighbor]) ? media[neighbor] : null
 
+  // 下一张先按它换到主位后的尺寸备好。
   useEffect(() => {
-    if (nextPath) preloadImage(nextPath)
-  }, [nextPath])
+    if (!nextPhoto) return
+    const ratio = publicImageAspectRatio(nextPhoto) || DEFAULT_RATIO
+    const { offsetWidth, offsetHeight } = stage.current
+    const width = Math.min(offsetWidth, offsetHeight * ratio)
+    preloadImage(pickImagePath(nextPhoto, width, width / ratio))
+  }, [nextPhoto])
 
   if (count === 1) {
     return (
@@ -150,7 +156,7 @@ export function NotePhotoSequence({ media, index, onSelect, imageComponent: Imag
         <NotePhotoStrip media={media} index={index} onSelect={onSelect} imageComponent={Image} />
       ) : (
         <>
-          <div className="note-photo-stage"><NotePhoto media={active} index={index} imageComponent={Image} /></div>
+          <div className="note-photo-stage" ref={stage}><NotePhoto media={active} index={index} imageComponent={Image} /></div>
           <button type="button" className="note-photo-neighbor" aria-label={`切换到第 ${neighbor + 1} 张照片`}
             style={{ '--note-photo-ratio': publicImageAspectRatio(media[neighbor]) }}
             onClick={() => onSelect(neighbor)}>

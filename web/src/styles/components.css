@@ -97,8 +97,8 @@
 .public-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .public-image__img { opacity: 0; transition: opacity .26s var(--ps-ease-out); }
 .public-image__img[data-ready="true"] { opacity: 1; }
-/* 展示图到达前垫着的缩略图：轻微放大并柔化，展示图淡入完再撤掉（D-117）。 */
-.public-image > .public-image__backdrop { filter: blur(6px); transform: scale(1.04); }
+/* 大图到达前垫着的图：缩略图轻微放大并柔化，中间图本来就清楚、原样垫着（D-117、D-185）。大图淡入完再撤掉。 */
+.public-image > .public-image__backdrop:not([data-sharp]) { filter: blur(6px); transform: scale(1.04); }
 .public-image:has(> .public-image__img[data-ready="true"]) > .public-image__backdrop { opacity: 0; transition: opacity 0s .3s; }
 
 /* 内容在路上（D-117）：骨架 0.18 秒后才浮出，免得网络快时闪一下；色块与呼吸沿用归档页。

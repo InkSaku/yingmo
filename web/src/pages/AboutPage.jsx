@@ -9,7 +9,8 @@ import '../styles/about.css'
 
 export default function AboutPage() {
   const { profile } = useAuthorProfile()
-  const avatarUrl = useImage(publicImagePath(profile?.avatar_media))?.url
+  const avatar = profile?.avatar_media
+  const avatarUrl = useImage(avatar?.thumbnail_path || publicImagePath(avatar))?.url
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null)
   const showAuthorAvatar = avatarUrl && avatarUrl !== failedAvatarUrl
 

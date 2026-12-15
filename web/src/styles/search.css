@@ -888,6 +888,14 @@
   transition: color .18s var(--mono-ease-paper), transform .2s var(--mono-ease-paper);
 }
 
+/* 标签还在路上：先按一行标签的高度占好六格，到了不把下面的路线和页脚往下推（D-185）。 */
+.search-idle-tag-wait { display: grid; align-items: center; min-block-size: 40px; }
+.search-idle-tag-wait > i { inline-size: 58%; block-size: 14px; }
+.search-idle-tag-wait:nth-child(3n + 2) > i { inline-size: 42%; }
+.search-idle-tag-wait:nth-child(3n) > i { inline-size: 50%; }
+.search-idle-tag-failed { grid-template-columns: auto 1fr; justify-items: start; margin: 0; color: var(--mono-muted); font: 400 .84rem / 1.4 var(--mono-serif); }
+.search-idle-tags[data-arrival] { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
+
 .search-idle-tag-name {
   min-inline-size: 0;
   overflow-wrap: anywhere;
@@ -1300,6 +1308,7 @@
   .search-art,
   .search-btn-line,
   .search-text-link,
+  .search-idle-tags[data-arrival],
   .search-idle-tag,
   .search-idle-route,
   .search-idle-route-arrow,
