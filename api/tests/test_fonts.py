@@ -319,3 +319,89 @@ def test_unpacked_slice_reused_without_sharing_mutable_glyphs(serif_dist, monkey
     os.utime(source, ns=(new_time, new_time))
     fonts._subset(source, [ord("中")])
     assert calls == [source, source]
+
+
+def test_warmup_only_visits_public_current_articles_and_notes(app):
+    from datetime import datetime, timezone
+
+    from app.extensions import db
+    from app.models import ArticleSlug, Post, User
+    from app.serif_warmup import _public_paths
+
+    with app.app_context():
+        now = datetime.now(timezone.utc)
+        user = User(username="author", username_normalized="author", nickname="作者",
+                    email="author@example.test", email_normalized="author@example.test", password_hash="unused")
+        db.session.add(user)
+        db.session.flush()
+        for slug, attrs in [
+            ("published", {}),
+            ("draft", {"status": "draft"}),
+            ("private", {"visibility": "private"}),
+            ("archived", {"status": "archived"}),
+            ("hidden", {"moderation_status": "hidden"}),
+            ("removed", {"deleted_at": now}),
+            ("pending", {"published_at": None}),
+        ]:
+            post = Post(author_id=user.id, post_type="article", title=slug,
+                        **{"status": "published", "published_at": now, **attrs})
+            db.session.add(post)
+            db.session.flush()
+            db.session.add(ArticleSlug(post_id=post.id, current_post_id=post.id, slug=slug))
+            if slug == "published":
+                db.session.add(ArticleSlug(post_id=post.id, is_current=False, slug="retired"))
+        note = Post(author_id=user.id, post_type="note", status="published", published_at=now)
+        private = Post(author_id=user.id, post_type="note", status="published", visibility="private", published_at=now)
+        db.session.add_all([note, private])
+        db.session.flush()
+        paths = _public_paths()
+        assert {"/", "/posts", "/archive", "/notes", "/search"}.issubset(paths)
+        assert {p for p in paths if p.startswith(("/posts/", "/notes/"))} == {
+            "/posts/published", f"/notes/{note.id}",
+        }
+        assert not any(p.startswith(("/studio", "/tools/", "/login")) for p in paths)
+
+
+def test_warmup_cli_reuses_real_font_cache_and_rejects_external_requests(app, serif_dist, monkeypatch):
+    from types import SimpleNamespace
+    from app import serif_warmup
+
+    runner = app.test_cli_runner()
+    assert runner.invoke(args=["warm-serif-subsets"]).exit_code != 0
+    (serif_dist / "index.html").write_text("<main></main>")
+    key = _key("映墨")
+    url = f"{serif_warmup.ORIGIN}/api/v1/fonts/serif/v1/7.AbCd1234/{key}.woff2"
+    file = app.config["FONT_SUBSET_CACHE_DIR"] / "v1" / "7.AbCd1234" / f"{key}.woff2"
+
+    def render(paths, serve):
+        assert "/" in paths
+        req = SimpleNamespace(url=url, method="GET", resource_type="font")
+        route = SimpleNamespace(request=req, abort=lambda: "blocked", fulfill=lambda **kwargs: kwargs)
+        response = serve(route)
+        assert response["status"] == 200
+        assert set(TTFont(BytesIO(response["body"])).getBestCmap()) == set(map(ord, "映墨"))
+        req.method = "POST"
+        assert serve(route) == "blocked"
+        req.method = "GET"
+        req.url = "https://example.invalid/"
+        assert serve(route) == "blocked"
+        req.url = serif_warmup.ORIGIN + "/api/v1/uploads/images/test/medium"
+        req.resource_type = "fetch"
+        assert serve(route)["content_type"] == "image/gif"
+
+    monkeypatch.setattr(serif_warmup, "_render", render)
+    first = runner.invoke(args=["warm-serif-subsets"])
+    assert first.exit_code == 0 and "新增 1 个" in first.output, first.output
+    stamp = file.stat().st_mtime_ns
+    again = runner.invoke(args=["warm-serif-subsets"])
+    assert again.exit_code == 0 and "复用 1 个" in again.output, again.output
+    assert file.stat().st_mtime_ns == stamp
+
+    file.unlink()
+
+    def refuse(*_):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(fonts, "_write_atomic", refuse)
+    failed = runner.invoke(args=["warm-serif-subsets"])
+    assert failed.exit_code != 0 and "缓存" in failed.output

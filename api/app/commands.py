@@ -22,6 +22,18 @@ def _validate_password(password):
 
 
 def register_commands(app):
+    @app.cli.command("warm-serif-subsets")
+    @with_appcontext
+    def warm_serif_subsets_command():
+        """在本机预切公开阅读页的桌面和手机宋体子集。"""
+        from app.serif_warmup import warm_serif_subsets
+
+        try:
+            pages, generated, cached = warm_serif_subsets()
+        except (ImportError, OSError, RuntimeError) as exc:
+            raise click.ClickException(str(exc)) from exc
+        click.echo(f"预热 {pages} 个公开页面，新增 {generated} 个宋体子集，复用 {cached} 个。")
+
     @app.cli.command("backup-create")
     @click.option("--output", required=True, type=click.Path(dir_okay=False, path_type=str))
     @with_appcontext

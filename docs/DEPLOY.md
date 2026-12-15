@@ -56,7 +56,7 @@ caddy run --config deploy/Caddyfile --adapter caddyfile
 
 正式站点启动后，从外部网络检查 `/api/v1/health`、首页分享图及微信卡片。用读者和作者会话复验登录、令牌刷新、已发布文章和媒体的访问权限。
 
-## 宋体子集与预压缩（D-182）
+## 宋体子集与预压缩（D-182、D-189）
 
 更新到 D-182 时，在 `api/` 的虚拟环境里重装依赖。新增的 `fonttools[woff]` 含 brotli。没装时，字体子集接口返回 `503`，页面改用整片字体，显示正常，但流量不会减少。
 
@@ -88,6 +88,20 @@ location ~ ^/api/v1/fonts/serif/(v1/[\w-]+\.[\w-]+/[\w-]+\.woff2)$ {
 `web/dist` 里 1 KB 以上的文本资源旁边已有 `.br` 和 `.gz`。**仅当 Nginx 直接从本地磁盘 `web/dist` 托管 `/assets/` 时**，在发 `/assets/` 的 location 里加 `gzip_static on;`（装了 Ubuntu 软件源里的 `libnginx-mod-http-brotli-static` 后再加 `brotli_static on;`）才会生效；若 `/assets/` 仍是反代给 Flask，这两项不会起作用。没开时，Nginx 照旧现压，这些文件不会用到。改完用 `nginx -t` 检查，再重载 Nginx。
 
 若是从初版 D-182 升级到包含认证隐私修复的版本，发布后建议清空线上 `FONT_SUBSET_CACHE_DIR` 里的旧缓存，并按运维流程轮转或清理升级前含 `/api/v1/fonts/serif/` 的访问日志。
+
+### 可选的宋体预热（D-189）
+
+迁移数据库并生成本次发布的 `web/dist` 后，可以在切流前预切公开页面。发布新长文后也可以重跑。用运行 Gunicorn 的非 root 用户、同一套环境变量和虚拟环境，在 `api/` 下执行。确认 `FONT_SUBSET_CACHE_DIR` 指向共享缓存目录，且保留了 `web/dist/.vite/serif-slices.json` 和原分片。
+
+```sh
+# 仅在该用户还没有与项目 Playwright 版本配套的 Chromium 时安装一次
+python -m playwright install chromium
+flask --app run.py warm-serif-subsets
+```
+
+命令需要能启动带沙箱的无头 Chromium。它在本机以匿名读者身份依次排版桌面和手机页面。浏览器请求由进程内的 Flask 客户端处理，无需启动网站或访问站点域名，图片用占位像素代替。首页、各公开索引、空搜索页、关于页、每篇当前公开已发布的文章与随记都按前端实际生成的网址写缓存。翻页、搜索词、弹层和不同阅读状态出现的新字仍可按需现切。
+
+命令打印页面数、新增和复用的子集数。已有文件直接复用，新文件仍受目录容量和淘汰规则约束。构建缺失、浏览器无法启动、子集生成或写盘失败时命令返回非零，修复后可重跑。跳过预热也能正常按需切字。D-189 沿用 `v1`，已有的 Nginx 规则和修复隐私问题后的磁盘缓存都可沿用。每个 Gunicorn worker 另在内存里保留最近 32 个解包后的源分片，进程退出即释放。
 
 ## 备份与恢复
 
