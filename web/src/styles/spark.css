@@ -1511,6 +1511,8 @@
   display: inline-flex;
   align-items: center;
   gap: 16px;
+  /* 手机上说明折到第二行时，按钮仍靠右，和一行排下时一致。 */
+  margin-inline-start: auto;
 }
 
 /* ---------- 6. 好友名册：零横线 01/ 悬挂聚光灯流 ---------- */

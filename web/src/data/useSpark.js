@@ -20,6 +20,8 @@ import {
   mergeSparkJob,
 } from './spark.js'
 
+const RESUME_NOTE = '重新模拟检查通过后，每日自动发送会自动恢复。'
+
 function buildSelection(contacts) {
   const map = {}
   const order = []
@@ -52,6 +54,7 @@ export function useSpark({ onSendJobSettled } = {}) {
   const hasDataRef = useRef(false)
   const mountedRef = useRef(true)
   const toastTimerRef = useRef(null)
+  const resumePendingRef = useRef(false)
   const settledTimerRef = useRef(null)
   const watchedJobIdsRef = useRef(new Set())
   const prevSendTerminalRef = useRef(null)
@@ -95,6 +98,11 @@ export function useSpark({ onSendJobSettled } = {}) {
       )
       watchedJobIdsRef.current.clear()
       if (finished) {
+        // 改好友或问候后关掉的每日自动发送，检查通过时由后端开回来，这里说一声（D-184）。
+        if (finished.kind === 'dry_run' && finished.status === 'succeeded'
+          && resumePendingRef.current && next.config?.auto_run_enabled) {
+          showToast('检查通过，每日自动发送已恢复。')
+        }
         window.clearTimeout(settledTimerRef.current)
         setSettledJob(finished)
         settledTimerRef.current = window.setTimeout(() => {
@@ -102,6 +110,8 @@ export function useSpark({ onSendJobSettled } = {}) {
         }, 4600)
       }
     }
+
+    resumePendingRef.current = Boolean(next.plan_resume_after_check)
 
     // 监测是否有发送任务进入终态，及时通知外层刷新未读回执计数
     const sendSignature = allJobs
@@ -129,7 +139,7 @@ export function useSpark({ onSendJobSettled } = {}) {
         return merged
       })
     }
-  }, [onSendJobSettled])
+  }, [onSendJobSettled, showToast])
 
   // fresh：写操作之后要的是此刻的状态。若有轮询在路上，先等它回来再重新拉一次，不拿它的旧结果交差。
   const load = useCallback(async ({ signal, silent = false, fresh = false } = {}) => {
@@ -245,7 +255,7 @@ export function useSpark({ onSendJobSettled } = {}) {
         })
       const response = await saveSparkContacts(entries)
       acceptWrite(response.data, { resetSelection: true })
-      showToast('好友选择已保存。')
+      showToast(response.data?.plan_resume_after_check ? `好友选择已保存。${RESUME_NOTE}` : '好友选择已保存。')
       return { ok: true, data: response.data }
     } catch (error) {
       showToast(error.message || '保存好友选择失败。')
@@ -282,7 +292,11 @@ export function useSpark({ onSendJobSettled } = {}) {
       }
       const response = await saveSparkConfig(payload)
       acceptWrite(response.data)
-      showToast(needsRecheck ? '问候计划已保存，请重新模拟检查后再开启。' : '发送计划已保存。')
+      showToast(!needsRecheck
+        ? '发送计划已保存。'
+        : response.data?.plan_resume_after_check
+          ? `问候计划已保存。${RESUME_NOTE}`
+          : '问候计划已保存，请重新模拟检查后再开启。')
       return { ok: true, data: response.data, needsRecheck }
     } catch (error) {
       return { ok: false, error: error.message || '保存计划失败。' }

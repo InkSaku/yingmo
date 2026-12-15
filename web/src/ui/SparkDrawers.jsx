@@ -543,7 +543,7 @@ export function SparkAddFriendDialog({ open, busy, onAdd, onClose }) {
   )
 }
 
-export function SparkDryRunDialog({ open, selectedCount, busy, onConfirm, onClose }) {
+export function SparkDryRunDialog({ open, selectedCount, resumeAfterCheck = false, busy, onConfirm, onClose }) {
   return (
     <Dialog
       open={open}
@@ -555,7 +555,7 @@ export function SparkDryRunDialog({ open, selectedCount, busy, onConfirm, onClos
       {open && (
         <div className="sp-dialog-body">
           <p className="sp-dialog-prose">
-            将检查已选的 <strong>{selectedCount}</strong> 位好友的聊天会话与输入框。期间不会发送任何消息，检查通过后即可开启每日计划或立即发送。
+            将检查已选的 <strong>{selectedCount}</strong> 位好友的聊天会话与输入框。期间不会发送任何消息，{resumeAfterCheck ? '检查通过后每日自动发送会自动恢复。' : '检查通过后即可开启每日计划或立即发送。'}
           </p>
           <div className="sp-dialog-acts">
             <button type="button" className="sp-link" onClick={onClose}>

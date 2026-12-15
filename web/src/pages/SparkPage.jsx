@@ -382,6 +382,7 @@ export default function SparkPage() {
       <SparkDryRunDialog
         open={modal === 'dry_run'}
         selectedCount={data?.selected_count || 0}
+        resumeAfterCheck={Boolean(data?.plan_resume_after_check)}
         busy={spark.busy}
         onConfirm={() => { void handleQueue('dry_run') }}
         onClose={() => setModal(null)}

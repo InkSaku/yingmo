@@ -185,6 +185,7 @@ function boundCover({
   const messages = Array.isArray(cfg.messages) ? cfg.messages : []
   const hasSavedConfig = Boolean(cfg.schedule_time && messages.length > 0)
   const autoOn = Boolean(cfg.auto_run_enabled)
+  const resumeAfterCheck = Boolean(data.plan_resume_after_check)
   const planPaused = data.plan_state
     ? data.plan_state === 'paused'
     : (!autoOn && Boolean(data.account_profile?.plan_was_enabled))
@@ -218,7 +219,10 @@ function boundCover({
       ctaLabel: busy === 'contacts' ? '正在保存…' : '保存好友选择',
       ctaDisabled: Boolean(busy),
       onPrimary: onSaveSelection,
-      note: '保存好友选择后可运行模拟检查。',
+      // 保存前先讲清楚：检查期间暂停，通过后自动恢复（D-184）。
+      note: autoOn
+        ? '保存后要重新模拟检查，检查期间暂停每日自动发送，通过后自动恢复。'
+        : '保存好友选择后可运行模拟检查。',
     }
   } else if (activeJobs.length > 0) {
     const topJob = activeJobs[0]
@@ -262,7 +266,9 @@ function boundCover({
       ctaLabel: busy === 'dry_run' ? '正在提交…' : '模拟检查',
       ctaDisabled: !canQueue || !workerOnline,
       onPrimary: onOpenDryRun,
-      note: workerOnline ? '无消息检查好友会话，通过后即可开启每日计划。' : '后台恢复在线后可运行模拟检查。',
+      note: resumeAfterCheck
+        ? (workerOnline ? '无消息检查好友会话，通过后每日自动发送自动恢复。' : '后台恢复在线后可运行模拟检查，通过后自动恢复每日发送。')
+        : (workerOnline ? '无消息检查好友会话，通过后即可开启每日计划。' : '后台恢复在线后可运行模拟检查。'),
     }
   } else if (!autoOn) {
     primary = {
@@ -518,7 +524,7 @@ function boundCover({
               onClick={() => { if (!toggling) onToggleAutoRun(!autoOn) }}
               title={
                 !canToggleAuto && !autoOn
-                  ? '需先选好友、保存计划并通过模拟检查后方可开启'
+                  ? (resumeAfterCheck ? '模拟检查通过后自动恢复' : '需先选好友、保存计划并通过模拟检查后方可开启')
                   : autoOn ? '点击暂停每日自动发送' : '点击开启每日自动发送'
               }
             >

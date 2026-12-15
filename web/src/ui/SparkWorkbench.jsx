@@ -492,7 +492,7 @@ export function SparkFriendsPanel({
 
       {contactsDirty && (
         <div className="sp-dirty-strip" role="status">
-          <span>已调整好友选择，保存后生效</span>
+          <span>{data.config?.auto_run_enabled ? '保存后需重新检查，通过后自动恢复每日发送' : '已调整好友选择，保存后生效'}</span>
           <div className="sp-dirty-acts">
             <button
               type="button"
