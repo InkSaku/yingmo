@@ -42,6 +42,12 @@ flask --app run.py db upgrade
 gunicorn -c gunicorn.conf.py run:app
 ```
 
+从 D-185 之前的版本升级时，迁移后再执行一次补图，给旧照片生成长边 1280 的中间图。可以在站点运行时执行，也可以重复执行；补完之前，旧照片照常显示展示图。
+
+```sh
+flask --app run.py backfill-medium-images
+```
+
 从仓库根目录启动 Caddy。
 
 ```sh
