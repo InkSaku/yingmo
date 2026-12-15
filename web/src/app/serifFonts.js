@@ -1,4 +1,4 @@
-// 宋体按需子集（D-182）。
+// 宋体按需子集（D-182、D-189）。
 // 原先入口样式表里有一百来条思源宋体 @font-face，页面上用到某片里的一个字，浏览器就把整片（60–100 KB）拉下来。
 // 现在看页面上实际出现了哪些字，按分片分组，每组只向后端要这几个字的子集（每字约 0.4 KB）。
 // 子集网址只由分片和字决定，可以长期缓存；后端切不出来时，这一片改用原分片，和以前一样。
@@ -8,7 +8,7 @@ const DESCRIPTORS = { style: 'normal', weight: '200 900', display: 'swap' }
 // 版本号与后端 api/app/fonts.py 的 SUBSET_FORMAT 同步：切法一改就换，读者缓存里的旧子集不再被用到。
 const SUBSET_PATH = '/api/v1/fonts/serif/v1/'
 // 这些元素里的字不用宋体（代码、公式、图、显式排除的隐私回显），或者根本不显示。
-const SKIP = 'script, style, template, noscript, svg, math, pre, code, kbd, samp, .katex, [data-serif-skip]'
+const SKIP = 'script, style, template, noscript, svg, math, pre, code, kbd, samp, .katex, [data-serif-skip], #boot .boot-note, #boot-recovery[hidden]'
 // 伪元素用 attr() 显示的属性，以及输入框的占位字。
 const ATTRIBUTES = ['placeholder', 'data-tip', 'data-caption']
 // 认证表单及敏感字段绝不采集输入值，避免密码、账号或邮箱字符进入字体网址。
@@ -17,12 +17,20 @@ const SENSITIVE_AUTOCOMPLETE = /\b(?:current-password|new-password|one-time-code
 // 写作后台与续火花工作台包含私有稿件和好友信息，直接用静态整片字体，不向后端发用字位图。
 const WHOLE_SLICE_PATH = /^\/(?:studio(?:\/|$)|tools\/spark\/?$)/
 const MAX_FAILURES = 3
+const SKELETON_WAIT_MS = 250
+// 弱网手机直达长文，下载与挂载正文实测约 570 ms。已有卷首预览时仍按普通页面处理。
+const ARTICLE_WAIT_MS = 650
+// 阅读页的返回链接随来路改变。把所有来源名称算在同一组里，直达与站内跳转共用缓存。
+const RETURN_LABELS = '返回首页文章随记相册归档搜索分类标签'
 
 const owner = new Map()
 const covered = new Set()
-const subsetFaces = new Set()
+const subsetFaces = new Map()
+const pending = new Set()
 let slices = []
-let pending = new Set()
+let root
+let waitingForPage = true
+let skeletonTimer
 let failures = 0
 let wholeMode = false
 let allWholeRegistered = false
@@ -100,6 +108,7 @@ function isWholeSlicePath() {
 }
 
 function stopCollecting() {
+  clearTimeout(skeletonTimer)
   observer?.disconnect()
   observer = null
   if (listeningInput) {
@@ -110,15 +119,27 @@ function stopCollecting() {
 }
 
 export function syncSerifFontsForPath(pathname) {
-  if (typeof pathname === 'string' && WHOLE_SLICE_PATH.test(pathname)) {
+  if (WHOLE_SLICE_PATH.test(pathname)) {
     enableWholeSerifSlices()
+    return
+  }
+  if (wholeMode || !observer) return
+  clearTimeout(skeletonTimer)
+  skeletonTimer = undefined
+  waitingForPage = true
+  // 上一页只注册、从没下载的字不能算作命中，也不能让新页面首次绘制时去拉旧网址。
+  for (const [face, points] of subsetFaces) {
+    if (face.status !== 'unloaded') continue
+    document.fonts.delete(face)
+    subsetFaces.delete(face)
+    for (const cp of points) covered.delete(cp)
   }
 }
 
 export function enableWholeSerifSlices() {
   wholeMode = true
   stopCollecting()
-  for (const face of subsetFaces) {
+  for (const face of subsetFaces.keys()) {
     if (face.status !== 'loaded') document.fonts.delete(face)
   }
   subsetFaces.clear()
@@ -128,23 +149,47 @@ export function enableWholeSerifSlices() {
 }
 
 function request(slice, points) {
+  // 只让新字匹配这张脸，但网址使用整组码位。已覆盖的片连注册也省掉。
+  const missing = points.filter((cp) => !covered.has(cp))
+  if (!missing.length) return
   if (wholeMode || !slice.token || slice.full || failures >= MAX_FAILURES) {
     fallBackToWholeSlice(slice)
     return
   }
-  const positions = points.map((cp) => slice.position.get(cp)).sort((a, b) => a - b)
+  const positions = points.map((cp) => slice.position.get(cp))
   const url = `${SUBSET_PATH}${slice.token}/${bitmapKey(positions, slice.points.length)}.woff2`
+  if (slice.token.startsWith('latin.')) {
+    // 原来书眉和正文在两张脸里。把西文合成一张会启用跨组字偶距，改变篇名宽度和正文换行。
+    // 保留两个不相交的 unicode-range，共用同一个网址，浏览器只传一次字体。
+    const ui = SERIF_ALWAYS + Array.from(root.querySelectorAll('.site-brand-en, .site-sheet-path'), (el) => el.textContent).join('')
+    const header = []
+    const content = []
+    for (const cp of missing) {
+      if (ui.includes(String.fromCodePoint(cp))) header.push(cp)
+      else content.push(cp)
+    }
+    if (header.length) registerSubset(slice, url, header)
+    if (content.length) registerSubset(slice, url, content)
+  } else {
+    registerSubset(slice, url, missing)
+  }
+}
+
+function registerSubset(slice, url, missing) {
   // loaded 只在浏览器真用到这张脸时才会结算，注册本身不下载。
-  const face = addFace(url, points)
-  subsetFaces.add(face)
+  const face = addFace(url, missing)
+  for (const cp of missing) covered.add(cp)
+  subsetFaces.set(face, missing)
   face.loaded.then(() => {
     subsetFaces.delete(face)
   }, () => {
     // 失败的脸撤掉，这几个字只剩整片那一张脸可选。
     subsetFaces.delete(face)
     document.fonts.delete(face)
-    failures += 1
-    fallBackToWholeSlice(slice)
+    if (!slice.full) {
+      failures += 1
+      fallBackToWholeSlice(slice)
+    }
   })
 }
 
@@ -152,14 +197,12 @@ function flush() {
   if (wholeMode || !pending.size) return
   const groups = new Map()
   for (const cp of pending) {
-    if (covered.has(cp)) continue
-    covered.add(cp)
     const index = owner.get(cp)
     if (index === undefined) continue
     if (!groups.has(index)) groups.set(index, [])
     groups.get(index).push(cp)
   }
-  pending = new Set()
+  pending.clear()
   for (const [index, points] of groups) request(slices[index], points)
 }
 
@@ -167,12 +210,12 @@ function take(text) {
   if (!text) return
   for (const ch of text) {
     const cp = ch.codePointAt(0)
-    if (cp > 0x1f && !covered.has(cp)) pending.add(cp)
+    if (cp > 0x1f) pending.add(cp)
   }
 }
 
 function isSensitiveInput(element) {
-  if (element.type === 'password' || element.type === 'hidden') return true
+  if (element.type === 'password' || element.type === 'hidden' || element.type === 'email') return true
   if (element.hasAttribute('data-serif-no-value')) return true
   if (element.closest(SENSITIVE_CONTAINER)) return true
   const autoComplete = element.getAttribute('autocomplete')
@@ -192,37 +235,65 @@ function acceptNode(node) {
   if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT
   if (node.matches(SKIP)) return NodeFilter.FILTER_REJECT
   takeAttributes(node)
-  return NodeFilter.FILTER_SKIP
+  // textarea 只读通过上面隐私检查的 value，不再走它的默认文本子节点。
+  return node.tagName === 'TEXTAREA' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
 }
 
 function scan(node) {
   if (node.nodeType === Node.TEXT_NODE) {
-    if (!node.parentElement?.closest(SKIP)) take(node.data)
+    if (!node.parentElement?.closest(SKIP) && node.parentElement?.tagName !== 'TEXTAREA') take(node.data)
     return
   }
   if (node.nodeType !== Node.ELEMENT_NODE || node.closest(SKIP)) return
   takeAttributes(node)
+  if (node.tagName === 'TEXTAREA') return
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode })
   while (walker.nextNode()) take(walker.currentNode.data)
 }
 
-// 观察回调在改动 DOM 的那一轮任务末尾运行，早于排版，所以新字一出现就有对应的字体脸，
-// 浏览器不会先去拉别的字体。
+// 挂载前只装观察器。骨架期间不积攒临时文案，正文到齐后只读一次当前 DOM。
+// 慢接口先给书眉用字，等骨架退出仍用完整页面重新分组，避免超时改变正文网址。
+function collectPage() {
+  if (wholeMode) return
+  if (isWholeSlicePath()) {
+    enableWholeSerifSlices()
+    return
+  }
+  take(SERIF_ALWAYS)
+  if (/^\/(?:posts|notes)\/[^/]+\/?$/.test(window.location.pathname)) take(RETURN_LABELS)
+  if (root.querySelector('.auth-pw-toggle')) take('显示隐藏')
+  scan(document.body)
+  flush()
+}
+
 function observe(records) {
   if (wholeMode) return
   if (isWholeSlicePath()) {
     enableWholeSerifSlices()
     return
   }
+  if (waitingForPage) {
+    const main = root.querySelector('main')
+    if (!main) return
+    if (main.matches('[aria-busy="true"], .status-loading-main') || main.querySelector('[aria-busy="true"]')) {
+      const timeout = main.matches('.article-shell[data-waiting="skeleton"]') ? ARTICLE_WAIT_MS : SKELETON_WAIT_MS
+      skeletonTimer ??= setTimeout(collectPage, timeout)
+      return
+    }
+    clearTimeout(skeletonTimer)
+    waitingForPage = false
+    collectPage()
+    return
+  }
+  // 交互和延迟排版只扫描变动的节点，不反复遍历整篇长文。
   for (const record of records) {
+    if (!record.target.isConnected) continue
     if (record.type === 'childList') {
-      for (const node of record.addedNodes) scan(node)
-    } else if (record.type === 'characterData') {
-      if (!record.target.parentElement?.closest(SKIP)) take(record.target.data)
-    } else if (record.target.nodeType === Node.ELEMENT_NODE && !record.target.closest(SKIP)) {
-      const target = record.target
-      const isField = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
-      if (!(isField && isSensitiveInput(target))) take(target.getAttribute(record.attributeName))
+      for (const node of record.addedNodes) if (node.isConnected) scan(node)
+    } else if (record.type === 'characterData' || record.attributeName === 'hidden') {
+      scan(record.target)
+    } else if (record.attributeName !== 'aria-busy') {
+      takeAttributes(record.target)
     }
   }
   flush()
@@ -241,23 +312,21 @@ function handleInput(event) {
   }
 }
 
-export function startSerifFonts() {
+export function startSerifFonts(container) {
   if (typeof FontFace === 'undefined' || !document.fonts?.add) return
   prepare()
   if (wholeMode || isWholeSlicePath()) {
     enableWholeSerifSlices()
     return
   }
-  take(SERIF_ALWAYS)
-  scan(document.body)
-  flush()
+  root = container
   observer = new MutationObserver(observe)
   observer.observe(document.body, {
     childList: true,
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ATTRIBUTES,
+    attributeFilter: [...ATTRIBUTES, 'aria-busy', 'hidden'],
   })
   document.addEventListener('input', handleInput, true)
   listeningInput = true

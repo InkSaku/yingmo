@@ -17,8 +17,9 @@ import './styles/layout.css'
 import './styles/ink-cut.css'
 
 window.addEventListener('popstate', guardNoteHistory, true)
-startSerifFonts()
-createRoot(document.getElementById('root')).render(
+const root = document.getElementById('root')
+startSerifFonts(root)
+createRoot(root).render(
   <StrictMode>
     <BrowserRouter>
       <App />
