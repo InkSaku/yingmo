@@ -207,7 +207,7 @@ D-085 生产切换保留旧账号、会话、加密登录态、好友、排期�
 
 | 方法与路径（前缀 `/api/v1/spark`） | 用途 |
 |---|---|
-| `GET /api/v1/spark` | 工作台状态，含 `bound`、`session_status`、`plan_state`、`login_session`、`config`、`contacts`、`validation_ready`、`jobs`、`queue` 与 `worker`。任务最多显示最近 30 条 |
+| `GET /api/v1/spark` | 工作台状态，含 `bound`、`session_status`、`plan_state`、`plan_resume_after_check`、`login_session`、`config`、`contacts`、`validation_ready`、`jobs`、`queue` 与 `worker`。任务最多显示最近 30 条 |
 | `GET /summary` | 今日摘要。未绑定返回 `{"bound":false}`，已绑定返回 `local_day`、`selected`、`delivered_today` 与 `longest_streak` |
 | `PUT /config`、`PUT /contacts` | 保存发送计划和好友选择，返回工作台状态。计划接收配置的部分字段，好友提交 `entries`，每项含布尔 `selected` 及 `id` 或 `display_name` |
 | `POST /credentials`、`DELETE /credentials`、`GET /login-helper` | 上传 `multipart/form-data` 的 `file` 字段、解绑、下载本机备用登录脚本。手动上传之后可排队同步好友 |
