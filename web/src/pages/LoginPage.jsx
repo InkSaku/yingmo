@@ -8,11 +8,18 @@ import { loginArt } from '../ui/authArt/login.js'
 import { CapsuleField } from '../ui/CapsuleField.jsx'
 import { PasswordField } from '../ui/PasswordField.jsx'
 
+const endedNotices = {
+  SESSION_ENDED: '登录已过期，请重新登录。',
+  SESSION_REVOKED: '登录已失效，请重新登录。',
+  LOGOUT_ELSEWHERE: '已在另一个标签页退出登录。',
+}
+
 export function LoginPage({ studio = false }) {
-  const { login } = useAuth()
+  const { login, ended } = useAuth()
   const { search, state } = useLocation()
   const next = sparkDestination(search)
   const presetIdentifier = typeof state?.identifier === 'string' ? state.identifier : ''
+  const notice = state?.notice ?? endedNotices[ended]
   const identifierField = useRef(null)
   const passwordField = useRef(null)
   const { busy, error, clear, run } = useAccountAction()
@@ -53,7 +60,7 @@ export function LoginPage({ studio = false }) {
       subtitle={studio ? '只有作者能进。' : '登录后管理你的好友和发送计划。'}
       art={loginArt}
     >
-      {state?.notice && <AuthReceipt>{state.notice}</AuthReceipt>}
+      {notice && <AuthReceipt>{notice}</AuthReceipt>}
       <form className="auth-form" onSubmit={submit} onChange={() => { if (error) clear() }} noValidate aria-busy={busy}>
         <CapsuleField
           ref={identifierField}

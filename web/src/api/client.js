@@ -29,7 +29,7 @@ export function clearLocalAccess(reason = "SESSION_ENDED", { broadcast = true } 
   sessionVersion += 1;
   accessToken = null;
   userId = null;
-  sessionListeners.forEach((listener) => listener(null));
+  sessionListeners.forEach((listener) => listener(null, reason));
   if (broadcast) publishAuthInvalidation(reason);
 }
 

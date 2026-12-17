@@ -5,8 +5,9 @@ import { AuthContext } from "./use-auth.js";
 
 const loading = { status: "loading", user: null, error: null };
 
-function sessionFromUser(user) {
-  return { status: user ? "authenticated" : "guest", user, error: null };
+// ended 是上一次登录怎么结束的，登录页据此说明原因（D-195）。从没登录过、自己点退出的都不用说。
+function sessionFromUser(user, ended = null) {
+  return { status: user ? "authenticated" : "guest", user, error: null, ended };
 }
 
 export function AuthProvider({ children }) {
@@ -34,13 +35,13 @@ export function AuthProvider({ children }) {
   }
 
   useEffect(() => {
-    const unsubscribe = subscribeSession((user) => {
+    const unsubscribe = subscribeSession((user, ended) => {
       attempt.current += 1;
-      setSession(sessionFromUser(user));
+      setSession(sessionFromUser(user, ended));
     });
     const receiveInvalidation = (event) => {
       const reason = readAuthInvalidation(event);
-      if (reason) clearLocalAccess(reason, { broadcast: false });
+      if (reason) clearLocalAccess(reason === "LOGOUT" ? "LOGOUT_ELSEWHERE" : reason, { broadcast: false });
     };
     window.addEventListener("storage", receiveInvalidation);
     void confirmSession();
