@@ -11,6 +11,7 @@ import { useStudioPost } from '../../data/useStudioPost.js'
 import { useNoteUploads } from '../../data/useNoteUploads.js'
 import { IMAGE_ACCEPT } from '../../data/useStudioUpload.js'
 import { Dialog } from '../../ui/ExtraControls.jsx'
+import { TimePicker } from '../../ui/TimePicker.jsx'
 import { StudioNotePhotos } from '../../ui/StudioNotePhotos.jsx'
 import { StudioNoteReview } from '../../ui/StudioNoteReview.jsx'
 import { StudioConflict } from '../../ui/StudioConflict.jsx'
@@ -550,12 +551,8 @@ function NoteEditor({ postId, editorKey, draftKey }) {
                   <div className="studio-note-meta-grid">
                     <label className="studio-setting-field">
                       <span>记录时间（北京时间）</span>
-                      <input
-                        type="datetime-local"
-                        className="studio-datetime-input"
-                        value={form.occurred_at}
-                        onChange={(event) => change('occurred_at', event.currentTarget.value)}
-                      />
+                      <TimePicker withDate label="记录时间" value={form.occurred_at}
+                        onChange={value => change('occurred_at', value)} />
                     </label>
                     <label className="studio-setting-field">
                       <span>标题（选填）</span>

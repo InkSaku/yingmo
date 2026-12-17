@@ -2656,8 +2656,7 @@
   letter-spacing: .04em;
   color: var(--sp-muted);
 }
-.sp-field input,
-.sp-field select {
+.sp-field input {
   inline-size: 100%;
   padding: 8px 0;
   border: 0;
@@ -2670,12 +2669,10 @@
   outline: none;
   transition: border-color .2s var(--sp-ease);
 }
-.sp-field input[type="time"],
 .sp-field input[type="number"] {
   font-family: var(--sp-mono);
 }
-.sp-field input:focus,
-.sp-field select:focus {
+.sp-field input:focus {
   border-block-end-color: var(--sp-ink);
 }
 .sp-field textarea {

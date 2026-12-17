@@ -1,13 +1,8 @@
+import { beijingDateTime } from './pickerDate.js'
 import { validArticleSlug } from './studioSlug.js'
 import { sameTagNames, selectedTagNames } from './taxonomy.js'
 
 export const AUTOSAVE_DELAY = 1200
-
-function beijingDateTime(value) {
-  if (!value) return ''
-  // D-029 uses a fixed UTC+8 calendar. A datetime-local field carries no offset.
-  return new Date(Date.parse(value) + 8 * 60 * 60 * 1000).toISOString().slice(0, 16)
-}
 
 export function studioPostForm(post, postType) {
   const common = {

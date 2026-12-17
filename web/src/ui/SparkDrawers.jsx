@@ -11,6 +11,8 @@ import {
   WEEKDAY_OPTIONS,
 } from '../data/spark.js'
 import { Dialog, Sheet } from './ExtraControls.jsx'
+import { ChoicePicker } from './Picker.jsx'
+import { TimePicker } from './TimePicker.jsx'
 import { SparkDeliveryStamp, SparkStatusDot } from './SparkChrome.jsx'
 import { SparkIcon } from './SparkIcons.jsx'
 
@@ -75,13 +77,7 @@ function PlanForm({ data, busy, onSave, onClose }) {
     <form className="sp-form" onSubmit={handleSubmit}>
       <label className="sp-field">
         <span className="sp-field-label">每日发送时间</span>
-        <input
-          name="schedule_time"
-          type="time"
-          required
-          value={scheduleTime}
-          onChange={(event) => setScheduleTime(event.target.value)}
-        />
+        <TimePicker label="每日发送时间" value={scheduleTime} onChange={setScheduleTime} />
         <span className="sp-field-hint">北京时间（Asia/Shanghai）</span>
       </label>
 
@@ -148,11 +144,7 @@ function PlanForm({ data, busy, onSave, onClose }) {
           </label>
           <label className="sp-field sp-field-full">
             <span className="sp-field-label">每周采集抖音号</span>
-            <select value={harvestDay} onChange={(event) => setHarvestDay(event.target.value)}>
-              {WEEKDAY_OPTIONS.map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
+            <ChoicePicker label="每周采集抖音号" options={WEEKDAY_OPTIONS} value={harvestDay} onChange={setHarvestDay} />
           </label>
           <label className="sp-check-field sp-field-full">
             <input
