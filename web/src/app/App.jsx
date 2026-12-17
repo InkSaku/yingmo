@@ -28,7 +28,6 @@ const SearchPage = lazy(() => import('../pages/SearchPage.jsx'))
 const SparkPage = lazy(() => import('../pages/SparkPage.jsx'))
 const EmailRequestPage = lazy(() => import('../pages/EmailRequestPage.jsx'))
 const AccountLinkPage = lazy(() => import('../pages/AccountLinkPage.jsx'))
-const StudioLayout = lazy(() => import('../pages/studio/StudioLayout.jsx'))
 const loadStudioPage = () => import('../pages/studio/StudioPage.jsx')
 const StudioPage = lazy(loadStudioPage)
 
@@ -40,10 +39,30 @@ function studioEditor(load) {
   })
 }
 
-const StudioEditorPage = studioEditor(() => import('../pages/studio/StudioEditorPage.jsx'))
-const StudioNotePage = studioEditor(() => import('../pages/studio/StudioNotePage.jsx'))
-const StudioProfilePage = lazy(() => import('../pages/studio/StudioProfilePage.jsx'))
-const StudioTaxonomyPage = lazy(() => import('../pages/studio/StudioTaxonomyPage.jsx'))
+const loadStudioEditorPage = () => import('../pages/studio/StudioEditorPage.jsx')
+const loadStudioNotePage = () => import('../pages/studio/StudioNotePage.jsx')
+const loadStudioProfilePage = () => import('../pages/studio/StudioProfilePage.jsx')
+const loadStudioTaxonomyPage = () => import('../pages/studio/StudioTaxonomyPage.jsx')
+const StudioEditorPage = studioEditor(loadStudioEditorPage)
+const StudioNotePage = studioEditor(loadStudioNotePage)
+const StudioProfilePage = lazy(loadStudioProfilePage)
+const StudioTaxonomyPage = lazy(loadStudioTaxonomyPage)
+
+function studioPageLoader(pathname) {
+  const path = pathname.replace(/\/+$/, '')
+  if (path === '/studio' || path === '/studio/notes') return loadStudioPage
+  if (path === '/studio/taxonomy') return loadStudioTaxonomyPage
+  if (path === '/studio/profile') return loadStudioProfilePage
+  return path.startsWith('/studio/notes/') ? loadStudioNotePage : loadStudioEditorPage
+}
+
+// 后台的外壳和要看的那一页同时取，不等外壳到了再去取第二趟（D-197）。
+// 先请求外壳，它带的底层样式才会排在各页样式前面。
+const StudioLayout = lazy(() => {
+  const layout = import('../pages/studio/StudioLayout.jsx')
+  void studioPageLoader(window.location.pathname)().catch(() => {})
+  return layout
+})
 const accountPages = [
   { page: 'login', title: '登录', element: <LoginAccess><LoginPage /></LoginAccess> },
   { page: 'register', title: '注册', element: <EmailRequestPage key="register" registration /> },

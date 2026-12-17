@@ -515,25 +515,6 @@
   padding-block-start: 4px;
 }
 
-.studio-taxonomy-skeleton {
-  border-block-start: 1px solid var(--lp-line);
-}
-
-.studio-taxonomy-skel-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-block: 16px;
-  border-block-end: 1px solid var(--lp-line);
-}
-
-.studio-taxonomy-skel-main {
-  display: grid;
-  gap: 7px;
-  flex: 1;
-}
-
 .studio-taxonomy-list {
   margin: 0;
   padding: 0;
@@ -723,7 +704,7 @@
 }
 
 /* ---------- 4. 修订历史弹窗（StudioRevisionsDialog） ---------- */
-.studio-revisions-dialog {
+.ui-dialog.studio-revisions-dialog {
   width: min(960px, calc(100vw - 28px));
   max-width: 960px;
 }

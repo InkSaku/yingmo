@@ -13,23 +13,8 @@ import { Dialog } from '../../ui/ExtraControls.jsx'
 import { State } from '../../ui/Primitives.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
-import '../../styles/studio-manage.css'
-
-function TaxonomyRowsSkeleton({ count = 3 }) {
-  return (
-    <div className="studio-taxonomy-skeleton" role="status" aria-label="正在读取列表">
-      {Array.from({ length: count }, (_, idx) => (
-        <div key={idx} className="studio-taxonomy-skel-row" aria-hidden="true">
-          <div className="studio-taxonomy-skel-main">
-            <span className="studio-skeleton-bar is-title" />
-            <span className="studio-skeleton-bar is-sub" />
-          </div>
-          <span className="studio-skeleton-bar is-actions" />
-        </div>
-      ))}
-    </div>
-  )
-}
+import { TopicsWaiting } from '../../ui/StudioWaiting.jsx'
+import { useArrival } from '../../ui/useArrival.js'
 
 export default function StudioTaxonomyPage() {
   const titleRef = useRef(null)
@@ -357,6 +342,7 @@ export default function StudioTaxonomyPage() {
     }
   }
 
+  const arrived = useArrival(showTags ? tagLoading : catLoading)
   const canMergeTags = allActiveTags.length > 1 || tags.filter((item) => item.is_active !== false).length > 1
   const tabbableMergeOption = mergeOptions.find((item) => item.id === mergeFocusedId) ?? mergeOptions[0]
 
@@ -366,15 +352,15 @@ export default function StudioTaxonomyPage() {
         <h1 ref={titleRef} tabIndex={-1} className="studio-masthead-title">主题</h1>
         <div className="lp-seg studio-group" role="group" aria-label="主题类型">
           <button type="button" className="lp-seg-btn" aria-pressed={!showTags} onClick={() => setShowTags(false)}>
-            文章分类 <span className="lp-seg-count">{categories.length}</span>
+            文章分类 <span className="lp-seg-count">{(catLoading || catError) && !categories.length ? '' : categories.length}</span>
           </button>
           <button type="button" className="lp-seg-btn" aria-pressed={showTags} onClick={() => setShowTags(true)}>
-            标签 <span className="lp-seg-count">{allActiveTags.length}{allActiveTags.length >= 20 ? '+' : ''}</span>
+            标签 <span className="lp-seg-count">{(tagLoading || tagError) && !allActiveTags.length ? '' : allActiveTags.length}{allActiveTags.length >= 20 ? '+' : ''}</span>
           </button>
         </div>
       </header>
 
-      <div className="studio-taxonomy-pane">
+      <div className="studio-taxonomy-pane" data-arrival={arrived || undefined}>
         {notice && <div className="studio-manage-notice"><State kind="ok">{notice}</State></div>}
 
         <section className="studio-taxonomy-section" hidden={showTags} aria-labelledby="studio-categories-heading">
@@ -458,7 +444,7 @@ export default function StudioTaxonomyPage() {
             </div>
           </form>
 
-          {catLoading && <TaxonomyRowsSkeleton count={3} />}
+          {catLoading && <TopicsWaiting />}
           {!catLoading && catError && (
             <StudioEmptyState
               tone="error"
@@ -551,7 +537,7 @@ export default function StudioTaxonomyPage() {
             </div>
           </div>
 
-          {tagLoading && <TaxonomyRowsSkeleton count={4} />}
+          {tagLoading && <TopicsWaiting />}
           {!tagLoading && tagError && (
             <StudioEmptyState
               tone="error"

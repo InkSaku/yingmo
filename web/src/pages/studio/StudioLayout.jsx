@@ -5,8 +5,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { enableWholeSerifSlices } from '../../app/serifFonts.js'
 import { SignOutButton, ThemeToggle } from '../../app/Shell.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
-import '../../styles/studio.css'
-import '../../styles/studio-letterpress.css'
+import { StudioWaiting } from '../../ui/StudioWaiting.jsx'
 
 const sections = [
   ['/studio', '文章'],
@@ -67,7 +66,7 @@ export default function StudioLayout() {
     <div className={isEditorCanvas ? 'paper studio studio--canvas' : 'paper studio'}>
       <a className="skip-link" href="#main">跳到主要内容</a>
       {!isEditorCanvas && <StudioHeader pathname={pathname} />}
-      <Suspense fallback={<main id="main" className="ps-container studio-notice"><p role="status">正在打开写作后台…</p></main>}>
+      <Suspense fallback={<StudioWaiting />}>
         <Outlet />
       </Suspense>
     </div>

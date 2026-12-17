@@ -30,6 +30,7 @@ import { useWritingPosition } from '../../ui/useWritingPosition.js'
 import { revealWritingCaret } from '../../ui/writingCaret.js'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
+import { CanvasWaiting } from '../../ui/StudioWaiting.jsx'
 import { StudioNotice } from '../../ui/StudioNotice.jsx'
 import { StudioPreview } from '../../ui/StudioPreview.jsx'
 import { StudioPublished } from '../../ui/StudioPublished.jsx'
@@ -135,9 +136,9 @@ function EditorStatus({ message, retry }) {
   return (
     <main className="article-editor editor-loading" id="main" tabIndex={-1}>
       <StudioEmptyState
-        tone={message ? 'error' : 'empty'}
-        title={message ? '文章没加载出来' : '正在加载…'}
-        description={message || ''}
+        tone="error"
+        title="文章没加载出来"
+        description={message}
         actions={(
           <>
             <Link className="lp-btn" to={listPath} onClick={returnToList}>
@@ -950,7 +951,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     startContinuation,
   ])
 
-  if (loading || loadError) return <EditorStatus message={loadError} retry={loadError && retryLoad} />
+  if (loadError) return <EditorStatus message={loadError} retry={retryLoad} />
+  if (loading) return <CanvasWaiting creating={!postId} />
 
   const hasContinuationInfo = Boolean(continuation?.is_continuation || laterCount > 0)
   const continuationText = hasContinuationInfo

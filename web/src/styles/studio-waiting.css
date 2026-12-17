@@ -1,0 +1,105 @@
+/* 后台在路上（D-197）：刊头和编号先到位，一支光标一行行写过去。 */
+.studio-writing {
+  --beat: .38s;
+  --wait: .18s;
+  animation: studio-writing-in .26s var(--lp-ease) var(--wait) backwards;
+}
+.studio-writing-row { display: grid; grid-template-columns: minmax(0, 1fr); --at: calc(var(--wait) + var(--turn) * var(--beat)); }
+.studio-writing[data-numbered] .studio-writing-row { grid-template-columns: 55px minmax(0, 1fr) 218px; }
+.studio-writing .studio-entry-number { line-height: 32px; animation: studio-writing-number .3s var(--lp-ease) var(--at) backwards; }
+.studio-writing-line { position: relative; display: block; inline-size: var(--line); block-size: 32px; }
+.studio-writing-line::before, .studio-writing-line i {
+  position: absolute;
+  inset-inline: 0;
+  animation: .34s cubic-bezier(.45, .05, .35, 1) var(--at) backwards;
+}
+.studio-writing-line::before {
+  content: '';
+  inset-block-end: 5px;
+  block-size: 1px;
+  background: var(--lp-line-mid);
+  transform-origin: 0 50%;
+  animation-name: studio-writing-rule;
+}
+/* 光标贴在这一格的右缘，整格从左边滑进来，只动 transform。 */
+.studio-writing-line i {
+  inset-block: 4px 5px;
+  border-inline-end: 2px solid var(--lp-ink);
+  opacity: 0;
+  animation-name: studio-writing-caret, studio-writing-shown;
+  animation-fill-mode: backwards, none;
+}
+/* 写完最后一行，光标停在行尾等，节奏同编辑器里的光标。 */
+.studio-writing-row:last-child i {
+  animation:
+    studio-writing-caret .34s cubic-bezier(.45, .05, .35, 1) var(--at) backwards,
+    studio-writing-shown .34s var(--at) forwards,
+    studio-writing-rest 1.08s ease-in-out calc(var(--at) + .5s) infinite;
+}
+@keyframes studio-writing-in { from { opacity: 0; } }
+@keyframes studio-writing-number { from { opacity: .38; } }
+@keyframes studio-writing-rule { from { transform: scaleX(0); } }
+@keyframes studio-writing-caret { from { transform: translateX(-100%); } }
+@keyframes studio-writing-shown { from, to { opacity: .96; } }
+@keyframes studio-writing-rest { 0%, 100% { opacity: .96; } 50% { opacity: .16; } }
+
+/* 行距照各页真实条目排，内容到了原地换上。 */
+.studio-writing.is-list { padding-block-start: 36px; }
+.studio-writing.is-list .studio-writing-row { min-block-size: 81px; padding-block-start: 11px; }
+.studio-writing.is-topics .studio-writing-row { min-block-size: 88px; padding-block-start: 14px; }
+.studio-writing.is-profile { max-inline-size: 592px; }
+.studio-writing.is-profile .studio-writing-row { min-block-size: 88px; }
+.studio-waiting-search { block-size: 41px; }
+
+/* 编辑器：顶栏、纸面宽度和行高对齐文章与随记的写作页。 */
+.studio-waiting-bar {
+  display: flex;
+  align-items: center;
+  min-block-size: calc(61px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) clamp(23px, 3.75vw, 62px) 0;
+  border-block-end: 1px solid var(--lp-line);
+}
+.studio .studio-waiting-bar .lp-btn { gap: 10px; color: var(--lp-ink); font-size: 13px; }
+.studio-waiting-canvas:focus { outline: none; }
+.studio-waiting-sheet {
+  box-sizing: content-box;
+  inline-size: min(51vw, 760px);
+  margin-inline: auto;
+  padding: calc(clamp(42px, 5.6vh, 90px) + 48px) 20px 0;
+}
+.is-article .studio-writing-row:first-child { min-block-size: 91px; padding-block-start: 14px; }
+.is-article .studio-writing-row:first-child .studio-writing-line { block-size: 42px; }
+.is-article .studio-writing-row:first-child .studio-writing-line::before { background: var(--lp-faint); }
+.is-article .studio-writing-row:nth-child(5) { margin-block-end: 32px; }
+.is-note .studio-waiting-bar { padding-inline: clamp(14px, 3.6vw, 44px); }
+.is-note .studio-waiting-sheet { inline-size: min(696px, 100% - 64px); padding: 46px 0 0; }
+.is-note h1 { margin: 0 0 26px; font: 300 29.6px/40px var(--mono-serif); }
+
+/* 等过的内容轻轻显出来。稿纸里有贴边的工具栏，只动透明度。 */
+.studio-results[data-arrival] > .studio-entries,
+.studio-taxonomy-pane[data-arrival] .studio-taxonomy-list { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
+.canvas-editor > .canvas-stage, .studio-profile-split { animation: studio-writing-in .32s var(--lp-ease); }
+
+@media (max-width: 960px) {
+  .studio-waiting-sheet { inline-size: min(740px, 100% - 2 * clamp(23px, 3.75vw, 62px)); padding-inline: 0; }
+}
+@media (max-width: 720px) {
+  .studio-writing[data-numbered] .studio-writing-row { grid-template-columns: 38px minmax(0, 1fr) 44px; }
+  .studio-writing.is-list { padding-block-start: 0; }
+  .studio-writing.is-list .studio-writing-row { min-block-size: 84px; padding-block-start: 15px; }
+  .studio-waiting-bar { min-block-size: calc(55px + env(safe-area-inset-top, 0px)); }
+  .studio-waiting-canvas .studio-waiting-bar { padding-inline: 10px; }
+  .studio .studio-waiting-bar .lp-btn { min-inline-size: 40px; min-block-size: 44px; justify-content: center; }
+  .studio .studio-waiting-bar .lp-btn span { display: none; }
+  .studio-waiting-sheet { inline-size: calc(100% - 40px); padding-block-start: 68px; }
+  .is-article .studio-writing-row:first-child { min-block-size: 62px; padding-block-start: 4px; }
+  .is-article .studio-writing-row:first-child .studio-writing-line { block-size: 34px; }
+  .is-note .studio-waiting-sheet { inline-size: calc(100% - 28px); padding-block-start: 30px; }
+  .is-note h1 { margin-block-end: 30px; font-size: 23.2px; line-height: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-writing, .studio-writing *, .studio-writing *::before,
+  .studio-results[data-arrival] > .studio-entries, .studio-taxonomy-pane[data-arrival] .studio-taxonomy-list,
+  .canvas-editor > .canvas-stage, .studio-profile-split { animation: none !important; }
+  .studio-writing-row:last-child i { opacity: .96; }
+}

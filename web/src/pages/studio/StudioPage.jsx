@@ -5,6 +5,7 @@ import { readingListLinkState, restoreReadingPosition, saveReadingPosition, useF
 import { continuationLabel } from '../../data/continuations.js'
 import { clockTime, dotDateLabel } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
+import { STUDIO_GROUPS } from '../../data/studioGroups.js'
 import { rememberStudioList } from '../../data/studioListReturn.js'
 import { useArticlePins } from '../../data/useArticlePins.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
@@ -18,34 +19,15 @@ import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEntryMore } from '../../ui/StudioEntryMore.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
 import { StudioNotice } from '../../ui/StudioNotice.jsx'
+import { ListWaiting } from '../../ui/StudioWaiting.jsx'
+import { useArrival } from '../../ui/useArrival.js'
 
-const groups = {
-  draft: { label: '草稿', empty: '没有草稿', desc: '没写完的会放在这里。' },
-  published: { label: '已发布', empty: '还没有发布的', desc: '发布后会出现在这里和博客上。' },
-  private: { label: '仅自己', empty: '还没有仅自己可见的', desc: '设为「仅自己」的会放在这里。' },
-}
+const groups = STUDIO_GROUPS
 
 function localLabel(post) {
   if (post.received) return '待确认保存'
   if (post.needsReview) return '需核对版本'
   return post.id ? '本机有修改' : '仅存本机'
-}
-
-function StudioListSkeleton() {
-  return (
-    <div className="studio-list-skeleton" role="status" aria-label="正在读取列表">
-      {[0, 1, 2, 3].map((idx) => (
-        <div key={idx} className="studio-skeleton-row" aria-hidden="true">
-          <span className="studio-skeleton-bar is-number" />
-          <div className="studio-skeleton-main">
-            <span className="studio-skeleton-bar is-title" />
-            <span className="studio-skeleton-bar is-sub" />
-          </div>
-          <span className="studio-skeleton-bar is-actions" />
-        </div>
-      ))}
-    </div>
-  )
 }
 
 function openingLine(post) {
@@ -131,7 +113,7 @@ function StudioArticlePins({ pins, onChange, headingRef, toggleRef }) {
           </ol>
         )}
         {pins.items?.length === 0 && <p>在文章的「更多」里选择「置顶」，空位由最新文章补齐。</p>}
-        {!pins.items && !pins.error && <p role="status">正在读取置顶名单…</p>}
+        {!pins.items && !pins.error && <p className="ps-sr-only" role="status">正在读取置顶名单…</p>}
       </div>
     </section>
   )
@@ -331,6 +313,9 @@ function StudioPageInner({ notes }) {
     if (noDraftsByDefault) void navigate(`${base}?group=published`, { replace: true })
   }, [noDraftsByDefault, base, navigate])
 
+  const waiting = (loading || noDraftsByDefault) && !error && !items.length
+  const arrived = useArrival(waiting)
+
   // 三个分组的篇数随每次读取一起回来；换组时先留着上一次的，免得数字闪一下。
   const [groupTotals, setGroupTotals] = useState(null)
   const freshTotals = page.groupTotals
@@ -431,8 +416,9 @@ function StudioPageInner({ notes }) {
         ))}
       </div>
 
-      <section className="studio-results" ref={areaRef} aria-label={groups[group].label} aria-busy={loading}>
-        {(loading || noDraftsByDefault) && !error && !items.length && <StudioListSkeleton />}
+      <section className="studio-results" ref={areaRef} aria-label={groups[group].label} aria-busy={loading}
+        data-arrival={arrived || undefined}>
+        {waiting && <ListWaiting />}
         {initialError && (
           <div className="studio-list-state">
             <StudioEmptyState

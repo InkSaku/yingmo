@@ -14,7 +14,6 @@ import { KeyCombo, State } from './Primitives.jsx'
 import { StudioArticlePicker, StudioArticleSwitch } from './StudioArticleFields.jsx'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
 import { StudioTagPicker } from './StudioTagPicker.jsx'
-import '../styles/studio-manage.css'
 
 export function validateArticle(form, slug) {
   if (!form.title.trim()) return '请填写文章标题。'

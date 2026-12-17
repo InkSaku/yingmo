@@ -6,37 +6,10 @@
   padding-block-end: 0;
 }
 
-/* 列表骨架屏 */
-.studio-list-skeleton { padding-block-start: 36px; }
-.studio-skeleton-row {
-  display: grid;
-  grid-template-columns: 55px minmax(0, 1fr) 112px;
-  align-items: center;
-  min-block-size: 81px;
-}
-.studio-skeleton-main {
-  display: grid;
-  gap: 8px;
-}
-.studio-skeleton-bar {
-  display: block;
-  background: var(--ps-hairline);
-  animation: studio-skel-pulse 1.5s ease-in-out infinite;
-}
-.studio-skeleton-bar.is-number { inline-size: 24px; block-size: 14px; }
-.studio-skeleton-bar.is-title { inline-size: min(24rem, 85%); block-size: 20px; }
-.studio-skeleton-bar.is-sub { inline-size: min(14rem, 56%); block-size: 12px; opacity: .68; }
-.studio-skeleton-bar.is-actions { inline-size: min(100%, 68px); block-size: 12px; justify-self: end; opacity: .72; }
-@keyframes studio-skel-pulse {
-  0%, 100% { opacity: .45; }
-  50% { opacity: .88; }
-}
-
 .studio-list-state { margin-block: 1.25rem; }
 .studio-more { margin-block-start: 1.25rem; }
 
 .studio-workspace { max-inline-size: 84rem; padding-block-start: clamp(30px, 4.8vw, 62px); }
-.studio-notice { display: grid; justify-items: start; gap: .85rem; margin-block-start: 1.4rem; }
 .studio-dialog-actions {
   display: flex;
   flex-wrap: wrap;
@@ -3039,11 +3012,6 @@
   .canvas-bar .wood-cta:where(:has(> .wood-cta-arrow)) { padding-inline-end: 5px; }
 }
 
-@media (max-width: 720px) {
-  .studio-list-skeleton { padding-block-start: 0; }
-  .studio-skeleton-row { grid-template-columns: 38px minmax(0, 1fr) 32px; min-block-size: 84px; }
-}
-
 @media (max-width: 740px) {
   .canvas-bar-inner {
     grid-template-columns: auto minmax(0, 1fr);
@@ -3210,7 +3178,6 @@
   ) {
     transition: none;
   }
-  .studio-skeleton-bar,
   .letterpress-popover,
   .canvas-bubble,
   .canvas-ink-caret[data-visible="true"][data-idle="true"] {

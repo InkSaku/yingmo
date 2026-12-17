@@ -18,6 +18,7 @@ import { StudioNoteReview } from '../../ui/StudioNoteReview.jsx'
 import { StudioConflict } from '../../ui/StudioConflict.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
+import { CanvasWaiting } from '../../ui/StudioWaiting.jsx'
 import { StudioNotice } from '../../ui/StudioNotice.jsx'
 import { StudioRevisionsDialog } from '../../ui/StudioRevisionsDialog.jsx'
 import { StudioSaveStatus } from '../../ui/StudioSaveStatus.jsx'
@@ -25,7 +26,6 @@ import { useWritingPosition } from '../../ui/useWritingPosition.js'
 import { followNoteCaret, noteInsets } from '../../ui/noteViewport.js'
 import { revealWritingCaret } from '../../ui/writingCaret.js'
 import { StudioTagPicker } from '../../ui/StudioTagPicker.jsx'
-import '../../styles/studio-manage.css'
 
 const noteStudio = '/studio/notes'
 const UNDO_DELAY = 8000
@@ -41,9 +41,9 @@ function EditorStatus({ error, retry }) {
   return (
     <main className="studio-note-loading" id="main" tabIndex={-1}>
       <StudioEmptyState
-        tone={error ? 'error' : 'empty'}
-        title={error ? '随记没加载出来' : '正在加载…'}
-        description={error || ''}
+        tone="error"
+        title="随记没加载出来"
+        description={error}
         actions={(
           <>
             <Link className="lp-btn" to={listPath} onClick={returnToList}>
@@ -325,7 +325,8 @@ function NoteEditor({ postId, editorKey, draftKey }) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [loading, loadError, showConflict, showRevisions, leaving, review, composing, saveEdits, lastRemoved, submitting, saving])
 
-  if (loading || loadError) return <EditorStatus error={loadError} retry={loadError ? studio.retryLoad : undefined} />
+  if (loadError) return <EditorStatus error={loadError} retry={studio.retryLoad} />
+  if (loading) return <CanvasWaiting notes creating={!postId} />
 
   return (
     <main className="canvas-editor studio-note-canvas" id="main" tabIndex={-1}

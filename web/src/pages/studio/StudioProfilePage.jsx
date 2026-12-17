@@ -10,7 +10,7 @@ import { FolioMark } from '../../ui/FolioMark.jsx'
 import { State } from '../../ui/Primitives.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
-import '../../styles/studio-manage.css'
+import { ProfileWaiting } from '../../ui/StudioWaiting.jsx'
 
 function AvatarPrint({ media, nickname, className = 'studio-profile-avatar' }) {
   if (!media) {
@@ -167,7 +167,7 @@ export default function StudioProfilePage() {
         </Link>
       </header>
 
-      {loading && <p className="ps-muted studio-manage-status" role="status">正在读取作者资料…</p>}
+      {loading && <ProfileWaiting />}
 
       {!loading && loadError && (
         <div className="studio-manage-status">
