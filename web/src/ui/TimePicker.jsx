@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { beijingDateTime, monthDays, shiftDate, twoDigits } from '../data/pickerDate.js'
+import { attachTimeWheel } from '../motion/timeWheel.js'
 import { Picker } from './Picker.jsx'
 import '../styles/time-picker.css'
 
@@ -83,24 +84,30 @@ function Calendar({ calendar, today, onChange }) {
   </div>
 }
 
-function ClockPart({ label, value, limit, onChange }) {
-  function step(delta) {
-    onChange(twoDigits((Number(value) + delta + limit) % limit))
-  }
-  return <div className="picker-part">
-    <button type="button" aria-label={'增加' + label} onClick={() => step(1)}>
-      <span className="picker-chevron" aria-hidden="true" />
-    </button>
+function ClockPart({ label, value, limit, onChange, wheel }) {
+  const root = useRef(null)
+  useLayoutEffect(() => {
+    const control = attachTimeWheel(root.current, limit, onChange)
+    wheel.current = control
+    return () => control.dispose()
+  }, [limit, onChange, wheel])
+
+  return <div className="picker-part" ref={root}>
+    <div aria-hidden="true" className="picker-reel">
+      <span /><span /><span /><span /><span />
+    </div>
+    <button type="button" aria-label={'减少' + label} onClick={() => wheel.current.step(-1)} />
     <input type="text" inputMode="numeric" autoComplete="off" maxLength={2}
       aria-label={label} value={value} aria-invalid={!value || Number(value) >= limit}
       onChange={event => {
         const digits = event.target.value
-        if (/^\d{0,2}$/.test(digits)) onChange(digits)
+        if (/^\d{0,2}$/.test(digits)) wheel.current.set(digits)
       }}
       onFocus={event => event.target.select()}
-      // WebKit 在点按结束时会重设光标。等它落定后再选中两位数字，允许直接覆盖。
       onClick={event => {
         const input = event.currentTarget
+        input.focus()
+        // WebKit 在点按结束时会重设光标，等它落定后再选中两位数字。
         requestAnimationFrame(() => {
           if (document.activeElement === input && input.value === value) input.setSelectionRange(0, value.length)
         })
@@ -108,13 +115,12 @@ function ClockPart({ label, value, limit, onChange }) {
       onBlur={() => { if (value) onChange(twoDigits(value)) }}
       onKeyDown={event => {
         if (event.key === 'Enter') event.currentTarget.blur()
-        if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return
+        const delta = { ArrowUp: 1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[event.key]
+        if (!delta) return
         event.preventDefault()
-        step(event.key === 'ArrowUp' ? 1 : -1)
+        wheel.current.step(delta)
       }} />
-    <button type="button" aria-label={'减少' + label} onClick={() => step(-1)}>
-      <span className="picker-chevron" aria-hidden="true" />
-    </button>
+    <button type="button" aria-label={'增加' + label} onClick={() => wheel.current.step(1)} />
   </div>
 }
 
@@ -126,12 +132,19 @@ function TimePanel({ value, withDate, onPick }) {
   const [hour, setHour] = useState(initial.slice(-5, -3))
   const [minute, setMinute] = useState(initial.slice(-2))
   const valid = hour && minute && Number(hour) < 24 && Number(minute) < 60
-  const time = twoDigits(hour) + ':' + twoDigits(minute)
+  const hours = useRef(null)
+  const minutes = useRef(null)
+
+  function apply() {
+    const time = hours.current.read() + ':' + minutes.current.read()
+    onPick(withDate ? day + 'T' + time : time)
+  }
+
   function chooseNow() {
     const current = beijingDateTime(Date.now())
     setCalendar(selectedDay(current.slice(0, 10)))
-    setHour(current.slice(11, 13))
-    setMinute(current.slice(-2))
+    hours.current.set(current.slice(11, 13))
+    minutes.current.set(current.slice(-2))
   }
 
   return <>
@@ -142,9 +155,9 @@ function TimePanel({ value, withDate, onPick }) {
         {Number(day.slice(5, 7))} 月 {Number(day.slice(8))} 日
       </span>}
       <div className="picker-digits">
-        <ClockPart label="小时" value={hour} limit={24} onChange={setHour} />
+        <ClockPart wheel={hours} label="小时" value={hour} limit={24} onChange={setHour} />
         <span aria-hidden="true">:</span>
-        <ClockPart label="分钟" value={minute} limit={60} onChange={setMinute} />
+        <ClockPart wheel={minutes} label="分钟" value={minute} limit={60} onChange={setMinute} />
       </div>
       {withDate && <button type="button" onClick={chooseNow}>此刻</button>}
     </div>
@@ -152,7 +165,7 @@ function TimePanel({ value, withDate, onPick }) {
     <footer>
       {withDate && value && <button type="button" onClick={() => onPick('')}>改用发布时间</button>}
       <button className="picker-apply" type="button" disabled={!valid}
-        onClick={() => onPick(withDate ? day + 'T' + time : time)}>确定</button>
+        onClick={apply}>确定</button>
     </footer>
   </>
 }

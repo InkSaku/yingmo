@@ -79,35 +79,62 @@
 .picker-digits {
   display: flex;
   align-items: center;
-  gap: 3px;
   color: var(--mono-ink);
   font: 400 2.5rem/1 var(--font-serif);
 }
-.picker-digits > span { color: var(--mono-slash); }
-.picker-part {
-  display: grid;
-  grid-template-columns: 60px;
+.picker-digits > span {
+  color: var(--mono-slash);
+  font-size: .82em;
+  transform: translateY(-.13em);
 }
-.picker-part button {
+.picker-part {
+  --row: 44px;
+  position: relative;
+  display: grid;
+  grid-template: repeat(3, var(--row)) / 68px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.picker-reel {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(transparent, black 17%, black 83%, transparent);
+}
+.picker-reel span {
   display: grid;
   place-items: center;
-  color: var(--mono-muted);
-  min-block-size: 40px;
+  position: absolute;
+  inset: var(--row) 0;
+  transform-origin: center;
 }
-.picker-part button:first-child .picker-chevron { transform: translateY(4px) rotate(225deg); }
-.picker-part button:last-child .picker-chevron { transform: translateY(-4px) rotate(45deg); }
+.picker-part button, .picker-part input {
+  position: relative;
+  min-block-size: 0;
+  touch-action: none;
+}
 .picker-part input {
   appearance: none;
   min-inline-size: 0;
   inline-size: 100%;
-  block-size: 48px;
   padding: 0;
   border: none;
   border-radius: 0;
   background: transparent;
-  color: inherit;
+  color: transparent;
   text-align: center;
+  -webkit-tap-highlight-color: transparent;
+  user-select: text;
+  -webkit-user-select: text;
 }
+.picker-part input:focus, .picker-part input[aria-invalid="true"] {
+  background: var(--mono-paper);
+  color: inherit;
+}
+.picker-part[data-dragging] > * { cursor: grabbing; }
 .picker-error, .picker-part input[aria-invalid="true"] {
   color: var(--mono-danger);
 }
@@ -122,5 +149,5 @@
   .picker-nav button { min-block-size: 40px; }
   .picker-week { line-height: 26px; }
   .picker-months { min-block-size: 266px; }
-  .picker-part input { block-size: 44px; }
+  .picker-part { --row: 40px; }
 }
