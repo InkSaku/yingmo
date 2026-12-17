@@ -121,10 +121,11 @@ D-139 恢复公开阅读。下文的「公开」对应数据库里的 `public`�
 | 数据备份 | **本地已验证**。`flask backup-create`、`backup-verify`、`backup-restore` 打包、校验和恢复应用表及关联媒体（D-055） | `api:backup.py`、`commands.py` | — |
 | 数据导出 | 作者数据导出待评估 | `api:data/routes.py`（**休眠**） | `fe:pages/DataExportPage.jsx` |
 
-### 写作后台与续火花共用的选择器（D-191）
+### 写作后台与续火花共用的选择器（D-191、D-192）
 
 - `web:ui/Picker.jsx` 提供选择面板与单选列表。文章校样的流程图连线、方向、间距和续火花每周采集日都在这里选。
 - `web:ui/TimePicker.jsx` 与 `web:data/pickerDate.js` 处理随记记录时间和续火花每日发送时间。随记按北京时间提交，选「改用发布时间」时提交空值。续火花保存计划时提交 `HH:MM`。
+- `web:motion/timeWheel.js` 处理小时和分钟各自的拖动、惯性、停靠和鼠标滚轮。点相邻数字微调，点中间的数字直接输入。
 
 ---
 
