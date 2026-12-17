@@ -1,0 +1,147 @@
+.picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 6px 2px 6px 0;
+  border: 0;
+  border-block-end: 1px solid var(--mono-hairline-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--mono-ink);
+  font: 400 .92rem/1.5 var(--mono-serif);
+  text-align: start;
+  touch-action: manipulation;
+}
+.picker-trigger span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.picker-trigger [data-empty="true"] { color: var(--mono-faint); }
+.picker-chevron {
+  display: inline-block;
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-inline-end: 1.2px solid;
+  border-block-end: 1.2px solid;
+  transform: translateY(-2px) rotate(45deg);
+}
+[aria-expanded="true"] > .picker-chevron { transform: translateY(2px) rotate(225deg); }
+
+:root:has(.picker-dialog[open]), body:has(.picker-dialog[open]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.picker-dialog {
+  inline-size: min(25rem, 100%);
+  max-inline-size: 100%;
+  max-block-size: calc(100dvh - 24px - env(safe-area-inset-top, 0px));
+  padding: 0;
+  margin: auto;
+  border: 0;
+  border-radius: 0;
+  background: var(--mono-paper);
+  color: var(--mono-ink);
+  box-shadow: 0 18px 58px light-dark(rgb(18 18 16 / 16%), rgb(0 0 0 / 55%));
+  font: 400 .94rem/1.5 var(--mono-serif);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.picker-dialog::backdrop {
+  background: light-dark(rgb(12 11 9 / 32%), rgb(0 0 0 / 65%));
+}
+.picker-sheet {
+  padding: 12px clamp(16px, 5vw, 28px) 22px;
+  box-shadow: inset 0 0 0 1px light-dark(transparent, rgb(242 239 230 / 12%));
+}
+.picker-sheet button {
+  min-inline-size: 40px;
+  min-block-size: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  touch-action: manipulation;
+}
+.picker-sheet header, .picker-sheet footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--mono-muted);
+  font-size: .88rem;
+}
+.picker-sheet header { margin-block-end: 12px; }
+.picker-sheet header h2 {
+  font: 400 1.06rem/1.5 var(--mono-serif);
+  color: var(--mono-ink);
+  letter-spacing: .04em;
+}
+.picker-sheet header span { font-size: .78rem; }
+.picker-sheet header button { margin-inline-start: auto; text-align: end; }
+.picker-sheet footer { margin-block-start: 16px; }
+.picker-sheet .picker-apply {
+  margin-inline-start: auto;
+  min-inline-size: 6.5rem;
+  color: var(--mono-paper);
+  background: var(--mono-ink);
+  font-size: .95rem;
+  letter-spacing: .08em;
+}
+.picker-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  min-block-size: 48px;
+  color: var(--mono-muted);
+  font-variant-numeric: tabular-nums;
+}
+.picker-options [aria-selected="true"] { color: var(--mono-ink); }
+.picker-check {
+  inline-size: 7px;
+  block-size: 14px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translate(-6px, -2px) rotate(45deg);
+}
+.picker-trigger:disabled, .picker-sheet button:disabled { opacity: .45; }
+.picker-trigger, .picker-sheet button {
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+}
+.picker-trigger:focus-visible, .picker-sheet :focus-visible {
+  outline: 1.5px solid var(--mono-ink);
+  outline-offset: 1px;
+}
+.picker-sheet button:active:not(:disabled) { opacity: .6; }
+
+@media (hover: hover) and (pointer: fine) {
+  .picker-trigger:hover:not(:disabled) { border-color: var(--mono-ink); }
+  .picker-sheet button:hover:not(:disabled, .picker-apply, [aria-pressed="true"]) {
+    background-color: var(--mono-hairline);
+    color: var(--mono-ink);
+  }
+}
+@media (max-width: 540px) {
+  .picker-dialog { margin: auto 0 0; inline-size: 100%; }
+  .picker-sheet { padding-block-end: calc(16px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-height: 610px) {
+  .picker-dialog { max-block-size: calc(100dvh - 8px - env(safe-area-inset-top, 0px)); }
+  .picker-sheet { padding-block: 4px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .picker-sheet header button { min-block-size: 40px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .picker-dialog[open] { animation: picker-open .22s var(--mono-ease-paper); }
+  @keyframes picker-open {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+  }
+}

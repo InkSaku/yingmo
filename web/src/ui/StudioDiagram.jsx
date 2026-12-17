@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { ChoicePicker } from './Picker.jsx'
 import { MermaidDiagram } from '../content/MermaidDiagram.jsx'
 import { flowchartLayout, setLayout } from '../content/mermaidLayout.js'
 
@@ -6,11 +7,10 @@ const MODES = { smart: '智能排线', basis: '平滑曲线', step: '直角折�
 const DIRECTIONS = { TD: '从上到下', LR: '从左到右', BT: '从下到上', RL: '从右到左' }
 const DENSITIES = { compact: '紧凑', normal: '标准', loose: '宽松' }
 
-function Options({ label, value, choices, onChange, disabled }) {
-  return <label>{label}
-    <select disabled={disabled} value={value} onChange={event => onChange(event.target.value)}>
-      {Object.entries(choices).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-    </select>
+function Options({ label, choices, ...props }) {
+  return <label>
+    <span>{label}</span>
+    <ChoicePicker label={label} options={Object.entries(choices)} {...props} />
   </label>
 }
 

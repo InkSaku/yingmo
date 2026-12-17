@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import fountain from '../assets/fountain.jpg'
-import { Capsule, Dialog, Select, Sheet, Tabs, Toast } from '../ui/ExtraControls.jsx'
+import { ChoicePicker } from '../ui/Picker.jsx'
+import { Capsule, Dialog, Sheet, Tabs, Toast } from '../ui/ExtraControls.jsx'
 import { Button, Chip, PhotoFrame, Pill, Row, State, CameraSticker, InkDropSticker, NibSticker, TextField } from '../ui/Primitives.jsx'
 import '../styles/kit.css'
 
@@ -10,6 +11,7 @@ const examples = [
 ]
 
 export default function DevKit() {
+  const [visibility, setVisibility] = useState('public')
   const [tab, setTab] = useState('all')
   const [open, setOpen] = useState('')
   const [toast, setToast] = useState('')
@@ -28,10 +30,11 @@ export default function DevKit() {
             <Button disabled>暂不可用</Button>
           </div>
           <TextField label="标题" placeholder="写下今天的标题" />
-          <Select label="可见范围" defaultValue="public">
-            <option value="public">公开</option>
-            <option value="private">仅自己</option>
-          </Select>
+          <label>
+            <span>可见范围</span>
+            <ChoicePicker label="可见范围" value={visibility} onChange={setVisibility}
+              options={[['public', '公开'], ['private', '仅自己']]} />
+          </label>
           <Tabs items={examples} value={tab} label="内容类型" onChange={setTab} />
         </div>
       </section>

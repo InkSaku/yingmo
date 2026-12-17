@@ -12,18 +12,6 @@ export function Capsule({ children, className = '', ...props }) {
   )
 }
 
-export function Select({ label, children, className = '', ...props }) {
-  const control = <select className={'ui-select ' + className} {...props}>{children}</select>
-  if (!label) return control
-
-  return (
-    <label className="ui-select-field">
-      <span>{label}</span>
-      {control}
-    </label>
-  )
-}
-
 export function Tabs({ items, value, onChange, label }) {
   const id = useId()
   const buttons = useRef(new Map())

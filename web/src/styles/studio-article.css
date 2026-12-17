@@ -1699,7 +1699,7 @@
   letter-spacing: normal;
   color: var(--lp-muted);
 }
-.studio-diagram-tools button:not(.lp-btn) {
+.studio-diagram-tools button:not(.lp-btn, .picker-trigger) {
   padding: 0 .35rem;
   min-height: 40px;
   font: inherit;
@@ -1708,7 +1708,7 @@
   border: 0;
   cursor: pointer;
 }
-.studio-diagram-tools button:is(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
+.studio-diagram-tools button:not(.picker-trigger):is(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
   color: var(--lp-ink);
   text-decoration: underline;
   text-underline-offset: .28em;
@@ -1719,20 +1719,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, .8fr);
   gap: .625rem;
 }
-.studio-diagram-options label { min-width: 0; }
-.studio-diagram-options select {
-  display: block;
-  width: 100%;
-  min-height: 40px;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--lp-line-mid);
-  border-radius: 0;
-  background: var(--lp-paper);
-  color: var(--lp-ink);
-  font: inherit;
-  cursor: pointer;
-}
+.studio-diagram-options > label { min-width: 0; }
+.studio-diagram-options .picker-trigger { font-size: inherit; }
 .studio-diagram-actions {
   display: flex;
   width: 100%;
@@ -1741,11 +1729,10 @@
   align-items: center;
 }
 .studio-diagram-actions button:first-child { margin-right: auto; }
-.studio-diagram-tools :is(button, select):focus-visible {
+.studio-diagram-tools button:focus-visible {
   outline: 1.5px solid var(--lp-ink);
   outline-offset: 2px;
 }
-.studio-diagram-options select:disabled { opacity: .55; cursor: default; }
 .studio-preview-prose .content-diagram-view[aria-busy="true"] { opacity: .55; }
 
 .article-editor .studio-checks {

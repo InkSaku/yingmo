@@ -21,23 +21,6 @@
   border-radius: var(--radius-pill);
 }
 
-.ui-select-field {
-  display: grid;
-  gap: .375rem;
-}
-
-.ui-select {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  min-block-size: 2.75rem;
-  padding: .375rem .875rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--sticker);
-  color: var(--ink);
-  font: inherit;
-}
-
 .ui-tabs {
   display: flex;
   flex-wrap: wrap;
