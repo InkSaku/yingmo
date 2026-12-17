@@ -335,79 +335,119 @@ body:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; }
   touch-action: manipulation;
 }
 .album-focus-tools button:hover { text-decoration: underline; text-underline-offset: .26em; }
-.album-focus-view { touch-action: pan-y; }
-.album-focus-front { padding: 14px 12px 12px; text-align: center; }
-.album-focus-print {
-  inline-size: min(868px, 100%, calc(67dvh * var(--album-ratio) + 2 * var(--album-stock-edge)));
-  min-inline-size: 36px;
+.album-focus:focus { outline: none; }
+/* 正反两面叠在同一格里，翻面时弹窗不变高。 */
+.album-focus-view { container-type: inline-size; touch-action: pan-y; }
+.album-focus-figure {
+  --photo-max: 868px;
+  --photo-height: 67dvh;
+  --photo-room: calc(100cqi - 24px);
+  --photo-width: min(var(--photo-max), var(--photo-room), calc(var(--photo-height) * var(--album-ratio) + 2 * var(--album-stock-edge)));
+  padding: 14px 0 12px;
+}
+.album-focus-card {
+  display: grid;
+  inline-size: max(var(--photo-width), min(var(--photo-room), 21rem));
   margin-inline: auto;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.album-focus-card > * { grid-area: 1 / 1; }
+.album-focus-print {
+  position: relative;
+  place-self: center;
+  inline-size: var(--photo-width);
+  min-inline-size: 36px;
   padding: var(--album-stock-edge);
   background: var(--album-stock);
   box-shadow: var(--album-print-shadow);
 }
-.album-focus-print .public-image, .album-focus-note-image {
+.album-focus-print .public-image {
   inline-size: 100%;
   aspect-ratio: var(--album-ratio);
   border-radius: 0;
-  background: transparent;
+  background: var(--album-image-wait);
 }
-.album-focus-print .public-image { background: var(--album-image-wait); }
 .album-focus .public-image > img { object-fit: contain; -webkit-user-drag: none; }
-.album-focus-name {
-  margin: 18px auto 0;
-  max-inline-size: 40em;
-  font-size: 1.12rem;
-  font-weight: 300;
-  overflow-wrap: anywhere;
-}
+.album-focus-dim { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+
+.album-focus-figure[data-back] .album-focus-print,
+.album-focus-figure:not([data-back]) .album-focus-back { visibility: hidden; }
+.album-focus-figure[data-back] .album-focus-name { visibility: hidden; opacity: 0; }
+
+/* 背面照着发布小书的左页排：上面是日期，下面是篇名和图注。夜里用夜纸，不晃眼。 */
 .album-focus-back {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(22px, 5vw, 70px);
-  inline-size: min(100%, 970px);
-  min-block-size: min(43dvh, 410px);
-  margin-inline: auto;
-  padding: clamp(24px, 3.2vw, 48px);
+  position: relative;
+  container-type: inline-size;
+  display: flex;
+  max-block-size: max(calc((var(--photo-width) - 2 * var(--album-stock-edge)) / var(--album-ratio) + 2 * var(--album-stock-edge)), 23rem);
+  background: light-dark(var(--album-stock), var(--mono-elevated));
+  box-shadow: var(--album-print-shadow), 0 0 0 1px light-dark(transparent, rgb(242 239 230 / 12%));
+}
+.album-focus-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: clamp(20px, 5.4cqi, 46px) clamp(22px, 5.8cqi, 50px) clamp(10px, 3.6cqi, 30px);
 }
 .album-focus-facts {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  margin-block-end: 14px;
+  justify-content: space-between;
+  gap: 16px;
+  margin-block-end: auto;
   color: var(--mono-muted);
-  font-size: .78rem;
-  overflow-wrap: anywhere;
+  font-size: .86rem;
+  text-align: end;
 }
+.album-focus-facts time { color: var(--mono-ink); text-align: start; }
+.album-focus-facts b { display: block; font: 400 clamp(2.7rem, 9cqi, 4.6rem)/.86 var(--ps-font-serif); letter-spacing: -.01em; }
+.album-focus-facts small { display: block; color: var(--mono-muted); font: 400 .75rem/1.7 var(--ps-font-mono); }
+.album-focus-facts time small { margin-block-start: 8px; }
+.album-focus-facts > span { min-inline-size: 0; overflow-wrap: anywhere; }
 .album-focus-back .album-focus-title {
-  font-size: clamp(1.7rem, 3.5vw, 3rem);
+  margin-block-start: 20px;
+  font-size: clamp(1.3rem, 4.6cqi, 2.3rem);
   font-weight: 300;
-  line-height: 1.24;
+  line-height: 1.36;
   letter-spacing: .035em;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
-.album-focus-back .album-focus-title[data-long] { font-size: clamp(1.08rem, 2.4vw, 1.6rem); line-height: 1.5; }
-.album-focus-caption {
-  max-inline-size: 32em;
-  margin-block: 14px 14px;
+.album-focus-back .album-focus-title[data-long] { font-size: clamp(1.08rem, 3cqi, 1.5rem); line-height: 1.5; }
+.album-focus-copy > * { flex: none; }
+/* 图注最长 500 字，纸面放不下时在原处上下滑。 */
+.album-focus-copy > .album-focus-caption {
+  flex: 0 1 auto;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  max-inline-size: 36em;
+  margin-block-start: 10px;
   color: var(--mono-body);
   font-size: .96rem;
   line-height: 1.85;
   overflow-wrap: anywhere;
 }
-.album-focus-note-image { inline-size: min(100%, calc(46dvh * var(--album-ratio))); }
+.album-focus-name {
+  margin: 18px auto 0;
+  padding-inline: 12px;
+  max-inline-size: 40em;
+  font-size: 1.12rem;
+  font-weight: 300;
+  text-align: center;
+  overflow-wrap: anywhere;
+  transition: opacity .32s var(--mono-ease-paper), visibility .32s;
+}
 .album-focus-pager { display: flex; justify-content: center; align-items: center; gap: 16px; padding: 6px 0 12px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .album-focus[open], .album-lightbox[open] { animation: album-expose .24s var(--mono-ease-paper) both; }
   @keyframes album-expose { from { opacity: 0; } to { opacity: 1; } }
-  .album-focus-front, .album-focus-back { animation: album-turn .24s var(--mono-ease-paper) both; }
-  .album-focus-back { --album-turn-angle: 4deg; }
-  @keyframes album-turn {
-    from { opacity: 0; transform: perspective(1300px) rotateY(var(--album-turn-angle, -4deg)); }
-    to { opacity: 1; transform: none; }
-  }
+  .album-focus-figure { animation: album-turn .24s var(--mono-ease-paper) backwards; }
+  @keyframes album-turn { from { opacity: 0; transform: perspective(1300px) translateZ(-38px) rotateY(-4deg); } }
 }
 
 @media (max-width: 720px) {
@@ -426,13 +466,11 @@ body:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; }
   .album-wheel-name { font-size: 1rem; }
   .album-wall .album-wall-month-head { margin-block-end: 14px; }
   .album-focus { inline-size: calc(100% - 20px); }
-  .album-focus-print { inline-size: min(100%, calc(60dvh * var(--album-ratio) + 2 * var(--album-stock-edge))); }
-  .album-focus-back { grid-template-columns: minmax(0, 1fr); min-block-size: 0; padding: 16px 22px; }
-  .album-focus-note-image { inline-size: min(100%, calc(26dvh * var(--album-ratio))); }
+  .album-focus-figure { --photo-height: 60dvh; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .album-print, .album-lightbox .lightbox-thumb-box, .album-lightbox .lightbox-thumb-pointer { transition: none; }
+  .album-print, .album-focus-name, .album-lightbox .lightbox-thumb-box, .album-lightbox .lightbox-thumb-pointer { transition: none; }
 }
 
 /* ---------- 照片在路上（D-117）：骨架基础样式见 components.css ---------- */

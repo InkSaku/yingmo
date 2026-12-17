@@ -1,6 +1,7 @@
 export function cycleDialogFocus(event) {
   const controls = [...event.currentTarget.querySelectorAll('button, a[href], [tabindex="0"]')]
-    .filter((element) => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length > 0)
+    .filter((element) => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length > 0
+      && getComputedStyle(element).visibility !== 'hidden')
   const first = controls[0]
   const last = controls.at(-1)
   const active = document.activeElement

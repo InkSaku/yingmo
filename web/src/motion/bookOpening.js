@@ -1,9 +1,7 @@
-import { prefersReducedMotion } from './photoMotion.js'
+import { prefersReducedMotion, TURN } from './photoMotion.js'
 
 const LENS = 'cubic-bezier(.16, 1, .3, 1)'
 const PAPER = 'cubic-bezier(.22, 1, .36, 1)'
-// 封面有分量：起手慢，过了书脊再落下。
-const TURN = 'cubic-bezier(.5, 0, .22, 1)'
 const HOLD = 860
 const FLIP = 1120
 const STEPS = 24
