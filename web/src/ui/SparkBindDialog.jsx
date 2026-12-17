@@ -182,6 +182,7 @@ export function SparkBindDialog({
   onCancelSession,
 }) {
   const [confirmError, setConfirmError] = useState('')
+  const [cancelError, setCancelError] = useState('')
   const session = data?.login_session || null
   const qr = useSparkQrImage(session, busy !== 'login')
 
@@ -208,8 +209,12 @@ export function SparkBindDialog({
 
   async function handleCancel() {
     if (session?.id && isLive) {
+      setCancelError('')
       const result = await onCancelSession(session.id)
-      if (!result.ok) return
+      if (!result.ok) {
+        setCancelError(result.error)
+        return
+      }
     }
     onClose()
   }
@@ -271,6 +276,7 @@ export function SparkBindDialog({
       ) : verifyingPreview ? (
         <>
           <SparkVerificationPanel key={session.id} sessionId={session.id} active={verifyingPreview} />
+          {cancelError && <p className="sp-inline-error" role="alert">{cancelError}</p>}
           <div className="sp-dialog-acts">
             <button
               type="button"
@@ -313,6 +319,7 @@ export function SparkBindDialog({
           <p className="sp-subtle">
             扫码后请核对账号。如用手机访问，可在电脑打开本页扫码。
           </p>
+          {cancelError && <p className="sp-inline-error" role="alert">{cancelError}</p>}
           <div className="sp-dialog-acts">
             <button
               type="button"
@@ -345,6 +352,7 @@ export function SparkBindDialog({
               <p className="sp-inline-error">后台服务暂未连接，恢复后会从这一步接着往下走。</p>
             )}
           </div>
+          {cancelError && <p className="sp-inline-error" role="alert">{cancelError}</p>}
           <div className="sp-dialog-acts">
             <button
               type="button"

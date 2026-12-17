@@ -280,9 +280,17 @@
 .sp-inline-error {
   margin: 0;
   font-family: var(--sp-serif);
-  font-size: .8rem;
+  font-size: .88rem;
   line-height: 1.65;
   color: var(--sp-danger);
+}
+.sp-inline-done {
+  margin: 0;
+  font-family: var(--sp-serif);
+  font-size: .88rem;
+  line-height: 1.65;
+  color: var(--sp-ink);
+  overflow-wrap: anywhere;
 }
 .sp-inline-warn {
   margin: 0;
@@ -2748,7 +2756,7 @@
   flex-direction: column;
   gap: 12px;
 }
-.sp-help-panel p {
+.sp-help-panel p:not([class]) {
   margin: 0;
   font-family: var(--sp-serif);
   font-size: .8rem;

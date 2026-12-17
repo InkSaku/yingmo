@@ -65,6 +65,7 @@ export function useSpark({ onSendJobSettled } = {}) {
     setSettledJob(null)
   }, [])
 
+  // 弹窗盖在页面最上层，会挡住轻提示。从弹窗里发起的操作失败时只返回 error，由弹窗就地显示（D-194）。
   const showToast = useCallback((message) => {
     window.clearTimeout(toastTimerRef.current)
     setToast(message || '')
@@ -367,8 +368,7 @@ export function useSpark({ onSendJobSettled } = {}) {
       showToast('已取消本次连接。')
       return { ok: true, data: response.data }
     } catch (error) {
-      showToast(error.message || '取消连接失败。')
-      return { ok: false, error: error.message }
+      return { ok: false, error: error.message || '取消连接失败，请重试。' }
     } finally {
       if (mountedRef.current) setBusy('')
     }
@@ -401,15 +401,13 @@ export function useSpark({ onSendJobSettled } = {}) {
       link.click()
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      showToast('已下载本机备用扫码脚本 yingmo_extract_cookie.py。')
       return { ok: true }
     } catch (error) {
-      showToast(error.message || '下载备用脚本失败。')
-      return { ok: false, error: error.message }
+      return { ok: false, error: error.message || '下载备用脚本失败，请重试。' }
     } finally {
       if (mountedRef.current) setBusy('')
     }
-  }, [showToast])
+  }, [])
 
   const unbind = useCallback(async () => {
     setBusy('unbind')
@@ -419,8 +417,7 @@ export function useSpark({ onSendJobSettled } = {}) {
       showToast('已解绑抖音账号，登录态与好友名单已清除。')
       return { ok: true, data: response.data }
     } catch (error) {
-      showToast(error.message || '解绑失败。')
-      return { ok: false, error: error.message }
+      return { ok: false, error: error.message || '解绑失败，请重试。' }
     } finally {
       if (mountedRef.current) setBusy('')
     }
@@ -462,14 +459,12 @@ export function useSpark({ onSendJobSettled } = {}) {
     } catch (error) {
       if (error?.code === 'SPARK_BUSY') {
         await load({ silent: true, fresh: true })
-        showToast('已有任务在排队或运行，请在下方执行记录查看进度。')
-        return { ok: false, error: '已有任务在排队或运行，请稍候。', code: error.code }
+        return { ok: false, error: '已有任务在排队或运行，请在执行记录查看进度。', code: error.code }
       }
       // 网络错误时不清空 sendRequestIdRef，允许沿用同一 request_id 幂等重试
       if (kind === 'send' && error?.status && error.status >= 400 && error.status < 500) {
         sendRequestIdRef.current = ''
       }
-      showToast(error.message || '提交任务失败。')
       return { ok: false, error: error.message || '提交任务失败。', code: error?.code }
     } finally {
       if (mountedRef.current) setBusy('')

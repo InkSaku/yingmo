@@ -332,6 +332,64 @@ export function SparkReceiptsDrawer({
   )
 }
 
+const HELPER_FILE = 'yingmo_extract_cookie.py'
+
+function BackupPanel({ bound, data, busy, onClose, onDownloadHelper, onUploadCredentials }) {
+  const fileRef = useRef(null)
+  const [error, setError] = useState('')
+  const [downloaded, setDownloaded] = useState(false)
+
+  async function handleFileChange(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setError('')
+    const result = await onUploadCredentials(file)
+    if (result.ok) onClose()
+    else setError(result.error || '上传失败，请检查文件格式。')
+  }
+
+  async function handleDownload() {
+    setError('')
+    setDownloaded(false)
+    const result = await onDownloadHelper()
+    if (result.ok) setDownloaded(true)
+    else setError(result.error)
+  }
+
+  return (
+    <div className="sp-help-panel">
+      <p>在本机终端运行脚本扫码并导出 state.json，再上传到这里。</p>
+      <pre className="sp-code-snippet">
+        {`python -m pip install playwright\npython -m playwright install chromium\npython ${HELPER_FILE}`}
+      </pre>
+      <div className="sp-inline-row">
+        <button
+          type="button"
+          className="sp-btn-hair"
+          disabled={Boolean(busy) || !data.credential_storage_ready}
+          onClick={() => fileRef.current?.click()}
+        >
+          {busy === 'import' ? '正在上传…' : (bound ? '更新登录态' : '上传登录态')}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={handleFileChange}
+          aria-label="选择抖音登录态文件"
+        />
+        <button type="button" className="sp-link" disabled={Boolean(busy)} onClick={() => void handleDownload()}>
+          {busy === 'helper' ? '正在下载…' : '下载扫码脚本'}
+        </button>
+      </div>
+      {error && <p className="sp-inline-error" role="alert">{error}</p>}
+      {downloaded && <p className="sp-inline-done" role="status">已下载 {HELPER_FILE}</p>}
+    </div>
+  )
+}
+
 export function SparkAccountDrawer({
   open,
   showBackup,
@@ -344,8 +402,6 @@ export function SparkAccountDrawer({
   onDownloadHelper,
   onUploadCredentials,
 }) {
-  const fileRef = useRef(null)
-  const [uploadError, setUploadError] = useState('')
   const [signOutError, setSignOutError] = useState('')
   const bound = Boolean(data?.bound)
   const broken = BROKEN_SESSION_STATUSES.has(data?.session_status)
@@ -355,16 +411,6 @@ export function SparkAccountDrawer({
     : broken
       ? 'danger'
       : 'muted'
-
-  async function handleFileChange(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    setUploadError('')
-    const result = await onUploadCredentials(file)
-    if (result.ok) onClose()
-    else setUploadError(result.error || '上传失败，请检查文件格式。')
-  }
 
   return (
     <Sheet
@@ -401,39 +447,8 @@ export function SparkAccountDrawer({
               <span>备用方式：本机导出与上传登录态</span>
               <SparkIcon name="chevron" small className="sp-help-chev" />
             </summary>
-            <div className="sp-help-panel">
-              <p>在本机终端运行脚本扫码并导出 state.json，再上传到这里。</p>
-              <pre className="sp-code-snippet">
-                {'python -m pip install playwright\npython -m playwright install chromium\npython yingmo_extract_cookie.py'}
-              </pre>
-              <div className="sp-inline-row">
-                <button
-                  type="button"
-                  className="sp-btn-hair"
-                  disabled={Boolean(busy) || !data.credential_storage_ready}
-                  onClick={() => fileRef.current?.click()}
-                >
-                  {busy === 'import' ? '正在上传…' : (bound ? '更新登录态' : '上传登录态')}
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="application/json,.json"
-                  hidden
-                  onChange={handleFileChange}
-                  aria-label="选择抖音登录态文件"
-                />
-                <button
-                  type="button"
-                  className="sp-link"
-                  disabled={Boolean(busy)}
-                  onClick={onDownloadHelper}
-                >
-                  {busy === 'helper' ? '正在下载…' : '下载扫码脚本'}
-                </button>
-              </div>
-              {uploadError && <p className="sp-inline-error" role="alert">{uploadError}</p>}
-            </div>
+            <BackupPanel bound={bound} data={data} busy={busy} onClose={onClose}
+              onDownloadHelper={onDownloadHelper} onUploadCredentials={onUploadCredentials} />
           </details>
 
           <div className="sp-dialog-acts">
@@ -535,6 +550,30 @@ export function SparkAddFriendDialog({ open, busy, onAdd, onClose }) {
   )
 }
 
+// 打开才挂载：失败留在弹窗里说，再次打开时不带着上一次的报错。
+function ConfirmStep({ confirm, onConfirm, onClose, children }) {
+  const [error, setError] = useState('')
+
+  async function submit() {
+    setError('')
+    const result = await onConfirm()
+    if (!result.ok) setError(result.error)
+  }
+
+  return (
+    <div className="sp-dialog-body">
+      {children}
+      {error && <p className="sp-inline-error" role="alert">{error}</p>}
+      <div className="sp-dialog-acts">
+        <button type="button" className="sp-link" onClick={onClose}>
+          取消
+        </button>
+        {confirm(submit)}
+      </div>
+    </div>
+  )
+}
+
 export function SparkDryRunDialog({ open, selectedCount, resumeAfterCheck = false, busy, onConfirm, onClose }) {
   return (
     <Dialog
@@ -545,20 +584,20 @@ export function SparkDryRunDialog({ open, selectedCount, resumeAfterCheck = fals
       className="spark-dialog"
     >
       {open && (
-        <div className="sp-dialog-body">
-          <p className="sp-dialog-prose">
-            将检查已选的 <strong>{selectedCount}</strong> 位好友的聊天会话与输入框。期间不会发送任何消息，{resumeAfterCheck ? '检查通过后每日自动发送会自动恢复。' : '检查通过后即可开启每日计划或立即发送。'}
-          </p>
-          <div className="sp-dialog-acts">
-            <button type="button" className="sp-link" onClick={onClose}>
-              取消
-            </button>
-            <button type="button" className="sp-cta sp-cta--sm" disabled={Boolean(busy)} onClick={onConfirm}>
+        <ConfirmStep
+          onConfirm={onConfirm}
+          onClose={onClose}
+          confirm={(submit) => (
+            <button type="button" className="sp-cta sp-cta--sm" disabled={Boolean(busy)} onClick={submit}>
               <span>{busy === 'dry_run' ? '正在启动…' : '开始检查'}</span>
               <span className="sp-arrow" aria-hidden="true">→</span>
             </button>
-          </div>
-        </div>
+          )}
+        >
+          <p className="sp-dialog-prose">
+            将检查已选的 <strong>{selectedCount}</strong> 位好友的聊天会话与输入框。期间不会发送任何消息，{resumeAfterCheck ? '检查通过后每日自动发送会自动恢复。' : '检查通过后即可开启每日计划或立即发送。'}
+          </p>
+        </ConfirmStep>
       )}
     </Dialog>
   )
@@ -696,24 +735,19 @@ export function SparkUnbindDialog({ open, busy, onConfirm, onClose }) {
       className="spark-dialog"
     >
       {open && (
-        <div className="sp-dialog-body">
+        <ConfirmStep
+          onConfirm={onConfirm}
+          onClose={onClose}
+          confirm={(submit) => (
+            <button type="button" className="sp-btn-hair sp-btn-hair--danger" disabled={Boolean(busy)} onClick={submit}>
+              {busy === 'unbind' ? '正在解绑…' : '确认解绑'}
+            </button>
+          )}
+        >
           <p className="sp-dialog-prose">
             解绑会停止当前账号的所有待执行任务，删除服务器保存的抖音登录态与好友名单。已发送的消息无法撤回。
           </p>
-          <div className="sp-dialog-acts">
-            <button type="button" className="sp-link" onClick={onClose}>
-              取消
-            </button>
-            <button
-              type="button"
-              className="sp-btn-hair sp-btn-hair--danger"
-              disabled={Boolean(busy)}
-              onClick={onConfirm}
-            >
-              {busy === 'unbind' ? '正在解绑…' : '确认解绑'}
-            </button>
-          </div>
-        </div>
+        </ConfirmStep>
       )}
     </Dialog>
   )

@@ -49,6 +49,8 @@ export default function SparkPage() {
   const searchInputRef = useRef(null)
   const prevCountRef = useRef(null)
   const mascotRef = useRef(null)
+  const openModalRef = useRef(null)
+  useEffect(() => { openModalRef.current = modal }, [modal])
 
   const data = spark.data
   const selectedCount = data?.selected_count ?? 0
@@ -152,9 +154,16 @@ export default function SparkPage() {
     setModal(null)
   }
 
+  // 失败由弹窗就地显示；提交途中已经把弹窗关掉的，改用页面上的轻提示（D-194）。
+  async function fromDialog(task) {
+    const result = await task
+    if (!result.ok && openModalRef.current !== modal) spark.setToast(result.error)
+    return result
+  }
+
   async function handleConfirmSend() {
     setSendError('')
-    const result = await spark.queueJob('send')
+    const result = await fromDialog(spark.queueJob('send'))
     if (result.ok) {
       // 留在扉页：小怪物开始打字，送达一位就有一颗星星飞进名单（D-134）。
       setModal(null)
@@ -166,6 +175,11 @@ export default function SparkPage() {
   // 提交后留在原处：扉页标题、角色和按钮原地换成进行中，不把页面拽到执行记录（D-183）。
   async function handleQueue(kind) {
     const result = await spark.queueJob(kind)
+    if (!result.ok) spark.setToast(result.error)
+  }
+
+  async function handleDryRun() {
+    const result = await fromDialog(spark.queueJob('dry_run'))
     if (result.ok) setModal(null)
     return result
   }
@@ -177,8 +191,9 @@ export default function SparkPage() {
   }
 
   async function handleUnbind() {
-    const result = await spark.unbind()
+    const result = await fromDialog(spark.unbind())
     if (result.ok) setModal(null)
+    return result
   }
 
   const binding = modal === 'scan' && (
@@ -189,7 +204,7 @@ export default function SparkPage() {
       onClose={() => setModal(null)}
       onStartNew={() => handleStartScan(true)}
       onConfirm={spark.confirmLogin}
-      onCancelSession={spark.cancelLogin}
+      onCancelSession={(sessionId) => fromDialog(spark.cancelLogin(sessionId))}
     />
   )
 
@@ -368,7 +383,7 @@ export default function SparkPage() {
         onClose={() => setModal(null)}
         onStartScan={() => { void handleStartScan(false) }}
         onRequestUnbind={() => setModal('unbind')}
-        onDownloadHelper={spark.downloadHelper}
+        onDownloadHelper={() => fromDialog(spark.downloadHelper())}
         onUploadCredentials={spark.uploadCredentials}
       />
 
@@ -384,7 +399,7 @@ export default function SparkPage() {
         selectedCount={data?.selected_count || 0}
         resumeAfterCheck={Boolean(data?.plan_resume_after_check)}
         busy={spark.busy}
-        onConfirm={() => { void handleQueue('dry_run') }}
+        onConfirm={handleDryRun}
         onClose={() => setModal(null)}
       />
 
@@ -407,7 +422,7 @@ export default function SparkPage() {
       <SparkUnbindDialog
         open={modal === 'unbind'}
         busy={spark.busy}
-        onConfirm={() => { void handleUnbind() }}
+        onConfirm={handleUnbind}
         onClose={() => setModal(null)}
       />
 
