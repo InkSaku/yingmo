@@ -17,6 +17,7 @@ import { State } from '../../ui/Primitives.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEntryMore } from '../../ui/StudioEntryMore.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
+import { StudioNotice } from '../../ui/StudioNotice.jsx'
 
 const groups = {
   draft: { label: '草稿', empty: '没有草稿', desc: '没写完的会放在这里。' },
@@ -119,7 +120,7 @@ function StudioArticlePins({ pins, onChange, headingRef, toggleRef }) {
                       className="lp-row-act studio-pin-action"
                       aria-label={`取消置顶「${title}」`}
                       aria-disabled={pins.pendingId !== null}
-                      onClick={(event) => void onChange(post.id, false, event.currentTarget)}
+                      onClick={(event) => void onChange(post, false, event.currentTarget)}
                     >
                       取消置顶
                     </button>
@@ -132,7 +133,6 @@ function StudioArticlePins({ pins, onChange, headingRef, toggleRef }) {
         {pins.items?.length === 0 && <p>在文章的「更多」里选择「置顶」，空位由最新文章补齐。</p>}
         {!pins.items && !pins.error && <p role="status">正在读取置顶名单…</p>}
       </div>
-      {pins.changeError && <State kind="error">{pins.changeError}</State>}
     </section>
   )
 }
@@ -235,7 +235,6 @@ function StudioPageInner({ notes }) {
   const undoArea = useRef(null)
   const focusAfterDelete = useRef(false)
   const [deleteError, setDeleteError] = useState('')
-  const [notice, setNotice] = useState('')
   const pinsHeadingRef = useRef(null)
   const pinsToggleRef = useRef(null)
   const showPins = !notes && group === 'published'
@@ -248,10 +247,15 @@ function StudioPageInner({ notes }) {
     if (button) button.focus({ preventScroll: true })
   }, [target])
 
-  async function changePin(id, pinned, trigger) {
-    setNotice('')
-    if (!await pins.change(id, pinned)) return
-    setNotice(pinned ? '文章已置顶。' : '已取消置顶。')
+  async function changePin(post, pinned, trigger) {
+    setOutcome(null)
+    const result = await pins.change(post.id, pinned)
+    if (!result) return
+    if (!result.ok) {
+      setOutcome({ tone: 'error', message: result.error })
+      return
+    }
+    setOutcome({ message: `${pinned ? '已置顶' : '已取消置顶'}「${entryTitle(post)}」。` })
     requestAnimationFrame(() => {
       if (!trigger.isConnected && document.activeElement === document.body) {
         const toggle = pinsToggleRef.current
@@ -264,27 +268,27 @@ function StudioPageInner({ notes }) {
   function beginDelete(post) {
     setOutcome(null)
     setTarget(post)
-    setNotice('')
     setDeleteError('')
     starter.clearError()
   }
 
   function openLinkDialog(post) {
-    setNotice('')
+    setOutcome(null)
     starter.clearError()
     setLinkTarget(post)
   }
 
   async function beginContinuation(post) {
-    setNotice('')
+    setOutcome(null)
     const draft = await starter.start(post.id)
     if (draft) void navigate(`/studio/${draft.id}`)
   }
 
   async function handleContinuationUpdated(updated, message) {
     setLinkTarget(updated)
-    if (message) setNotice(message)
     await page.refresh()
+    // 弹窗随后关上，这时再出提示才看得到。
+    if (message) setOutcome({ message })
   }
 
   async function confirmDelete(makePrivate = false) {
@@ -315,16 +319,10 @@ function StudioPageInner({ notes }) {
       setOutcome({ message: [`已恢复「${entryTitle(item.post)}」。`, ...warnings].join('') })
       if (showPins) pins.reload()
     } catch (failure) {
-      setOutcome({ error: true, message: failure.message || '暂时无法撤销，请刷新列表核对。' })
+      setOutcome({ tone: 'error', message: failure.message || '暂时无法撤销，请刷新列表核对。' })
     }
     requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }))
   }
-
-  useEffect(() => {
-    if (!outcome || outcome.error) return
-    const timer = setTimeout(() => setOutcome(null), 5000)
-    return () => clearTimeout(timer)
-  }, [outcome])
 
   // 网址没指定分组、又一篇草稿都没有时，默认看已发布，免得一进后台先撞上空列表。
   const noDraftsByDefault = !page.deletions.length && !selected && group === 'draft' && !debouncedQuery
@@ -420,12 +418,9 @@ function StudioPageInner({ notes }) {
       </div>
 
       <div className="studio-undo" ref={undoArea} aria-live="polite">
-        {outcome && (
-          <div className="studio-undo-row" role={outcome.error ? 'alert' : 'status'}>
-            <span>{outcome.message}</span>
-            <button className="lp-btn" type="button" onClick={() => setOutcome(null)}>关闭</button>
-          </div>
-        )}
+        {starter.startingId !== null && <StudioNotice notice={{ tone: 'busy', message: '正在新建续篇…' }} />}
+        {starter.error && <StudioNotice notice={{ tone: 'error', message: starter.error }} onClose={starter.clearError} />}
+        {outcome && <StudioNotice notice={outcome} onClose={() => setOutcome(null)} />}
         {page.deletions.map(item => (
           <div className="studio-undo-row" key={item.token}>
             <span>已删除「{entryTitle(item.post)}」</span>
@@ -437,8 +432,6 @@ function StudioPageInner({ notes }) {
       </div>
 
       <section className="studio-results" ref={areaRef} aria-label={groups[group].label} aria-busy={loading}>
-        <p className="ps-sr-only" role="status">{notice}</p>
-        {starter.error && <div className="studio-list-state"><State kind="error">{starter.error}</State></div>}
         {(loading || noDraftsByDefault) && !error && !items.length && <StudioListSkeleton />}
         {initialError && (
           <div className="studio-list-state">
@@ -521,7 +514,7 @@ function StudioPageInner({ notes }) {
                   label: pinned ? '取消置顶' : '置顶',
                   icon: pinned ? 'check' : 'viewfinder',
                   disabled: !pins.items || pins.pendingId !== null,
-                  run: trigger => void changePin(post.id, !pinned, trigger),
+                  run: trigger => void changePin(post, !pinned, trigger),
                 })
               }
               if (!notes && group !== 'draft') {
@@ -578,7 +571,7 @@ function StudioPageInner({ notes }) {
                         title={title}
                         livePath={livePath}
                         actions={actions}
-                        busy={starter.startingId === post.id ? '正在新建…' : pins.pendingId === post.id ? '处理中…' : null}
+                        busy={pins.pendingId === post.id ? '处理中…' : null}
                       />
                     </div>
                   )}

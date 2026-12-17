@@ -2,7 +2,6 @@
 // PDF 点开进站内暗房阅览层逐页翻看，保留新标签打开与下载；夹在句子里的附件留在句中。
 
 import { useImage } from '../data/useImage.js'
-import { openStudioFileInTab } from '../data/studioFiles.js'
 import { usePdfViewer } from '../media/PdfViewer.jsx'
 import { useNearViewport } from '../media/useNearViewport.js'
 
@@ -209,7 +208,7 @@ export function ContentFile({ file, id, inline = false, onOpen }) {
                 </button>
               )}
               {studio ? (
-                <button type="button" className="content-file-act" onClick={() => { void openStudioFileInTab(file).catch(() => {}) }}>
+                <button type="button" className="content-file-act" onClick={() => onOpen(file, { newTab: true })}>
                   <span>新标签打开</span><span aria-hidden="true">↗</span>
                 </button>
               ) : (

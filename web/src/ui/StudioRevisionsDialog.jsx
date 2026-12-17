@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPostRevisionDetail, getPostRevisions, restorePostRevision } from '../api/studio.js'
 import { renderMarkdown } from '../content/MarkdownContent.jsx'
 import { clockTime, dateLabel } from '../data/feedFormat.js'
-import { revisionChangedLabels, revisionReasonLabel } from '../data/revisions.js'
+import { restoredNotice, restoreEffect, revisionChangedLabels, revisionReasonLabel } from '../data/revisions.js'
 import { StudioImage } from '../media/StudioImage.jsx'
 import { Dialog } from './ExtraControls.jsx'
 import { State } from './Primitives.jsx'
@@ -63,7 +63,6 @@ export function StudioRevisionsDialog({ open, post, dirty = false, saving = fals
   const [confirming, setConfirming] = useState(false)
   const [restoring, setRestoring] = useState(false)
   const [restoreError, setRestoreError] = useState('')
-  const [warnings, setWarnings] = useState([])
   const [reloadKey, setReloadKey] = useState(0)
   const previewRef = useRef(null)
 
@@ -133,7 +132,6 @@ export function StudioRevisionsDialog({ open, post, dirty = false, saving = fals
     if (restoring) return
     setConfirming(false)
     setRestoreError('')
-    setWarnings([])
     setPage(1)
     onClose()
   }
@@ -142,17 +140,10 @@ export function StudioRevisionsDialog({ open, post, dirty = false, saving = fals
     if (!post || !detail?.data || blocked || restoring || !online) return
     setRestoring(true)
     setRestoreError('')
-    setWarnings([])
     try {
       const { data } = await restorePostRevision(post.id, selectedId, post.edit_version)
-      onRestored?.(data.post, data.warnings ?? [])
-      setConfirming(false)
-      if (data.warnings?.length) {
-        setWarnings(data.warnings)
-        setReloadKey((v) => v + 1)
-      } else {
-        handleClose()
-      }
+      onRestored(data.post, restoredNotice(post, data.post, detail.data, data.warnings))
+      handleClose()
     } catch (error) {
       setRestoreError(error.message || '恢复失败，请刷新后重试。')
     } finally {
@@ -184,14 +175,6 @@ export function StudioRevisionsDialog({ open, post, dirty = false, saving = fals
             当前稿：{post.title?.trim() || (post.post_type === 'note' ? '无标题随记' : '无标题文章')}
           </span>
           <span className="lp-stamp">编辑版本 #{post.edit_version}</span>
-        </div>
-      )}
-
-      {warnings.length > 0 && (
-        <div className="studio-revisions-warnings">
-          <State kind="ok">
-            已恢复到选中的历史版本。注意：{warnings.join(' ')}
-          </State>
         </div>
       )}
 
@@ -338,7 +321,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, saving = fals
                   ) : (
                     <div className="studio-revision-confirm">
                       <p className="ps-muted">
-                        恢复前系统会先备份当前内容。{snapshot.draft_body && post.published_at && '这会立即替换已发布的正文。'}{dirty ? '注意：你编辑器里有未保存的本机改动，恢复后会覆盖。' : ''}
+                        恢复前系统会先备份当前内容。<span className="studio-revision-effect">{restoreEffect(post, snapshot)}</span>{dirty ? '注意：你编辑器里有未保存的本机改动，恢复后会覆盖。' : ''}
                       </p>
                       <div className="studio-revision-confirm-btns">
                         <button

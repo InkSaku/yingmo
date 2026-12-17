@@ -127,6 +127,12 @@
   color: var(--lp-muted);
 }
 
+.studio-profile-avatar-controls > .studio-profile-unsaved {
+  font-size: .88rem;
+  line-height: 1.6;
+  color: var(--lp-ink);
+}
+
 .studio-profile-avatar-actions {
   display: flex;
   flex-wrap: wrap;
@@ -318,6 +324,7 @@
   font-size: .75rem;
   color: var(--lp-muted);
 }
+.studio-tag-meta [data-blocked] { color: var(--lp-danger); font-size: .86rem; }
 
 .studio-tag-selected {
   display: flex;
@@ -721,10 +728,6 @@
   max-width: 960px;
 }
 
-.studio-revisions-warnings {
-  margin-block-end: 14px;
-}
-
 .studio-revisions-current {
   display: flex;
   align-items: center;
@@ -936,6 +939,8 @@
   padding-block-start: 0;
   border-block-start: 0;
 }
+
+.studio-revision-effect { color: var(--lp-ink); }
 
 .studio-revision-confirm {
   display: grid;

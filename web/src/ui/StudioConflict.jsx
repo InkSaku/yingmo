@@ -51,7 +51,9 @@ export function StudioConflict({ onClose, onResolved, studio, label = '文章' }
 
   async function choose(keepLocal) {
     if (await studio.resolveConflict(keepLocal)) {
-      onResolved?.(keepLocal)
+      const message = !keepLocal ? '已换成服务器版本，本机的修改已清除。'
+        : remote.status === 'draft' ? '已保留本机版本，会自动保存。' : '已保留本机版本，保存修改后生效。'
+      onResolved(keepLocal, message)
       onClose()
     }
   }

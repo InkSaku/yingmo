@@ -81,8 +81,9 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
     try {
       const { data } = await linkContinuation(post.id, selected.id, Boolean(widen))
       const name = continuationLabel(selected)
-      const message = direction === 'earlier' ? `已接上：《${name}》作为前一篇。` : `已接上：《${name}》接着这篇写。`
-      await onUpdated?.(data, message)
+      const linked = direction === 'earlier' ? `已接上，前一篇是《${name}》` : `已接上，后一篇是《${name}》`
+      const message = `${linked}${widen?.length ? `，${widen.length} 篇一起改为公开` : ''}。`
+      await onUpdated(data, message)
       onClose()
     } catch (failure) {
       if (failure.code === 'CONTINUATION_WIDEN_CONFIRM') {
@@ -100,7 +101,7 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
     setError('')
     try {
       const { data } = await unlinkContinuation(post.id)
-      await onUpdated?.(data, '已取消接续。')
+      await onUpdated(data)
       setNotice('已取消接续，可以另选一篇。')
       setAttempt((value) => value + 1)
     } catch (failure) {

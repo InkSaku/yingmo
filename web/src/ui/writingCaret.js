@@ -23,9 +23,10 @@ export function revealWritingCaret(textarea, caret, previousCenter) {
   const start = viewport?.offsetTop ?? 0
   const end = start + (viewport?.height ?? window.innerHeight)
   const bar = editor.querySelector('.canvas-bar')?.getBoundingClientRect()
-  const dock = editor.querySelector('.studio-dock:not([inert]), .studio-note-canvas .studio-undo')?.getBoundingClientRect()
+  const trays = [...editor.querySelectorAll('.studio-dock:not([inert]), .studio-undo')]
+    .map(tray => tray.getBoundingClientRect()).filter(tray => tray.height)
   const top = Math.max(start, bar?.bottom ?? 0)
-  const bottom = dock?.height ? Math.min(end, dock.top) : end
+  const bottom = Math.min(end, ...trays.map(tray => tray.top))
   const delta = previousCenter === undefined
     ? writingScrollDelta(caret, top, bottom)
     : reflowScrollDelta(caret, previousCenter, top, bottom)

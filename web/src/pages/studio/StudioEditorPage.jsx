@@ -12,16 +12,16 @@ import {
   coverWithPendingMark, hasInvalidDraftSlug, studioDraftStats,
 } from '../../data/studioDraft.js'
 import { studioListPath } from '../../data/studioListReturn.js'
+import { audienceChange, seriesCount } from '../../data/studioPublished.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
 import { useNotebookImport } from '../../data/useNotebookImport.js'
 import { useStudioPreview } from '../../data/useStudioPreview.js'
 import { useStudioLinkPreviews } from '../../data/useStudioLinkPreviews.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
 import { IMAGE_ACCEPT, isUploadableImage, useStudioUpload } from '../../data/useStudioUpload.js'
-import { saveStudioFile } from '../../data/studioFiles.js'
+import { useStudioFiles } from '../../data/useStudioFiles.js'
 import { StudioImage } from '../../media/StudioImage.jsx'
 import { ContinuationLinkDialog } from '../../ui/ContinuationLinkDialog.jsx'
-import { State } from '../../ui/Primitives.jsx'
 import { StudioCommandPalette } from '../../ui/StudioCommandPalette.jsx'
 import { StudioConflict } from '../../ui/StudioConflict.jsx'
 import { StudioOutlineRail } from '../../ui/StudioOutline.jsx'
@@ -30,7 +30,9 @@ import { useWritingPosition } from '../../ui/useWritingPosition.js'
 import { revealWritingCaret } from '../../ui/writingCaret.js'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
+import { StudioNotice } from '../../ui/StudioNotice.jsx'
 import { StudioPreview } from '../../ui/StudioPreview.jsx'
+import { StudioPublished } from '../../ui/StudioPublished.jsx'
 import { StudioPublishSettings, validateArticle } from '../../ui/StudioPublishSettings.jsx'
 import { StudioRevisionsDialog } from '../../ui/StudioRevisionsDialog.jsx'
 import { StudioSaveStatus } from '../../ui/StudioSaveStatus.jsx'
@@ -105,6 +107,28 @@ function mediaDisplayName(item, fallbackIndex) {
   return `图片 ${item?.id ?? fallbackIndex + 1}`
 }
 
+const UPLOADING = { body: '正在上传图片', file: '正在上传文件', cover: '正在上传题图' }
+
+function uploadingLabel({ target, current, total }) {
+  return total > 1 ? `${UPLOADING[target]} ${current} / ${total}` : `${UPLOADING[target]}…`
+}
+
+function insertedLabel(images, attachments) {
+  if (!images.length && attachments.length === 1) return `「${attachments[0].filename}」已插入正文。`
+  if (images.length === 1 && !attachments.length) return '图片已插入正文。'
+  const parts = []
+  if (images.length) parts.push(`${images.length} 张图片`)
+  if (attachments.length) parts.push(`${attachments.length} 个文件`)
+  return `${parts.join('、')}已插入正文。`
+}
+
+// 点页边的图片时正文已经失焦，用离开时光标前的文字找回位置。那段文字改过就接到文末。
+function caretPosition(textarea, before) {
+  const body = textarea.value
+  if (document.activeElement === textarea) return textarea.selectionEnd
+  return before !== null && body.startsWith(before) ? before.length : body.length
+}
+
 function EditorStatus({ message, retry }) {
   const [listPath] = useState(() => studioListPath('/studio'))
   const returnToList = useReadingListReturn('/studio')
@@ -142,6 +166,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const uploader = useStudioUpload()
   const { post, form, edit, save, flushOfflineDraft, uploads, loading, loadError, retryLoad, saving, dirty, online, conflict } = studio
   const notebook = useNotebookImport({ form, edit })
+  const attachment = useStudioFiles()
   const starter = useContinuationDraftStarter()
 
   const consumedNotebook = useRef(null)
@@ -161,6 +186,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const writingSelection = useRef(null)
   const resumeWriting = useRef(false)
   const locatedFromProof = useRef(null)
+  const textBeforeCaret = useRef(null)
   const wasNarrowPreview = useRef(false)
 
   const isNarrow = useIsNarrow()
@@ -171,6 +197,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const [dockMenu, setDockMenu] = useState(null)
   const [dialog, setDialog] = useState(null)
   const [checkSave, setCheckSave] = useState(false)
+  const [notice, setNotice] = useState(null)
   const [writingFont, setWritingFont] = useState(readWritingFont)
   const [railVisible, setRailVisible] = useState(readRailVisible)
   const [zenMode, setZenMode] = useState(false)
@@ -455,8 +482,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     const textarea = bodyRef.current
     if (textarea) {
       const body = textarea.value
-      const position = document.activeElement === textarea ? textarea.selectionEnd : body.length
-      const result = insertImagePlaceholders(body, position, [photo])
+      const result = insertImagePlaceholders(body, caretPosition(textarea, textBeforeCaret.current), [photo])
       writeBody(result.body)
       selectBodyRange(result)
       return
@@ -472,6 +498,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const insertBodyFiles = useCallback(async (chosen) => {
     const textarea = bodyRef.current
     if (!textarea || !chosen.length) return
+    setNotice(null)
     const { value, selectionEnd } = textarea
     const active = document.activeElement
     const [images, attachments] = await Promise.all([
@@ -493,6 +520,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       edit({}, images)
       writeBody(result.body)
       if (active === textarea) selectBodyRange(result, currentTextarea)
+      setNotice({ message: insertedLabel(images, attachments) })
       return
     }
     let result
@@ -501,6 +529,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       return { body: result.body }
     }, images)
     if (active === textarea) selectBodyRange(result, active)
+    setNotice({ message: insertedLabel(images, attachments) })
   }, [uploader, edit, writeBody, selectBodyRange])
 
   const uploadCoverFile = useCallback(async (event) => {
@@ -508,19 +537,37 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     event.currentTarget.value = ''
     if (!chosen.length) return
     uploader.clearError()
+    setNotice(null)
     const [photo] = await uploader.upload(chosen, 'cover')
-    if (photo) edit({ cover_media_id: photo.id }, [photo])
+    if (!photo) return
+    edit({ cover_media_id: photo.id }, [photo])
+    setNotice({ message: '题图已换好。' })
   }, [uploader, edit])
 
   const saveProblem = draft
     ? (hasInvalidDraftSlug(form) ? '文章网址需使用小写字母、数字和连字符。' : '')
     : validateArticle(form, form.slug)
   const validation = checkSave && dirty ? saveProblem : ''
+  // 第一次给读者看是办成了一件事，翻开小书；收回来只说一句（D-193、D-194）。
+  const tellAudience = useCallback((change) => {
+    if (change === 'closed') {
+      const series = seriesCount(post)
+      setNotice({ message: `${series ? `同系列 ${series} 篇都` : ''}已改为仅自己，读者看不到了。` })
+    } else if (change) {
+      setNotice(null)
+      setDialog(change)
+    }
+  }, [post])
+
   const saveEdits = useCallback(async () => {
     setCheckSave(Boolean(saveProblem))
-    if (saveProblem) flushOfflineDraft()
-    else await save('manual')
-  }, [saveProblem, save, flushOfflineDraft])
+    if (saveProblem) {
+      flushOfflineDraft()
+      return
+    }
+    const change = audienceChange(post, form.visibility)
+    if (await save('manual')) tellAudience(change)
+  }, [saveProblem, save, flushOfflineDraft, post, form.visibility, tellAudience])
 
   const openDrawer = useCallback((nextTab = 'settings', section = null) => {
     setCheckSave(false)
@@ -541,6 +588,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
 
   const openContinuation = useCallback(() => {
     setCheckSave(false)
+    setNotice(null)
     starter.clearError()
     setDrawer((prev) => ({ ...prev, open: false }))
     setDialog('continuation')
@@ -1095,7 +1143,13 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
           />
         )}
 
-        <div className="canvas-writing-col" hidden={mobilePreviewOnly}>
+        <div
+          className="canvas-writing-col"
+          hidden={mobilePreviewOnly}
+          onBlur={({ target }) => {
+            if (target === bodyRef.current) textBeforeCaret.current = target.value.slice(0, target.selectionEnd)
+          }}
+        >
           <div className="canvas-alerts">
             {suggestion && (
               <div className="editor-resume">
@@ -1116,41 +1170,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 <p role="status">文章已在另一处修改，本机内容仍在。</p>
                 <button type="button" className="lp-btn is-sm is-danger" onClick={() => setDialog('conflict')}>处理冲突</button>
               </div>
-            )}
-            {!drawer.open && starter.error && <State kind="error">{starter.error}</State>}
-            {uploader.progress?.target === 'body' && (
-              <p className="studio-upload-progress ps-muted" role="status">
-                正在上传图片 {uploader.progress.current} / {uploader.progress.total}
-              </p>
-            )}
-            {uploader.progress?.target === 'file' && (
-              <p className="studio-upload-progress ps-muted" role="status">
-                正在上传文件 {uploader.progress.current} / {uploader.progress.total}
-              </p>
-            )}
-            {uploader.progress?.target === 'cover' && (
-              <p className="studio-upload-progress ps-muted" role="status">
-                正在上传题图…
-              </p>
-            )}
-            {notebook.progress && (
-              <div className="studio-notebook-bar">
-                <p role="status">
-                  {notebook.progress.total
-                    ? `${notebook.progress.stage} ${notebook.progress.current} / ${notebook.progress.total}（${notebook.progress.fileName}）`
-                    : `${notebook.progress.stage}（${notebook.progress.fileName}）`}
-                </p>
-                <button type="button" className="lp-btn is-sm" onClick={notebook.cancel}>取消</button>
-              </div>
-            )}
-            {!drawer.open && notebook.notice && (
-              <div className="studio-notebook-bar">
-                <p role="status">{notebook.notice}</p>
-                <button type="button" className="lp-btn is-sm" onClick={notebook.clearMessages}>知道了</button>
-              </div>
-            )}
-            {!drawer.open && (uploader.error || notebook.error) && (
-              <State kind="error">{uploader.error || notebook.error}</State>
             )}
           </div>
 
@@ -1265,7 +1284,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               post={post}
               media={media}
               files={files}
-              onOpenFile={saveStudioFile}
+              onOpenFile={attachment.openFile}
               linkPreviews={linkPreviews}
               cover={cover}
               preview={preview}
@@ -1482,12 +1501,44 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         </nav>
       )}
 
+      <div className="studio-undo" aria-live="polite">
+        {uploader.progress && <StudioNotice notice={{ tone: 'busy', message: uploadingLabel(uploader.progress) }} />}
+        {notebook.progress && (
+          <StudioNotice
+            notice={{
+              tone: 'busy',
+              message: `${notebook.progress.stage}${notebook.progress.total ? ` ${notebook.progress.current} / ${notebook.progress.total}` : ''}（${notebook.progress.fileName}）`,
+            }}
+            action="取消"
+            onClose={notebook.cancel}
+          />
+        )}
+        {attachment.notice && (
+          <StudioNotice notice={attachment.notice} onClose={attachment.notice.tone === 'error' ? attachment.dismiss : undefined} />
+        )}
+        {!drawer.open && uploader.error && (
+          <StudioNotice notice={{ tone: 'error', message: `没传上去：${uploader.error}` }} onClose={uploader.clearError} />
+        )}
+        {!drawer.open && notebook.error && (
+          <StudioNotice notice={{ tone: 'error', message: notebook.error }} onClose={notebook.clearMessages} />
+        )}
+        {!drawer.open && notebook.notice && (
+          <StudioNotice notice={{ tone: 'note', message: notebook.notice }} action="知道了" onClose={notebook.clearMessages} />
+        )}
+        {!drawer.open && starter.startingId !== null && <StudioNotice notice={{ tone: 'busy', message: '正在新建续篇…' }} />}
+        {!drawer.open && starter.error && (
+          <StudioNotice notice={{ tone: 'error', message: starter.error }} onClose={starter.clearError} />
+        )}
+        {notice && <StudioNotice notice={notice} onClose={() => setNotice(null)} />}
+      </div>
+
       <StudioPublishSettings
         open={drawer.open}
         tab={drawer.tab}
         initialSection={drawer.section}
         onTabChange={(nextTab) => setDrawer((prev) => ({ ...prev, tab: nextTab, section: null }))}
         onClose={closeDrawer}
+        onAudience={tellAudience}
         studio={studio}
         preview={preview}
         media={media}
@@ -1504,6 +1555,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         onOpenContinuation={openContinuation}
         onStartContinuation={() => void startContinuation()}
         startingContinuation={starter.startingId === post?.id}
+        continuationError={starter.error}
         onOpenRevisions={() => {
           closeDrawer()
           setDialog('revisions')
@@ -1518,11 +1570,34 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         onJumpHeading={jumpToHeading}
       />
 
-      {dialog === 'conflict' && <StudioConflict onClose={() => setDialog(null)} studio={studio} />}
+      {(dialog === 'published' || dialog === 'opened') && (
+        <StudioPublished
+          post={post}
+          opened={dialog === 'opened'}
+          onClose={() => setDialog(null)}
+          onEdit={() => {
+            setDialog(null)
+            if (mobilePreviewOnly) showProof(false)
+            // 手机不抢焦点，免得键盘盖住刚发布的稿子。
+            if (!isNarrow) requestAnimationFrame(() => bodyRef.current?.focus({ preventScroll: true }))
+          }}
+          onRead={() => {
+            setDialog(null)
+            showProof(true)
+          }}
+        />
+      )}
+      {dialog === 'conflict' && (
+        <StudioConflict studio={studio} onClose={() => setDialog(null)}
+          onResolved={(_, message) => setNotice({ message })} />
+      )}
       <ContinuationLinkDialog
         open={dialog === 'continuation'}
         post={post}
-        onUpdated={(serverPost) => studio.applyContinuation(serverPost)}
+        onUpdated={(serverPost, message) => {
+          studio.applyContinuation(serverPost)
+          if (message) setNotice({ message })
+        }}
         onClose={() => setDialog(null)}
       />
       <StudioRevisionsDialog
@@ -1531,7 +1606,10 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         dirty={dirty}
         saving={saving || conflict}
         online={online}
-        onRestored={(restoredPost) => studio.replacePostFromServer(restoredPost)}
+        onRestored={(restoredPost, restored) => {
+          studio.replacePostFromServer(restoredPost)
+          setNotice(restored)
+        }}
         onClose={() => setDialog(null)}
       />
     </main>

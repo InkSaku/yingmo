@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { createCategory } from '../api/taxonomy.js'
 import { continuationLabel } from '../data/continuations.js'
+import { audienceChange } from '../data/studioPublished.js'
 import { articleSlugFromTitle, validArticleSlug } from '../data/studioSlug.js'
 import { IMAGE_ACCEPT } from '../data/useStudioUpload.js'
 import { useCategoryOptions } from '../data/useTaxonomy.js'
@@ -107,6 +108,7 @@ export function StudioPublishSettings({
   initialSection,
   onTabChange,
   onClose,
+  onAudience,
   studio,
   preview,
   media,
@@ -123,6 +125,7 @@ export function StudioPublishSettings({
   onOpenContinuation,
   onStartContinuation,
   startingContinuation = false,
+  continuationError,
   onOpenRevisions,
 }) {
   const { form, post, edit, save, saving, saveError, online, conflict } = studio
@@ -277,6 +280,7 @@ export function StudioPublishSettings({
     if (saving || busy || conflict || !online) return
     setSubmitting(true)
     setValidation('')
+    const change = draft ? 'published' : audienceChange(post, form.visibility)
     try {
       const slug = autoSlug ? await articleSlugFromTitle(title) : form.slug.trim().toLowerCase()
       const reason = validateArticle(form, slug)
@@ -284,7 +288,10 @@ export function StudioPublishSettings({
         setValidation(reason)
         return
       }
-      if (await save(draft ? 'publish' : 'manual', slug, { confirmWidenChain: Boolean(widenPosts) })) onClose()
+      if (await save(draft ? 'publish' : 'manual', slug, { confirmWidenChain: Boolean(widenPosts) })) {
+        onClose()
+        onAudience(change)
+      }
     } catch {
       setValidation('暂时无法生成文章网址，请手动填写。')
     } finally {
@@ -640,6 +647,7 @@ export function StudioPublishSettings({
                           )}
                         </div>
                       </div>
+                      {continuationError && <p className="studio-inline-error" role="alert">{continuationError}</p>}
                     </div>
                   )}
 

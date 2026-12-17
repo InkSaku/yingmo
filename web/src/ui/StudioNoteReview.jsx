@@ -73,13 +73,14 @@ function NoteProof({ form, post, photos, preview }) {
 
 export function StudioNoteReview({ mode, studio, photos, submitting, canSave, onClose, onEdit, onRead, onNew, onConfirm }) {
   const { post, online, saving, conflict } = studio
-  const published = mode === 'published'
+  const opened = mode === 'opened'
+  const published = opened || mode === 'published'
   const reading = mode === 'read'
   const draft = !post || post.status === 'draft'
   // 核对发布回执时，作者可能又写了几句。查看成稿只读已确认的版本。
   const form = mode === 'preview' ? studio.form : studioPostForm(post, 'note')
   const preview = useStudioPreview(form, post, online, !published, 'note')
-  const title = published ? '随记已发布' : reading ? '随记成稿' : draft ? '发布预览' : '修改预览'
+  const title = opened ? '随记已公开' : published ? '随记已发布' : reading ? '随记成稿' : draft ? '发布预览' : '修改预览'
   const submitLabel = submitting ? '提交中…' : saving ? '保存中…' : draft ? '发布随记' : '保存修改'
 
   return (

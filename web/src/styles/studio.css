@@ -44,9 +44,9 @@
   gap: .5rem;
 }
 
-.studio-conflict-bar p, .studio-notebook-bar p, .studio-upload-progress { font-size: .87rem; }
-.studio-workspace > .state, .studio-upload-progress { margin-block: .7rem; white-space: pre-line; }
-.studio-conflict-bar, .studio-notebook-bar {
+.studio-conflict-bar p { font-size: .87rem; }
+.studio-workspace > .state { margin-block: .7rem; white-space: pre-line; }
+.studio-conflict-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -57,7 +57,6 @@
   border-radius: var(--ps-radius-md);
   margin-block-end: .7rem;
 }
-.studio-notebook-bar p { margin: 0; color: var(--ps-text-body); }
 
 /* ---------- 文章编辑器：Paper Story + 版画贴纸触感画布（/studio/new & /studio/:id，D-046） ---------- */
 .studio :is(input, textarea)::placeholder {

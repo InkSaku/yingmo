@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { warnBeforeLeavingNote } from '../../app/noteNavigation.js'
+import { warnBeforeLeaving } from '../../app/leaveGuard.js'
 import { useReadingListReturn } from '../../app/readingPosition.js'
 import { ThemeToggle } from '../../app/Shell.jsx'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { measureTextareaRange } from '../../content/markdownEditing.js'
 import { notePhotos, studioDraftStats } from '../../data/studioDraft.js'
 import { studioListPath } from '../../data/studioListReturn.js'
+import { audienceChange } from '../../data/studioPublished.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
 import { useNoteUploads } from '../../data/useNoteUploads.js'
 import { IMAGE_ACCEPT } from '../../data/useStudioUpload.js'
@@ -17,6 +18,7 @@ import { StudioNoteReview } from '../../ui/StudioNoteReview.jsx'
 import { StudioConflict } from '../../ui/StudioConflict.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
+import { StudioNotice } from '../../ui/StudioNotice.jsx'
 import { StudioRevisionsDialog } from '../../ui/StudioRevisionsDialog.jsx'
 import { StudioSaveStatus } from '../../ui/StudioSaveStatus.jsx'
 import { useWritingPosition } from '../../ui/useWritingPosition.js'
@@ -84,6 +86,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
   const [validation, setValidation] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [review, setReview] = useState(null)
+  const [notice, setNotice] = useState(null)
   const [showConflict, setShowConflict] = useState(false)
   const [showRevisions, setShowRevisions] = useState(false)
   const photoList = useRef(null)
@@ -109,7 +112,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
 
   useEffect(() => {
     if (!pending) return
-    return warnBeforeLeavingNote(leaveMessage)
+    return warnBeforeLeaving(leaveMessage)
   }, [pending, leaveMessage])
 
   const revealCaret = useCallback(() => {
@@ -269,10 +272,12 @@ function NoteEditor({ postId, editorKey, draftKey }) {
   async function confirmReview() {
     if (!canSave || review !== 'preview' || (!draft && !dirty)) return
     setSubmitting(true)
+    const change = draft ? 'published' : audienceChange(post, form.visibility)
     try {
       const saved = await save(draft ? 'publish' : 'manual')
       if (saved) setRemoved([])
-      setReview(saved && draft ? 'published' : null)
+      setReview(saved && change !== 'closed' ? change : null)
+      if (saved && change === 'closed') setNotice({ message: '已改为仅自己，读者看不到了。' })
     } finally {
       setSubmitting(false)
     }
@@ -594,14 +599,15 @@ function NoteEditor({ postId, editorKey, draftKey }) {
         </form>
       </div>
 
-      {lastRemoved && (
-        <div className="studio-undo" aria-live="polite">
+      <div className="studio-undo" aria-live="polite">
+        {notice && <StudioNotice notice={notice} onClose={() => setNotice(null)} />}
+        {lastRemoved && (
           <div className="studio-undo-row">
             <span>已移除第 {lastRemoved.slot + 1} 张照片</span>
             <button type="button" className="lp-btn" disabled={submitting || saving} onClick={undoRemoval}>撤销</button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
       {review && (
         <StudioNoteReview key={review} mode={review} studio={studio} photos={photos} submitting={submitting}
           onClose={() => setReview(null)} onEdit={resumeEditing} onRead={() => setReview('read')}
@@ -621,8 +627,9 @@ function NoteEditor({ postId, editorKey, draftKey }) {
         </Dialog>
       )}
       {showConflict && <StudioConflict studio={studio} label="随记" onClose={() => setShowConflict(false)}
-        onResolved={keepLocal => {
+        onResolved={(keepLocal, message) => {
           setRemoved([])
+          setNotice({ message })
           if (!keepLocal) uploader.clear()
         }} />}
       <StudioRevisionsDialog
@@ -631,9 +638,10 @@ function NoteEditor({ postId, editorKey, draftKey }) {
         dirty={dirty}
         saving={saving || conflict}
         online={online}
-        onRestored={restoredPost => {
+        onRestored={(restoredPost, restored) => {
           setRemoved([])
           studio.replacePostFromServer(restoredPost)
+          setNotice(restored)
         }}
         onClose={() => setShowRevisions(false)}
       />

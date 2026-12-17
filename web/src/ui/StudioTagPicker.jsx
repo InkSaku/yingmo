@@ -43,24 +43,27 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
   const loading = active && !current
   const exact = items.find((tag) => tagKey(tag.name) === tagKey(normalized))
   const isSelected = (name) => names.some((item) => tagKey(item) === tagKey(name))
+  const full = names.length >= MAX_POST_TAGS
+  const blocked = full && Boolean(normalized) && !isSelected(exact?.name || normalized)
 
   function addNames(rawText) {
     if (disabled) return
     const incoming = selectedTagNames(rawText)
     if (!incoming.length) return
     let next = [...names]
+    const left = []
     for (const candidate of incoming) {
-      if (next.length >= MAX_POST_TAGS) break
       if (candidate.length > MAX_TAG_LENGTH) continue
       const match = items.find((tag) => tagKey(tag.name) === tagKey(candidate)) ?? known[tagKey(candidate)]
       if (match?.is_active === false) continue
       const canonical = match?.name || candidate
-      if (!next.some((item) => tagKey(item) === tagKey(canonical))) {
-        next = [...next, canonical]
-      }
+      if (next.some((item) => tagKey(item) === tagKey(canonical))) continue
+      if (next.length >= MAX_POST_TAGS) left.push(candidate)
+      else next = [...next, canonical]
     }
     if (next.length !== names.length) onChange(next)
-    setQuery('')
+    // 超出上限没加进去的留在输入框里，等作者移除几个再回车。
+    setQuery(left.join('，'))
   }
 
   function toggleTag(name) {
@@ -69,7 +72,7 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
       onChange(names.filter((item) => tagKey(item) !== tagKey(name)))
       return
     }
-    if (names.length >= MAX_POST_TAGS) return
+    if (full) return
     onChange([...names, normalizeTagName(name)])
     setQuery('')
   }
@@ -90,7 +93,7 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
     normalized
     && !loading
     && !disabled
-    && names.length < MAX_POST_TAGS
+    && !full
     && exact?.is_active !== false
     && !(exact && isSelected(exact.name)),
   )
@@ -124,20 +127,22 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
       </div>
 
       <div className="studio-tag-meta" id={helpId} aria-live="polite">
-        <span>
-          {loading
-            ? '正在搜索标签…'
-            : current?.error
-              ? current.error
-              : exact?.is_active === false
-                ? '该标签已停用，请换一个名称。'
-                : exact
-                  ? `已有标签 · ${exact.visible_post_count ?? 0} 条公开`
-                  : normalized
-                    ? `按回车新建「${normalized}」`
-                    : `已选 ${names.length} / ${MAX_POST_TAGS} 个标签`}
+        <span data-blocked={blocked || undefined}>
+          {blocked
+            ? `最多 ${MAX_POST_TAGS} 个标签，先移除一个再添加。`
+            : loading
+              ? '正在搜索标签…'
+              : current?.error
+                ? current.error
+                : exact?.is_active === false
+                  ? '该标签已停用，请换一个名称。'
+                  : exact
+                    ? `已有标签 · ${exact.visible_post_count ?? 0} 条公开`
+                    : normalized
+                      ? `按回车新建「${normalized}」`
+                      : `已选 ${names.length} / ${MAX_POST_TAGS} 个标签${full ? '，已到上限' : ''}`}
         </span>
-        {current?.error && (
+        {current?.error && !blocked && (
           <button type="button" className="lp-btn is-sm" disabled={disabled} onClick={() => setRetry((v) => v + 1)}>
             重试
           </button>
@@ -171,14 +176,14 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
         <div className="studio-tag-suggestions" aria-label="常用与匹配标签">
           {items.map((tag) => {
             const picked = isSelected(tag.name)
-            const blocked = !picked && (names.length >= MAX_POST_TAGS || tag.is_active === false)
+            const unavailable = !picked && (full || tag.is_active === false)
             return (
               <button
                 key={tag.id}
                 type="button"
                 className="studio-tag-option"
                 aria-pressed={picked}
-                disabled={disabled || blocked}
+                disabled={disabled || unavailable}
                 onClick={() => toggleTag(tag.name)}
               >
                 <span className="studio-tag-option-name">{!picked && '#'}{tag.name}</span>

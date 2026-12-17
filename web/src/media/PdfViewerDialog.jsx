@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cycleDialogFocus } from '../app/dialogFocus.js'
 import { fileSizeLabel } from '../content/ContentFile.jsx'
-import { openStudioFileInTab, saveStudioFile } from '../data/studioFiles.js'
+import { useStudioFiles } from '../data/useStudioFiles.js'
 import '../styles/pdf-viewer.css'
 
 function pad2(number) {
@@ -108,6 +108,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
   const [zoomed, setZoomed] = useState(false)
   const [rendering, setRendering] = useState(false)
   const [pageError, setPageError] = useState('')
+  const { notice, openFile, dismiss } = useStudioFiles()
   const [stageWidth, setStageWidth] = useState(() => (typeof window === 'undefined' ? 800 : window.innerWidth))
 
   const title = file.preview_title || file.filename
@@ -330,14 +331,14 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
               <button
                 type="button"
                 className="pdf-viewer-btn"
-                onClick={() => { void openStudioFileInTab(file).catch(() => {}) }}
+                onClick={() => void openFile(file, { newTab: true })}
               >
                 <span>新标签</span><span aria-hidden="true">↗</span>
               </button>
               <button
                 type="button"
                 className="pdf-viewer-btn"
-                onClick={() => { void saveStudioFile(file).catch(() => {}) }}
+                onClick={() => void openFile(file)}
               >
                 <span>下载</span><span aria-hidden="true">↓</span>
               </button>
@@ -380,7 +381,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
             <div className="pdf-viewer-error-actions">
               <button type="button" className="pdf-viewer-btn" onClick={retryLoad}>重试</button>
               {authenticated ? (
-                <button type="button" className="pdf-viewer-btn" onClick={() => { void openStudioFileInTab(file).catch(() => {}) }}>
+                <button type="button" className="pdf-viewer-btn" onClick={() => void openFile(file, { newTab: true })}>
                   新标签打开 ↗
                 </button>
               ) : (
@@ -396,6 +397,13 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
           </div>
         )}
       </div>
+
+      {notice && (
+        <div className="pdf-viewer-notice" data-tone={notice.tone} role={notice.tone === 'error' ? 'alert' : 'status'}>
+          <span>{notice.message}</span>
+          {notice.tone === 'error' && <button type="button" onClick={dismiss}>关闭</button>}
+        </div>
+      )}
 
       {pageNumbers.length > 1 && (
         <nav ref={stripRef} className="pdf-viewer-strip" aria-label="页面缩略目录">

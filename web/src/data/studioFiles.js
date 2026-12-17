@@ -14,18 +14,21 @@ export async function saveStudioFile(file) {
 }
 
 export async function openStudioFileInTab(file) {
-  const popup = window.open('', '_blank', 'noopener')
+  // 标签页要在点击的当下开好，下载完再开会被浏览器拦下。带 noopener 拿不到这一页，所以开好后再断开。
+  const tab = window.open('', '_blank')
+  if (!tab) throw new Error('浏览器拦下了新标签页，请允许弹出窗口后再试。')
+  tab.opener = null
+  tab.document.title = file.filename
   try {
     const { data } = await downloadStudioFile(file.path)
     const blob = file.mime_type === 'application/pdf' && data.type !== 'application/pdf'
       ? new Blob([data], { type: 'application/pdf' })
       : data
     const url = URL.createObjectURL(blob)
-    if (popup && !popup.closed) popup.location.replace(url)
-    else window.open(url, '_blank', 'noopener')
+    tab.location.replace(url)
     setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000)
   } catch (error) {
-    if (popup && !popup.closed) popup.close()
+    tab.close()
     throw error
   }
 }

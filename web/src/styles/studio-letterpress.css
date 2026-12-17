@@ -760,6 +760,7 @@
   inset-inline: 16px;
   inset-block-end: max(20px, env(safe-area-inset-bottom));
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   justify-items: center;
   pointer-events: none;
@@ -772,11 +773,25 @@
   padding: 6px 8px 6px 16px;
   max-inline-size: min(100%, 32rem);
   font-size: .9rem;
-  background: var(--lp-paper);
-  border: 1px solid var(--lp-etched-soft);
+  line-height: 1.6;
+  background: var(--lp-ink);
+  color: var(--lp-paper);
   border-radius: var(--lp-r);
   box-shadow: var(--lp-tray-shadow);
   pointer-events: auto;
+  animation: studio-notice-in .28s var(--lp-ease) backwards;
+}
+/* 墨块与纸面明暗相反，报错色也取另一面的那一档。 */
+.studio .studio-undo-row[data-tone="error"] span { color: light-dark(#ec8879, #992b22); }
+/* 很快就办完的不闪一下。 */
+.studio .studio-undo-row[data-tone="busy"] { animation-delay: .25s; }
+.studio .studio-undo-row:not(:has(button)) { padding: 8px 16px; }
+
+@keyframes studio-notice-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio .studio-undo-row { animation-name: none; }
 }
 
 .studio .studio-undo-row span {
@@ -786,9 +801,21 @@
 }
 
 .studio .studio-undo-row[role] span {
-  white-space: normal;
+  max-block-size: 36dvh;
+  padding-block: 4px;
+  overflow-y: auto;
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+.studio .studio-undo .studio-undo-row button:not(:disabled):hover,
+.studio .studio-undo-row button {
+  padding-inline: 8px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.studio .studio-undo-row button:focus-visible { outline-color: currentColor; outline-offset: -4px; }
 
 .studio .studio-undo-row button,
 .studio .studio-dialog-actions :is(.lp-btn, .lp-cta) {

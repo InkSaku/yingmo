@@ -328,16 +328,10 @@
 }
 .article-editor .editor-resume .is-square { margin-inline-start: auto; }
 
-.article-editor .studio-conflict-bar,
-.article-editor .studio-notebook-bar {
-  padding: 10px 14px;
-  border: 1.25px solid var(--lp-line-mid);
-  border-radius: var(--lp-r);
-  background: var(--lp-card);
-}
-
 .article-editor .studio-conflict-bar {
-  border-color: color-mix(in srgb, var(--lp-danger) 55%, transparent);
+  padding: 10px 14px;
+  border: 1.25px solid color-mix(in srgb, var(--lp-danger) 55%, transparent);
+  border-radius: var(--lp-r);
   background: var(--lp-danger-bg);
   color: var(--lp-danger);
 }
@@ -772,6 +766,11 @@
   color: var(--lp-ink);
   box-shadow: var(--lp-tray-shadow);
   transition: opacity .24s var(--lp-ease);
+}
+
+/* 提示停在工具栏上方，键盘弹起时一起让开（D-194）。 */
+.studio .article-editor .studio-undo {
+  inset-block-end: calc(var(--editor-keyboard-inset, 0px) + max(18px, env(safe-area-inset-bottom, 0px)) + 60px);
 }
 
 /* 专注时页边仍占原来的网格位置，正文不重新折行。 */

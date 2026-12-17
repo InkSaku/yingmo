@@ -4,7 +4,6 @@ import { getStudioArticlePins, setStudioArticlePin } from '../api/studio.js'
 export function useArticlePins(enabled) {
   const [state, setState] = useState({ items: null, error: null })
   const [pendingId, setPendingId] = useState(null)
-  const [changeError, setChangeError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const activeRead = useRef(null)
 
@@ -28,22 +27,20 @@ export function useArticlePins(enabled) {
   }, [enabled, attempt])
 
   async function change(id, pinned) {
-    if (!enabled || pendingId !== null || state.items === null) return false
+    if (!enabled || pendingId !== null || state.items === null) return null
     setPendingId(id)
-    setChangeError('')
     try {
       const { data } = await setStudioArticlePin(id, pinned)
       activeRead.current?.abort()
       setState({ items: data, error: null })
-      return true
+      return { ok: true }
     } catch (error) {
-      setChangeError(error.message || '暂时无法修改置顶，请重试。')
       reload()
-      return false
+      return { ok: false, error: error.message || '暂时无法修改置顶，请重试。' }
     } finally {
       setPendingId(null)
     }
   }
 
-  return { ...state, pendingId, changeError, change, reload }
+  return { ...state, pendingId, change, reload }
 }

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { getMySettings, updateMyProfile } from '../../api/users.js'
+import { useLeaveGuard } from '../../app/leaveGuard.js'
 import { IMAGE_ACCEPT, useStudioUpload } from '../../data/useStudioUpload.js'
 import { PublicImage } from '../../media/PublicImage.jsx'
 import { StudioImage } from '../../media/StudioImage.jsx'
+import { Dialog } from '../../ui/ExtraControls.jsx'
 import { FolioMark } from '../../ui/FolioMark.jsx'
 import { State } from '../../ui/Primitives.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
@@ -89,7 +91,10 @@ export default function StudioProfilePage() {
       || avatarId !== (savedProfile.avatar_media_id ?? null)
     ),
   )
+  const avatarPending = Boolean(savedProfile) && avatarId !== (savedProfile.avatar_media_id ?? null)
   const busy = saving || Boolean(uploader.progress)
+  const navigate = useNavigate()
+  const [destination, stay] = useLeaveGuard(dirty || Boolean(uploader.progress), '资料还没保存，离开后刚才的修改会丢掉。')
 
   async function handleAvatarSelect(event) {
     const chosen = Array.from(event.currentTarget.files || [])
@@ -188,7 +193,7 @@ export default function StudioProfilePage() {
                 <AvatarPrint media={avatarMedia} nickname={trimmedNickname} />
                 <div className="studio-profile-avatar-controls">
                   <p className="studio-profile-avatar-title">头像</p>
-                  <p className="ps-muted">上传后会去掉拍摄信息。换掉或清除后，旧头像马上不再显示。</p>
+                  <p className="ps-muted">上传后会去掉拍摄信息。保存后，旧头像马上不再显示。</p>
                   <div className="studio-profile-avatar-actions">
                     <button
                       type="button"
@@ -213,6 +218,11 @@ export default function StudioProfilePage() {
                   </div>
                   {uploader.progress?.target === 'avatar' && (
                     <p className="ps-muted" role="status">正在上传头像…</p>
+                  )}
+                  {avatarPending && (
+                    <p className="studio-profile-unsaved" role="status">
+                      {avatarMedia ? '新头像还没保存' : '头像已清除，还没保存'}，点「保存资料」后生效。
+                    </p>
                   )}
                   {uploader.error && <State kind="error">{uploader.error}</State>}
                 </div>
@@ -298,6 +308,17 @@ export default function StudioProfilePage() {
             </footer>
           </aside>
         </div>
+      )}
+
+      {destination && (
+        <Dialog open title="资料还没保存" onClose={stay} className="studio-dialog"
+          closeIcon={<StudioEditorMark name="close" size={15} />}>
+          <p className="studio-dialog-copy">现在离开，刚才的修改会丢掉。</p>
+          <div className="studio-dialog-actions">
+            <button type="button" className="lp-btn" onClick={() => void navigate(destination)}>不保存，离开</button>
+            <button type="button" className="lp-cta" onClick={stay}>继续编辑</button>
+          </div>
+        </Dialog>
       )}
     </main>
   )
