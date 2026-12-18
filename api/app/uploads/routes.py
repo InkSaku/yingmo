@@ -47,6 +47,14 @@ ALLOWED_FORMATS={
 }
 
 
+def _author_upload():
+    return current_user() is not None
+
+
+# 这几个接口只有作者能用。作者导入一篇多图的 Notebook 就会超过次数，所以只限制其他账号的请求（D-198）。
+upload_limit = limiter.limit(lambda: current_app.config["RATE_LIMIT_UPLOAD"], exempt_when=_author_upload)
+
+
 def _paths(public_id,ext):
     return f"images/{public_id}{ext}",f"thumbnails/{public_id}.webp"
 
@@ -153,7 +161,7 @@ def _write_image_files(raw,image,fmt,public_id):
 
 @bp.post("/images")
 @jwt_required(locations=["headers"])
-@limiter.limit(lambda: current_app.config["RATE_LIMIT_UPLOAD"])
+@upload_limit
 def upload_image():
     actor=current_user()
     if actor is None:
@@ -192,7 +200,7 @@ def upload_image():
 
 @bp.post("/live-photos")
 @jwt_required(locations=["headers"])
-@limiter.limit(lambda: current_app.config["RATE_LIMIT_UPLOAD"])
+@upload_limit
 def upload_live_photo():
     actor=current_user()
     if actor is None:
@@ -716,7 +724,7 @@ def _looks_like_image(raw):
 
 @bp.post("/files")
 @jwt_required(locations=["headers"])
-@limiter.limit(lambda: current_app.config["RATE_LIMIT_UPLOAD"])
+@upload_limit
 def upload_file():
     actor = current_user()
     if actor is None:

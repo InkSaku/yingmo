@@ -56,6 +56,7 @@ bp = Blueprint("posts", __name__)
 
 # MySQL MEDIUMTEXT counts UTF-8 bytes, rather than Python characters.
 MAX_POST_BODY_BYTES = (1 << 24) - 1
+MAX_ARTICLE_IMAGE_EDITS = 1000
 
 
 def utcnow():
@@ -296,7 +297,9 @@ def _apply_patch(post, actor, data):
     if post.was_published and ("category_id" in data or "tag_names" in data):
         mark_taxonomy_used(post)
 
-    attach_ids = _image_ids(data, "attach_image_ids")
+    # 导入的 Notebook 可能带上百张图，文章一次能绑的比随记多（D-198）。
+    limit = MAX_ARTICLE_IMAGE_EDITS if post.post_type == PostType.ARTICLE.value else 100
+    attach_ids = _image_ids(data, "attach_image_ids", limit)
     detach_ids = _image_ids(data, "detach_image_ids")
     if attach_ids & detach_ids:
         raise DomainError("VALIDATION_ERROR", "同一张图片不能同时添加和移除。", 422)
@@ -332,7 +335,7 @@ def _apply_patch(post, actor, data):
 
 
 def _update_image_alt_texts(post, actor, edits):
-    if post.post_type != PostType.ARTICLE.value or not isinstance(edits, dict) or len(edits) > 100:
+    if post.post_type != PostType.ARTICLE.value or not isinstance(edits, dict) or len(edits) > MAX_ARTICLE_IMAGE_EDITS:
         raise DomainError("VALIDATION_ERROR", "图片替代文字格式不正确。", 422)
     for key, text in edits.items():
         if (not key.isascii() or not key.isdigit() or key.startswith("0") or len(key) > 19 or not 0 < int(key) < 1 << 63
@@ -362,9 +365,9 @@ def _mark_cover_illustration(post, actor, marked):
     cover.is_illustration = marked
 
 
-def _image_ids(data, field):
+def _image_ids(data, field, limit=100):
     ids = data.get(field, [])
-    if not isinstance(ids, list) or len(ids) > 100 or any(
+    if not isinstance(ids, list) or len(ids) > limit or any(
         type(item) is not int or not 1 <= item <= (1 << 63) - 1 for item in ids
     ):
         raise DomainError("VALIDATION_ERROR", "图片编号不合法。", 422)

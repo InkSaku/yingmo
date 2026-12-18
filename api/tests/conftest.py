@@ -8,7 +8,13 @@ from app.extensions import db
 
 
 @pytest.fixture
-def app(tmp_path):
+def app_config():
+    """Extra settings for one test: parametrize ``app_config`` directly."""
+    return {}
+
+
+@pytest.fixture
+def app(tmp_path, app_config):
     application = create_app(
         "development",
         config_overrides={
@@ -26,6 +32,7 @@ def app(tmp_path):
             "LINK_PREVIEW_FETCH": False,
             # 本机续火花 worker 在跑时会占住默认运行锁，测试改用临时目录里的锁。
             "SPARK_WORKER_LOCK": str(tmp_path / "spark-worker.lock"),
+            **app_config,
         },
     )
     migrations = Path(__file__).resolve().parents[1] / "migrations"

@@ -17,7 +17,7 @@ from PIL import Image, TiffImagePlugin
 from sqlalchemy import event
 
 from app.common.time import community_today
-from app.extensions import db
+from app.extensions import db, limiter
 from app.models import ArticleSlug, Media, Post, PostRevision, Tag, User
 from app.storage import S3PrivateStorage, get_storage
 
@@ -635,6 +635,48 @@ def test_author_fragment_anchors_survive_preview_and_published_rendering(client,
     assert 'id="invalid id"' not in html and 'style=' not in html
     assert 'id="7-解码器"' in html and 'class="heading-anchor-alias"' in html
     assert article["outline"] == [{"id": "ym-h-decoder", "level": 2, "label": "7. 解码器"}]
+
+
+@pytest.mark.parametrize("app_config", [{"RATELIMIT_ENABLED": True, "RATE_LIMIT_UPLOAD": "2 per hour"}])
+def test_author_uploads_are_not_counted_against_the_limit(client, author, reader):
+    try:
+        def upload(headers):
+            image = BytesIO()
+            Image.new("RGB", (4, 4), "steelblue").save(image, "PNG")
+            image.seek(0)
+            return client.post(f"{UPLOADS}/images", headers=headers, data={"file": (image, "a.png")}).status_code
+
+        # 一篇笔记带几十上百张图是常事；别的账号本来就传不了，仍然计次。
+        assert [upload(author) for _ in range(4)] == [201] * 4
+        assert [upload(reader) for _ in range(3)] == [403, 403, 429]
+        assert upload(author) == 201
+        assert upload({}) == 401
+    finally:
+        limiter.reset()
+        limiter.enabled = False
+
+
+def test_an_article_can_attach_more_than_a_hundred_images_at_once(app, client, author):
+    first, _ = upload_jpeg(client, author)
+    with app.app_context():
+        source = db.session.get(Media, first["id"])
+        copies = [Media(
+            owner_id=source.owner_id, kind=source.kind, status=source.status, original_filename=f"{index}.jpg",
+            mime_type=source.mime_type, byte_size=source.byte_size, width=source.width, height=source.height,
+            storage_key=f"images/copy-{index}.jpg", public_id=uuid4().hex,
+        ) for index in range(120)]
+        db.session.add_all(copies)
+        db.session.commit()
+        ids = [copy.id for copy in copies]
+    body = "\n\n".join(f"[[ym-media:{media_id}]]" for media_id in ids)
+    saved = response_data(client.post(POSTS, headers=author, json={"title": "多图", "body": body, "attach_image_ids": ids}), 201)
+    assert len(saved["bound_media"]) == 120
+    labels = {str(media_id): "曲线" for media_id in ids}
+    assert client.patch(f"{POSTS}/{saved['id']}", headers=author, json={
+        "expected_version": saved["edit_version"], "image_alt_texts": labels,
+    }).status_code == 200
+    # 随记仍是最多一百张。
+    assert client.post(POSTS, headers=author, json={"post_type": "note", "attach_image_ids": ids}).status_code == 422
 
 
 def test_math_text_underscores_survive_preview_and_reading(client, author):
