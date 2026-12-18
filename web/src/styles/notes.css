@@ -450,7 +450,7 @@
 }
 
 @keyframes note-photo-focus {
-  from { opacity: .65; transform: scale(1.018); }
+  from { opacity: .65; transform: scale(1.018); filter: blur(5px); }
   to { opacity: 1; transform: scale(1); }
 }
 

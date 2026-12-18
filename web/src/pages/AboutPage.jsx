@@ -10,7 +10,8 @@ import '../styles/about.css'
 export default function AboutPage() {
   const { profile } = useAuthorProfile()
   const avatar = profile?.avatar_media
-  const avatarUrl = useImage(avatar?.thumbnail_path || publicImagePath(avatar))?.url
+  const avatarImage = useImage(avatar?.thumbnail_path || publicImagePath(avatar))
+  const avatarUrl = avatarImage?.url
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null)
   const showAuthorAvatar = avatarUrl && avatarUrl !== failedAvatarUrl
 
@@ -27,6 +28,7 @@ export default function AboutPage() {
           <figure className="about-portrait">
             <img
               src={showAuthorAvatar ? avatarUrl : defaultAvatar}
+              data-fresh={showAuthorAvatar && !avatarImage.cached ? '' : undefined}
               alt="映墨的头像"
               onError={showAuthorAvatar ? () => setFailedAvatarUrl(avatarUrl) : undefined}
             />

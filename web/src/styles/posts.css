@@ -1516,7 +1516,7 @@
 }
 
 /* ---------- 文章在路上（D-117、D-201）：虚排的字与潜影见 components.css ---------- */
-.posts-cinema--waiting { color-scheme: dark; text-shadow: none; }
+.posts-cinema--waiting, .posts-cinema[data-surface="photo"] .posts-cinema-media { color-scheme: dark; text-shadow: none; }
 .posts-main[data-arrival] :is(.posts-cinema-inner, .posts-folio-sheet > :is(.posts-anthology, .posts-folio-state), .posts-sup--title) {
   animation: wait-develop .42s var(--mono-ease-lens) backwards;
 }

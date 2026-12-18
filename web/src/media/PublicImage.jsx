@@ -114,7 +114,8 @@ export function PublicImage({
 
   const image = useImage(near ? pickedPath : null)
   const [backdropPath] = useState(() => (adapt ? pickBackdrop(media, progressive) : null))
-  const backdrop = useImage(backdropPath)
+  // 切换照片时，上一张的底图不能透到下一张。
+  const backdrop = useImage(backdropPath && [fullPath, media?.medium_path, thumbnailPath].includes(backdropPath) ? backdropPath : null)
   const label = alt ?? media?.alt_text ?? ''
   const missingPath = !adapt && !pickedPath
   const failed = missingPath || Boolean(image?.failed) || (Boolean(image?.url) && failedUrl === image.url)

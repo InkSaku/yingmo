@@ -110,7 +110,7 @@
   inset: 0;
   background: var(--latent);
   pointer-events: none;
-  animation: latent-in 5.2s var(--mono-ease-paper) .12s backwards, latent-breathe 2.6s ease-in-out 5.4s infinite alternate;
+  animation: latent-in 3.2s var(--mono-ease-paper) backwards, latent-breathe 2.6s ease-in-out 3.2s infinite alternate;
 }
 .latent--page::before { background: var(--latent-page); filter: blur(1.5px); }
 .public-image:is([data-failed], :has(> img[data-ready="true"]))::before,
@@ -121,7 +121,7 @@
   transition: opacity 0s .6s, visibility 0s .6s;
 }
 [data-fresh] { animation: photo-develop .62s var(--mono-ease-lens) backwards; }
-@keyframes latent-in { from { opacity: 0; } 18% { opacity: .5; } }
+@keyframes latent-in { from { opacity: .54; } }
 @keyframes latent-breathe { to { opacity: .72; } }
 @keyframes photo-develop { from { opacity: 0; filter: blur(14px); } }
 
@@ -154,12 +154,14 @@
   .wait-skel { animation-duration: 0s; }
   .soft::before, .soft::after, .public-image::before, .latent::before, [data-fresh] { animation: none; }
   .soft::after { opacity: .2; }
+  .public-image > .public-image__backdrop:not([data-sharp]), .latent--page::before { filter: none; transform: none; }
 }
 /* 强制颜色会去掉阴影，把假字显出来；改成每行一条底线。 */
 @media (forced-colors: active) {
-  .soft { inline-size: 12em; border-block-end: 1px solid GrayText; }
+  .soft { inline-size: min(var(--soft-width), 12em); border-block-end: 1px solid GrayText; }
   .soft::before { content: '\a0'; }
   .soft::after { content: none; }
+  .latent::before, .public-image::before { border: 1px dashed GrayText; filter: none; animation: none; }
 }
 .public-image__error {
   position: absolute;

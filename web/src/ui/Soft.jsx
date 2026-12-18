@@ -6,6 +6,7 @@ export function Soft({ chars = 8, turn = 0, block = false, className = '' }) {
   const from = (turn * 11) % GALLEY.length
   return (
     <span className={`soft${block ? ' soft--block' : ''} ${className}`.trim()} aria-hidden="true"
-      data-soft={(GALLEY + GALLEY + GALLEY).slice(from, from + chars)} style={{ '--turn': turn }} />
+      data-soft={(GALLEY + GALLEY + GALLEY).slice(from, from + chars)}
+      style={{ '--turn': turn, '--soft-width': `${chars}em` }} />
   )
 }

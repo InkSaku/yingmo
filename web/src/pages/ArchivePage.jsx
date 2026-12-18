@@ -167,7 +167,7 @@ function ArchiveCoverPlate({ photoPath, alt, still }) {
 
   useEffect(() => {
     window.cancelAnimationFrame(rafRef.current)
-    if (!photoPath) {
+    if (!photoPath || loaded?.failed) {
       setStage((prev) => (prev.active === null && prev.pending === null ? prev : { ...prev, active: null, pending: null }))
       return undefined
     }
@@ -187,7 +187,7 @@ function ArchiveCoverPlate({ photoPath, alt, still }) {
       }
     })
     return () => window.cancelAnimationFrame(rafRef.current)
-  }, [photoPath, resolvedUrl, alt])
+  }, [photoPath, resolvedUrl, alt, loaded?.failed])
 
   const commitSlot = useCallback((slot, url) => {
     window.cancelAnimationFrame(rafRef.current)
@@ -211,7 +211,7 @@ function ArchiveCoverPlate({ photoPath, alt, still }) {
 
   return (
     <div className="archive-cover-media latent" data-has-photo={stage.active ? 'true' : 'false'}
-      data-ready={stage.active || (still && !photoPath) || undefined}>
+      data-ready={stage.active || (still && !photoPath) || undefined} data-failed={loaded?.failed || undefined}>
       {['a', 'b'].map((slot) => {
         const data = stage[slot]
         if (!data.url) return null
@@ -265,7 +265,7 @@ function ArchiveInsetPlate({ plate, year, onOpen, onPreview, linkState }) {
           height={photo?.height || undefined}
         />
       ) : (
-        <span className="archive-inset-wait latent" aria-hidden="true" />
+        <span className="archive-inset-wait latent" data-failed={loaded?.failed || undefined} aria-hidden="true" />
       )}
       {tagText && <span className="archive-inset-tag" aria-hidden="true">{tagText}</span>}
     </Link>

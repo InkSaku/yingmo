@@ -108,7 +108,8 @@ function CinemaCoverPlate({ photoPath, photoLoaded, coverSurface, onPhotoError }
 
   return (
     <div
-      className="posts-cinema-media"
+      className="posts-cinema-media latent"
+      data-ready={stage.active || unavailable || undefined}
       data-has-photo={stage.active ? 'true' : 'false'}
       aria-hidden="true"
     >
