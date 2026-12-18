@@ -2,33 +2,38 @@ import { lazy, useEffect, useLayoutEffect } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { MailLinkRoute } from './auth/MailLinkRoute.jsx'
-import { loadAlbumPage, loadArchivePage, loadNotePage, loadNotesPage, loadPostPage, loadPostsPage, preloadReaderPages } from './pageLoaders.js'
+import {
+  loadAboutPage, loadAlbumPage, loadArchivePage, loadLoginPage, loadNotePage, loadNotesPage, loadPostPage, loadPostsPage,
+  loadSearchPage, loadSparkPage, loadStudioEditorPage, loadStudioLayout, loadStudioNotePage, loadStudioPage,
+  loadStudioProfilePage, loadStudioTaxonomyPage, loadTagsPage, loadTaxonomyDetailPage, loadTaxonomyIndexPage,
+  loadWelcomePage, preloadPages,
+} from './pageLoaders.js'
 import { SPARK_PATH, sparkAccountPath } from './auth/spark-account.js'
-import { watchReaderLinks } from './linkPrefetch.js'
+import { useDestination } from './AppRouter.jsx'
+import { watchLinks } from './linkPrefetch.js'
 import { LegacyAccountAccess, LoginAccess, SessionRecoveryFocus, SparkAccess, StudioAccess } from './auth/RouteGuards.jsx'
 import { Header } from './Shell.jsx'
 import { PageBoundary } from './PageBoundary.jsx'
 import { syncSerifFontsForPath } from './serifFonts.js'
 
 const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
-const LoginPage = lazy(() => import('../pages/LoginPage.jsx').then((module) => ({ default: module.LoginPage })))
+const LoginPage = lazy(loadLoginPage)
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage.jsx').then((module) => ({ default: module.NotFoundPage })))
-const WelcomePage = lazy(() => import('../pages/WelcomePage.jsx'))
+const WelcomePage = lazy(loadWelcomePage)
 const PostsPage = lazy(loadPostsPage)
 const PostPage = lazy(loadPostPage)
 const AlbumPage = lazy(loadAlbumPage)
 const NotesPage = lazy(loadNotesPage)
 const NotePage = lazy(loadNotePage)
 const ArchivePage = lazy(loadArchivePage)
-const AboutPage = lazy(() => import('../pages/AboutPage.jsx'))
-const TaxonomyIndexPage = lazy(() => import('../pages/TaxonomyIndexPage.jsx'))
-const TaxonomyDetailPage = lazy(() => import('../pages/TaxonomyDetailPage.jsx'))
-const TagsPage = lazy(() => import('../pages/TagsPage.jsx'))
-const SearchPage = lazy(() => import('../pages/SearchPage.jsx'))
-const SparkPage = lazy(() => import('../pages/SparkPage.jsx'))
+const AboutPage = lazy(loadAboutPage)
+const TaxonomyIndexPage = lazy(loadTaxonomyIndexPage)
+const TaxonomyDetailPage = lazy(loadTaxonomyDetailPage)
+const TagsPage = lazy(loadTagsPage)
+const SearchPage = lazy(loadSearchPage)
+const SparkPage = lazy(loadSparkPage)
 const EmailRequestPage = lazy(() => import('../pages/EmailRequestPage.jsx'))
 const AccountLinkPage = lazy(() => import('../pages/AccountLinkPage.jsx'))
-const loadStudioPage = () => import('../pages/studio/StudioPage.jsx')
 const StudioPage = lazy(loadStudioPage)
 
 // 书签可能直达编辑器。并行取好返回列表所需的代码，首次存稿前断网也能找到本机稿。
@@ -39,30 +44,12 @@ function studioEditor(load) {
   })
 }
 
-const loadStudioEditorPage = () => import('../pages/studio/StudioEditorPage.jsx')
-const loadStudioNotePage = () => import('../pages/studio/StudioNotePage.jsx')
-const loadStudioProfilePage = () => import('../pages/studio/StudioProfilePage.jsx')
-const loadStudioTaxonomyPage = () => import('../pages/studio/StudioTaxonomyPage.jsx')
 const StudioEditorPage = studioEditor(loadStudioEditorPage)
 const StudioNotePage = studioEditor(loadStudioNotePage)
 const StudioProfilePage = lazy(loadStudioProfilePage)
 const StudioTaxonomyPage = lazy(loadStudioTaxonomyPage)
+const StudioLayout = lazy(() => loadStudioLayout())
 
-function studioPageLoader(pathname) {
-  const path = pathname.replace(/\/+$/, '')
-  if (path === '/studio' || path === '/studio/notes') return loadStudioPage
-  if (path === '/studio/taxonomy') return loadStudioTaxonomyPage
-  if (path === '/studio/profile') return loadStudioProfilePage
-  return path.startsWith('/studio/notes/') ? loadStudioNotePage : loadStudioEditorPage
-}
-
-// 后台的外壳和要看的那一页同时取，不等外壳到了再去取第二趟（D-197）。
-// 先请求外壳，它带的底层样式才会排在各页样式前面。
-const StudioLayout = lazy(() => {
-  const layout = import('../pages/studio/StudioLayout.jsx')
-  void studioPageLoader(window.location.pathname)().catch(() => {})
-  return layout
-})
 const accountPages = [
   { page: 'login', title: '登录', element: <LoginAccess><LoginPage /></LoginAccess> },
   { page: 'register', title: '注册', element: <EmailRequestPage key="register" registration /> },
@@ -80,11 +67,17 @@ function SerifRouteMode({ pathname }) {
   return null
 }
 
-// 空闲时依次取好常用页面的代码（D-113），读者停在文章或随记链接上时先取内容（D-114）。
-function ReaderPrefetch() {
-  useEffect(preloadReaderPages, [])
-  useEffect(watchReaderLinks, [])
+// 空闲时依次取好常用页面的代码（D-113），停在站内链接上时先取那一页（D-114、D-200）。
+// 后台断网时，阅读页预取失败会让 WebKit 记住共享模块的加载错误，重连后也打不开编辑器，所以后台里只取后台的页。
+function PagePrefetch({ inStudio }) {
+  useEffect(() => preloadPages(inStudio), [inStudio])
+  useEffect(() => watchLinks(inStudio), [inStudio])
   return null
+}
+
+// 点了链接还没换上新页面时，书眉描墨线给眼睛看，这一句给读屏听（D-200）。
+function DestinationStatus() {
+  return <p className="ps-sr-only" role="status">{useDestination() ? '正在打开…' : ''}</p>
 }
 
 export function App() {
@@ -110,6 +103,7 @@ export function App() {
 
   return (
     <AuthProvider>
+      <DestinationStatus />
       <PageBoundary locationKey={key}>
         <SerifRouteMode pathname={pathname} />
         <Routes>
@@ -132,7 +126,7 @@ export function App() {
           {accountPages.map(({ page }) => (
             <Route key={`old-${page}`} path={`/${page}`} caseSensitive element={<LegacyAccountAccess page={page} />} />
           ))}
-          <Route element={<SparkAccess />}>
+          <Route element={<SparkAccess guest={<LoginPage />} />}>
             <Route path={SPARK_PATH} caseSensitive element={<SparkPage />} />
           </Route>
           <Route path="/studio" caseSensitive element={<StudioAccess guest={<LoginPage studio />}><StudioLayout /></StudioAccess>}>
@@ -147,8 +141,7 @@ export function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         <SessionRecoveryFocus />
-        {/* 后台断网时，阅读页预取失败会让 WebKit 记住共享模块的加载错误，重连后也打不开编辑器。 */}
-        {!/^\/studio(?:\/|$)/.test(pathname) && <ReaderPrefetch />}
+        <PagePrefetch inStudio={/^\/studio(?:\/|$)/.test(pathname)} />
       </PageBoundary>
     </AuthProvider>
   )

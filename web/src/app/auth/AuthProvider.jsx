@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { clearLocalAccess, login, logout, refreshAccessToken, subscribeSession } from "../../api/client.js";
 import { readAuthInvalidation } from "../../api/auth-invalidation.js";
 import { AuthContext } from "./use-auth.js";
 
 const loading = { status: "loading", user: null, error: null };
 
+// 登录、退出都可能换一整页。下一页的代码没到之前留着眼前这页，不清成空屏（D-200）。
 // ended 是上一次登录怎么结束的，登录页据此说明原因（D-195）。从没登录过、自己点退出的都不用说。
 function sessionFromUser(user, ended = null) {
   return { status: user ? "authenticated" : "guest", user, error: null, ended };
@@ -19,9 +20,9 @@ export function AuthProvider({ children }) {
     const currentAttempt = ++attempt.current;
     try {
       const user = await refreshAccessToken();
-      if (attempt.current === currentAttempt) setSession(sessionFromUser(user));
+      if (attempt.current === currentAttempt) startTransition(() => setSession(sessionFromUser(user)));
     } catch (error) {
-      if (attempt.current === currentAttempt) setSession({ status: "error", user: null, error });
+      if (attempt.current === currentAttempt) startTransition(() => setSession({ status: "error", user: null, error }));
     }
   }, []);
 
@@ -37,7 +38,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const unsubscribe = subscribeSession((user, ended) => {
       attempt.current += 1;
-      setSession(sessionFromUser(user, ended));
+      startTransition(() => setSession(sessionFromUser(user, ended)));
     });
     const receiveInvalidation = (event) => {
       const reason = readAuthInvalidation(event);

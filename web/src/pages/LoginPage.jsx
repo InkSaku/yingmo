@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AuthError, AuthLayout, AuthReceipt, AuthSubmit } from '../app/auth/AuthLayout.jsx'
 import { sparkAccountPath, sparkDestination } from '../app/auth/spark-account.js'
@@ -23,6 +23,8 @@ export function LoginPage({ studio = false }) {
   const identifierField = useRef(null)
   const passwordField = useRef(null)
   const { busy, error, clear, run } = useAccountAction()
+  // 登录成功到下一页排出来之间，按钮一直写着「正在登录…」。
+  const [entered, setEntered] = useState(false)
   const credentialsInvalid = error?.code === 'INVALID_CREDENTIALS'
   // 账号或密码错误时两栏都标红，那句话写在密码栏：焦点和选区都落在那里。
   const passwordError = credentialsInvalid || error?.field === 'password' ? error.message : undefined
@@ -44,6 +46,7 @@ export function LoginPage({ studio = false }) {
       }
       try {
         await login(identifier, password)
+        setEntered(true)
       } catch (failure) {
         if (failure.code === 'INVALID_CREDENTIALS') {
           passwordField.current?.focus()
@@ -61,7 +64,7 @@ export function LoginPage({ studio = false }) {
       art={loginArt}
     >
       {notice && <AuthReceipt>{notice}</AuthReceipt>}
-      <form className="auth-form" onSubmit={submit} onChange={() => { if (error) clear() }} noValidate aria-busy={busy}>
+      <form className="auth-form" onSubmit={submit} onChange={() => { if (error) clear() }} noValidate aria-busy={busy || entered}>
         <CapsuleField
           ref={identifierField}
           label="账号"
@@ -87,7 +90,7 @@ export function LoginPage({ studio = false }) {
         <AuthError error={identifierError || passwordError ? null : error} />
         <div className="auth-actions">
           {!studio && <Link className="auth-text-link" to={sparkAccountPath('forgot-password', next)}>忘记密码</Link>}
-          <AuthSubmit busy={busy} label="登录" pending="正在登录…" />
+          <AuthSubmit busy={busy || entered} label="登录" pending="正在登录…" />
         </div>
       </form>
       {!studio && (

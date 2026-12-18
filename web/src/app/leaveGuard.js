@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 // 后台有还没存下的内容时，离开前先问一句。
-// BrowserRouter 在 window 上处理同页后退。先于它注册，避免页面在询问前就被卸载。
+// 路由（AppRouter）在 window 上处理同页后退。先于它注册，避免页面在询问前就被卸载。
 let pending = null
 
 export function guardHistory(event) {

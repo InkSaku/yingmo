@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { LoadingReflection } from '../../ui/LoadingReflection.jsx'
 import { StatusArt } from '../../ui/StatusArt.jsx'
@@ -118,20 +118,37 @@ export function StudioAccess({ guest, children }) {
   return <StudioReaderBlocked />
 }
 
-export function SparkAccess() {
+// 登录页直接排在原地址上，地址随后换成登录页自己的。
+// 先转地址的话，登录页代码没到时这里什么都没有，整屏是空的（D-200）。
+export function SparkAccess({ guest }) {
   const { status, user } = useAuth()
   const { search, hash } = useLocation()
   if (status === 'loading' || status === 'error') return <SessionStatus failed={status === 'error'} />
-  if (status === 'guest') return <Navigate to={sparkAccountPath('login', SPARK_PATH + search + hash)} replace />
+  if (status === 'guest') {
+    return (
+      <>
+        <Navigate to={sparkAccountPath('login', SPARK_PATH + search + hash)} replace />
+        {guest}
+      </>
+    )
+  }
   return <Outlet key={user.id} />
 }
 
 export function LoginAccess({ children }) {
   const { status } = useAuth()
   const { search } = useLocation()
+  const [asked, setAsked] = useState(false)
+  if (status === 'guest' && !asked) setAsked(true)
   if (status === 'loading' || status === 'error') return <SessionStatus failed={status === 'error'} />
-  if (status === 'authenticated') return <Navigate to={sparkDestination(search)} replace />
-  return children
+  const entered = status === 'authenticated'
+  // 刚登录成功时表单留在原处，等续火花的代码到了再换上，中间不空屏（D-200）。
+  return (
+    <>
+      {entered && <Navigate to={sparkDestination(search)} replace />}
+      {entered && !asked ? <SessionLoading /> : children}
+    </>
+  )
 }
 
 export function LegacyAccountAccess({ page }) {

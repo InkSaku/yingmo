@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useHeaderChrome } from '../motion/usePaperMotion.js'
 import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
+import { useDestination } from './AppRouter.jsx'
 import { clearReadingPosition, isPlainLinkClick, scrollToTop } from './readingPosition.js'
 import { useAuth } from './auth/use-auth.js'
 
@@ -222,6 +223,16 @@ export function SignOutButton({ onError, className = 'ps-nav-link', label = '退
   )
 }
 
+// 点了链接、新页面的代码还在路上：书眉下沿描一条墨线，去的那一栏先点上圆点（D-200）。
+export function NavInk() {
+  return useDestination() ? <span className="nav-ink" aria-hidden="true" /> : null
+}
+
+export function isHeadingTo(destination, path, end = false) {
+  const pathname = destination?.pathname
+  return pathname === path || (!end && pathname?.startsWith(`${path}/`)) || undefined
+}
+
 const HeaderSheets = createContext(null)
 
 // 索引和排版共用一个打开位置。Tab 出去时不抢回焦点，Esc 则回到自己的按钮。
@@ -300,11 +311,13 @@ function HeaderContent({
   leftExtra = null,
   scrolled = false,
   pastCover = false,
+  going = false,
   headerRef,
   children,
 }) {
   const { status, user } = useAuth()
   const { pathname } = useLocation()
+  const destination = useDestination()
   const cinema = variant === 'cinema'
   const isHome = pathname === '/'
   const isAuthor = navigation && status === 'authenticated' && user?.role === 'system_admin'
@@ -347,6 +360,7 @@ function HeaderContent({
         data-has-nav={navigation || undefined}
         data-header-variant={variant}
         data-sheet-open={activeId ? 'true' : undefined}
+        data-going={destination || going ? 'true' : undefined}
       >
         <div className="site-header-lead">
           {cinema && isHome
@@ -372,17 +386,18 @@ function HeaderContent({
         <div className="site-header-paper">
           {navigation && (
             <nav className="public-nav" aria-label="阅读导航">
-              <NavLink className="site-nav-link" to="/posts" caseSensitive>文章</NavLink>
-              <NavLink className="site-nav-link" to="/notes" caseSensitive>随记</NavLink>
-              <NavLink className="site-nav-link" to="/album" end caseSensitive>相册</NavLink>
-              <NavLink className="site-nav-link" to="/archive" end caseSensitive>归档</NavLink>
+              <NavLink className="site-nav-link" to="/posts" caseSensitive data-going={isHeadingTo(destination, '/posts')}>文章</NavLink>
+              <NavLink className="site-nav-link" to="/notes" caseSensitive data-going={isHeadingTo(destination, '/notes')}>随记</NavLink>
+              <NavLink className="site-nav-link" to="/album" end caseSensitive data-going={isHeadingTo(destination, '/album', true)}>相册</NavLink>
+              <NavLink className="site-nav-link" to="/archive" end caseSensitive data-going={isHeadingTo(destination, '/archive', true)}>归档</NavLink>
             </nav>
           )}
 
           <HeaderSheets.Provider value={{ activeId, setActiveId }}>
             <div className="site-header-utils">
               {navigation && (
-                <NavLink className="site-tool-btn site-search-link" to="/search" end caseSensitive aria-label="搜索" title="搜索">
+                <NavLink className="site-tool-btn site-search-link" to="/search" end caseSensitive aria-label="搜索" title="搜索"
+                  data-going={isHeadingTo(destination, '/search', true)}>
                   <EditorialSearchIcon />
                 </NavLink>
               )}
@@ -441,12 +456,14 @@ function HeaderContent({
           </HeaderSheets.Provider>
         </div>
 
+        {/* going：换年份、换标签、换搜索词时，页面没走，新内容在路上（D-201）。 */}
+        {destination || going ? <span className="nav-ink" data-late={!destination || undefined} aria-hidden="true" /> : null}
       </header>
     </>
   )
 }
 
-export function Header({ children, navigation, variant = 'paper', leftExtra = null, scrolled = false, pastCover = false }) {
+export function Header({ children, navigation, variant = 'paper', leftExtra = null, scrolled = false, pastCover = false, going = false }) {
   const header = useRef(null)
   const chromeRef = useRef(null)
   // 封面书眉固定停留，由页面状态控制纸纱。
@@ -459,6 +476,7 @@ export function Header({ children, navigation, variant = 'paper', leftExtra = nu
       leftExtra={leftExtra}
       scrolled={scrolled}
       pastCover={pastCover}
+      going={going}
     >
       {children}
     </HeaderContent>

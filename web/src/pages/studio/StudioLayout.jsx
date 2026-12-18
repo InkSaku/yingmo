@@ -3,7 +3,8 @@ import '@fontsource/instrument-serif/latin-400.css'
 import { Suspense, useLayoutEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { enableWholeSerifSlices } from '../../app/serifFonts.js'
-import { SignOutButton, ThemeToggle } from '../../app/Shell.jsx'
+import { useDestination } from '../../app/AppRouter.jsx'
+import { isHeadingTo, NavInk, SignOutButton, ThemeToggle } from '../../app/Shell.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioWaiting } from '../../ui/StudioWaiting.jsx'
 
@@ -16,10 +17,13 @@ const sections = [
 
 function StudioHeader({ pathname }) {
   const menu = useRef(null)
+  const destination = useDestination()
   const current = sections.find(([path]) => pathname === path)?.[1] ?? '文章'
   const navigation = (
     <nav className="studio-navigation" aria-label="写作后台">
-      {sections.map(([path, label]) => <NavLink key={path} to={path} end>{label}</NavLink>)}
+      {sections.map(([path, label]) => (
+        <NavLink key={path} to={path} end data-going={isHeadingTo(destination, path, true)}>{label}</NavLink>
+      ))}
     </nav>
   )
 
@@ -46,6 +50,7 @@ function StudioHeader({ pathname }) {
         <Link to="/">回到博客</Link>
         <SignOutButton className="studio-signout" label="退出登录" />
       </div>
+      <NavInk />
     </header>
   )
 }

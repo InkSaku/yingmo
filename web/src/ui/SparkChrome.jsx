@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { ThemeToggle } from '../app/Shell.jsx'
+import { NavInk, ThemeToggle } from '../app/Shell.jsx'
 import {
   beijingHour,
   BROKEN_SESSION_STATUSES,
@@ -102,6 +102,7 @@ export function SparkHeader({
           <ThemeToggle className="sp-hdr-theme" iconVariant="editorial" />
         </nav>
       </div>
+      <NavInk />
     </header>
   )
 }

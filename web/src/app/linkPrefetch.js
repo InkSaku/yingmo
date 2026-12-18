@@ -1,11 +1,23 @@
 import { prefetchNote } from '../data/useNote.js'
 import { prefetchPost } from '../data/usePost.js'
+import { pageCodeFor, preloadNow } from './pageLoaders.js'
 
-// 读者在站内文章或随记链接上停一下、用键盘聚焦或手指按下时，先把内容取好（D-114）。
+// 在站内链接上停一下、用键盘聚焦或手指按下时，先取好那一页的代码（D-200）；文章和随记连内容一起取（D-114）。
 // 鼠标只是划过不取，停够一小会儿才算想点；手指按下就取，接着滑动列表就撤回。
 const HOVER_MS = 90
 
-function prefetchTarget(anchor) {
+function contentOf(pathname) {
+  const post = pathname.match(/^\/posts\/([^/]+)\/?$/)
+  if (post) {
+    let slug
+    try { slug = decodeURIComponent(post[1]) } catch { return null }
+    return () => prefetchPost(slug)
+  }
+  const note = pathname.match(/^\/notes\/(\d+)\/?$/)
+  return note ? () => prefetchNote(note[1]) : null
+}
+
+function prefetchTarget(anchor, inStudio) {
   if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return null
   let url
   try {
@@ -13,20 +25,19 @@ function prefetchTarget(anchor) {
   } catch {
     return null
   }
-  if (url.origin !== window.location.origin) return null
-  const post = url.pathname.match(/^\/posts\/([^/]+)\/?$/)
-  if (post) {
-    let slug
-    try { slug = decodeURIComponent(post[1]) } catch { return null }
-    return () => prefetchPost(slug)
+  if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return null
+  const code = pageCodeFor(url.pathname, inStudio)
+  const content = inStudio ? null : contentOf(url.pathname)
+  if (!code && !content) return null
+  return () => {
+    if (code) preloadNow(code)
+    return content?.()
   }
-  const note = url.pathname.match(/^\/notes\/(\d+)\/?$/)
-  return note ? () => prefetchNote(note[1]) : null
 }
 
 const linkOf = (event) => (event.target instanceof Element ? event.target.closest('a[href]') : null)
 
-export function watchReaderLinks() {
+export function watchLinks(inStudio) {
   let timer = 0
   let waiting = null
   let touchPrefetch = null
@@ -38,7 +49,7 @@ export function watchReaderLinks() {
   const later = (anchor) => {
     if (anchor === waiting) return
     cancel()
-    const run = prefetchTarget(anchor)
+    const run = prefetchTarget(anchor, inStudio)
     if (!run) return
     waiting = anchor
     timer = window.setTimeout(() => {
@@ -54,7 +65,7 @@ export function watchReaderLinks() {
     if (waiting && !waiting.contains(event.relatedTarget)) cancel()
   }
   const onPointerDown = (event) => {
-    if (event.pointerType !== 'mouse') touchPrefetch = prefetchTarget(linkOf(event))?.() ?? null
+    if (event.pointerType !== 'mouse') touchPrefetch = prefetchTarget(linkOf(event), inStudio)?.() ?? null
   }
   // 浏览器接手滚动时会发 pointercancel：这一下是在滑动，不是点链接。
   const onPointerCancel = () => {

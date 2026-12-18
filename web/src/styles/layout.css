@@ -36,10 +36,31 @@
 }
 
 .ps-header.site-header:focus-within,
-.ps-header.site-header[data-sheet-open="true"] {
+.ps-header.site-header:is([data-sheet-open="true"], [data-going="true"]) {
   transform: none;
   opacity: 1;
 }
+
+/* 点了链接、新页面的代码还在路上（D-200）：从左往右描一遍书眉的下沿，先快后慢，等得久了轻轻呼吸。
+   收起的书眉这时也落下来，正文读到一半点链接照样看得见。 */
+.nav-ink {
+  position: absolute;
+  inset: auto 0 -1px;
+  block-size: 2px;
+  background: currentColor;
+  pointer-events: none;
+  animation:
+    nav-ink 12s both,
+    nav-ink-wait 1.6s var(--mono-ease-paper) 2.4s infinite alternate;
+}
+@keyframes nav-ink {
+  0% { clip-path: inset(0 100% 0 0); animation-timing-function: var(--mono-ease-paper); }
+  5% { clip-path: inset(0 64% 0 0); animation-timing-function: var(--mono-ease-lens); }
+  100% { clip-path: inset(0 6% 0 0); }
+}
+@keyframes nav-ink-wait { to { opacity: .42; } }
+.nav-ink[data-late] { animation-delay: .16s, 2.56s; }
+.site-header--split .nav-ink { background: linear-gradient(90deg, #f5f1e8 50%, var(--ps-text) 50%); }
 
 /* 默认纸面书眉：全站非对开页共用 */
 .ps-header.site-header--paper {
@@ -263,12 +284,14 @@
   transition: color .18s ease;
 }
 
-.site-nav-link[aria-current="page"] {
+.site-nav-link:is([aria-current="page"], [data-going]) {
   color: var(--hdr-ink);
-  font-weight: 500;
 }
+.site-nav-link[aria-current="page"] { font-weight: 500; }
+/* 去的那一栏先点上圆点，原来那颗让开。 */
+.public-nav:has([data-going]) .site-nav-link:not([data-going])::after { visibility: hidden; }
 
-.site-nav-link[aria-current="page"]::after {
+.site-nav-link:is([aria-current="page"], [data-going])::after {
   content: '';
   position: absolute;
   inset: auto 50% 6px auto;
@@ -318,11 +341,11 @@
   transition: color .18s ease;
 }
 
-.site-tool-btn[aria-current="page"] {
+.site-tool-btn:is([aria-current="page"], [data-going]) {
   color: var(--hdr-ink);
 }
 
-.site-search-link[aria-current="page"]::after {
+.site-search-link:is([aria-current="page"], [data-going])::after {
   content: '';
   position: absolute;
   inset: auto 50% 4px auto;
@@ -856,6 +879,8 @@
 
   .site-header--split .public-nav { display: none; }
 
+  .site-header--split .nav-ink { background: var(--hdr-ink); }
+
   .site-header--split:not(.is-past-cover) {
     --hdr-ink: #f5f1e8;
     --hdr-muted: rgb(245 241 232 / 84%);
@@ -910,7 +935,8 @@
     transition: none;
   }
   .session-loading__drop,
-  .session-loading__rule::after {
+  .session-loading__rule::after,
+  .nav-ink {
     animation: none;
   }
 }

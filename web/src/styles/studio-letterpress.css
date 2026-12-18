@@ -972,8 +972,9 @@
   color: var(--lp-muted);
   font: 400 14px/24px var(--mono-serif);
 }
-.studio-navigation a[aria-current] { color: var(--lp-ink); }
-.studio-navigation a[aria-current]::after {
+.studio-navigation a:is([aria-current], [data-going]) { color: var(--lp-ink); }
+.studio-navigation:has([data-going]) a:not([data-going])::after { visibility: hidden; }
+.studio-navigation a:is([aria-current], [data-going])::after {
   content: '';
   position: absolute;
   inset: auto auto 4px 50%;
