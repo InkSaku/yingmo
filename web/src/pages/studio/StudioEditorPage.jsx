@@ -24,6 +24,7 @@ import { StudioImage } from '../../media/StudioImage.jsx'
 import { ContinuationLinkDialog } from '../../ui/ContinuationLinkDialog.jsx'
 import { StudioCommandPalette } from '../../ui/StudioCommandPalette.jsx'
 import { StudioConflict } from '../../ui/StudioConflict.jsx'
+import { StudioCoverInput, StudioCoverTarget } from '../../ui/StudioCoverTarget.jsx'
 import { StudioOutlineRail } from '../../ui/StudioOutline.jsx'
 import { useOutlineLocation } from '../../ui/useOutlineLocation.js'
 import { useWritingPosition } from '../../ui/useWritingPosition.js'
@@ -533,17 +534,14 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     setNotice({ message: insertedLabel(images, attachments) })
   }, [uploader, edit, writeBody, selectBodyRange])
 
-  const uploadCoverFile = useCallback(async (event) => {
-    const chosen = Array.from(event.currentTarget.files || [])
-    event.currentTarget.value = ''
-    if (!chosen.length) return
-    uploader.clearError()
+  const uploadCoverFiles = useCallback(async (chosen) => {
+    if (uploadBusy) return
     setNotice(null)
     const [photo] = await uploader.upload(chosen, 'cover')
     if (!photo) return
     edit({ cover_media_id: photo.id }, [photo])
-    setNotice({ message: '题图已换好。' })
-  }, [uploader, edit])
+    setNotice({ message: cover ? '题图已换好。' : '题图已添加。' })
+  }, [uploadBusy, uploader, edit, cover])
 
   const saveProblem = draft
     ? (hasInvalidDraftSlug(form) ? '文章网址需使用小写字母、数字和连字符。' : '')
@@ -761,7 +759,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         mark: 'image',
         label: cover ? '更换文章题图' : '添加文章题图',
         keywords: 'cover illustration fengmian titu',
-        disabled: Boolean(uploader.progress),
+        disabled: uploadBusy,
         run: pickCoverImage,
       },
       { id: 'fmt-heading', group: '格式', mark: 'heading', label: '二级标题 (##)', keywords: 'h2 heading biaoti', disabled: plain, run: () => formatBody('heading') },
@@ -924,7 +922,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     pickAttachments,
     pickNotebook,
     cover,
-    uploader.progress,
     pickCoverImage,
     formatBody,
     proofOpen,
@@ -983,7 +980,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       data-narrow-preview={mobilePreviewOnly || undefined}
     >
       <h1 className="ps-sr-only">{draft ? '写文章' : '编辑文章'}</h1>
-      <input ref={coverInputRef} type="file" hidden accept={IMAGE_ACCEPT} onChange={uploadCoverFile} />
+      <StudioCoverInput ref={coverInputRef} onFiles={uploadCoverFiles} />
       <input
         ref={bodyFilesInputRef}
         type="file"
@@ -1264,6 +1261,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                           <button
                             type="button"
                             className="editor-used-media-set"
+                            disabled={uploader.progress?.target === 'cover'}
                             onClick={() => edit({ cover_media_id: item.id })}
                           >
                             设为题图
@@ -1305,16 +1303,16 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
             <section className="rail-section">
               <div className="rail-section-head">
                 <span className="rail-section-title">文章题图</span>
+                {cover && (
+                  <button type="button" className="rail-mini-action" aria-label="管理题图" aria-haspopup="dialog" onClick={openCover}>
+                    管理
+                  </button>
+                )}
                 <button type="button" className="rail-mini-action" disabled={uploadBusy} onClick={pickCoverImage}>
                   {cover ? '更换' : '上传'}
                 </button>
               </div>
-              {cover && (
-                <button type="button" className="editor-cover-photo" aria-label="管理题图" aria-haspopup="dialog"
-                  title={mediaDisplayName(cover, 0)} onClick={openCover}>
-                  <StudioImage media={cover} alt="" thumbnail={!cover.manage_display_path} />
-                </button>
-              )}
+              <StudioCoverTarget cover={cover} onFiles={uploadCoverFiles} busy={uploadBusy} uploader={uploader} />
             </section>
             <dl className="rail-spec-list">
               <div><dt>字数</dt><dd>{stats.count.toLocaleString('zh-CN')} 字</dd></div>
@@ -1545,6 +1543,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         preview={preview}
         media={media}
         cover={cover}
+        onCoverFiles={uploadCoverFiles}
+        uploadBusy={uploadBusy}
         uploader={uploader}
         outline={outline}
         outlineOffset={reading ?? cursorOffset}

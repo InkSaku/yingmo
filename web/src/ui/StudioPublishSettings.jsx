@@ -4,12 +4,11 @@ import { createCategory } from '../api/taxonomy.js'
 import { continuationLabel } from '../data/continuations.js'
 import { audienceChange } from '../data/studioPublished.js'
 import { articleSlugFromTitle, validArticleSlug } from '../data/studioSlug.js'
-import { IMAGE_ACCEPT } from '../data/useStudioUpload.js'
 import { useCategoryOptions } from '../data/useTaxonomy.js'
 import { StudioDrawerOutline } from './StudioOutline.jsx'
 import { revealOutlineItem } from './useOutlineLocation.js'
 import { StudioPublishChecks } from './StudioPublishChecks.jsx'
-import { StudioImage } from '../media/StudioImage.jsx'
+import { StudioCoverInput, StudioCoverTarget } from './StudioCoverTarget.jsx'
 import { KeyCombo, State } from './Primitives.jsx'
 import { StudioArticlePicker, StudioArticleSwitch } from './StudioArticleFields.jsx'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
@@ -112,6 +111,8 @@ export function StudioPublishSettings({
   preview,
   media,
   cover,
+  onCoverFiles,
+  uploadBusy,
   uploader,
   outline = [],
   outlineOffset,
@@ -137,6 +138,7 @@ export function StudioPublishSettings({
   const [quickCatError, setQuickCatError] = useState('')
   const categoryOptions = useCategoryOptions(open && online)
   const coverInput = useRef(null)
+  const coverTarget = useRef(null)
   const drawerBody = useRef(null)
   const coverHeading = useRef(null)
   const layerRef = useRef(null)
@@ -210,7 +212,7 @@ export function StudioPublishSettings({
   useLayoutEffect(() => {
     if (!open) return
     if (showSettings && initialSection === 'cover') {
-      coverHeading.current?.focus({ preventScroll: true })
+      coverTarget.current?.focus({ preventScroll: true })
       coverHeading.current?.scrollIntoView({ block: 'start' })
     } else if (drawerBody.current) {
       drawerBody.current.scrollTop = 0
@@ -234,14 +236,6 @@ export function StudioPublishSettings({
   function change(field, value) {
     setValidation('')
     edit({ [field]: value })
-  }
-
-  async function uploadCover(event) {
-    const { files } = event.currentTarget
-    const chosen = Array.from(files)
-    event.currentTarget.value = ''
-    const [photo] = await uploader.upload(chosen, 'cover')
-    if (photo) edit({ cover_media_id: photo.id }, [photo])
   }
 
   // 只改表单，随「保存修改」或发布一起提交；改回原样就不算改动（D-156）。
@@ -486,7 +480,7 @@ export function StudioPublishSettings({
 
                 <div className="studio-setting-group">
                   <div className="studio-setting-field">
-                    <span id={coverLabelId} tabIndex={-1} ref={coverHeading} className="studio-cover-heading">文章题图</span>
+                    <span id={coverLabelId} ref={coverHeading} className="studio-cover-heading">文章题图</span>
                     <div className="editor-setting-content">
                       <div className="editor-setting-choices">
                         {showSettings && (
@@ -503,19 +497,20 @@ export function StudioPublishSettings({
                         <button
                           className="lp-btn is-sm"
                           type="button"
-                          disabled={Boolean(uploader.progress)}
+                          disabled={submitting || uploadBusy}
                           onClick={() => coverInput.current?.click()}
                         >
                           <StudioEditorMark name="image" size={14} />
                           <span>上传题图</span>
                         </button>
-                        <input ref={coverInput} hidden type="file" accept={IMAGE_ACCEPT} onChange={uploadCover} />
+                        <StudioCoverInput ref={coverInput} onFiles={onCoverFiles} />
                       </div>
+                      <StudioCoverTarget ref={coverTarget} compact cover={cover} onFiles={onCoverFiles}
+                        busy={submitting || uploadBusy} uploader={uploader} />
+                      {uploader.progress?.target === 'cover' && <span className="ps-sr-only" role="status">正在上传题图…</span>}
+                      {uploader.error && <State kind="error">{uploader.error}</State>}
                       {cover && (
                         <div className="editor-setting-cover">
-                          <div className="lp-print-frame editor-setting-cover-image" data-illustration={cover.is_illustration || undefined}>
-                            <StudioImage media={cover} thumbnail={Boolean(cover.manage_thumbnail_path)} />
-                          </div>
                           <button type="button" className="lp-btn is-danger" disabled={busy}
                             onClick={() => change('cover_media_id', null)}>移除题图</button>
                           <StudioArticleSwitch
@@ -689,8 +684,6 @@ export function StudioPublishSettings({
                 </div>
               </fieldset>
 
-              {uploader.progress?.target === 'cover' && <p className="ps-muted" role="status">正在上传题图…</p>}
-              {uploader.error && <State kind="error">{uploader.error}</State>}
               {conflict && <State kind="error">请先处理版本冲突。</State>}
               {!online && <p className="ps-muted" role="status">联网后可以提交发布设置。</p>}
               {widenPosts && (

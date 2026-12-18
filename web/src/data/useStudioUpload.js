@@ -9,6 +9,38 @@ export function isUploadableImage(file) {
   return IMAGE_TYPES.has(file.type) || /\.(?:heic|heif|tiff?|avif)$/i.test(file.name || '')
 }
 
+export function coverFileError(files) {
+  if (!files.length) return '没有收到图片。请复制图片本身，或拖入图片文件。'
+  if (files.length > 1) return '请一次只选一张图片作为题图。'
+  const [file] = files
+  // 从文件管理器拖入时，浏览器有时只提供文件名。实际格式仍由后端检查。
+  if (isUploadableImage(file) || (!file.type && /\.(?:jpe?g|png|webp|gif|bmp)$/i.test(file.name))) return ''
+  return '请用支持的图片格式，如 JPG、PNG 或 WebP。'
+}
+
+export function coverTransferFiles(transfer) {
+  if (transfer.files?.length) return Array.from(transfer.files)
+  return Array.from(transfer.items ?? [])
+    .filter(item => item.kind === 'file')
+    .map(item => item.getAsFile())
+    .filter(Boolean)
+}
+
+// 仅在触屏上点「粘贴图片」后读取，同一张图片的多种格式只取一种。
+export async function readCoverClipboard(clipboard) {
+  try {
+    const items = await clipboard.read()
+    const images = items.filter(item => item.types.some(type => IMAGE_TYPES.has(type)))
+    if (!images.length) return { error: '剪贴板中没有可用的图片。' }
+    if (images.length > 1) return { error: '请一次只复制一张图片。' }
+    const type = images[0].types.find(value => IMAGE_TYPES.has(value))
+    const blob = await images[0].getType(type)
+    return { file: new File([blob], `题图.${type.slice(6)}`, { type }) }
+  } catch {
+    return { error: '无法读取剪贴板，请用「上传」选择图片。' }
+  }
+}
+
 export function useStudioUpload() {
   const queue = useRef([])
   const active = useRef(null)
@@ -72,6 +104,13 @@ export function useStudioUpload() {
   }
 
   function upload(files, target) {
+    if (target === 'cover') {
+      const problem = coverFileError(files)
+      if (problem) {
+        setError(problem)
+        return Promise.resolve([])
+      }
+    }
     if (!files.length || disposed.current) return Promise.resolve([])
     const idle = !active.current && !queue.current.length
     if (idle) {
@@ -89,5 +128,5 @@ export function useStudioUpload() {
     })
   }
 
-  return { upload, progress, error, clearError: () => setError('') }
+  return { upload, progress, error, setError, clearError: () => setError('') }
 }
