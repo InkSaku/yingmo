@@ -12,15 +12,22 @@
     <link rel="manifest" href="/app.webmanifest" />
     <link rel="apple-touch-icon" href="/assets/pwa/yingmo-reflection-180.png" sizes="180x180" />
     <style nonce="__YINGMO_THEME_NONCE__">
-      /* 冷打开显影页（D-115、D-171）：主脚本到达前先铺纸色、浮出映墨标记，页面主区出现后 0.2 秒交叉淡变。
-         同一标签页再打开（刷新、前进后退重载）时只铺纸色，不出标记，主区一到直接换上。 */
+      /* D-201：入口脚本和字体没到前，用系统字体排书眉和页名。快网不闪，慢刷新也有去处。 */
       .boot { --boot-paper: #fbfaf6; --boot-ink: #121210; position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: var(--boot-paper); color: var(--boot-ink); transition: opacity .2s cubic-bezier(.22, 1, .36, 1); }
       :root[data-theme="dark"] .boot { --boot-paper: #141413; --boot-ink: #f2efe6; }
       @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .boot { --boot-paper: #141413; --boot-ink: #f2efe6; } }
       .boot.is-leaving { opacity: 0; pointer-events: none; }
       .boot.is-leaving .boot-mark { animation-play-state: paused; }
       .boot-mark { display: flex; flex-direction: column; align-items: center; gap: 16px; opacity: 0; animation: boot-in .45s cubic-bezier(.22, 1, .36, 1) .3s forwards; }
-      .boot-quick .boot-mark { visibility: hidden; animation: none; }
+      .boot-quick .boot-mark:not([data-page]) { visibility: hidden; animation: none; }
+      .boot-mark[data-page] { font: 300 clamp(32px, 4vw, 54px)/1.35 "Songti SC", SimSun, serif; letter-spacing: .08em; }
+      .boot-mark[data-page]::before { content: attr(data-page); }
+      .boot-brand { display: contents; }
+      [data-page] .boot-brand { position: absolute; inset: 0 auto auto clamp(20px, 4.2vw, 56px); display: flex; align-items: center; height: 54px; gap: 8px; font-size: 1.05rem; font-weight: 400; }
+      [data-page] .boot-brand svg { inline-size: 34px; block-size: 34px; }
+      [data-page] .boot-brand::after { content: "映墨"; }
+      [data-page] .boot-brand path { animation: none; }
+      .boot-quick .boot-mark[data-page] { animation-delay: .35s; }
       .boot svg { display: block; inline-size: 86px; block-size: 86px; overflow: visible; }
       .boot-ink { opacity: .88; }
       .boot-orb, .boot-wave-1, .boot-wave-2 { transform-box: fill-box; transform-origin: center; }
@@ -87,12 +94,12 @@
             root.classList.remove('boot-developing', 'boot-quick');
           }, 260);
         };
-        // 主区标着 aria-busy 时正文还在路上，显影页留到正文到达（D-117）。
+        // 数据仍在路上也可以揭开这一页的排版。只有确认会话时的临时主区继续盖住。
         const observer = new MutationObserver(() => {
           const main = document.querySelector('#root main');
-          if (main && !main.classList.contains('status-loading-main') && main.getAttribute('aria-busy') !== 'true') finish();
+          if (main && !main.classList.contains('status-loading-main')) finish();
         });
-        observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+        observer.observe(root, { childList: true, subtree: true });
         // 入口模块还没启动时 React 无法接手。保留观察器，慢到的主区仍能正常揭开。
         const recover = () => {
           if (done) return;
@@ -121,7 +128,7 @@
     <div id="root"></div>
     <div class="boot" id="boot">
       <div class="boot-mark" aria-hidden="true">
-        <!-- yingmo:boot-mark -->
+        <span class="boot-brand"><!-- yingmo:boot-mark --></span>
         <span class="boot-rule"></span>
       </div>
       <span class="boot-note" role="status">正在打开映墨…</span>
@@ -132,6 +139,22 @@
         <a href="/">返回首页</a>
       </div>
     </div>
+    <script nonce="__YINGMO_THEME_NONCE__">
+      (() => {
+        // 只用固定栏目名，不把网址、搜索词或账号信息印在启动页上。
+        const path = location.pathname.replace(/\/+$/, '') || '/';
+        const names = {
+          '/': '首页', '/posts': '文章', '/notes': '随记', '/album': '相册',
+          '/archive': '归档', '/categories': '分类', '/tags': '标签',
+          '/search': '搜索', '/about': '关于', '/tools/spark': '续火花',
+        };
+        const section = path.replace(/^\/(posts|notes|tags|categories)\/[^/]+$/, '/$1');
+        const name = names[section];
+        if (!name) return;
+        document.querySelector('.boot-mark').dataset.page = name;
+        document.querySelector('.boot-note').textContent = '正在打开' + name + '…';
+      })();
+    </script>
     <!-- yingmo:boot-styles -->
     <script type="module" src="/src/main.jsx"></script>
   </body>
