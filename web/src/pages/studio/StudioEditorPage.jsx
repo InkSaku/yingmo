@@ -1525,7 +1525,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
           <StudioNotice notice={{ tone: 'error', message: notebook.error }} onClose={notebook.clearMessages} />
         )}
         {!drawer.open && notebook.notice && (
-          <StudioNotice notice={{ tone: 'note', message: notebook.notice }} action="知道了" onClose={notebook.clearMessages} />
+          <StudioNotice notice={{ tone: 'note', message: notebook.notice }} action="知道了" onClose={notebook.clearMessages} onRetry={notebook.retry} />
         )}
         {!drawer.open && starter.startingId !== null && <StudioNotice notice={{ tone: 'busy', message: '正在新建续篇…' }} />}
         {!drawer.open && starter.error && (
