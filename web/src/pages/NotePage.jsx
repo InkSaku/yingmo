@@ -12,6 +12,7 @@ import { PhotoGallery } from '../media/PhotoGallery.jsx'
 import { NoteColophon, NoteFolioState } from '../ui/NoteFolio.jsx'
 import { TaxonomyStrip } from '../ui/TaxonomyStrip.jsx'
 import { Phrases } from '../ui/Phrases.jsx'
+import { Soft } from '../ui/Soft.jsx'
 import '../styles/notes.css'
 
 function NoteReturn({ back }) {
@@ -48,7 +49,7 @@ function NoteFront({ note, back, titleRef }) {
   )
 }
 
-// 正文在路上（D-117）：列表里有这一条时，日期、地点和标题先排在原位；没有时 0.18 秒后浮出骨架。
+// 正文在路上（D-117、D-201）：列表里有这一条时，日期、地点和标题先排在原位；没有时连卷首一起虚着排。
 function NoteWaiting({ preview, back }) {
   const photos = !preview || preview.visual_count > 0 || Boolean(preview.display_media)
   return (
@@ -61,15 +62,15 @@ function NoteWaiting({ preview, back }) {
             <header className="note-detail-front">
               <NoteReturn back={back} />
               <div className="wait-skel note-skel" aria-hidden="true">
-                <div className="note-detail-meta"><i /></div>
-                <div className="note-detail-title"><i /></div>
+                <div className="note-detail-meta"><Soft chars={13} /></div>
+                <div className="note-detail-title"><Soft chars={8} turn={1} /></div>
               </div>
             </header>
           )}
           <div className="note-detail-body">
             <div className="wait-skel note-skel" aria-hidden="true">
-              <div className="note-copy note-skel-lines"><i /><i /><i /><i /></div>
-              {photos && <i className="note-skel-photo" />}
+              <p className="note-copy"><Soft chars={96} turn={2} block /></p>
+              {photos && <i className="latent note-skel-photo" />}
             </div>
           </div>
         </div>

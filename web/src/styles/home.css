@@ -492,7 +492,6 @@
   .home-photos-more:hover .home-text-link::after { opacity: 1; }
 }
 
-.home-print-image .public-image__img { transition: opacity .3s var(--mono-ease-paper); }
 .home-print-image .public-image__error { border: 0; color: var(--mono-muted); }
 .home-print-image .public-image__error-mark { display: none; }
 
@@ -629,24 +628,18 @@
 @media (prefers-reduced-motion: reduce) {
   .home-plate-tick[data-pending]::after { transition-duration: 0s; }
   .home-cover-down,
-  .home-cover-photo,
-  .home-print-image .public-image__img { transition: none; }
+  .home-cover-photo { transition: none; }
   .home-cover-photo { transform: none; filter: none; }
 }
 
-/* ---------- 内容在路上（D-117）：骨架基础样式见 components.css ---------- */
-.home-skel .home-post-title i { display: inline-block; inline-size: min(62%, 5.5em); block-size: .62em; vertical-align: middle; background: var(--mono-hairline-strong); }
-.home-skel .home-post-excerpt { padding-block-start: .63em; }
-.home-skel .home-post-excerpt i { block-size: .7em; margin-block-end: 1.26em; }
-.home-skel .home-post-excerpt i:nth-child(2) { inline-size: 92%; }
-.home-skel .home-post-excerpt i:nth-child(3) { inline-size: 56%; }
-.home-skel .home-reading-actions i { inline-size: 9.5em; block-size: .9em; }
-.home-skel-plate { inline-size: 100%; aspect-ratio: 3 / 2; }
+/* ---------- 内容在路上（D-117、D-201）：虚排的字与潜影见 components.css ---------- */
+.home-skel-plate { display: block; aspect-ratio: 3 / 2; }
 .home-first-page[data-arrival] :is(.home-post-title, .home-post-excerpt, .home-reading-actions, .home-reading-date),
-.home-photos[data-arrival] :is(.home-photos-plate, .home-photos-date, .home-photos-title, .home-photos-source, .home-photos-sheet) {
+.home-photos[data-arrival] :is(.home-photos-date, .home-photos-title, .home-photos-source, .home-photos-sheet) {
   animation: wait-develop .42s var(--mono-ease-lens) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .home-first-page[data-arrival] :is(.home-post-title, .home-post-excerpt, .home-reading-actions, .home-reading-date),
-  .home-photos[data-arrival] :is(.home-photos-plate, .home-photos-date, .home-photos-title, .home-photos-source, .home-photos-sheet) { animation: none; }
+  .home-photos[data-arrival] :is(.home-photos-date, .home-photos-title, .home-photos-source, .home-photos-sheet) { animation: none; }
+  .home-print-image::before { animation: none; }
 }

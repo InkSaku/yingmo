@@ -57,8 +57,10 @@ function ImageFailure({ label }) {
   )
 }
 
+// fresh：刚从网上取回来的照片由模糊显影到清晰，显完撤掉标记，之后显示隐藏都不再重演（D-201）。
 function ImageContent({ src, alt, cached, onFail }) {
   const [loadedSrc, setLoadedSrc] = useState(null)
+  const [developed, setDeveloped] = useState(cached)
 
   return (
     <img
@@ -67,6 +69,8 @@ function ImageContent({ src, alt, cached, onFail }) {
       alt={alt}
       decoding="async"
       data-ready={cached || loadedSrc === src ? 'true' : undefined}
+      data-fresh={!developed && loadedSrc === src ? '' : undefined}
+      onAnimationEnd={() => setDeveloped(true)}
       onLoad={() => setLoadedSrc(src)}
       onError={onFail}
     />

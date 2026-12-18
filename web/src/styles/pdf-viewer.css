@@ -24,6 +24,7 @@
 }
 
 .pdf-viewer-bar {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
@@ -121,7 +122,26 @@
   background: #faf9f5;
   box-shadow: 0 24px 72px rgb(0 0 0 / 64%);
   transition: opacity .16s var(--mono-ease-paper);
+  animation: pdf-viewer-sheet-in .42s var(--mono-ease-lens);
 }
+
+@keyframes pdf-viewer-sheet-in { from { transform: translateY(18px); } }
+
+/* 点开就摆出第一页的纸（D-200）：印着卡片上那张首页缩略图，没有缩略图时是几行淡墨。正页画好后淡出。 */
+.pdf-viewer-first {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #faf9f5;
+  pointer-events: none;
+  transition: opacity .28s var(--mono-ease-paper), visibility 0s .28s;
+}
+.pdf-viewer-first[data-done] { opacity: 0; visibility: hidden; }
+.pdf-viewer-first:empty {
+  padding: 13% 14%;
+  background: repeating-linear-gradient(rgb(18 18 16 / 7%) 0 9px, transparent 9px 34px) content-box, #faf9f5;
+}
+.pdf-viewer-first img { display: block; inline-size: 100%; block-size: 100%; filter: brightness(.97); }
 
 .pdf-viewer-sheet[data-rendering] { opacity: .84; }
 
@@ -131,7 +151,6 @@
   filter: brightness(.97);
 }
 
-.pdf-viewer-status,
 .pdf-viewer-error {
   max-inline-size: 28rem;
   text-align: center;
@@ -259,6 +278,7 @@
   .pdf-viewer,
   .pdf-viewer-btn,
   .pdf-viewer-sheet,
+  .pdf-viewer-first,
   .pdf-viewer-thumb {
     animation: none;
     transition: none;

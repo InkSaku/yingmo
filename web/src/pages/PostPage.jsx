@@ -18,6 +18,7 @@ import { ContinuationSource } from '../ui/ContinuationViews.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
 import { TaxonomyStrip } from '../ui/TaxonomyStrip.jsx'
 import { Phrases } from '../ui/Phrases.jsx'
+import { Soft } from '../ui/Soft.jsx'
 import '../styles/article.css'
 
 const FRONT_ID = 'article/front'
@@ -98,15 +99,14 @@ function ArticleMeta({ post }) {
       <time dateTime={publishedAt}>{chineseMonthDayLabel(publishedAt)}</time>
       <span aria-hidden="true">·</span>
       <span className="article-reading-time">
-        {minutes > 0 ? <>约 <span>{minutes}</span> 分钟阅读</> : '少于 1 分钟阅读'}
+        {minutes === undefined ? <span className="wait-skel"><Soft chars={7} /></span>
+          : minutes > 0 ? <>约 <span>{minutes}</span> 分钟阅读</> : '少于 1 分钟阅读'}
       </span>
       {place && <span aria-hidden="true">·</span>}
       {place && <span>{place}</span>}
     </p>
   )
 }
-
-const SKELETON_LINES = [100, 94, 97, 90, 56, 0, 100, 92, 61]
 
 function articleSummary(post) {
   return typeof post?.summary === 'string' ? post.summary.trim() : ''
@@ -143,23 +143,26 @@ function ArticleFront({ post, title, summary, lead, back, wide, resume, waiting 
           {lead}
         </div>
       )}
+      {waiting && !summary && !lead && !hasOpeningLayout(post) && (
+        <div className="wait-skel" aria-hidden="true"><p className="article-lead"><Soft chars={46} turn={1} block /></p></div>
+      )}
       <ArticleResume {...resume} />
     </header>
   )
 }
 
-function SkeletonLines() {
+function WaitingProse() {
   return (
-    <div className="article-skel-lines" aria-hidden="true">
-      {SKELETON_LINES.map((width, index) => (width
-        ? <i key={index} style={{ inlineSize: `${width}%` }} />
-        : <span key={index} className="article-skel-gap" />))}
+    <div className="article-text article-prose" aria-hidden="true">
+      <p><Soft chars={126} turn={2} block /></p>
+      <p><Soft chars={98} turn={4} block /></p>
+      <p><Soft chars={60} turn={6} block /></p>
     </div>
   )
 }
 
-// 正文在路上（D-117）：从列表点进来时，用列表里那一篇先排出卷首，篇名停在最终的位置；
-// 列表里没有这一篇时，0.18 秒后浮出骨架。返回链接不依赖文章内容，立即排出。
+// 正文在路上（D-117、D-201）：从列表、归档、搜索点进来时，用那一篇先排出卷首，篇名停在最终的位置；
+// 没有的几项和正文虚着排在各自的位置上。返回链接不依赖文章内容，立即排出。
 function ArticleWaiting({ preview, back, shellRef }) {
   const settings = useReadingSettings()
   const wide = useWideReadingLayout()
@@ -185,24 +188,21 @@ function ArticleWaiting({ preview, back, shellRef }) {
                     resume={{ place }} waiting />
                   <div className="article-flow">
                     {cover && <OpeningImage cover={cover} waiting />}
-                    <div className="wait-skel article-skel"><SkeletonLines /></div>
+                    <div className="wait-skel"><WaitingProse /></div>
                   </div>
                 </>
               ) : (
                 <>
                   <header className="article-front">
                     {!wide && <ArticleBack back={back} />}
-                    <div className="wait-skel article-skel" aria-hidden="true">
-                      <div className="article-meta"><i className="article-skel-meta" /></div>
-                      <div className="article-title"><i className="article-skel-title" /></div>
-                      <div className="article-lead"><i className="article-skel-lead" /></div>
+                    <div className="wait-skel" aria-hidden="true">
+                      <p className="article-meta"><Soft chars={14} /></p>
+                      <p className="article-title"><Soft chars={9} turn={1} /></p>
+                      <p className="article-lead"><Soft chars={46} turn={2} block /></p>
                     </div>
                   </header>
                   <div className="article-flow">
-                    <div className="wait-skel article-skel" aria-hidden="true">
-                      <i className="article-skel-plate" />
-                      <SkeletonLines />
-                    </div>
+                    <div className="wait-skel"><WaitingProse /></div>
                   </div>
                 </>
               )}

@@ -9,6 +9,7 @@ import { useTaxonomyIndex } from '../data/useTaxonomy.js'
 import { publicImagePath } from '../media/PublicImage.jsx'
 import { BrowseIndexTabs } from '../ui/BrowseIndexTabs.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
+import { Soft } from '../ui/Soft.jsx'
 import { useArrival } from '../ui/useArrival.js'
 import '../styles/categories.css'
 
@@ -24,13 +25,15 @@ function ChapterPhoto({ post, onOpen, linkState }) {
   const title = post.title || '没有标题的文章'
   return (
     <figure className="category-index-plate" data-ready={ready || undefined}>
-      <Link to={post.url} state={linkState} aria-label={`阅读《${title}》`} data-category-entry={`post-${post.id}`} onClick={onOpen}>
+      <Link className="latent" data-ready={ready || undefined} to={post.url} state={linkState} aria-label={`阅读《${title}》`} data-category-entry={`post-${post.id}`} onClick={onOpen}>
         <img
           src={url}
           alt={photo.alt_text || ''}
           width={photo.width || undefined}
           height={photo.height || undefined}
           decoding="async"
+          data-ready={ready || undefined}
+          data-fresh={ready && !image.cached ? '' : undefined}
           onLoad={() => setDecoded({ url, ready: true })}
           onError={() => setDecoded({ url, ready: false })}
         />
@@ -99,16 +102,25 @@ function CategoryIndexState({ error, onRetry }) {
   )
 }
 
-// 分类在路上（D-117）：排出两章的序号、章名和最近几篇的位置。
+const WAITING_CHAPTERS = [[4, [14, 10, 17]], [5, [11, 16]]]
+
+// 分类在路上（D-117、D-201）：序号先到位，章名和最近几篇虚着排在各自的行上。
 function CategoryIndexSkeleton() {
   return (
-    <div className="wait-skel category-index-chapters category-skel" aria-hidden="true">
-      {[0, 1].map((chapter) => (
+    <div className="wait-skel category-index-chapters" aria-hidden="true">
+      {WAITING_CHAPTERS.map(([name, articles], chapter) => (
         <div key={chapter} className="category-index-chapter">
-          <i className="category-skel-number" />
+          <span className="category-index-number">{String(chapter + 1).padStart(2, '0')}<span>/</span></span>
           <div className="category-index-chapter-copy">
-            <div className="category-index-name"><i /></div>
-            <div className="category-index-articles"><i /><i /><i /></div>
+            <div className="category-index-chapter-head"><p className="category-index-name"><Soft chars={name} turn={chapter * 3} /></p></div>
+            <ul className="category-index-articles">
+              {articles.map((chars, index) => (
+                <li key={index} className="category-index-article">
+                  <span className="category-index-article-title"><Soft chars={chars} turn={chapter * 3 + index + 1} /></span>
+                  <span className="category-index-date"><Soft chars={2} turn={chapter * 3 + index + 1} /></span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       ))}

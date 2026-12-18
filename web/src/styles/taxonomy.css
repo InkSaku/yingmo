@@ -157,20 +157,6 @@
   font: italic 400 .92em / 1 var(--ps-font-serif);
 }
 
-.taxonomy-title-placeholder {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 1.12em;
-}
-
-.taxonomy-skeleton-title-bar {
-  display: inline-block;
-  inline-size: clamp(140px, 16vw, 210px);
-  block-size: .78em;
-  background: var(--mono-hairline-strong);
-  animation: taxonomy-skel-pulse 1.4s ease-in-out infinite;
-}
-
 .taxonomy-desc {
   margin: 14px 0 0;
   max-inline-size: 24em;
@@ -207,11 +193,10 @@
 .taxonomy-plate {
   margin: clamp(32px, 4vw, 48px) 0 0;
   inline-size: min(100%, 236px);
-  visibility: hidden;
 }
 
-.taxonomy-plate[data-ready] {
-  visibility: visible;
+.taxonomy-plate img:not([data-ready]) {
+  opacity: 0;
 }
 
 .taxonomy-plate a {
@@ -416,63 +401,11 @@
   -webkit-line-clamp: 4;
 }
 
-/* ---------- 5. 无圆角发丝骨架 ---------- */
-@keyframes taxonomy-skel-pulse {
-  0%, 100% { opacity: .52; }
-  50% { opacity: .24; }
-}
-
-.taxonomy-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-}
-
-.taxonomy-skeleton-row {
-  display: grid;
-  grid-template-columns: 3.1rem minmax(0, 1fr);
-  column-gap: 10px;
-  row-gap: 10px;
-  align-items: center;
-}
-
-.taxonomy-skeleton-meta {
-  grid-column: 2;
-  display: block;
-  inline-size: 112px;
-  block-size: 12px;
-  background: var(--mono-hairline);
-  animation: taxonomy-skel-pulse 1.4s ease-in-out infinite;
-}
-
-.taxonomy-skeleton-num {
-  grid-column: 1;
-  grid-row: 2;
-  display: block;
-  inline-size: 30px;
-  block-size: 20px;
-  background: var(--mono-hairline);
-  animation: taxonomy-skel-pulse 1.4s ease-in-out infinite;
-}
-
-.taxonomy-skeleton-title {
-  grid-column: 2;
-  grid-row: 2;
-  display: block;
-  inline-size: var(--skel-w, 68%);
-  block-size: 22px;
-  background: var(--mono-hairline-strong);
-  animation: taxonomy-skel-pulse 1.4s ease-in-out infinite;
-}
-
-.taxonomy-skeleton-line {
-  grid-column: 2;
-  display: block;
-  inline-size: min(36rem, 92%);
-  block-size: 14px;
-  background: var(--mono-hairline);
-  animation: taxonomy-skel-pulse 1.4s ease-in-out infinite;
-}
+/* ---------- 5. 内容在路上（D-201）：虚排的字与潜影见 components.css ---------- */
+.taxonomy-row-meta .soft, .taxonomy-row-title .soft { vertical-align: top; }
+/* 翻页、换筛选：上一份先变淡留着，新的到了原地换上。 */
+.taxonomy-main > :not(.taxonomy-filter-bar) { transition: opacity .18s var(--mono-ease-paper); }
+.taxonomy-main[data-switching] > :not(.taxonomy-filter-bar) { opacity: .34; transition: opacity .42s var(--mono-ease-paper) .12s; }
 
 /* ---------- 6. 纯排印 404 / 空筛选 / 报错 / 越页版权页 ---------- */
 .taxonomy-state {
@@ -778,10 +711,6 @@
   }
 
   .taxonomy-row,
-  .taxonomy-skeleton-row {
-    grid-template-columns: 2.35rem minmax(0, 1fr);
-    column-gap: 8px;
-  }
 
   .taxonomy-row-num {
     font-size: 1.24rem;
@@ -813,18 +742,10 @@
   .taxonomy-plate a:hover img {
     transform: none;
   }
-
-  .taxonomy-skeleton-title-bar,
-  .taxonomy-skeleton-meta,
-  .taxonomy-skeleton-num,
-  .taxonomy-skeleton-title,
-  .taxonomy-skeleton-line {
-    animation: none;
-  }
 }
 
 /* 内容到了（D-117）：等过骨架的列表显影；筛选栏一直在，不跟着动。 */
-.taxonomy-main[data-arrival] > :not(.taxonomy-skeleton, .taxonomy-filter-bar) { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
+.taxonomy-main[data-arrival] > :not(.wait-skel, .taxonomy-filter-bar) { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
 @media (prefers-reduced-motion: reduce) {
-  .taxonomy-main[data-arrival] > :not(.taxonomy-skeleton, .taxonomy-filter-bar) { animation: none; }
+  .taxonomy-main[data-arrival] > :not(.wait-skel, .taxonomy-filter-bar) { animation: none; }
 }

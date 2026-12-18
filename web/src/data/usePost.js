@@ -14,12 +14,14 @@ function loadPost(slug, signal) {
   })
 }
 
-// 列表接口给的这几项齐了，才能在正文到达前排出卷首：篇名、导语、日期、阅读时长、分类和封面（D-117）。
+// 文章列表给的这几项齐了，正文到达前就能排出整个卷首：篇名、导语、日期、阅读时长、分类和封面（D-117）。
 const PREVIEW_FIELDS = ['title', 'summary', 'published_at', 'reading_minutes', 'category', 'cover_media']
 
+// 归档、分类、标签和搜索结果给的少一些，也先排出篇名和日期，缺的几项等正文（D-201）。
 function peekPostPreview(slug) {
-  return findCachedItem((item) => item.slug === slug && typeof item.url === 'string' && item.url.startsWith('/posts/')
-    && PREVIEW_FIELDS.every((field) => field in item))
+  const entry = (item) => item.slug === slug && typeof item.url === 'string' && item.url.startsWith('/posts/')
+  return findCachedItem((item) => entry(item) && PREVIEW_FIELDS.every((field) => field in item))
+    ?? findCachedItem((item) => entry(item) && 'title' in item && Boolean(item.published_at))
 }
 
 export function prefetchPost(slug) {

@@ -8,22 +8,36 @@ import { useNotes } from '../data/useNotes.js'
 import { NoteDay } from '../ui/NoteEntries.jsx'
 import { NoteColophon, NoteFolioState } from '../ui/NoteFolio.jsx'
 import { PaginationButton } from '../ui/PaginationButton.jsx'
+import { Soft } from '../ui/Soft.jsx'
 import { useArrival } from '../ui/useArrival.js'
 import '../styles/notes.css'
 
-// 随记在路上（D-117）：照着「一天」的版面排出日期、照片和两条随记的位置。
+// 随记在路上（D-117、D-201）：照着「一天」的版面，日期、照片和两条随记先虚着排好。
 function NotesSkeleton() {
   return (
-    <div className="wait-skel notes-skel" aria-hidden="true">
-      <div className="note-day">
-        <div className="note-day-date"><i className="notes-skel-number" /><i className="notes-skel-detail" /></div>
-        <div className="note-day-entries">
-          <div className="notes-skel-entry"><i /><i /><i /></div>
-          <div className="note-spread" data-portrait="">
-            <i className="notes-skel-print" />
-            <div className="note-spread-notes">
-              <div className="notes-skel-entry notes-skel-caption"><i /><i /><i /><i /></div>
+    <div className="wait-skel note-day" aria-hidden="true">
+      <div className="note-day-date">
+        <time>
+          <span className="note-day-number"><Soft chars={2} /></span>
+          <span className="note-day-detail"><Soft chars={7} turn={1} /></span>
+        </time>
+      </div>
+      <div className="note-day-entries">
+        <div className="note-spread" data-portrait="" data-featured="">
+          <div className="note-spread-photo"><span className="note-print"><i className="latent notes-skel-print" /></span></div>
+          <div className="note-spread-notes">
+            <div className="note-entry note-entry--caption">
+              <span className="note-clock"><Soft chars={3} turn={2} /></span>
+              <p className="note-entry-title"><Soft chars={9} turn={2} /></p>
+              <p className="note-entry-excerpt"><Soft chars={52} turn={3} /></p>
             </div>
+          </div>
+        </div>
+        <div className="note-entry note-entry--line">
+          <span className="note-entry-plus">+</span>
+          <div className="note-entry-copy">
+            <p className="note-entry-title"><Soft chars={11} turn={5} /></p>
+            <p className="note-entry-excerpt"><Soft chars={44} turn={6} /></p>
           </div>
         </div>
       </div>

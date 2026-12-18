@@ -13,6 +13,7 @@ import { AlbumCleanWall } from '../ui/AlbumCleanWall.jsx'
 import { AlbumFocusCard } from '../ui/AlbumFocusCard.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
 import { PaginationButton } from '../ui/PaginationButton.jsx'
+import { Soft } from '../ui/Soft.jsx'
 import { useArrival } from '../ui/useArrival.js'
 import '../styles/album.css'
 
@@ -28,7 +29,7 @@ function readInitialView(savedView) {
   return 'arc'
 }
 
-// 照片在路上（D-117）：照着当前的浏览方式，排出三张相纸或两行印样的位置。
+// 照片在路上（D-117、D-201）：照着当前的浏览方式排出三张相纸或两行印样，相纸上先浮出潜影。
 const ALBUM_SKEL_ROWS = [[1.5, .75, 1.33], [1, 1.5, .8]]
 
 function AlbumSkeleton({ view }) {
@@ -36,23 +37,31 @@ function AlbumSkeleton({ view }) {
     <>
       <p className="ps-sr-only" role="status">正在加载照片…</p>
       {view === 'grid' ? (
-        <div className="wait-skel album-wall album-wrap album-skel" aria-hidden="true">
-          <i className="album-skel-month" />
+        <div className="wait-skel album-wall album-wrap" aria-hidden="true">
+          <p className="album-wall-month-head"><span className="album-wall-year"><Soft chars={2} /></span><Soft chars={3} turn={1} /></p>
           {ALBUM_SKEL_ROWS.map((row, index) => (
             <div key={index} className="album-skel-row">
-              {row.map((grow, tile) => <i key={tile} style={{ flexGrow: grow }} />)}
+              {row.map((grow, tile) => <i key={tile} className="latent" style={{ flexGrow: grow }} />)}
             </div>
           ))}
         </div>
       ) : (
-        <div className="wait-skel album-turning album-skel" aria-hidden="true">
+        <div className="wait-skel album-turning" aria-hidden="true">
           <div className="album-wheel">
             {[-1, 1, 0].map((offset) => (
-              <i key={offset} className="album-print album-skel-print" data-slot={offset ? 'side' : 'center'}
-                style={{ '--album-ratio': 3 / 2, '--album-offset': offset, '--album-distance': Math.abs(offset) }} />
+              <div key={offset} className="album-print album-skel-print" data-slot={offset ? 'side' : 'center'}
+                style={{ '--album-ratio': 3 / 2, '--album-offset': offset, '--album-distance': Math.abs(offset) }}>
+                <i className="latent" />
+              </div>
             ))}
           </div>
-          <div className="album-wheel-caption"><i className="album-skel-caption" /></div>
+          <div className="album-wheel-caption">
+            <div className="album-caption-text">
+              <span className="album-frame-count"><Soft chars={2} turn={1} /></span>
+              <span className="album-wheel-name"><Soft chars={6} turn={2} /></span>
+              <span className="album-date"><Soft chars={5} turn={3} /></span>
+            </div>
+          </div>
         </div>
       )}
     </>

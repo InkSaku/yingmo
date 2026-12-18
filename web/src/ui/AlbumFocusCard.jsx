@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { cycleDialogFocus } from '../app/dialogFocus.js'
 import { albumIndex, photoCaption } from '../data/albumLayout.js'
 import { monthDayPair, photoSourceTitle } from '../data/feedFormat.js'
+import { preloadImage } from '../media/imageCache.js'
 import { usePhotoGalleryOpen } from '../media/PhotoGallery.jsx'
 import { PublicImage, publicImageAspectRatio } from '../media/PublicImage.jsx'
 import { attachAlbumWheel } from '../motion/albumWheel.js'
@@ -38,7 +39,8 @@ function TurningPhoto({ photo, back, onTurn, onOpenSource, sourceLinkState }) {
         onClick={(event) => { if (!event.target.closest('a, button')) onTurn() }}
       >
         <div className="album-focus-print" data-photo="front">
-          <PublicImage media={photo} alt={photo.alt_text || name} eager />
+          {/* 台面上已有这张的小图，先垫着，大图到了再清晰（D-200）。 */}
+          <PublicImage media={photo} alt={photo.alt_text || name} eager progressive />
           <span className="album-focus-dim" data-photo="front-dim" />
         </div>
         <section className="album-focus-back" data-photo="back">
@@ -109,6 +111,11 @@ export function AlbumFocusCard({ items, index, loop, onIndexChange, onClosed, on
     closeRef.current.focus({ preventScroll: true })
     return () => { if (dialog.open) dialog.close() }
   }, [])
+
+  // 前后几张可能还没在台面上露过面。先取好它们的小图，接着翻时也有图垫着（D-200）。
+  useEffect(() => {
+    for (const offset of [1, -1, 2]) preloadImage(items[albumIndex(index + offset, count, loop)]?.thumbnail_path)
+  }, [items, index, count, loop])
 
   useEffect(() => {
     if (!canStep) return undefined

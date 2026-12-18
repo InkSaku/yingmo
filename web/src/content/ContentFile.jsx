@@ -49,7 +49,8 @@ function FileThumbnail({ file, studio, onClick }) {
   if (!thumb || !path || image?.failed) return null
   const landscape = thumb.width > thumb.height * 1.05
   const inner = image?.url
-    ? <img src={image.url} width={thumb.width} height={thumb.height} alt="" decoding="async" />
+    ? <img src={image.url} width={thumb.width} height={thumb.height} alt="" decoding="async"
+      data-fresh={image.cached ? undefined : ''} />
     : null
 
   if (onClick) {
@@ -59,7 +60,7 @@ function FileThumbnail({ file, studio, onClick }) {
         type="button"
         tabIndex={-1}
         aria-hidden="true"
-        className="content-file-thumb"
+        className="content-file-thumb latent latent--page"
         data-landscape={landscape || undefined}
         data-ready={image?.url ? '' : undefined}
         onClick={onClick}
@@ -73,7 +74,7 @@ function FileThumbnail({ file, studio, onClick }) {
       ref={frame}
       tabIndex={-1}
       aria-hidden="true"
-      className="content-file-thumb"
+      className="content-file-thumb latent latent--page"
       data-landscape={landscape || undefined}
       data-ready={image?.url ? '' : undefined}
       {...linkProps(file)}

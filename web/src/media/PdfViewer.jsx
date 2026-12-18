@@ -1,7 +1,7 @@
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import PdfViewerDialog from './PdfViewerDialog.jsx'
 import { startPdfSession } from './pdfEngine.js'
 
-const PdfViewerDialog = lazy(() => import('./PdfViewerDialog.jsx'))
 const PdfViewerContext = createContext(null)
 
 export function usePdfViewer() {
@@ -37,16 +37,15 @@ export function PdfViewerProvider({ authenticated = false, children }) {
     <PdfViewerContext.Provider value={value}>
       {children}
       {active && (
-        <Suspense fallback={null}>
-          <PdfViewerDialog
-            key={active.file.public_id || active.file.id}
-            file={active.file}
-            session={active.session}
-            authenticated={authenticated}
-            onRetry={() => openPdf(active.file, triggerRef.current)}
-            onClose={closePdf}
-          />
-        </Suspense>
+        // 阅读框跟着文章一起到，点下去当场打开；PDF.js 和文件仍在点开时才取（D-200）。
+        <PdfViewerDialog
+          key={active.file.public_id || active.file.id}
+          file={active.file}
+          session={active.session}
+          authenticated={authenticated}
+          onRetry={() => openPdf(active.file, triggerRef.current)}
+          onClose={closePdf}
+        />
       )}
     </PdfViewerContext.Provider>
   )

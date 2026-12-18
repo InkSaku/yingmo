@@ -26,6 +26,7 @@ import { preloadImage } from '../media/imageCache.js'
 import { PublicImage, publicImagePath } from '../media/PublicImage.jsx'
 import { PostsCoverArt } from './PostsCoverArt.jsx'
 import { Phrases } from './Phrases.jsx'
+import { Soft } from './Soft.jsx'
 
 export function DiamondFleuron({ className = 'posts-fleuron' }) {
   return (
@@ -135,30 +136,36 @@ function CinemaCoverPlate({ photoPath, photoLoaded, coverSurface, onPhotoError }
 }
 
 // 列表首屏数据回来之前先占住大屏的位置，免得下方目录在数据到达后被整块推下去。
-// 文章在路上（D-117）：暗房大屏先排出眉行、篇名和导语的位置。
+// 文章在路上（D-117、D-201）：暗房大屏先浮出一张潜影，眉行、篇名和导语虚着排在各自的位置。
 export function PostsCinemaPlaceholder({ coverRef }) {
   return (
-    <section className="posts-cinema posts-cinema--waiting" ref={coverRef} aria-hidden="true">
+    <section className="posts-cinema posts-cinema--waiting latent" ref={coverRef} aria-hidden="true">
+      <div className="posts-cinema-scrim" />
       <div className="posts-cinema-inner">
-        <div className="wait-skel posts-cinema-left posts-skel posts-skel--on-photo">
-          <i className="posts-skel-kicker" />
-          <i className="posts-skel-cover-title" />
-          <i /><i />
+        <div className="wait-skel posts-cinema-left">
+          <p className="posts-kicker posts-kicker--on-photo"><Soft chars={13} /></p>
+          <div className="posts-cinema-title-lock">
+            <h2 className="posts-cinema-title"><Soft chars={9} turn={1} /></h2>
+          </div>
+          <p className="posts-cinema-lede"><Soft chars={58} turn={2} /></p>
         </div>
       </div>
     </section>
   )
 }
 
+const WAITING_ENTRIES = [[9, 34], [13, 46], [7, 28], [11, 40]]
+
 export function PostsListSkeleton() {
   return (
-    <div className="wait-skel posts-band posts-skel" data-has-aside="false" aria-hidden="true">
+    <div className="wait-skel posts-band" data-has-aside="false" aria-hidden="true">
       <div className="posts-band-list">
-        {[0, 1, 2].map((entry) => (
-          <div key={entry} className="posts-folio-entry">
-            <i className="posts-skel-kicker" />
-            <i className="posts-skel-no" />
-            <i className="posts-skel-title" />
+        {WAITING_ENTRIES.map(([title, excerpt], index) => (
+          <div key={index} className="posts-folio-entry">
+            <p className="posts-kicker"><Soft chars={12} turn={index * 2 + 3} /></p>
+            <span className="posts-folio-no"><Soft chars={1} turn={index * 2 + 3} /></span>
+            <h3 className="posts-folio-title"><Soft chars={title} turn={index * 2 + 3} /></h3>
+            <p className="posts-folio-excerpt"><Soft chars={excerpt} turn={index * 2 + 4} /></p>
           </div>
         ))}
       </div>

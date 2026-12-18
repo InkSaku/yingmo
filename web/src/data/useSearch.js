@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { subscribeSession } from '../api/client.js'
 import { MAX_SEARCH_LENGTH, SEARCH_PAGE_SIZE, getSearchSuggestions, searchPosts } from '../api/search.js'
 import { cacheGeneration, peekCached, sameContent, writeCached } from './readerCache.js'
+import { useHeld } from './useHeld.js'
 
 const EMPTY_PAGINATION = {
   page: 1,
@@ -40,6 +41,7 @@ export function useSearchResults({ q = '', page = 1, enabled = false } = {}) {
       .then(({ data, meta }) => {
         if (!active || controller.signal.aborted) return
         const result = {
+          scope: { q, page },
           posts: data?.posts ?? [],
           categoryFacets: data?.category_facets ?? [],
           tagFacets: data?.tag_facets ?? [],
@@ -64,9 +66,13 @@ export function useSearchResults({ q = '', page = 1, enabled = false } = {}) {
   const current = canLoad && state?.cacheKey === cacheKey && state.generation === generation ? state : null
   const settled = current?.attempt === attempt
   const result = canLoad ? current?.value ?? peekCached(cacheKey) : null
+  // 换词、翻页时上一份结果先留着，scope 指明它是哪个词、哪一页的。
+  const shown = useHeld(canLoad ? (result ?? (settled ? null : undefined)) : null)
+  const waiting = canLoad && !result && !settled
   return {
-    ...(result ?? EMPTY_RESULTS),
-    loading: canLoad && !result && !settled,
+    ...(shown ?? EMPTY_RESULTS),
+    loading: waiting && !shown,
+    switching: waiting && Boolean(shown),
     error: !result && settled ? current.error : null,
     refreshError: result ? current?.error : null,
     retrying: Boolean(result && current?.error && !settled),

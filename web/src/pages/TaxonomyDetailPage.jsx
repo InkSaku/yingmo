@@ -18,6 +18,7 @@ import { useTaxonomyDetail } from '../data/useTaxonomy.js'
 import { publicImagePath } from '../media/PublicImage.jsx'
 import { entryDisplayTitle, entryExcerpt } from '../ui/BrowseEntry.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
+import { Soft } from '../ui/Soft.jsx'
 import { useArrival } from '../ui/useArrival.js'
 import '../styles/taxonomy.css'
 
@@ -121,6 +122,8 @@ function SubjectPlate({ plate, className = '', onOpen, linkState }) {
       data-ready={ready || undefined}
     >
       <Link
+        className="latent"
+        data-ready={ready || undefined}
         to={plate.url}
         state={linkState}
         aria-label={`查看《${caption}》`}
@@ -134,6 +137,8 @@ function SubjectPlate({ plate, className = '', onOpen, linkState }) {
           width={photo.width || undefined}
           height={photo.height || undefined}
           decoding="async"
+          data-ready={ready || undefined}
+          data-fresh={ready && !image.cached ? '' : undefined}
           onLoad={() => setDecoded({ url, ready: true })}
           onError={() => setDecoded({ url, ready: false })}
         />
@@ -146,15 +151,17 @@ function SubjectPlate({ plate, className = '', onOpen, linkState }) {
   )
 }
 
+const WAITING_ENTRIES = [[12, 34], [8, 46], [15, 28], [10, 40]]
+
 function TaxonomyDetailSkeleton() {
   return (
-    <div className="taxonomy-skeleton" role="status" aria-label="正在加载内容">
-      {[74, 58, 82, 64].map((width, index) => (
-        <div key={index} className="taxonomy-skeleton-row" aria-hidden="true">
-          <span className="taxonomy-skeleton-meta" />
-          <span className="taxonomy-skeleton-num" />
-          <span className="taxonomy-skeleton-title" style={{ '--skel-w': `${width}%` }} />
-          <span className="taxonomy-skeleton-line" />
+    <div className="wait-skel taxonomy-stream" aria-hidden="true">
+      {WAITING_ENTRIES.map(([title, excerpt], index) => (
+        <div key={index} className="taxonomy-row">
+          <p className="taxonomy-row-meta"><Soft chars={9} turn={index * 2} /></p>
+          <span className="taxonomy-row-num">{pad2(index + 1)}<span className="taxonomy-row-slash">/</span></span>
+          <p className="taxonomy-row-title"><Soft chars={title} turn={index * 2 + 1} /></p>
+          <p className="taxonomy-row-excerpt"><Soft chars={excerpt} turn={index * 2 + 2} /></p>
         </div>
       ))}
     </div>
@@ -252,7 +259,7 @@ function TaxonomyEntryRow({ entry, indexNumber, showKind, singleMode, onOpen, li
   )
 }
 
-function TaxonomyPager({ pagination, kind, slug, postType, linkState, onKeyboardPage }) {
+function TaxonomyPager({ pagination, kind, slug, postType, linkState, goingTo = pagination.page, onKeyboardPage }) {
   const { page, total_pages: totalPages, has_previous: hasPrevious, has_next: hasNext } = pagination
   if (totalPages <= 1 || page < 1 || page > totalPages) return null
   const slots = buildPageSlots(page, totalPages)
@@ -279,7 +286,7 @@ function TaxonomyPager({ pagination, kind, slug, postType, linkState, onKeyboard
           }
           if (slot === page) {
             return (
-              <span key={slot} className="taxonomy-pager-num" aria-current="page">
+              <span key={slot} className="taxonomy-pager-num" aria-current={goingTo === page ? 'page' : undefined}>
                 {pad2(slot)}
               </span>
             )
@@ -291,6 +298,7 @@ function TaxonomyPager({ pagination, kind, slug, postType, linkState, onKeyboard
               to={detailHref(kind, slug, { postType, page: slot })}
               state={linkState}
               aria-label={`第 ${slot} 页`}
+              aria-current={slot === goingTo ? 'page' : undefined}
               onClick={(event) => { if (event.detail === 0) onKeyboardPage(event) }}
             >
               {pad2(slot)}
@@ -384,9 +392,14 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
     postType: parsed.postType,
     enabled: parsed.valid && Boolean(slug),
   })
-  const { subject, plate, posts, visiblePostCount, pagination, loading, error, retry } = detail
-  const rememberFocus = useFocusAfterPending(loading, titleRef)
-  const waiting = loading && !posts.length
+  const { subject, knownName, plate, posts, visiblePostCount, pagination, loading, switching, error, retry } = detail
+  // 翻页、换筛选时上一份还留在屏上，页签先跟着新的走（D-201）。
+  const shown = switching ? detail.scope : parsed
+  const place = pathname + search
+  const [shownPlace, setShownPlace] = useState(place)
+  if (!switching && shownPlace !== place) setShownPlace(place)
+  const rememberFocus = useFocusAfterPending(loading || switching, titleRef)
+  const waiting = loading
   const arrived = useArrival(waiting)
   const missing = parsed.valid && error?.status === 404
 
@@ -396,26 +409,27 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
       return
     }
     const base = isTags ? '标签' : '分类'
-    document.title = subject?.name
-      ? `${isTags ? '#' : ''}${subject.name} · ${base} · 映墨`
+    const name = subject?.name || knownName
+    document.title = name
+      ? `${isTags ? '#' : ''}${name} · ${base} · 映墨`
       : `${base} · 映墨`
-  }, [missing, subject, isTags])
+  }, [missing, subject, knownName, isTags])
 
   useLayoutEffect(() => {
     if (!pendingReturn.current) {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
-  }, [pathname, search])
+  }, [shownPlace])
 
   useLayoutEffect(() => {
     const saved = pendingReturn.current
-    if (!saved || loading || error) return
+    if (!saved || loading || switching || error) return
     pendingReturn.current = null
     const selector = `[data-entry-id="${CSS.escape(String(saved.entryId))}"][data-kind="${CSS.escape(String(saved.kind))}"]`
     const target = listRef.current?.querySelector(selector)
     if (target) restoreReadingPosition(target, saved.offset)
     else titleRef.current?.focus({ preventScroll: true })
-  }, [loading, error])
+  }, [loading, switching, error])
 
   function rememberEntry(event) {
     const trigger = event.currentTarget
@@ -469,27 +483,28 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
     )
   }
 
-  const outOfRangePage = parsed.valid && !loading && !error && parsed.page > Math.max(1, pagination.total_pages)
-  const emptyFiltered = parsed.valid && !loading && !error && !outOfRangePage && pagination.total === 0 && Boolean(parsed.postType)
-  const loadingInitialSubject = parsed.valid && loading && !subject
-  const headingText = subject?.name || (isTags ? '标签' : '分类')
+  const outOfRangePage = parsed.valid && !loading && !error && shown.page > Math.max(1, pagination.total_pages)
+  const emptyFiltered = parsed.valid && !loading && !error && !outOfRangePage && pagination.total === 0 && Boolean(shown.postType)
+  const shownName = subject?.name || knownName
+  const loadingInitialSubject = parsed.valid && loading && !shownName
+  const headingText = shownName || (isTags ? '标签' : '分类')
   const showPlate = parsed.valid && !error && !outOfRangePage && Boolean(plate?.photo)
   const pageOffset = (Math.max(1, pagination.page) - 1) * (pagination.page_size || 20)
-  const dateSpan = !loading && !error && !parsed.postType && pagination.total_pages === 1
+  const dateSpan = !loading && !error && !shown.postType && pagination.total_pages === 1
     ? buildDateSpan(posts)
     : ''
   const filterStatText = !loading && !error && subject
-    ? parsed.postType
-      ? `${parsed.postType === 'article' ? '文章' : '随记'} ${pagination.total} 条 · 共 ${visiblePostCount} 条`
+    ? shown.postType
+      ? `${shown.postType === 'article' ? '文章' : '随记'} ${pagination.total} 条 · 共 ${visiblePostCount} 条`
       : pagination.total_pages > 1
         ? `第 ${pagination.page} / ${pagination.total_pages} 页`
         : ''
     : ''
-  const showKindInMeta = isTags && !parsed.postType
+  const showKindInMeta = isTags && !shown.postType
 
   return (
     <div className="taxonomy-shell">
-      <Header navigation />
+      <Header navigation going={switching} />
       <main className="taxonomy-page" id="main" tabIndex={-1} aria-busy={waiting || undefined}>
         <TaxonomyCrumbs isTags={isTags} indexPath={indexPath} onReturnIndex={returnToIndex} />
 
@@ -550,15 +565,16 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
                 ref={titleRef}
                 tabIndex={-1}
                 className="taxonomy-title"
-                data-long={subject?.name && subjectNameIsLong(subject.name) ? 'true' : undefined}
+                data-long={shownName && subjectNameIsLong(shownName) ? 'true' : undefined}
               >
                 {loadingInitialSubject ? (
-                  <span className="taxonomy-title-placeholder" aria-label={`正在读取${isTags ? '标签' : '分类'}`}>
-                    <span className="taxonomy-skeleton-title-bar" aria-hidden="true" />
+                  <span className="wait-skel">
+                    <span className="ps-sr-only">{headingText}</span>
+                    <Soft chars={4} />
                   </span>
                 ) : (
                   <>
-                    {isTags && subject?.name && <span className="taxonomy-hash" aria-hidden="true">#</span>}
+                    {isTags && shownName && <span className="taxonomy-hash" aria-hidden="true">#</span>}
                     <span>{headingText}</span>
                   </>
                 )}
@@ -587,7 +603,8 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
               )}
             </aside>
 
-            <section className="taxonomy-main" ref={listRef} aria-busy={loading} data-arrival={arrived || undefined} aria-label={`${headingText}内容列表`}>
+            <section className="taxonomy-main" ref={listRef} aria-busy={loading || switching}
+              data-arrival={arrived || undefined} data-switching={switching || undefined} aria-label={`${headingText}内容列表`}>
               {isTags && subject && !error && (
                 <div className="taxonomy-filter-bar">
                   <nav className="taxonomy-filter-tabs" aria-label="按内容类型筛选">
@@ -617,7 +634,8 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
                 </div>
               )}
 
-              {loading && !posts.length && <TaxonomyDetailSkeleton />}
+              {waiting && <p className="ps-sr-only" role="status">正在加载内容…</p>}
+              {waiting && <TaxonomyDetailSkeleton />}
 
               {error && (
                 <TaxonomyFolioState
@@ -648,14 +666,14 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
 
               {outOfRangePage && (
                 <TaxonomyFolioState
-                  code={`${pad2(parsed.page)} / ${pad2(Math.max(1, pagination.total_pages))}`}
+                  code={`${pad2(shown.page)} / ${pad2(Math.max(1, pagination.total_pages))}`}
                   title={`没有这一页，这里一共 ${Math.max(1, pagination.total_pages)} 页`}
                   description="回到第 1 页继续看。"
                   actions={(
                     <>
                       <Link
                         className="taxonomy-btn-solid"
-                        to={detailHref(kind, slug, { postType: parsed.postType, page: 1 })}
+                        to={detailHref(kind, slug, { postType: shown.postType, page: 1 })}
                         state={indexOrigin}
                         onClick={rememberFocus}
                       >
@@ -672,8 +690,8 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
               {emptyFiltered && (
                 <TaxonomyFolioState
                   code="0"
-                  title={parsed.postType === 'note' ? '这个标签下还没有随记' : '这个标签下还没有文章'}
-                  description={`目前收录的都是${parsed.postType === 'note' ? '文章' : '随记'}，切回「全部」就能看到。`}
+                  title={shown.postType === 'note' ? '这个标签下还没有随记' : '这个标签下还没有文章'}
+                  description={`目前收录的都是${shown.postType === 'note' ? '文章' : '随记'}，切回「全部」就能看到。`}
                   actions={(
                     <>
                       <Link
@@ -713,8 +731,9 @@ export default function TaxonomyDetailPage({ kind = 'categories' }) {
                     pagination={pagination}
                     kind={kind}
                     slug={slug}
-                    postType={parsed.postType}
+                    postType={shown.postType}
                     linkState={indexOrigin}
+                    goingTo={shown.postType === parsed.postType ? parsed.page : undefined}
                     onKeyboardPage={rememberFocus}
                   />
 

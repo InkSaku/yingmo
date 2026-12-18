@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ARCHIVE_PAGE_SIZE, getArchive } from '../api/archive.js'
 import { cacheGeneration, peekCached, sameContent, writeCached } from './readerCache.js'
+import { useHeld } from './useHeld.js'
 
 const EMPTY_ITEMS = []
 const EMPTY_PLATES = {}
@@ -116,6 +117,7 @@ export function useArchive({ year = null, month = null, page = 1, enabled = true
       .then(({ data, meta }) => {
         if (!active || controller.signal.aborted) return
         const loaded = {
+          scope: { year, month, page },
           items: data?.items ?? EMPTY_ITEMS,
           facets: data?.month_facets ?? EMPTY_ITEMS,
           yearPlates: data?.year_plates ?? EMPTY_PLATES,
@@ -140,7 +142,10 @@ export function useArchive({ year = null, month = null, page = 1, enabled = true
 
   // 月份索引与年度图版覆盖整个归档，正文和页码只属于发起请求时的范围。
   const result = fresh ?? cached ?? null
-  const items = result?.items ?? EMPTY_ITEMS
+  // 换范围时上一份先留着，shown 是正在显示的那一份，scope 指明它属于哪个范围。
+  const shown = useHeld(enabled ? (result ? (result.error ? null : result) : undefined) : null)
+  const switching = enabled && !result && Boolean(shown)
+  const items = shown?.items ?? EMPTY_ITEMS
   const facets = state.facets === EMPTY_ITEMS && cached ? cached.facets : state.facets
   const yearPlates = state.yearPlates === EMPTY_PLATES && cached ? cached.yearPlates : state.yearPlates
   const summary = useMemo(() => summarizeArchiveFacets(facets), [facets])
@@ -153,8 +158,10 @@ export function useArchive({ year = null, month = null, page = 1, enabled = true
     groups,
     yearGroups,
     yearPlates,
-    pagination: result?.pagination ?? EMPTY_PAGINATION,
-    loading: enabled && !result,
+    scope: shown?.scope ?? null,
+    pagination: shown?.pagination ?? EMPTY_PAGINATION,
+    loading: enabled && !result && !shown,
+    switching,
     error: result?.error ?? null,
     retry,
   }

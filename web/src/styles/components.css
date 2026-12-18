@@ -95,26 +95,71 @@
   background: var(--ps-paper-raised);
 }
 .public-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.public-image__img { opacity: 0; transition: opacity .26s var(--ps-ease-out); }
+.public-image__img { opacity: 0; }
 .public-image__img[data-ready="true"] { opacity: 1; }
-/* 大图到达前垫着的图：缩略图轻微放大并柔化，中间图本来就清楚、原样垫着（D-117、D-185）。大图淡入完再撤掉。 */
+/* 大图到达前垫着的图：缩略图轻微放大并柔化，中间图本来就清楚、原样垫着（D-117、D-185）。大图显影完再撤掉。 */
 .public-image > .public-image__backdrop:not([data-sharp]) { filter: blur(6px); transform: scale(1.04); }
-.public-image:has(> .public-image__img[data-ready="true"]) > .public-image__backdrop { opacity: 0; transition: opacity 0s .3s; }
+.public-image:has(> .public-image__img[data-ready="true"]) > .public-image__backdrop { opacity: 0; transition: opacity 0s .6s; }
 
-/* 内容在路上（D-117）：骨架 0.18 秒后才浮出，免得网络快时闪一下；色块与呼吸沿用归档页。
-   内容到了，等过的部分用 wait-develop 显影。 */
-.wait-skel { opacity: 0; animation: wait-skel-in .3s var(--mono-ease-paper) .18s forwards; }
-.wait-skel i {
-  display: block;
-  background: var(--mono-hairline);
-  animation: wait-skel-pulse 1.4s var(--mono-ease-paper) infinite alternate;
+/* 照片在路上（D-201）：相纸上先浮出一层潜影，上亮下沉、像还没对焦的风景，等得越久影调越深。
+   照片到了，从模糊显影到清晰；读过的照片从缓存排出时直接就位。 */
+:where(.latent) { position: relative; }
+.public-image::before, .latent::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--latent);
+  pointer-events: none;
+  animation: latent-in 5.2s var(--mono-ease-paper) .12s backwards, latent-breathe 2.6s ease-in-out 5.4s infinite alternate;
 }
+.latent--page::before { background: var(--latent-page); filter: blur(1.5px); }
+.public-image:is([data-failed], :has(> img[data-ready="true"]))::before,
+.latent:is([data-failed], [data-ready])::before {
+  opacity: 0;
+  visibility: hidden;
+  animation: none;
+  transition: opacity 0s .6s, visibility 0s .6s;
+}
+[data-fresh] { animation: photo-develop .62s var(--mono-ease-lens) backwards; }
+@keyframes latent-in { from { opacity: 0; } 18% { opacity: .5; } }
+@keyframes latent-breathe { to { opacity: .72; } }
+@keyframes photo-develop { from { opacity: 0; filter: blur(14px); } }
+
+/* 内容在路上（D-117、D-201）：0.18 秒后才浮出，免得网络快时闪一下。文字照真实的字号和折行先虚着排好，
+   焦点一行行扫过去；内容到了，等过的部分用 wait-develop 对上焦。 */
+.wait-skel { opacity: 0; animation: wait-skel-in .3s var(--mono-ease-paper) .18s forwards; }
+.soft {
+  position: relative;
+  display: inline-block;
+  max-inline-size: 100%;
+  -webkit-text-fill-color: transparent;
+  user-select: none;
+  overflow-wrap: anywhere;
+}
+.soft--block { display: block; }
+.soft::before, .soft::after { content: attr(data-soft); }
+.soft::before { text-shadow: 0 0 var(--soft-near, .3em) color-mix(in srgb, currentColor 58%, transparent); }
+.soft::after {
+  position: absolute;
+  inset: 0;
+  text-shadow: 0 0 var(--soft-far, .62em) color-mix(in srgb, currentColor 72%, transparent);
+}
+.soft::before { animation: soft-near 2.8s ease-in-out calc(var(--turn) * .17s) infinite alternate backwards; }
+.soft::after { animation: soft-far 2.8s ease-in-out calc(var(--turn) * .17s) infinite alternate backwards; }
+@keyframes soft-near { from, 18% { opacity: .08; } 82%, to { opacity: 1; } }
+@keyframes soft-far { from, 18% { opacity: 1; } 82%, to { opacity: .16; } }
 @keyframes wait-skel-in { to { opacity: 1; } }
-@keyframes wait-skel-pulse { from { opacity: .52; } to { opacity: .24; } }
-@keyframes wait-develop { from { opacity: 0; filter: blur(4px); } }
+@keyframes wait-develop { from { opacity: .16; filter: blur(6px); } }
 @media (prefers-reduced-motion: reduce) {
   .wait-skel { animation-duration: 0s; }
-  .wait-skel i { animation: none; opacity: .4; }
+  .soft::before, .soft::after, .public-image::before, .latent::before, [data-fresh] { animation: none; }
+  .soft::after { opacity: .2; }
+}
+/* 强制颜色会去掉阴影，把假字显出来；改成每行一条底线。 */
+@media (forced-colors: active) {
+  .soft { inline-size: 12em; border-block-end: 1px solid GrayText; }
+  .soft::before { content: '\a0'; }
+  .soft::after { content: none; }
 }
 .public-image__error {
   position: absolute;

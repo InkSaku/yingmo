@@ -18,6 +18,7 @@ import { useTaxonomyIndex } from '../data/useTaxonomy.js'
 import { publicImagePath } from '../media/PublicImage.jsx'
 import { BrowseIndexTabs } from '../ui/BrowseIndexTabs.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
+import { Soft } from '../ui/Soft.jsx'
 import { useArrival } from '../ui/useArrival.js'
 import '../styles/tags.css'
 
@@ -102,14 +103,14 @@ function TagGroups({ groups, hash, listRef }) {
   )
 }
 
-function TagPlate({ photo, url, onError }) {
+function TagPlate({ photo, url, cached, onError }) {
   const caption = photoCaption(photo) || photo?.post?.title
   const alt = photo?.alt_text?.trim() || ''
 
   return (
     <figure className="tags-plate" aria-hidden={!url || undefined}>
-      <div className="tags-plate-frame">
-        {url && <img src={url} alt={alt === caption ? '' : alt} decoding="async" onError={onError} />}
+      <div className="tags-plate-frame latent" data-ready={url || undefined}>
+        {url && <img src={url} data-fresh={cached ? undefined : ''} alt={alt === caption ? '' : alt} decoding="async" onError={onError} />}
       </div>
       <figcaption>
         {url && caption && <span>{caption}</span>}
@@ -119,20 +120,25 @@ function TagPlate({ photo, url, onError }) {
   )
 }
 
-// 标签在路上（D-117）：排出字母索引和两组标签行的位置。
+const WAITING_TAGS = [['A', [4, 6, 3]], ['D', [5, 4]], ['S', [6, 3, 5]]]
+
+// 标签在路上（D-117、D-201）：字母组和标签行先虚着排好。
 function TagsSkeleton() {
   return (
-    <div className="wait-skel tags-spread tags-skel" aria-hidden="true">
-      <div className="tags-letter-index"><i className="tags-skel-index" /></div>
+    <div className="wait-skel tags-spread" aria-hidden="true">
+      <div className="tags-letter-index" />
       <div className="tags-groups">
-        {[3, 2].map((rows, group) => (
-          <div key={group} className="tags-group">
-            <i className="tags-skel-letter" />
-            <div>
-              {Array.from({ length: rows }, (_, row) => (
-                <div key={row} className="tags-skel-row"><i /><i /></div>
+        {WAITING_TAGS.map(([letter, rows], group) => (
+          <div key={letter} className="tags-group">
+            <p className="tags-group-letter"><Soft chars={1} turn={group * 3} /></p>
+            <ul>
+              {rows.map((chars, index) => (
+                <li key={index} className="tags-row">
+                  <span className="tags-name"><Soft chars={chars} turn={group * 3 + index + 1} /></span>
+                  <span className="tags-row-count"><Soft chars={2} turn={group * 3 + index + 1} /></span>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
         ))}
       </div>
@@ -234,7 +240,7 @@ export default function TagsPage() {
           <div className="tags-spread" data-with-photo={showPlate || undefined}>
             <TagLetterIndex groups={groups} hash={hash} />
             <TagGroups groups={groups} hash={hash} listRef={list} />
-            {showPlate && <TagPlate photo={photo} url={photoUrl} onError={() => setFailedPhotoUrl(photoUrl)} />}
+            {showPlate && <TagPlate photo={photo} url={photoUrl} cached={image?.cached} onError={() => setFailedPhotoUrl(photoUrl)} />}
           </div>
         )}
 

@@ -9,6 +9,7 @@ import { preloadImage } from '../media/imageCache.js'
 import { entryDisplayTitle, entryExcerpt } from '../ui/BrowseEntry.jsx'
 import { BrowseIndexTabs } from '../ui/BrowseIndexTabs.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
+import { Soft } from '../ui/Soft.jsx'
 import { useArrival } from '../ui/useArrival.js'
 import { Phrases } from '../ui/Phrases.jsx'
 import '../styles/archive.css'
@@ -152,7 +153,7 @@ function prefersReducedMotion() {
   return typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
 }
 
-function ArchiveCoverPlate({ photoPath, alt }) {
+function ArchiveCoverPlate({ photoPath, alt, still }) {
   const loaded = useImage(photoPath)
   const resolvedUrl = loaded?.path === photoPath && loaded.url ? loaded.url : null
   const [stage, setStage] = useState({
@@ -209,7 +210,8 @@ function ArchiveCoverPlate({ photoPath, alt }) {
   }, [stage.pending, commitSlot])
 
   return (
-    <div className="archive-cover-media" data-has-photo={stage.active ? 'true' : 'false'}>
+    <div className="archive-cover-media latent" data-has-photo={stage.active ? 'true' : 'false'}
+      data-ready={stage.active || (still && !photoPath) || undefined}>
       {['a', 'b'].map((slot) => {
         const data = stage[slot]
         if (!data.url) return null
@@ -258,29 +260,36 @@ function ArchiveInsetPlate({ plate, year, onOpen, onPreview, linkState }) {
         <img
           src={src}
           alt={photo?.alt_text || plate.title || `${year}年的照片`}
+          data-fresh={loaded.cached ? undefined : ''}
           width={photo?.width || undefined}
           height={photo?.height || undefined}
         />
       ) : (
-        <span className="archive-inset-wait" aria-hidden="true" />
+        <span className="archive-inset-wait latent" aria-hidden="true" />
       )}
       {tagText && <span className="archive-inset-tag" aria-hidden="true">{tagText}</span>}
     </Link>
   )
 }
 
+const WAITING_ENTRIES = [11, 16, 8, 14, 10, 18]
+
+// 归档在路上（D-201）：卷首和目录照真实的排法先虚着排好。
 function ArchiveSkeleton() {
   return (
-    <div className="archive-skeleton" role="status" aria-label="正在加载归档">
-      <div className="archive-skel-vol" aria-hidden="true">
-        <span className="archive-skel-year" />
-        {[72, 84, 56, 68, 78].map((w, idx) => (
-          <div key={idx} className="archive-skel-item">
-            <span className="archive-skel-meta" />
-            <div className="archive-skel-row">
-              <span className="archive-skel-num" />
-              <span className="archive-skel-title" style={{ '--skel-w': `${w}%` }} />
-            </div>
+    <div className="wait-skel archive-volumes" aria-hidden="true">
+      <div className="archive-volume">
+        <p className="archive-vol-heading">
+          <span className="archive-vol-year"><Soft chars={2} /></span>
+          <span className="archive-vol-span"><Soft chars={7} turn={1} /></span>
+        </p>
+        {WAITING_ENTRIES.map((chars, index) => (
+          <div key={index} className="archive-entry">
+            <span className="archive-entry-meta"><Soft chars={8} turn={index + 1} /></span>
+            <span className="archive-entry-row">
+              <span className="archive-entry-num">{pad2(index + 1)}<span className="archive-entry-slash">/</span></span>
+              <span className="archive-entry-title"><Soft chars={chars} turn={index + 2} /></span>
+            </span>
           </div>
         ))}
       </div>
@@ -307,9 +316,13 @@ export default function ArchivePage() {
     page: query.page,
     enabled: query.valid,
   })
-  const { items, yearGroups, years, totalAll, yearPlates, pagination, loading, error, retry } = archive
-  const rememberFocus = useFocusAfterPending(loading, titleRef)
-  const waiting = query.valid && loading && !items.length
+  const { items, yearGroups, years, totalAll, yearPlates, pagination, loading, switching, error, retry } = archive
+  // 换范围时上一份还留在屏上：页签和月份跟着新的范围走，目录、页码和封面等新的一份到了再换（D-201）。
+  const shown = switching ? archive.scope : query
+  const [shownSearch, setShownSearch] = useState(search)
+  if (!switching && shownSearch !== search) setShownSearch(search)
+  const rememberFocus = useFocusAfterPending(loading || switching, titleRef)
+  const waiting = query.valid && loading
   const arrived = useArrival(waiting)
 
   const [scrolledYear, setScrolledYear] = useState(null)
@@ -329,16 +342,16 @@ export default function ArchivePage() {
     if (!pendingReturn.current) {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
-  }, [search])
+  }, [shownSearch])
 
   useLayoutEffect(() => {
     const saved = pendingReturn.current
-    if (!saved || loading || error) return
+    if (!saved || loading || switching || error) return
     pendingReturn.current = null
     const target = listRef.current?.querySelector(`[data-entry-id="${saved.entryId}"][data-kind="${saved.kind}"]`)
     if (target) restoreReadingPosition(target, saved.offset)
     else titleRef.current?.focus({ preventScroll: true })
-  }, [loading, error])
+  }, [loading, switching, error])
 
   // 预取各年度首张实拍图版，滚动跨卷切图瞬间呈现。
   useEffect(() => {
@@ -421,8 +434,8 @@ export default function ArchivePage() {
   }, [years])
 
   const activeYearEntry = useMemo(
-    () => (query.year !== null ? yearFacetMap.get(query.year) ?? null : null),
-    [yearFacetMap, query.year],
+    () => (shown.year !== null ? yearFacetMap.get(shown.year) ?? null : null),
+    [yearFacetMap, shown.year],
   )
 
   const monthCountMap = useMemo(() => {
@@ -451,9 +464,9 @@ export default function ArchivePage() {
   const defaultVolumeYear = useMemo(() => {
     if (scrolledYear && yearGroups.some((g) => g.year === scrolledYear)) return scrolledYear
     if (yearGroups[0]?.year) return yearGroups[0].year
-    if (query.year !== null) return query.year
+    if (shown.year !== null) return shown.year
     return years[0]?.year ?? null
-  }, [scrolledYear, yearGroups, query.year, years])
+  }, [scrolledYear, yearGroups, shown.year, years])
 
   const activeVolumeYear = hoveredPreview?.year ?? defaultVolumeYear
 
@@ -548,8 +561,8 @@ export default function ArchivePage() {
         ? (volumeCoverPlate.location || plainTitle(volumeCoverPlate.title) || `${baseYear} 年`)
         : `${baseYear} 年`
 
-      const countLine = query.year === baseYear && query.month !== null
-        ? `${CHINESE_MONTHS[query.month]} · ${pagination.total} 篇`
+      const countLine = shown.year === baseYear && shown.month !== null
+        ? `${CHINESE_MONTHS[shown.month]} · ${pagination.total} 篇`
         : `${yearInfo.span ? `${yearInfo.span} · ` : ''}共 ${yearInfo.total} 篇`
 
       return {
@@ -565,14 +578,14 @@ export default function ArchivePage() {
       }
     }
 
-    if (query.valid && !loading && !error && query.year !== null && !yearInfo) {
+    if (query.valid && !loading && !error && shown.year !== null && !yearInfo) {
       return {
         photoPath: null,
         photoAlt: '',
         issue: '/—',
-        display: String(query.year),
+        display: String(shown.year),
         isCn: false,
-        excerpt: `${scopeLabel(query.year, query.month)}没有记录。`,
+        excerpt: `${scopeLabel(shown.year, shown.month)}没有记录。`,
         metaLine1: '',
         metaLine2: totalAll > 0 ? `全部共 ${totalAll} 篇` : '',
         stamp: fallbackStamp,
@@ -583,21 +596,23 @@ export default function ArchivePage() {
       photoPath: null,
       photoAlt: '',
       issue: '/—',
-      display: loading ? 'Archive' : '归档',
-      isCn: !loading,
-      excerpt: loading
-        ? '正在加载…'
-        : '文章和随记按时间排在这里。',
+      display: '归档',
+      isCn: true,
+      excerpt: '文章和随记按时间排在这里。',
       metaLine1: '全部',
       metaLine2: totalAll > 0 ? `共 ${totalAll} 篇` : '',
       stamp: fallbackStamp,
     }
-  }, [hoveredPreview, defaultVolumeYear, yearFacetMap, yearPlates, itemByKey, items, yearSpan, query.valid, query.year, query.month, pagination.total, loading, error, totalAll])
+  }, [hoveredPreview, defaultVolumeYear, yearFacetMap, yearPlates, itemByKey, items, yearSpan, query.valid, shown.year, shown.month, pagination.total, loading, error, totalAll])
 
-  const outOfRangePage = query.valid && !loading && !error && query.page > Math.max(1, pagination.total_pages)
+  const outOfRangePage = query.valid && !loading && !error && shown.page > Math.max(1, pagination.total_pages)
   const emptyForFilter = query.valid && !loading && !error && !outOfRangePage && pagination.total === 0
   const showNormalList = query.valid && !error && !outOfRangePage && !emptyForFilter && yearGroups.length > 0
   const showPagination = query.valid && !loading && !error && !outOfRangePage && !emptyForFilter
+
+  // 刚点的月份和页码先亮起来，不等目录换好。
+  const currentMonth = query.year === shown.year ? query.month : shown.month
+  const currentPage = query.year === shown.year && query.month === shown.month ? query.page : pagination.page
 
   // 左顶栏卷次刻度针（多于 1 年时显示最近 5 卷）。
   const volTicks = years.length > 1 ? (
@@ -709,14 +724,27 @@ export default function ArchivePage() {
         leftExtra={volTicks}
         scrolled={headerScrolled}
         pastCover={pastCover}
+        going={switching}
       />
 
       <main className="archive-spread" id="main" tabIndex={-1} aria-busy={waiting || undefined}>
         {/* 左半页：顶天立地全出血摄影图版（无实拍时退为炭黑纯排印书封） */}
         <aside className="archive-cover" ref={coverRef} aria-label="这一年的照片">
-          <ArchiveCoverPlate photoPath={coverModel.photoPath} alt={coverModel.photoAlt} />
+          <ArchiveCoverPlate photoPath={coverModel.photoPath} alt={coverModel.photoAlt} still={!waiting} />
           <div className="archive-cover-scrim" aria-hidden="true" />
 
+          {waiting && !years.length ? (
+            <div className="archive-cover-bottom wait-skel" aria-hidden="true">
+              <div className="archive-cover-lockup">
+                <span className="archive-cover-issue"><Soft chars={2} /></span>
+                <div className="archive-cover-display"><Soft chars={2} turn={1} /></div>
+              </div>
+              <div className="archive-cover-colophon">
+                <p className="archive-cover-excerpt"><Soft chars={40} turn={2} /></p>
+                <p className="archive-cover-meta"><Soft chars={7} turn={3} /></p>
+              </div>
+            </div>
+          ) : (
           <div className="archive-cover-bottom">
             <div className="archive-cover-lockup">
               <span className="archive-cover-issue">{coverModel.issue}</span>
@@ -737,6 +765,7 @@ export default function ArchivePage() {
               <span className="archive-cover-stamp">{coverModel.stamp}</span>
             </div>
           </div>
+          )}
         </aside>
 
         {/* 右半页：零横线暖纸总目录 + 光学书脊折痕 */}
@@ -773,13 +802,13 @@ export default function ArchivePage() {
               )}
             </div>
 
-            {query.valid && query.year !== null && activeYearEntry && (
+            {query.valid && shown.year !== null && activeYearEntry && (
               <div className="archive-month-strip">
-                <nav className="archive-month-track" aria-label={`${query.year}年的月份`}>
+                <nav className="archive-month-track" aria-label={`${shown.year}年的月份`}>
                   <Link
                     className="archive-month-btn archive-month-btn--all"
-                    to={archiveHref({ year: query.year })}
-                    aria-current={query.month === null ? 'page' : undefined}
+                    to={archiveHref({ year: shown.year })}
+                    aria-current={currentMonth === null ? 'page' : undefined}
                   >
                     全年
                   </Link>
@@ -793,15 +822,15 @@ export default function ArchivePage() {
                         </span>
                       )
                     }
-                    const isActive = query.month === month
+                    const isActive = currentMonth === month
                     return (
                       <Link
                         key={month}
                         className="archive-month-btn"
-                        to={archiveHref({ year: query.year, month })}
+                        to={archiveHref({ year: shown.year, month })}
                         aria-current={isActive ? 'page' : undefined}
-                        title={`${query.year}年${month}月 · ${count} 篇`}
-                        aria-label={`${query.year}年${month}月，共 ${count} 篇`}
+                        title={`${shown.year}年${month}月 · ${count} 篇`}
+                        aria-label={`${shown.year}年${month}月，共 ${count} 篇`}
                       >
                         {label}
                       </Link>
@@ -818,8 +847,9 @@ export default function ArchivePage() {
           <div
             className="archive-toc-body"
             ref={listRef}
-            aria-busy={loading}
+            aria-busy={loading || switching}
             data-arrival={arrived || undefined}
+            data-switching={switching || undefined}
             onMouseLeave={clearEntryPreview}
             onBlur={handleListBlur}
           >
@@ -838,7 +868,8 @@ export default function ArchivePage() {
               />
             )}
 
-            {query.valid && loading && !items.length && <ArchiveSkeleton />}
+            {waiting && <p className="ps-sr-only" role="status">正在加载归档…</p>}
+            {waiting && <ArchiveSkeleton />}
 
             {query.valid && error && (
               <ArchiveFolioState
@@ -872,20 +903,20 @@ export default function ArchivePage() {
 
             {outOfRangePage && (
               <ArchiveFolioState
-                code={`Page ${pad2(query.page)} / ${pad2(Math.max(1, pagination.total_pages))}`}
+                code={`Page ${pad2(shown.page)} / ${pad2(Math.max(1, pagination.total_pages))}`}
                 codeLang="en"
-                title={`没有这一页，${scopeLabel(query.year, query.month)}一共 ${Math.max(1, pagination.total_pages)} 页。`}
+                title={`没有这一页，${scopeLabel(shown.year, shown.month)}一共 ${Math.max(1, pagination.total_pages)} 页。`}
                 description="回第 1 页看看。"
                 actions={(
                   <>
                     <Link
                       className="archive-state-btn"
-                      to={archiveHref({ year: query.year, month: query.month, page: 1 })}
+                      to={archiveHref({ year: shown.year, month: shown.month, page: 1 })}
                       onClick={rememberFocus}
                     >
                       回到第 1 页
                     </Link>
-                    {query.year !== null && (
+                    {shown.year !== null && (
                       <Link className="archive-state-link" to="/archive" onClick={rememberFocus}>
                         查看全部归档
                       </Link>
@@ -898,33 +929,33 @@ export default function ArchivePage() {
             {emptyForFilter && (
               <ArchiveFolioState
                 code={
-                  query.year !== null && query.month !== null
-                    ? `${query.year} · ${pad2(query.month)}`
-                    : query.year !== null
-                      ? String(query.year)
+                  shown.year !== null && shown.month !== null
+                    ? `${shown.year} · ${pad2(shown.month)}`
+                    : shown.year !== null
+                      ? String(shown.year)
                       : ''
                 }
                 codeLang="en"
                 title={
-                  query.year !== null && query.month !== null
-                    ? `${query.year}年${query.month}月没写东西。`
-                    : query.year !== null
+                  shown.year !== null && shown.month !== null
+                    ? `${shown.year}年${shown.month}月没写东西。`
+                    : shown.year !== null
                       ? '这一年没写东西。'
                       : '还没有记录。'
                 }
                 description={
-                  query.year !== null
+                  shown.year !== null
                     ? '换个年份看看。'
                     : '写了东西会排在这里。'
                 }
-                actions={query.year !== null ? (
+                actions={shown.year !== null ? (
                   <>
                     <Link className="archive-state-btn" to="/archive">
                       查看全部归档
                     </Link>
-                    {query.month !== null && activeYearEntry ? (
-                      <Link className="archive-state-link" to={archiveHref({ year: query.year })} onClick={rememberFocus}>
-                        查看 {query.year} 年全年
+                    {shown.month !== null && activeYearEntry ? (
+                      <Link className="archive-state-link" to={archiveHref({ year: shown.year })} onClick={rememberFocus}>
+                        查看 {shown.year} 年全年
                       </Link>
                     ) : years[0] ? (
                       <Link className="archive-state-link" to={archiveHref({ year: years[0].year })} onClick={rememberFocus}>
@@ -944,8 +975,8 @@ export default function ArchivePage() {
                   const plates = yearPlates[String(group.year)] ?? []
                   // 若本年有 2 张以上不同实拍，行间方图用第 2 张，避免与左页封面重复。
                   const insetPlate = plates.length > 1 ? plates[1] : (plates[0] ?? null)
-                  const spanText = query.year === group.year && query.month !== null
-                    ? `${CHINESE_MONTHS[query.month]} · ${group.items.length} 篇`
+                  const spanText = shown.year === group.year && shown.month !== null
+                    ? `${CHINESE_MONTHS[shown.month]} · ${group.items.length} 篇`
                     : [info?.volumeLabel, info?.span].filter(Boolean).join(' · ')
 
                   const hasInsetBand = Boolean(insetPlate && units.length >= 3)
@@ -1005,7 +1036,7 @@ export default function ArchivePage() {
                   {pagination.has_previous ? (
                     <Link
                       className="archive-pager-ctrl"
-                      to={archiveHref({ year: query.year, month: query.month, page: pagination.page - 1 })}
+                      to={archiveHref({ year: shown.year, month: shown.month, page: pagination.page - 1 })}
                       onClick={(event) => { if (event.detail === 0) rememberFocus(event) }}
                     >
                       ← 前一页
@@ -1022,8 +1053,8 @@ export default function ArchivePage() {
                         <Link
                           key={slot}
                           className="archive-pager-num"
-                          to={archiveHref({ year: query.year, month: query.month, page: slot })}
-                          aria-current={slot === pagination.page ? 'page' : undefined}
+                          to={archiveHref({ year: shown.year, month: shown.month, page: slot })}
+                          aria-current={slot === currentPage ? 'page' : undefined}
                           onClick={(event) => { if (event.detail === 0) rememberFocus(event) }}
                         >
                           {pad2(slot)}
@@ -1035,7 +1066,7 @@ export default function ArchivePage() {
                   {pagination.has_next ? (
                     <Link
                       className="archive-pager-ctrl"
-                      to={archiveHref({ year: query.year, month: query.month, page: pagination.page + 1 })}
+                      to={archiveHref({ year: shown.year, month: shown.month, page: pagination.page + 1 })}
                       onClick={(event) => { if (event.detail === 0) rememberFocus(event) }}
                     >
                       后一页 →
@@ -1047,8 +1078,8 @@ export default function ArchivePage() {
               ) : (
                 <div className="archive-pager archive-pager--summary">
                   <span>
-                    {query.year !== null
-                      ? `${scopeLabel(query.year, query.month)} · 共 ${pagination.total} 篇`
+                    {shown.year !== null
+                      ? `${scopeLabel(shown.year, shown.month)} · 共 ${pagination.total} 篇`
                       : `共 ${pagination.total} 篇`}
                   </span>
                   {yearSpan && <span>{yearSpan}</span>}

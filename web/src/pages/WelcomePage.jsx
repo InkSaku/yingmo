@@ -15,6 +15,7 @@ import { photoSourceTitle, postTime } from '../data/feedFormat.js'
 import { formatHomeDate, homeExcerptLead, homePhotoSource, homeTitleIsLong, useHomeShowcase } from '../data/useHomeShowcase.js'
 import { PublicImage, publicImageAspectRatio, publicImagePath } from '../media/PublicImage.jsx'
 import { HomeCover } from '../ui/HomeCover.jsx'
+import { Soft } from '../ui/Soft.jsx'
 import { useArrival } from '../ui/useArrival.js'
 import { Phrases } from '../ui/Phrases.jsx'
 import '../styles/home.css'
@@ -77,10 +78,9 @@ function LatestPost({ latest, linkState, onOpen }) {
         ) : waiting ? (
           <>
             <p className="ps-sr-only" role="status">正在加载文章…</p>
-            <div className="wait-skel home-skel" aria-hidden="true">
-              <div className="home-post-title"><i /></div>
-              <div className="home-post-excerpt"><i /><i /><i /></div>
-              <div className="home-reading-actions"><i /></div>
+            <div className="wait-skel" aria-hidden="true">
+              <p className="home-post-title"><Soft chars={7} /></p>
+              <p className="home-post-excerpt"><Soft chars={82} turn={1} block /></p>
             </div>
           </>
         ) : (
@@ -110,6 +110,7 @@ function PhotoPrints({ photos, album, linkState, onOpen }) {
             media={lead}
             alt={caption || photoSourceTitle(lead.post)}
             className="home-print-image"
+            progressive
             style={{ '--home-photo-ratio': ratio }}
           />
         ) : album.error ? (
@@ -120,7 +121,7 @@ function PhotoPrints({ photos, album, linkState, onOpen }) {
         ) : waiting ? (
           <>
             <p className="ps-sr-only" role="status">正在加载照片…</p>
-            <div className="wait-skel home-skel" aria-hidden="true"><i className="home-skel-plate" /></div>
+            <div className="wait-skel" aria-hidden="true"><i className="latent home-skel-plate" /></div>
           </>
         ) : (
           <p className="home-state" role="status">还没放照片。</p>

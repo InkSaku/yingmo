@@ -45,7 +45,17 @@
   --mono-darkroom: #0c0b09;
   --mono-on-photo: #f5f1e8;
   --mono-print-stock: #f5f3ec;
+  /* 照片的潜影（D-201）：一团天光、两道暗下去的近景。放在暗房底上的图框自己声明 color-scheme: dark。 */
+  --latent:
+    radial-gradient(52% 44% at 69% 25%, light-dark(rgb(255 255 252 / 78%), rgb(242 239 230 / 17%)), transparent 74%),
+    radial-gradient(96% 50% at 12% 106%, light-dark(rgb(18 18 16 / 27%), rgb(0 0 0 / 62%)), transparent 76%),
+    radial-gradient(78% 38% at 96% 98%, light-dark(rgb(18 18 16 / 19%), rgb(0 0 0 / 48%)), transparent 78%),
+    linear-gradient(180deg, light-dark(rgb(18 18 16 / 5%), rgb(242 239 230 / 7%)), light-dark(rgb(18 18 16 / 15%), rgb(242 239 230 / 12%)) 62%, light-dark(rgb(18 18 16 / 21%), rgb(242 239 230 / 5%)));
   --mono-serif: 'Noto Serif SC Variable', 'Noto Serif SC', var(--ps-font-reading-serif);
+  /* 文档首页的潜影：一行标题和几行正文。 */
+  --latent-page:
+    linear-gradient(light-dark(rgb(18 18 16 / 30%), rgb(242 239 230 / 30%)) 0 0) 17% 15% / 44% 5% no-repeat,
+    repeating-linear-gradient(180deg, light-dark(rgb(18 18 16 / 17%), rgb(242 239 230 / 17%)) 0 2.4%, transparent 2.4% 8%) 50% 66% / 70% 62% no-repeat;
   --mono-ease-paper: var(--ease-out);
   --mono-ease-lens: cubic-bezier(.16, 1, .3, 1);
   --mono-cinema-header-height: 56px;

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cycleDialogFocus } from '../app/dialogFocus.js'
 import { fileSizeLabel } from '../content/ContentFile.jsx'
+import { useImage } from '../data/useImage.js'
 import { useStudioFiles } from '../data/useStudioFiles.js'
 import '../styles/pdf-viewer.css'
 
@@ -9,7 +10,12 @@ function pad2(number) {
   return String(number).padStart(2, '0')
 }
 
-function PageThumb({ doc, pageNumber, active, stripRef, onSelect }) {
+// 纸面排多宽。第一页还没画出来时先按它把纸摆好，画好了原地换上。
+function sheetWidth(stageWidth, landscape, zoomed) {
+  return Math.max(240, Math.min(stageWidth, zoomed ? 1160 : landscape ? 940 : 680))
+}
+
+function PageThumb({ doc, pageNumber, ratio, active, stripRef, onSelect }) {
   const buttonRef = useRef(null)
   const canvasRef = useRef(null)
   const [visible, setVisible] = useState(false)
@@ -86,10 +92,11 @@ function PageThumb({ doc, pageNumber, active, stripRef, onSelect }) {
       className="pdf-viewer-thumb"
       aria-current={active ? 'page' : undefined}
       aria-label={`第 ${pageNumber} 页`}
+      disabled={!doc}
       onClick={() => onSelect(pageNumber)}
     >
-      <span className="pdf-viewer-thumb-sheet" data-ready={rendered || undefined}>
-        <canvas ref={canvasRef} />
+      <span className="pdf-viewer-thumb-sheet latent latent--page" data-ready={rendered || undefined} style={rendered ? undefined : { aspectRatio: ratio }}>
+        <canvas ref={canvasRef} hidden={!rendered} data-fresh={rendered ? '' : undefined} />
       </span>
       <span>{pad2(pageNumber)}</span>
     </button>
@@ -107,6 +114,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
   const [pageNumber, setPageNumber] = useState(1)
   const [zoomed, setZoomed] = useState(false)
   const [rendering, setRendering] = useState(false)
+  const [drawn, setDrawn] = useState(false)
   const [pageError, setPageError] = useState('')
   const { notice, openFile, dismiss } = useStudioFiles()
   const [stageWidth, setStageWidth] = useState(() => (typeof window === 'undefined' ? 800 : window.innerWidth))
@@ -114,6 +122,12 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
   const title = file.preview_title || file.filename
   const size = fileSizeLabel(file.byte_size)
   const totalPages = docState.numPages || file.page_count || 0
+  const ready = docState.status === 'ready'
+
+  // 卡片上那张首页缩略图已经在手边，先印在纸上等正页。
+  const cover = file.thumbnail
+  const coverImage = useImage((authenticated && file.manage_thumbnail_path) || cover?.path || null)
+  const coverRatio = cover?.width && cover?.height ? cover.width / cover.height : 1 / Math.SQRT2
 
   // 锁定背景滚动并聚焦关闭入口
   useEffect(() => {
@@ -126,7 +140,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
   }, [])
 
   // 监听主画布宽度变化以便响应式重绘
-  useEffect(() => {
+  useLayoutEffect(() => {
     const stage = stageRef.current
     if (!stage) return
     const measure = () => {
@@ -179,9 +193,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
         const page = await doc.getPage(pageNumber)
         if (cancelled) return
         const base = page.getViewport({ scale: 1 })
-        const landscape = base.width > base.height * 1.05
-        const cap = zoomed ? Math.min(stageWidth, 1160) : Math.min(stageWidth, landscape ? 940 : 680)
-        const cssWidth = Math.max(240, cap)
+        const cssWidth = sheetWidth(stageWidth, base.width > base.height * 1.05, zoomed)
         const dpr = Math.min(window.devicePixelRatio || 1, 2)
         const scale = (cssWidth / base.width) * dpr
         const viewport = page.getViewport({ scale })
@@ -206,9 +218,11 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
         canvas.style.height = `${Math.round(offscreen.height / dpr)}px`
         const context = canvas.getContext('2d', { alpha: false })
         context.drawImage(offscreen, 0, 0)
+        setDrawn(true)
         setRendering(false)
       } catch (error) {
         if (cancelled || error?.name === 'RenderingCancelledException') return
+        setDrawn(true)
         setRendering(false)
         setPageError('这一页暂时渲染不出来，可切页或新标签打开查看。')
       }
@@ -227,6 +241,8 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
       if (event.key === 'Escape') {
         event.preventDefault()
         onClose()
+      } else if (!ready) {
+        return
       } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
         event.preventDefault()
         setPageNumber((current) => Math.max(1, current - 1))
@@ -243,14 +259,14 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose, totalPages])
+  }, [onClose, ready, totalPages])
 
   function handleDialogKeyDown(event) {
     if (event.key === 'Tab') cycleDialogFocus(event)
   }
 
   function handleTouchStart(event) {
-    if (zoomed || event.touches.length !== 1) {
+    if (!ready || zoomed || event.touches.length !== 1) {
       swipeStart.current = null
       return
     }
@@ -269,12 +285,12 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
 
   function retryLoad() {
     setDocState({ status: 'loading', doc: null, numPages: file.page_count || 0, error: '' })
+    setDrawn(false)
     onRetry()
   }
 
-  const pageNumbers = docState.doc
-    ? Array.from({ length: docState.numPages }, (_, index) => index + 1)
-    : []
+  // 页数早就知道，缩略条一开始就排好位置，正页到了纸面不跳。
+  const pageNumbers = Array.from({ length: docState.status === 'error' ? 0 : totalPages }, (_, index) => index + 1)
 
   return createPortal(
     <div
@@ -294,7 +310,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
           <button
             type="button"
             className="pdf-viewer-btn"
-            disabled={docState.status !== 'ready' || pageNumber <= 1}
+            disabled={!ready || pageNumber <= 1}
             onClick={() => setPageNumber((current) => Math.max(1, current - 1))}
             aria-label="上一页"
           >
@@ -308,7 +324,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
           <button
             type="button"
             className="pdf-viewer-btn"
-            disabled={docState.status !== 'ready' || pageNumber >= totalPages}
+            disabled={!ready || pageNumber >= totalPages}
             onClick={() => setPageNumber((current) => Math.min(totalPages, current + 1))}
             aria-label="下一页"
           >
@@ -320,7 +336,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
           <button
             type="button"
             className="pdf-viewer-btn"
-            disabled={docState.status !== 'ready'}
+            disabled={!ready}
             aria-pressed={zoomed}
             onClick={() => setZoomed((current) => !current)}
           >
@@ -363,6 +379,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
             关闭
           </button>
         </div>
+        {docState.status !== 'error' && !drawn && <span className="nav-ink" aria-hidden="true" />}
       </header>
 
       <div
@@ -373,7 +390,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
         onTouchEnd={handleTouchEnd}
       >
         {docState.status === 'loading' && (
-          <p className="pdf-viewer-status" role="status">正在打开 PDF…</p>
+          <p className="ps-sr-only" role="status">正在打开 PDF…</p>
         )}
         {docState.status === 'error' && (
           <div className="pdf-viewer-error" role="alert">
@@ -390,9 +407,17 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
             </div>
           </div>
         )}
-        {docState.status === 'ready' && (
-          <div className="pdf-viewer-sheet" data-rendering={rendering || undefined}>
-            <canvas ref={canvasRef} aria-label={`${title} 第 ${pageNumber} 页`} />
+        {docState.status !== 'error' && (
+          <div
+            className="pdf-viewer-sheet"
+            data-rendering={(drawn && rendering) || undefined}
+            style={drawn ? undefined : { inlineSize: sheetWidth(stageWidth, coverRatio > 1.05), aspectRatio: coverRatio }}
+          >
+            <canvas ref={canvasRef} hidden={!drawn} aria-label={`${title} 第 ${pageNumber} 页`} />
+            <span className="pdf-viewer-first latent latent--page" data-done={drawn || undefined} data-ready={coverImage?.url ? '' : undefined}
+              aria-hidden="true">
+              {coverImage?.url && <img src={coverImage.url} alt="" data-fresh={coverImage.cached ? undefined : ''} />}
+            </span>
             {pageError && <p className="pdf-viewer-page-error" role="alert">{pageError}</p>}
           </div>
         )}
@@ -412,6 +437,7 @@ export default function PdfViewerDialog({ file, session, authenticated, onRetry,
               key={number}
               doc={docState.doc}
               pageNumber={number}
+              ratio={coverRatio}
               active={number === pageNumber}
               stripRef={stripRef}
               onSelect={setPageNumber}

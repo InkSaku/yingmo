@@ -641,6 +641,7 @@
   min-block-size: 174px;
   overflow: hidden;
   background: #1a1917;
+  color-scheme: dark;
   text-decoration: none;
 }
 
@@ -656,8 +657,6 @@
 .archive-inset-wait {
   position: absolute;
   inset: 0;
-  background: var(--ps-photo-wait);
-  opacity: .35;
 }
 
 .archive-inset-tag {
@@ -793,63 +792,11 @@
   }
 }
 
-/* ---------- 5. 加载骨架与空境/报错态适配右半页 ---------- */
-@keyframes archive-skel-pulse {
-  0%, 100% { opacity: .52; }
-  50% { opacity: .24; }
-}
-
-.archive-skeleton {
-  padding-block: 4px 20px;
-}
-
-.archive-skel-vol {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.archive-skel-year {
-  inline-size: 76px;
-  block-size: 26px;
-  background: var(--arch-hairline-strong);
-  animation: archive-skel-pulse 1.4s ease-in-out infinite;
-}
-
-.archive-skel-item {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-block: 6px;
-}
-
-.archive-skel-meta {
-  inline-size: 108px;
-  block-size: 12px;
-  background: var(--arch-hairline);
-  animation: archive-skel-pulse 1.4s ease-in-out infinite;
-}
-
-.archive-skel-row {
-  display: grid;
-  grid-template-columns: 2.75rem minmax(0, 1fr);
-  align-items: center;
-  column-gap: 4px;
-}
-
-.archive-skel-num {
-  inline-size: 32px;
-  block-size: 24px;
-  background: var(--arch-hairline);
-  animation: archive-skel-pulse 1.4s ease-in-out infinite;
-}
-
-.archive-skel-title {
-  inline-size: var(--skel-w, 72%);
-  block-size: 22px;
-  background: var(--arch-hairline-strong);
-  animation: archive-skel-pulse 1.4s ease-in-out infinite;
-}
+/* ---------- 5. 目录在路上（D-201）：虚排的字与潜影见 components.css ---------- */
+.archive-cover-media { color-scheme: dark; }
+/* 换年份、月份和页码：上一份先变淡留着，新的到了原地换上。 */
+.archive-toc-body { transition: opacity .18s var(--mono-ease-paper); }
+.archive-toc-body[data-switching] { opacity: .34; transition: opacity .42s var(--mono-ease-paper) .12s; }
 
 /* ---------- 纯排印版记状态（空年 / 空月 / 越页 / 参数异常 / 断连，零旧插画） ---------- */
 .archive-folio-state {
@@ -1194,9 +1141,9 @@
 }
 
 /* 归档到了（D-117）：等过骨架的目录显影，骨架样式不变。 */
-.archive-toc-body[data-arrival] > :not(.archive-skeleton) { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
+.archive-toc-body[data-arrival] > :not(.wait-skel) { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
 @media (prefers-reduced-motion: reduce) {
-  .archive-toc-body[data-arrival] > :not(.archive-skeleton) { animation: none; }
+  .archive-toc-body[data-arrival] > :not(.wait-skel) { animation: none; }
 }
 
 /* 触屏上把年月尺、翻阅方式、年份、翻页与回到顶部的点按范围扩到约 44 像素高，

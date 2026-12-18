@@ -659,64 +659,12 @@
   white-space: nowrap;
 }
 
-/* ---------- 7. 加载骨架（无圆角灰块，发丝脉冲） ---------- */
-@keyframes search-skel-pulse {
-  0%, 100% { opacity: .52; }
-  50% { opacity: .24; }
-}
-
-.search-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-  max-inline-size: 46rem;
-}
-
-.search-skeleton-row {
-  display: grid;
-  grid-template-columns: var(--search-index-width) minmax(0, 1fr);
-  column-gap: var(--search-row-gap);
-  align-items: start;
-}
-
-.search-skeleton-num {
-  display: block;
-  inline-size: 30px;
-  block-size: 22px;
-  margin-block-start: 22px;
-  background: var(--mono-hairline);
-  animation: search-skel-pulse 1.4s ease-in-out infinite;
-}
-
-.search-skeleton-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.search-skeleton-meta {
-  display: block;
-  inline-size: 112px;
-  block-size: 12px;
-  background: var(--mono-hairline);
-  animation: search-skel-pulse 1.4s ease-in-out infinite;
-}
-
-.search-skeleton-title {
-  display: block;
-  inline-size: var(--skel-w, 68%);
-  block-size: 22px;
-  background: var(--mono-hairline-strong);
-  animation: search-skel-pulse 1.4s ease-in-out infinite;
-}
-
-.search-skeleton-line {
-  display: block;
-  inline-size: min(36rem, 92%);
-  block-size: 14px;
-  background: var(--mono-hairline);
-  animation: search-skel-pulse 1.4s ease-in-out infinite;
-}
+/* ---------- 7. 结果在路上（D-201）：虚排的字见 components.css ---------- */
+.search-body[data-arrival] > .search-results-layout:not(.wait-skel),
+.search-body[data-arrival] > :is(.search-art-stage, .search-folio-state) { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
+/* 换词、翻页：上一份结果先变淡留着，新的到了原地换上。 */
+.search-body { transition: opacity .18s var(--mono-ease-paper); }
+.search-body[data-switching] { opacity: .34; transition: opacity .42s var(--mono-ease-paper) .12s; }
 
 /* ---------- 8. 暖墨线稿状态页（刚打开 / 没找到 / 加载失败 · 留白对开） ---------- */
 .search-art-stage {
@@ -890,9 +838,6 @@
 
 /* 标签还在路上：先按一行标签的高度占好六格，到了不把下面的路线和页脚往下推（D-185）。 */
 .search-idle-tag-wait { display: grid; align-items: center; min-block-size: 40px; }
-.search-idle-tag-wait > i { inline-size: 58%; block-size: 14px; }
-.search-idle-tag-wait:nth-child(3n + 2) > i { inline-size: 42%; }
-.search-idle-tag-wait:nth-child(3n) > i { inline-size: 50%; }
 .search-idle-tag-failed { grid-template-columns: auto 1fr; justify-items: start; margin: 0; color: var(--mono-muted); font: 400 .84rem / 1.4 var(--mono-serif); }
 .search-idle-tags[data-arrival] { animation: wait-develop .42s var(--mono-ease-lens) backwards; }
 
@@ -1301,10 +1246,8 @@
   .search-row-slash,
   .search-row-meta,
   .search-aside-row,
-  .search-skeleton-num,
-  .search-skeleton-meta,
-  .search-skeleton-title,
-  .search-skeleton-line,
+  .search-body,
+  .search-body[data-arrival] > *,
   .search-art,
   .search-btn-line,
   .search-text-link,

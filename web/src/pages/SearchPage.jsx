@@ -13,6 +13,7 @@ import { SearchArt } from '../ui/SearchArt.jsx'
 import { searchEmptyArt } from '../ui/searchArt/empty.js'
 import { searchErrorArt } from '../ui/searchArt/error.js'
 import { searchIdleArt } from '../ui/searchArt/idle.js'
+import { Soft } from '../ui/Soft.jsx'
 import { useArrival } from '../ui/useArrival.js'
 import '../styles/search.css'
 
@@ -193,21 +194,34 @@ function SearchResultRow({ entry, indexNumber, query, onOpen, linkState }) {
   )
 }
 
+const WAITING_ROWS = [[12, 48], [9, 42], [15, 52], [11, 38]]
+
 function SearchSkeleton({ query }) {
   return (
-    <div className="search-skeleton" role="status" aria-live="polite">
-      <span className="ps-sr-only">{query ? `正在检索「${query}」…` : '正在检索…'}</span>
-      {[72, 58, 66].map((width, index) => (
-        <div key={index} className="search-skeleton-row" aria-hidden="true">
-          <span className="search-skeleton-num" />
-          <div className="search-skeleton-body">
-            <span className="search-skeleton-meta" />
-            <span className="search-skeleton-title" style={{ '--skel-w': `${width}%` }} />
-            <span className="search-skeleton-line" />
+    <>
+      <span className="ps-sr-only" role="status" aria-live="polite">{query ? `正在检索「${query}」…` : '正在检索…'}</span>
+      <div className="wait-skel search-results-layout" aria-hidden="true">
+        <div className="search-results-main">
+          <div className="search-results-summary">
+            <p className="search-results-count">{query && <>关于 <span className="search-results-query">「{query}」</span> </>}<Soft chars={4} /></p>
           </div>
+          <ol className="search-list">
+            {WAITING_ROWS.map(([title, excerpt], index) => (
+              <li key={index}>
+                <div className="search-row">
+                  <span className="search-row-lead">{pad2(index + 1)}<span className="search-row-slash">/</span></span>
+                  <div className="search-row-main">
+                    <p className="search-row-meta"><Soft chars={9} turn={index * 2 + 1} /></p>
+                    <p className="search-row-title"><Soft chars={title} turn={index * 2 + 1} /></p>
+                    <p className="search-row-excerpt"><Soft chars={excerpt} turn={index * 2 + 2} /></p>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
-      ))}
-    </div>
+      </div>
+    </>
   )
 }
 
@@ -293,7 +307,7 @@ function SearchAside({ categoryFacets, tagFacets }) {
   )
 }
 
-function SearchPager({ pagination, query, onKeyboardPage }) {
+function SearchPager({ pagination, query, goingTo = pagination.page, onKeyboardPage }) {
   const { page, total_pages: totalPages, has_previous: hasPrevious, has_next: hasNext } = pagination
   if (totalPages <= 1 || page < 1 || page > totalPages) return null
   const slots = buildPageSlots(page, totalPages)
@@ -319,7 +333,7 @@ function SearchPager({ pagination, query, onKeyboardPage }) {
           }
           if (slot === page) {
             return (
-              <span key={slot} className="search-pager-num" aria-current="page">
+              <span key={slot} className="search-pager-num" aria-current={goingTo === page ? 'page' : undefined}>
                 {pad2(slot)}
               </span>
             )
@@ -330,6 +344,7 @@ function SearchPager({ pagination, query, onKeyboardPage }) {
               className="search-pager-num"
               to={searchHref({ q: query, page: slot })}
               aria-label={`第 ${slot} 页`}
+              aria-current={slot === goingTo ? 'page' : undefined}
               onClick={(event) => { if (event.detail === 0) onKeyboardPage(event) }}
             >
               {pad2(slot)}
@@ -408,8 +423,13 @@ export default function SearchPage() {
     page: parsed.page,
     enabled: parsed.valid && Boolean(parsed.q),
   })
-  const { posts, categoryFacets, tagFacets, pagination, loading, error, refreshError, retrying, retry } = results
-  const rememberFocus = useFocusAfterPending(loading, titleRef)
+  const { posts, categoryFacets, tagFacets, pagination, loading, switching, error, refreshError, retrying, retry } = results
+  // 换词、翻页时上一份结果还留在屏上，shown 是它的词和页码（D-201）。
+  const shown = switching ? results.scope : parsed
+  const [shownSearch, setShownSearch] = useState(search)
+  if (!switching && shownSearch !== search) setShownSearch(search)
+  const arrived = useArrival(loading)
+  const rememberFocus = useFocusAfterPending(loading || switching, titleRef)
   const refreshTarget = useRef(null)
   const rememberRefreshFocus = useFocusAfterPending(retrying, refreshTarget)
 
@@ -441,18 +461,19 @@ export default function SearchPage() {
   const showDropdown = suggestions.length > 0
 
   useLayoutEffect(() => {
+    if (shownSearch !== search) return
     pendingReturn.current = savedPosition
     if (!savedPosition) window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [search, savedPosition])
+  }, [search, shownSearch, savedPosition])
 
   useLayoutEffect(() => {
     const saved = pendingReturn.current
-    if (!saved || loading || error) return
+    if (!saved || loading || switching || error) return
     pendingReturn.current = null
     const target = listRef.current?.querySelector(`[data-entry-id="${saved.entryId}"][data-kind="${saved.kind}"]`)
     if (target) restoreReadingPosition(target, saved.offset)
     else titleRef.current?.focus({ preventScroll: true })
-  }, [loading, error, savedPosition])
+  }, [loading, switching, error, savedPosition])
 
   useLayoutEffect(() => {
     const rail = facetRowRef.current
@@ -581,12 +602,12 @@ export default function SearchPage() {
     scrollToTop(titleRef.current)
   }
 
-  const outOfRangePage = parsed.valid && Boolean(parsed.q) && !loading && !error && parsed.page > Math.max(1, pagination.total_pages)
+  const outOfRangePage = parsed.valid && Boolean(parsed.q) && !loading && !error && shown.page > Math.max(1, pagination.total_pages)
   const noMatches = parsed.valid && Boolean(parsed.q) && !loading && !error && !outOfRangePage && pagination.total === 0
   const hasResults = parsed.valid && Boolean(parsed.q) && !error && pagination.total > 0 && !outOfRangePage
   const hasFacets = categoryFacets.length > 0 || tagFacets.length > 0
   const emptyClueTags = topTags.slice(0, 5)
-  const inlineQuery = searchQueryLength(parsed.q) <= 32 ? parsed.q : ''
+  const inlineQuery = searchQueryLength(shown.q) <= 32 ? shown.q : ''
   const pageOffset = (Math.max(1, pagination.page) - 1) * (pagination.page_size || 20)
   // 将重试放在刚读的那条下面，提示出现时不推走原来的条目。
   const refreshIndex = refreshError && savedPosition
@@ -611,7 +632,7 @@ export default function SearchPage() {
 
   return (
     <div className="search-shell">
-      <Header navigation />
+      <Header navigation going={switching} />
       <main className="search-page" id="main" tabIndex={-1}>
         <header className="search-masthead">
           <h1 className="search-title" ref={titleRef} tabIndex={-1}>搜索</h1>
@@ -714,7 +735,8 @@ export default function SearchPage() {
           {inputNotice && <p className="search-input-error" id={noticeId} role="alert">{inputNotice}</p>}
         </div>
 
-        <div className="search-body" ref={listRef} aria-busy={loading}>
+        <div className="search-body" ref={listRef} aria-busy={loading || switching}
+          data-arrival={arrived || undefined} data-switching={switching || undefined}>
           {refreshIndex < 0 && refreshNotice}
           {!parsed.valid && (
             <SearchFolioState
@@ -752,7 +774,9 @@ export default function SearchPage() {
                     ) : tagIndex.loading ? (
                       <ul className="search-idle-tags wait-skel" aria-hidden="true">
                         {Array.from({ length: tagRows }, (_, index) => (
-                          <li key={index} className="search-idle-tag-wait"><i /></li>
+                          <li key={index} className="search-idle-tag">
+                            <span className="search-idle-tag-name"><Soft chars={3 + (index * 2) % 4} turn={index} /></span>
+                          </li>
                         ))}
                       </ul>
                     ) : (
@@ -793,7 +817,7 @@ export default function SearchPage() {
             </section>
           )}
 
-          {parsed.valid && parsed.q && loading && !posts.length && (
+          {parsed.valid && parsed.q && loading && (
             <SearchSkeleton query={inlineQuery} />
           )}
 
@@ -827,12 +851,12 @@ export default function SearchPage() {
 
           {outOfRangePage && (
             <SearchFolioState
-              code={`${pad2(parsed.page)} / ${pad2(Math.max(1, pagination.total_pages))}`}
+              code={`${pad2(shown.page)} / ${pad2(Math.max(1, pagination.total_pages))}`}
               title={`没有这一页，结果一共 ${Math.max(1, pagination.total_pages)} 页。`}
               description="回到第 1 页看看，或者换个关键词重新找。"
               actions={(
                 <>
-                  <Link className="search-btn-line" to={searchHref({ q: parsed.q, page: 1 })} onClick={rememberFocus}>
+                  <Link className="search-btn-line" to={searchHref({ q: shown.q, page: 1 })} onClick={rememberFocus}>
                     回到第 1 页
                   </Link>
                   <button type="button" className="search-text-link" onClick={clearAndFocus}>
@@ -936,7 +960,7 @@ export default function SearchPage() {
                         <SearchResultRow
                           entry={entry}
                           indexNumber={pageOffset + idx + 1}
-                          query={parsed.q}
+                          query={shown.q}
                           onOpen={rememberEntry}
                           linkState={linkState}
                         />
@@ -956,7 +980,8 @@ export default function SearchPage() {
           {hasResults && (
             <SearchPager
               pagination={pagination}
-              query={parsed.q}
+              query={shown.q}
+              goingTo={shown.q === parsed.q ? parsed.page : undefined}
               onKeyboardPage={rememberFocus}
             />
           )}
