@@ -58,6 +58,7 @@ export function StudioCoverTarget({ ref, cover, onFiles, busy, uploader, compact
       aria-busy={uploading || reading}
       tabIndex={0}
       className={compact ? 'cover-target is-compact' : 'cover-target editor-cover-photo'}
+      data-uploading={uploading || undefined}
       data-filled={Boolean(cover) || undefined}
       data-dragging={dropReady || undefined}
       onDragEnter={dragOver}

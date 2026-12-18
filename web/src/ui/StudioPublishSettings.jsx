@@ -12,6 +12,7 @@ import { StudioCoverInput, StudioCoverTarget } from './StudioCoverTarget.jsx'
 import { KeyCombo, State } from './Primitives.jsx'
 import { StudioArticlePicker, StudioArticleSwitch } from './StudioArticleFields.jsx'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
+import { WritingLines } from './StudioWaiting.jsx'
 import { StudioTagPicker } from './StudioTagPicker.jsx'
 
 export function validateArticle(form, slug) {
@@ -530,12 +531,16 @@ export function StudioPublishSettings({
                     <span id={categoryLabelId}>分类</span>
                     <div className="editor-setting-content">
                       <div className="editor-setting-choices">
-                        {showSettings && (
+                        {showSettings && online && categoryOptions.loading && categoryItems.length === 1 ? (
+                          <div className="editor-setting-status">
+                            <WritingLines local className="is-category" label="正在读取分类" lines={[58]} />
+                          </div>
+                        ) : showSettings && (
                           <StudioArticlePicker
                             labelId={categoryLabelId}
                             options={categoryItems}
                             value={form.category_id}
-                            status={online && categoryOptions.loading ? '正在读取分类…' : '未设置'}
+                            status="未设置"
                             onChange={(value) => change('category_id', value)}
                           />
                         )}

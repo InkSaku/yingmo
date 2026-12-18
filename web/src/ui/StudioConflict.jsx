@@ -6,6 +6,7 @@ import { StudioImage } from '../media/StudioImage.jsx'
 import { Dialog } from './ExtraControls.jsx'
 import { State } from './Primitives.jsx'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
+import { WritingLines } from './StudioWaiting.jsx'
 
 function formatMoment(iso) {
   if (!iso) return ''
@@ -140,9 +141,11 @@ export function StudioConflict({ onClose, onResolved, studio, label = '文章' }
                 </div>
               )}
             </dl>
+          ) : studio.saving ? (
+            <WritingLines local lines={[76, 52]} label="正在读取服务器版本" />
           ) : (
             <p className="ps-muted" role="status">
-              {studio.saving ? '正在读取服务器版本…' : studio.online ? '暂未取得服务器版本。' : '联网后可读取服务器版本。'}
+              {studio.online ? '暂未取得服务器版本。' : '联网后可读取服务器版本。'}
             </p>
           )}
         </section>

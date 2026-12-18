@@ -103,3 +103,37 @@
   .canvas-editor > .canvas-stage, .studio-profile-split { animation: none !important; }
   .studio-writing-row:last-child i { opacity: .96; }
 }
+
+/* 局部读取（D-201）。与实际列表共用可用高度，标题、查询框和关闭按钮留在原处。 */
+.studio-writing:is(.is-versions, .is-candidates, .is-merge) {
+  display: grid;
+  grid-auto-rows: 1fr;
+  align-items: center;
+  overflow: hidden;
+  padding-inline: 12px;
+}
+.studio-writing.is-versions { block-size: min(460px, 60svh); }
+.studio-writing.is-snapshot { padding: 6px 0; max-block-size: 100%; overflow: hidden; }
+.is-snapshot .studio-writing-row:nth-child(2) { margin-block-end: 2rem; }
+.continuation-matches {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  block-size: min(19.5rem, 40dvh);
+}
+.continuation-matches :is(.is-candidates, .continuation-results) { flex: 1; min-block-size: 0; align-content: start; }
+.studio-writing.is-merge, .studio-merge-listbox { block-size: min(15.5rem, 36dvh); margin-block-start: 4px; }
+.studio-writing.is-category { inline-size: 100%; }
+.is-suggestions .studio-writing-line, .is-category .studio-writing-line { block-size: 24px; }
+@media (min-width: 721px) {
+  .studio-revisions-layout { block-size: 62svh; }
+  .studio-revisions-preview { min-block-size: 0; overflow-y: auto; }
+}
+@media (max-width: 720px) {
+  .studio-revisions-dialog:has(.studio-revisions-layout) { block-size: min(48rem, calc(100dvh - 2rem)); }
+  .studio-writing.is-versions { block-size: 104px; grid-template-columns: 70% 70%; grid-template-rows: 100%; }
+  .is-versions .studio-writing-row:nth-child(n+3) { display: none; }
+}
+@media (forced-colors: active) {
+  .studio-writing-line::before { background: GrayText; }
+}

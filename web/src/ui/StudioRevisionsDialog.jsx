@@ -7,6 +7,7 @@ import { StudioImage } from '../media/StudioImage.jsx'
 import { Dialog } from './ExtraControls.jsx'
 import { State } from './Primitives.jsx'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
+import { WritingLines } from './StudioWaiting.jsx'
 
 function RevisionSnapshotBody({ snapshot }) {
   const plain = snapshot.content_format === 'plain'
@@ -54,9 +55,13 @@ function RevisionSnapshotBody({ snapshot }) {
   )
 }
 
-export function StudioRevisionsDialog({ open, post, dirty = false, saving = false, online = true, onRestored, onClose }) {
+export function StudioRevisionsDialog(props) {
+  return props.open && props.post ? <RevisionSession key={props.post.id} {...props} /> : null
+}
+
+function RevisionSession({ open, post, dirty = false, saving = false, online = true, onRestored, onClose }) {
   const [page, setPage] = useState(1)
-  const [listState, setListState] = useState({ items: [], pagination: null, loading: false, error: '' })
+  const [listState, setListState] = useState({ items: [], pagination: null, loading: true, error: '' })
   const [selectedId, setSelectedId] = useState(null)
   const [detailResult, setDetailResult] = useState(null)
   const [detailAttempt, setDetailAttempt] = useState(0)
@@ -152,6 +157,7 @@ export function StudioRevisionsDialog({ open, post, dirty = false, saving = fals
   }
 
   const snapshot = detail?.data?.snapshot
+  const firstLoad = listState.loading && !listState.items.length
   const pagination = listState.pagination
   const body = snapshot && (
     <div className="studio-revision-body" key={detail.data.id}>
@@ -178,10 +184,6 @@ export function StudioRevisionsDialog({ open, post, dirty = false, saving = fals
         </div>
       )}
 
-      {listState.loading && !listState.items.length && (
-        <p className="ps-muted" role="status">正在读取修订记录…</p>
-      )}
-
       {listState.error && (
         <div className="studio-manage-status">
           <State kind="error">{listState.error}</State>
@@ -195,10 +197,11 @@ export function StudioRevisionsDialog({ open, post, dirty = false, saving = fals
         <State>{post?.status === 'draft' ? '还没有草稿快照。大段删减前会保留原正文，最多保留 10 份。' : '还没有历史修订。每次保存修改前会自动留存一份快照。'}</State>
       )}
 
-      {listState.items.length > 0 && (
+      {(firstLoad || listState.items.length > 0) && (
         <div className="studio-revisions-layout">
           <div className="studio-revisions-sidebar">
-            <ul className="studio-revisions-list" aria-label="历史版本列表">
+            {firstLoad && <WritingLines local className="is-versions" label="正在读取修订记录" />}
+            <ul className="studio-revisions-list" aria-label="历史版本列表" hidden={firstLoad} aria-busy={listState.loading}>
               {listState.items.map((item) => {
                 const active = item.id === selectedId
                 const labels = revisionChangedLabels(item.changed_fields)
@@ -252,7 +255,9 @@ export function StudioRevisionsDialog({ open, post, dirty = false, saving = fals
           </div>
 
           <section ref={previewRef} tabIndex={-1} className="studio-revisions-preview" aria-label="历史快照预览">
-            {detailLoading && <p className="ps-muted" role="status">正在加载快照…</p>}
+            {(firstLoad || detailLoading) && (
+              <WritingLines local className="is-snapshot" lines={[48, 33, 94, 86, 95, 60, 91, 44]} label="正在读取历史快照" />
+            )}
             {detail?.error && (
               <div className="studio-manage-status">
                 <State kind="error">{detail.error}</State>

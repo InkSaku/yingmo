@@ -5,6 +5,7 @@ import { linkContinuation, unlinkContinuation, useContinuationCandidates } from 
 import { Dialog } from './ExtraControls.jsx'
 import { State } from './Primitives.jsx'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
+import { WritingLines } from './StudioWaiting.jsx'
 
 function ContinuationLinkSession({ post, onUpdated, onClose }) {
   const searchId = useId()
@@ -233,88 +234,93 @@ function ContinuationLinkSession({ post, onUpdated, onClose }) {
 
             <p className="continuation-list-status" role="status">{listStatus}</p>
 
-            {results.error && (
-              <div className="continuation-load-error">
-                <State kind="error">{results.error}</State>
-                <button type="button" className="lp-btn is-sm" onClick={() => setAttempt((value) => value + 1)}>
-                  重试
-                </button>
-              </div>
-            )}
+            <div className="continuation-matches" aria-busy={results.loading}>
+              {results.error && (
+                <div className="continuation-load-error">
+                  <State kind="error">{results.error}</State>
+                  <button type="button" className="lp-btn is-sm" onClick={() => setAttempt((value) => value + 1)}>
+                    重试
+                  </button>
+                </div>
+              )}
 
-            {results.rows.length > 0 && (
-              <div className="continuation-results" aria-busy={results.loading}>
-                {results.rows.map((item) => {
-                  const taken = item.continues
-                  const isSelected = selected?.id === item.id
-                  const facts = [
-                    dateLabel(item.published_at),
-                    gapTo(item),
-                  ].filter((part, idx, arr) => part && arr.indexOf(part) === idx).join(' · ')
-                  return (
-                    <button
-                      type="button"
-                      key={item.id}
-                      className="continuation-result-item"
-                      disabled={Boolean(taken) || busy}
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        setSelectedId(item.id)
-                        setWiden(null)
-                        setError('')
-                        setNotice('')
-                      }}
-                    >
-                      <span
-                        className="continuation-check"
-                        data-state={isSelected ? 'selected' : (taken ? 'taken' : 'idle')}
-                        aria-hidden="true"
-                      />
-                      <span className="continuation-result-body">
-                        <span className="continuation-result-head">
-                          <strong>{continuationLabel(item)}</strong>
-                          {item.visibility === 'private' && (
-                            <span className="lp-stamp">仅自己</span>
+              {results.loading && (
+                <WritingLines local className="is-candidates" lines={[61, 78, 40, 64]} label="正在查找文章" />
+              )}
+              {results.rows.length > 0 && (
+                <div className="continuation-results">
+                  {results.rows.map((item) => {
+                    const taken = item.continues
+                    const isSelected = selected?.id === item.id
+                    const facts = [
+                      dateLabel(item.published_at),
+                      gapTo(item),
+                    ].filter((part, idx, arr) => part && arr.indexOf(part) === idx).join(' · ')
+                    return (
+                      <button
+                        type="button"
+                        key={item.id}
+                        className="continuation-result-item"
+                        disabled={Boolean(taken) || busy}
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setSelectedId(item.id)
+                          setWiden(null)
+                          setError('')
+                          setNotice('')
+                        }}
+                      >
+                        <span
+                          className="continuation-check"
+                          data-state={isSelected ? 'selected' : (taken ? 'taken' : 'idle')}
+                          aria-hidden="true"
+                        />
+                        <span className="continuation-result-body">
+                          <span className="continuation-result-head">
+                            <strong>{continuationLabel(item)}</strong>
+                            {item.visibility === 'private' && (
+                              <span className="lp-stamp">仅自己</span>
+                            )}
+                          </span>
+                          <span className="continuation-result-facts">{facts}</span>
+                          {taken && (
+                            <small className="continuation-result-taken">
+                              {taken.state === 'available'
+                                ? `已接着《${continuationLabel(taken)}》写`
+                                : '已接着别的文章写'}
+                            </small>
                           )}
                         </span>
-                        <span className="continuation-result-facts">{facts}</span>
-                        {taken && (
-                          <small className="continuation-result-taken">
-                            {taken.state === 'available'
-                              ? `已接着《${continuationLabel(taken)}》写`
-                              : '已接着别的文章写'}
-                          </small>
-                        )}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
 
-            {results.pagination?.total_pages > 1 && (
-              <nav className="continuation-pagination" aria-label="候选文章分页">
-                <button
-                  type="button"
-                  className="lp-btn is-sm"
-                  disabled={!results.pagination.has_previous || busy}
-                  onClick={() => changePage(page - 1)}
-                >
-                  <StudioEditorMark name="left" size={13} />
-                  <span>上一页</span>
-                </button>
-                <span className="continuation-page-count">{page} / {results.pagination.total_pages}</span>
-                <button
-                  type="button"
-                  className="lp-btn is-sm"
-                  disabled={!results.pagination.has_next || busy}
-                  onClick={() => changePage(page + 1)}
-                >
-                  <span>下一页</span>
-                  <StudioEditorMark name="right" size={13} />
-                </button>
-              </nav>
-            )}
+              {results.pagination?.total_pages > 1 && (
+                <nav className="continuation-pagination" aria-label="候选文章分页">
+                  <button
+                    type="button"
+                    className="lp-btn is-sm"
+                    disabled={!results.pagination.has_previous || busy}
+                    onClick={() => changePage(page - 1)}
+                  >
+                    <StudioEditorMark name="left" size={13} />
+                    <span>上一页</span>
+                  </button>
+                  <span className="continuation-page-count">{page} / {results.pagination.total_pages}</span>
+                  <button
+                    type="button"
+                    className="lp-btn is-sm"
+                    disabled={!results.pagination.has_next || busy}
+                    onClick={() => changePage(page + 1)}
+                  >
+                    <span>下一页</span>
+                    <StudioEditorMark name="right" size={13} />
+                  </button>
+                </nav>
+              )}
+            </div>
 
             {selected && (
               <div className="continuation-selection-summary">

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { searchTagOptions } from '../api/taxonomy.js'
 import { MAX_POST_TAGS, MAX_TAG_LENGTH, normalizeTagName, selectedTagNames, tagKey } from '../data/taxonomy.js'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
+import { WritingLines } from './StudioWaiting.jsx'
 
 export function StudioTagPicker({ value = [], onChange, disabled = false, initialTags = [], active = true }) {
   const helpId = useId()
@@ -172,6 +173,7 @@ export function StudioTagPicker({ value = [], onChange, disabled = false, initia
         </ul>
       )}
 
+      {loading && <WritingLines local className="is-suggestions" lines={[38, 65]} label="正在匹配标签" />}
       {items.length > 0 && (
         <div className="studio-tag-suggestions" aria-label="常用与匹配标签">
           {items.map((tag) => {

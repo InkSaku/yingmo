@@ -1864,3 +1864,19 @@
   .article-editor .studio-checks :is(button, summary, input) { min-block-size: 44px; }
   .studio-checks summary { line-height: 44px; }
 }
+
+/* 题图上传时保留原片，在接收区的下沿描一条细线。 */
+.article-editor .cover-target[data-uploading]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 2px;
+  background: var(--lp-ink);
+  transform-origin: left;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .article-editor .cover-target[data-uploading]::after {
+    animation: studio-writing-rule 2s var(--lp-ease) infinite;
+  }
+}

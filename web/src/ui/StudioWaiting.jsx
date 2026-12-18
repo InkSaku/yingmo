@@ -21,15 +21,17 @@ let startedAt = null
 let leftAt = -Infinity
 
 /** 一支光标一行行写过去，写完停在行尾闪，等内容到了原地换上（D-197）。lines 是每行的宽度。 */
-export function WritingLines({ lines = LIST, numbered = false, className = '', label = '正在读取列表' }) {
+export function WritingLines({ lines = LIST, numbered = false, className = '', label = '正在读取列表', local = false }) {
   const root = useRef(null)
 
   useLayoutEffect(() => {
+    // 弹窗与下拉菜单可以同时等待，各自从第一行起笔。
+    if (local) return
     const now = document.timeline.currentTime ?? 0
     if (startedAt === null || now - leftAt > HANDOVER) startedAt = now
     root.current.getAnimations({ subtree: true }).forEach(animation => { animation.startTime = startedAt })
     return () => { leftAt = document.timeline.currentTime ?? 0 }
-  }, [])
+  }, [local])
 
   return (
     <div ref={root} className={`studio-writing ${className}`.trim()} role="status" aria-label={label}

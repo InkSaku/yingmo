@@ -13,7 +13,7 @@ import { Dialog } from '../../ui/ExtraControls.jsx'
 import { State } from '../../ui/Primitives.jsx'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
-import { TopicsWaiting } from '../../ui/StudioWaiting.jsx'
+import { TopicsWaiting, WritingLines } from '../../ui/StudioWaiting.jsx'
 import { useArrival } from '../../ui/useArrival.js'
 
 export default function StudioTaxonomyPage() {
@@ -280,6 +280,7 @@ export default function StudioTaxonomyPage() {
 
   function openMergeDialog(tag) {
     setMergeTarget(tag)
+    setMergeLoading(true)
     setMergeDest(null)
     setMergeQuery('')
     setMergeOptions(allActiveTags.filter((item) => item.id !== tag.id && item.is_active !== false))
@@ -737,7 +738,7 @@ export default function StudioTaxonomyPage() {
             </div>
             {mergeListError && <State kind="error">{mergeListError}</State>}
             {!mergeListError && mergeLoading && mergeOptions.length === 0 && (
-              <p className="studio-merge-status" role="status">正在读取可选标签…</p>
+              <WritingLines local className="is-merge" lines={[38, 56, 44, 36]} label="正在读取可选标签" />
             )}
             {!mergeListError && !mergeLoading && mergeOptions.length === 0 && (
               <p className="studio-merge-status">没有匹配的可选目标标签。</p>
