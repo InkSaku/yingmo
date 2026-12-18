@@ -1085,6 +1085,12 @@
 /* 换班上来时星星先不露面，等奶蛙滑进来坐好 */
 .sp-stage[data-entering] :is(.sp-m-lap-star, .sp-m-head-star) { opacity: 0; }
 
+/* 第一次上场：图到齐后，身体、眼睛和星星一起淡入（D-200）。换班另有滑进来的动作。 */
+.sp-mascot, .sp-giant { transition: opacity .42s var(--sp-ease); }
+@starting-style {
+  .sp-cast[data-first] :is(.sp-mascot, .sp-giant, .sp-m-lap-star) { opacity: 0; }
+}
+
 /* ---------- 4c. 值班表（D-140）：奶蛙和灭建国轮班，舞台右上角由用户自己挑 ---------- */
 .sp-cast {
   position: relative;

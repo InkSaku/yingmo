@@ -4,7 +4,7 @@ import { GIANT_IMAGE_URLS, giantImagesFor, SparkGiant } from './SparkGiant.jsx'
 import { MASCOT_IMAGE_URLS, SparkMascot } from './SparkMascot.jsx'
 
 const other = (value) => (value === 'giant' ? 'frog' : 'giant')
-// 换班最多等这么久；网再慢也先换上，图到了自己显出来。
+// 换班最多等这么久；网再慢也先请走上一位，新的一位图到了再出来。
 const WARM_TIMEOUT = 5000
 
 const warmed = new Map()
@@ -19,16 +19,19 @@ function warmImage(src) {
         img.onload = resolve
         img.onerror = reject
       })
-    warmed.set(src, ready.catch(() => {}))
+    warmed.set(src, ready.then(() => true, () => {
+      warmed.delete(src)
+      return false
+    }))
   }
   return warmed.get(src)
 }
-// 新角色眼下要用的那几张图先取到并解码，再请他上场，免得桌后空着。
+// 眼下要用的那几张图先取到并解码，再请他上场。身体那张没取到时返回 false。
 function warmCast(value, mood) {
   const first = value === 'giant' ? giantImagesFor(mood) : MASCOT_IMAGE_URLS
   const ready = Promise.all(first.map(warmImage))
   if (value === 'giant') ready.then(() => GIANT_IMAGE_URLS.forEach(warmImage))
-  return ready
+  return ready.then(([body]) => body)
 }
 
 // 续火花首次连接与工作台共用的值班角色（D-140）：奶蛙或灭建国，一次只上一位。
@@ -36,6 +39,8 @@ function warmCast(value, mood) {
 // 连戳八下触发的临时顶班只管这一次打开，不改设备偏好；
 // 下一位主图到齐前原角色留在台上，期间点回原角色可立即取消退场并恢复可点击状态。
 export function SparkCast({ duty, onDutyChange, mood, onLand, ref }) {
+  // 图已经到齐、站到桌后的那一位。眼睛是代码画的，先上场会只有一双眼珠飘在半空（D-200）。
+  const [onStage, setOnStage] = useState(null)
   const [coming, setComing] = useState(null)
   const [swapped, setSwapped] = useState(false)
   const [focusNext, setFocusNext] = useState(false)
@@ -50,6 +55,13 @@ export function SparkCast({ duty, onDutyChange, mood, onLand, ref }) {
     moodRef.current = mood
     dutyRef.current = duty
   }, [mood, duty])
+
+  useEffect(() => {
+    if (onStage === duty) return undefined
+    let current = true
+    void warmCast(duty, moodRef.current).then((arrived) => { if (current && arrived) setOnStage(duty) })
+    return () => { current = false }
+  }, [duty, onStage])
 
   useEffect(() => () => {
     callRef.current += 1
@@ -77,24 +89,25 @@ export function SparkCast({ duty, onDutyChange, mood, onLand, ref }) {
     let settled = false
     let resolveReady
     const ready = new Promise((resolve) => { resolveReady = resolve })
-    const finish = () => {
+    const finish = (arrived) => {
       if (settled) return
       settled = true
       window.clearTimeout(timer)
-      if (abortWarmRef.current === finish) abortWarmRef.current = null
-      resolveReady()
+      abortWarmRef.current = null
+      resolveReady(arrived)
     }
-    const timer = window.setTimeout(finish, WARM_TIMEOUT)
-    abortWarmRef.current = finish
+    const timer = window.setTimeout(() => finish(false), WARM_TIMEOUT)
+    abortWarmRef.current = () => finish(false)
     void warmCast(value, moodRef.current).then(finish)
     return ready
   }
 
-  function commitSwitch(value) {
+  function commitSwitch(value, arrived) {
     const active = document.activeElement
     const keepFocus = Boolean(active && castRef.current?.contains(active) && active.matches('.sp-mascot, .sp-giant'))
     setComing(null)
     onDutyChange(value)
+    if (arrived) setOnStage(value)
     setSwapped(true)
     setFocusNext(keepFocus)
   }
@@ -102,9 +115,9 @@ export function SparkCast({ duty, onDutyChange, mood, onLand, ref }) {
   function bringOn(value) {
     const call = ++callRef.current
     setComing(value)
-    void warmWithCancel(value).then(() => {
+    void warmWithCancel(value).then((arrived) => {
       if (callRef.current !== call) return
-      commitSwitch(value)
+      commitSwitch(value, arrived)
     })
   }
 
@@ -112,13 +125,14 @@ export function SparkCast({ duty, onDutyChange, mood, onLand, ref }) {
     const next = other(dutyRef.current)
     const call = ++callRef.current
     setComing(next)
-    const ready = warmWithCancel(next)
+    let arrived = false
+    const ready = warmWithCancel(next).then((value) => { arrived = value })
     return {
       ready,
       isCancelled: () => callRef.current !== call,
       commit: () => {
         if (callRef.current !== call) return
-        commitSwitch(next)
+        commitSwitch(next, arrived)
       },
     }
   }
@@ -149,10 +163,13 @@ export function SparkCast({ duty, onDutyChange, mood, onLand, ref }) {
   const shown = coming ?? duty
 
   return (
-    <div className="sp-cast" ref={castRef}>
-      {duty === 'giant'
+    <div className="sp-cast" ref={castRef} data-first={swapped ? undefined : 'true'}>
+      {onStage !== duty && (
+        <div className="sp-stage" aria-hidden="true"><span className="sp-m-desk" /></div>
+      )}
+      {onStage === duty && (duty === 'giant'
         ? <SparkGiant key="giant" {...actor} />
-        : <SparkMascot key="frog" {...actor} />}
+        : <SparkMascot key="frog" {...actor} />)}
       <div className="sp-duty" role="group" aria-label="值班角色" aria-busy={coming ? 'true' : undefined}>
         <span className="sp-duty-label" aria-hidden="true">值班</span>
         {SPARK_CAST.map((item) => (
