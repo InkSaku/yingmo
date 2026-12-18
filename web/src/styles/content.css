@@ -644,12 +644,39 @@ button.content-file-thumb { cursor: pointer; }
   color: var(--mono-muted);
 }
 /* 还没滑到的图先留出大致的位置（D-186），画好后正文少挪动。这时打印，印出源码。 */
-.content-diagram-status[data-source] {
+.diagram-proof {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   min-block-size: 20rem;
+  text-align: center;
+}
+.diagram-proof > div { max-inline-size: 100%; }
+.diagram-proof-lines {
+  max-inline-size: 38ch;
+  margin: 0 auto 1.6rem;
+  line-height: 2;
+  text-align: start;
+  user-select: none;
+}
+.diagram-proof-lines span {
+  display: block;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+  opacity: .65;
+}
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .diagram-proof-lines span {
+    animation: diagram-focus 2.8s var(--mono-ease-lens) calc(var(--turn) * .16s) infinite both;
+  }
+  @keyframes diagram-focus {
+    0%, 100% { opacity: .32; filter: blur(2px); }
+    42%, 55% { opacity: 1; filter: none; }
+  }
 }
 @media print {
+  .diagram-proof > div { display: none; }
   .content-diagram-status[data-source] { display: block; min-block-size: 0; font-size: 0; }
   .content-diagram-status[data-source]::after { content: attr(data-source); font-size: .82rem; white-space: pre-wrap; }
 }

@@ -6,6 +6,21 @@ import { createTypesetQueue } from './typesetQueue.js'
 // 图表引擎压缩后还有一两兆，读者快滑到第一张图时才取；取到后把其余的图接着排完，免得之后再推动正文。
 const queueDiagram = createTypesetQueue({ margin: '200%' })
 
+// 排图时先露出这一张图的原稿。只取开头几行，长图不把正文推远。
+function DiagramProof({ source, deferred }) {
+  const lines = source.trim().split(/\r?\n/, 6)
+  return (
+    <div className="content-diagram-status diagram-proof" role="status" data-source={deferred ? source : undefined}>
+      <div className="wait-skel">
+        <div aria-hidden="true" className="diagram-proof-lines">
+          {lines.map((line, index) => <span key={index} style={{ '--turn': index }}>{line}</span>)}
+        </div>
+        正在排图…
+      </div>
+    </div>
+  )
+}
+
 export function MermaidDiagram({ source, article, controls, deferred }) {
   const figure = useRef(null)
   const waitingHeight = useRef(0)
@@ -71,7 +86,7 @@ export function MermaidDiagram({ source, article, controls, deferred }) {
         <div className="content-diagram-status" role="status">图表无法渲染，已显示 Mermaid 源码。</div>
         {code}
       </> : !current ? (
-        <div className="content-diagram-status" role="status" data-source={deferred ? source : undefined}>正在渲染图表…</div>
+        <DiagramProof source={source} deferred={deferred} />
       ) : <>
         <div className="content-diagram-view" aria-busy={pending} data-editorial={current.editorial || undefined}
           tabIndex={0} role="region" aria-label="图表"
