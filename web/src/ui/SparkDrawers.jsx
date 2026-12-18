@@ -12,6 +12,7 @@ import {
 } from '../data/spark.js'
 import { Dialog, Sheet } from './ExtraControls.jsx'
 import { ChoicePicker } from './Picker.jsx'
+import { Soft } from './Soft.jsx'
 import { TimePicker } from './TimePicker.jsx'
 import { SparkDeliveryStamp, SparkStatusDot } from './SparkChrome.jsx'
 import { SparkIcon } from './SparkIcons.jsx'
@@ -230,16 +231,25 @@ export function SparkReceiptsDrawer({
       onClose={onClose}
       title="发送回执"
       closeIcon={<SparkIcon name="close" small />}
-      className="spark-dialog spark-drawer"
+      className="spark-dialog spark-drawer spark-receipts"
     >
       {open && (
         <div className="sp-dialog-body">
           {error && <p className="sp-inline-error" role="alert">{error}</p>}
 
+          {loading && <span className="ps-sr-only" role="status">正在读取发送回执…</span>}
           {loading && !items.length ? (
-            <p className="sp-subtle" role="status">正在读取发送回执…</p>
+            <div className="sp-receipt-stream wait-skel" aria-hidden="true">
+              {[12, 8, 14, 10, 12].map((count, index) => (
+                <div className="sp-receipt-entry" key={index}>
+                  <div className="sp-receipt-eyebrow"><Soft chars={6} turn={index} /></div>
+                  <p className="sp-receipt-title"><Soft chars={count} turn={index + 1} /></p>
+                  <p className="sp-receipt-detail"><Soft chars={count + 4} turn={index + 2} /></p>
+                </div>
+              ))}
+            </div>
           ) : items.length > 0 ? (
-            <ol className="sp-receipt-stream">
+            <ol className="sp-receipt-stream" aria-busy={loading}>
               {items.map((item) => {
                 const parsed = parseReceiptMessage(item.message)
                 const unread = !item.is_read
@@ -277,7 +287,7 @@ export function SparkReceiptsDrawer({
                 )
               })}
             </ol>
-          ) : (
+          ) : !error && (
             <p className="sp-subtle">连接抖音账号并执行发送任务后，私有回执会出现在这里。</p>
           )}
 

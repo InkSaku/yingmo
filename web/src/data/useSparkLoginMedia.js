@@ -1,9 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   getSparkLoginQr,
   getSparkLoginVerification,
   sendSparkLoginInteraction,
 } from '../api/spark.js'
+
+// 解码失败不把坏图当作二维码或可交互的官方画面。换会话期间到达的图也不交给界面。
+async function decodeLoginImage(blob, signal) {
+  const url = URL.createObjectURL(blob)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    if (!signal.aborted) return url
+  } catch {
+    URL.revokeObjectURL(url)
+    throw new Error('登录图片无法显示，请重新获取。')
+  }
+  URL.revokeObjectURL(url)
+  return null
+}
 
 /**
  * 读取登录二维码 PNG Blob，并在关闭、换码、换会话或卸载时立即释放 Blob URL。
@@ -11,34 +27,36 @@ import {
 export function useSparkQrImage(session, enabled) {
   const waiting = Boolean(enabled && session?.status === 'waiting_scan' && session?.has_qr && session?.id)
   const sessionId = waiting ? session.id : ''
-  const version = waiting ? `${session.id}:${session.qr_updated_at || ''}` : ''
-
-  const [state, setState] = useState({ version: '', url: '', error: '' })
+  const updatedAt = waiting ? session.qr_updated_at : null
+  // 刷新失败可能回到同一版二维码。重新启用时，旧的 Blob URL 已经释放，必须重新取图。
+  const request = useMemo(() => sessionId ? { sessionId, updatedAt } : null, [sessionId, updatedAt])
+  const [state, setState] = useState(null)
 
   useEffect(() => {
-    if (!waiting || !sessionId || !version) return undefined
+    if (!request) return undefined
     const controller = new AbortController()
     let objectUrl = ''
 
-    void getSparkLoginQr(sessionId, { signal: controller.signal })
-      .then((result) => {
+    void getSparkLoginQr(request.sessionId, { signal: controller.signal })
+      .then(async (result) => {
         if (controller.signal.aborted) return
-        objectUrl = URL.createObjectURL(result.data)
-        setState({ version, url: objectUrl, error: '' })
+        objectUrl = await decodeLoginImage(result.data, controller.signal)
+        if (!objectUrl) return
+        setState({ request, url: objectUrl, error: '' })
       })
       .catch((failure) => {
         if (controller.signal.aborted || failure?.code === 'REQUEST_ABORTED' || failure?.code === 'SESSION_CHANGED') return
-        setState({ version, url: '', error: failure.message || '二维码暂时无法读取。' })
+        setState({ request, url: '', error: failure.message || '二维码暂时无法读取。' })
       })
 
     return () => {
       controller.abort()
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [waiting, sessionId, version])
+  }, [request])
 
   if (!waiting) return { url: '', error: '', loading: false }
-  const current = state.version === version
+  const current = state?.request === request
   return {
     url: current ? state.url : '',
     error: current ? state.error : '',
@@ -78,7 +96,12 @@ export function useSparkVerification(sessionId, enabled) {
         if (controller.signal.aborted) return
         if (pointerActiveRef.current || sendingRef.current) return
 
-        const nextUrl = URL.createObjectURL(result.data)
+        const nextUrl = await decodeLoginImage(result.data, controller.signal)
+        if (!nextUrl) return
+        if (pointerActiveRef.current || sendingRef.current) {
+          URL.revokeObjectURL(nextUrl)
+          return
+        }
         const revision = result.headers?.get('X-Spark-Revision') || ''
         const sequence = Number(result.headers?.get('X-Spark-Input-Sequence') || 0)
         const pending = result.headers?.get('X-Spark-Input-Pending') === '1'

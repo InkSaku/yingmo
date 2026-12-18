@@ -47,7 +47,7 @@ export function SparkHeader({
   // 这颗按钮打开的是整个「账号设置」：抖音连接和映墨账号（含退出登录）都在里面，所以只写「账号」；
   // 抖音的连接状态由圆点和读屏名称交代，页面横幅与扉页另有完整说明。
   const nickname = bound ? data?.account_profile?.nickname : ''
-  const douyinState = `${SESSION_STATUS_LABELS[data?.session_status] || (bound ? '已连接' : '未连接')}${nickname ? `（${nickname}）` : ''}`
+  const douyinState = !data ? '连接状态读取中' : `${SESSION_STATUS_LABELS[data?.session_status] || (bound ? '已连接' : '未连接')}${nickname ? `（${nickname}）` : ''}`
   const dotTone = bound && !broken && data?.session_status === 'ready'
     ? 'ok'
     : broken
@@ -72,6 +72,7 @@ export function SparkHeader({
             type="button"
             className="sp-hdr-link sp-hdr-account"
             onClick={onOpenAccount}
+            disabled={!data}
             aria-label={`账号设置：抖音${douyinState}`}
           >
             <span className="sp-dot" data-tone={dotTone} aria-hidden="true" />
@@ -131,29 +132,35 @@ const RHYTHM_WORDS = {
 // 续火花扉页（D-134）：左边一句话说清今晚的事，右边值班的角色（奶蛙或灭建国，D-140）按真实状态演出来。
 export function SparkCover(props) {
   const { data, duty, onDutyChange, mascotRef, onLand, scanning, children } = props
-  const { mood, copy, plan } = data.bound ? boundCover(props) : { mood: 'welcome' }
+  const bound = data?.bound
+  const { mood, copy, plan } = bound ? boundCover(props) : { mood: 'welcome' }
 
   const section = useRef(null)
-  const wasBound = useRef(data.bound)
+  const wasBound = useRef(bound)
   useEffect(() => {
-    if (data.bound && !wasBound.current && document.activeElement === document.body) {
+    if (bound && wasBound.current === false && document.activeElement === document.body) {
       section.current?.querySelector('h1')?.focus({ preventScroll: true })
     }
-    wasBound.current = data.bound
-  }, [data.bound])
+    wasBound.current = bound
+  }, [bound])
 
   // 绑定只换版面。保留同一个 SparkCast，换班途中和临时顶班都不断开。
   return (
     <>
       <section
         ref={section}
-        className={data.bound ? 'sp-cover' : 'sp-welcome'}
-        data-scanning={!data.bound && scanning ? 'true' : undefined}
+        className={bound ? 'sp-cover' : 'sp-welcome'}
+        data-scanning={!bound && scanning ? 'true' : undefined}
         aria-labelledby="spark-title"
       >
         {copy}
         <SparkCast ref={mascotRef} duty={duty} onDutyChange={onDutyChange} mood={mood} onLand={onLand} />
-        {children}
+        {data ? children : (
+          <div className="sp-welcome-copy wait-skel" role="status">
+            <h1 id="spark-title">续火花</h1>
+            <p className="sp-welcome-intro">正在查看今天的安排…</p>
+          </div>
+        )}
       </section>
       {plan}
     </>

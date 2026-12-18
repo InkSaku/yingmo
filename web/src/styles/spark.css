@@ -455,13 +455,6 @@
 }
 .sp-wrap:focus { outline: none; }
 
-.sp-loading-center {
-  flex: 1;
-  display: grid;
-  place-items: center;
-  min-block-size: 58svh;
-}
-
 /* ---------- 3. 顶部异常眉条（零框零大红盒） ---------- */
 .sp-attention-list {
   display: flex;
@@ -2572,6 +2565,11 @@
   flex-direction: column;
 }
 
+/* 回执、空态与翻页共用同一张抽屉，手机上打开时就到位。 */
+@media (max-width: 640px) {
+  .spark-receipts.ui-dialog { block-size: min(44rem, calc(100dvh - 2rem)); }
+}
+.sp-receipt-stream[aria-busy="true"] { opacity: .5; }
 .sp-receipt-entry {
   padding-block: 16px;
   border-block-end: 1px solid var(--sp-hairline);
@@ -2877,7 +2875,49 @@
 }
 .sp-verify-screen.is-enlarged { overflow: auto; max-block-size: 58svh; }
 .sp-verify-screen.is-enlarged img { inline-size: 140%; max-inline-size: none; }
-.sp-verify-placeholder { padding: 48px 16px; text-align: center; }
+/* 真码和官方画面没有到之前，只露出四个取景角和一条扫线。 */
+.sp-verify-placeholder {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1366 / 800;
+  font-size: .82rem;
+  text-align: center;
+}
+.sp-verify-placeholder span {
+  z-index: 1;
+  padding: .2em .6em;
+  background: var(--sp-elevated);
+}
+.sp-verify-screen.is-enlarged .sp-verify-placeholder { inline-size: 140%; }
+.sp-scan-frame {
+  position: relative;
+  background: var(--sp-elevated);
+  color: var(--sp-muted);
+  border: 0;
+}
+.sp-scan-frame::before {
+  content: '';
+  position: absolute;
+  inset: 10%;
+  border: 1px solid currentColor;
+  mask: linear-gradient(to right, currentColor 14px, transparent 14px calc(100% - 14px), currentColor 0),
+    linear-gradient(to bottom, currentColor 14px, transparent 14px calc(100% - 14px), currentColor 0);
+  mask-composite: intersect;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sp-scan-frame:not([data-failed])::after {
+    content: '';
+    position: absolute;
+    inset: 10%;
+    border-block-start: 1px solid currentColor;
+    animation: sp-scan 1.9s ease-in-out infinite alternate;
+  }
+  @keyframes sp-scan {
+    from { transform: translateY(2%); opacity: .16; }
+    50% { opacity: .54; }
+    to { transform: translateY(98%); opacity: .16; }
+  }
+}
 
 .sp-verify-form {
   display: flex;

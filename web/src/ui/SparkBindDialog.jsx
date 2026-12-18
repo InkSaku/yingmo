@@ -87,7 +87,9 @@ function SparkVerificationPanel({ sessionId, active }) {
             onPointerCancel={handlePointerCancel}
           />
         ) : (
-          <p className="sp-subtle sp-verify-placeholder">正在读取官方登录画面…</p>
+          <div className="sp-verify-placeholder sp-scan-frame" role="status">
+            <span>{error ? '正在重试…' : '正在读取官方登录画面…'}</span>
+          </div>
         )}
       </div>
 
@@ -188,8 +190,9 @@ export function SparkBindDialog({
 
   const status = session?.status || ''
   const isLive = Boolean(session && LIVE_LOGIN_STATUSES.has(status))
-  const awaiting = status === 'awaiting_confirmation'
-  const verifyingPreview = status === 'verifying' && Boolean(session?.has_verification_preview)
+  const starting = !session || busy === 'login'
+  const awaiting = !starting && status === 'awaiting_confirmation'
+  const verifyingPreview = !starting && status === 'verifying' && Boolean(session?.has_verification_preview)
   const detected = session?.detected_account || {}
 
   const inline = !data.bound && !verifyingPreview
@@ -197,7 +200,7 @@ export function SparkBindDialog({
   let title = '扫码连接抖音'
   if (verifyingPreview) title = '继续完成抖音验证'
   else if (awaiting) title = inline ? (giant ? '是你吧？' : '这是你吗？') : '确认连接账号'
-  else if (inline && status === 'waiting_scan') title = giant ? '手机拿好。' : '等你扫码啦。'
+  else if (inline && !starting && status === 'waiting_scan') title = giant ? '手机拿好。' : '等你扫码啦。'
 
   async function handleConfirm() {
     if (!session?.id) return
@@ -220,14 +223,12 @@ export function SparkBindDialog({
   }
 
   const canRestart = !busy && data.worker?.online && data.credential_storage_ready
+  const scanLabel = starting ? '正在申请二维码' : status === 'queued' ? '排队中'
+    : status === 'preparing' ? '正在打开登录页' : qr.error ? '二维码读取失败'
+      : qr.url ? '等待扫码' : '正在读取二维码'
   const body = (
     <div className="sp-dialog-body">
-      {!session || busy === 'login' ? (
-        <div className="sp-scan-waiting" role="status">
-          <SparkStatusDot label="正在准备连接会话…" tone="ink" plain />
-          <p className="sp-subtle">请稍候，正在向续火花后台申请二维码。</p>
-        </div>
-      ) : awaiting ? (
+      {awaiting ? (
         <>
           <div className="sp-account-block">
             <div className="sp-account-head">
@@ -296,22 +297,20 @@ export function SparkBindDialog({
             </button>
           </div>
         </>
-      ) : status === 'waiting_scan' ? (
+      ) : starting || ['queued', 'preparing', 'waiting_scan'].includes(status) ? (
         <>
           <div className="sp-scan-layout">
             <figure className="sp-scan-figure">
               {qr.url ? (
                 <img src={qr.url} alt="抖音登录二维码" width="184" height="184" />
               ) : (
-                <div className="sp-qr-placeholder" role="status">
-                  {qr.error ? '读取失败' : '加载中…'}
-                </div>
+                <div className="sp-qr-placeholder sp-scan-frame" data-failed={Boolean(qr.error) || undefined} aria-hidden="true" />
               )}
               <figcaption>抖音官方二维码</figcaption>
             </figure>
             <div className="sp-scan-copy">
-              <SparkStatusDot label="等待扫码" tone="ink" plain />
-              <p>{session.reason || LOGIN_SESSION_LABELS.waiting_scan}</p>
+              <div role="status"><SparkStatusDot label={scanLabel} tone={qr.error ? 'danger' : 'ink'} plain /></div>
+              <p>{(!starting && (session.reason || LOGIN_SESSION_LABELS[status])) || LOGIN_SESSION_LABELS.waiting_scan}</p>
               {!data.worker?.online && <p className="sp-inline-error">后台服务暂未连接，请稍后再扫。</p>}
               {qr.error && <p className="sp-inline-error" role="alert">{qr.error}</p>}
             </div>
@@ -343,7 +342,7 @@ export function SparkBindDialog({
         <>
           <div className="sp-scan-waiting" role="status">
             <SparkStatusDot
-              label={status === 'queued' ? '排队中' : status === 'verifying' ? '等待登录同步' : '正在打开登录页'}
+              label="等待登录同步"
               tone="ink"
               plain
             />

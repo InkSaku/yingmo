@@ -9,7 +9,6 @@ import { useSpark } from '../data/useSpark.js'
 import { useSparkNotifications } from '../data/useSparkNotifications.js'
 import '../styles/spark.css'
 import { FolioMark } from '../ui/FolioMark.jsx'
-import { LoadingReflection } from '../ui/LoadingReflection.jsx'
 import { SparkArt } from '../ui/SparkArt.jsx'
 import { sparkBrokenArt } from '../ui/sparkArt/index.js'
 import { SparkBindDialog } from '../ui/SparkBindDialog.jsx'
@@ -218,11 +217,7 @@ export default function SparkPage() {
       />
 
       <main className="sp-wrap" id="main-content" tabIndex={-1}>
-        {spark.loading && !data ? (
-          <div className="sp-loading-center">
-            <LoadingReflection subtitle="正在读取续火花工作台…" />
-          </div>
-        ) : spark.loadError && !data ? (
+        {!spark.loading && spark.loadError && !data ? (
           <section className="sp-spread sp-spread--error" role="alert" aria-labelledby="spark-err-title">
             <div className="sp-spread-art-col">
               <SparkArt art={sparkBrokenArt} className="sp-spread-art" />
@@ -241,9 +236,9 @@ export default function SparkPage() {
               </div>
             </div>
           </section>
-        ) : data ? (
+        ) : (
           <>
-            {data.bound && (
+            {data?.bound && (
               <SparkAttentionBar
                 data={data}
                 delivery={delivery}
@@ -281,7 +276,7 @@ export default function SparkPage() {
               onDutyChange={setDuty}
               scanning={Boolean(binding)}
             >
-              {!data.bound && (
+              {data && !data.bound && (
                 <SparkOnboarding
                   data={data}
                   duty={duty}
@@ -296,9 +291,9 @@ export default function SparkPage() {
                 </SparkOnboarding>
               )}
             </SparkCover>
-            {!data.bound && !binding && <SparkOnboardingSteps />}
+            {data && !data.bound && !binding && <SparkOnboardingSteps />}
 
-            {data.bound && (
+            {data?.bound && (
               <div className="sp-main">
                 <SparkFriendsPanel
                   data={data}
@@ -339,7 +334,7 @@ export default function SparkPage() {
               </div>
             )}
 
-            <footer className="sp-colophon">
+            {data && <footer className="sp-colophon">
               <span>映墨 · 续火花 · 时间为北京时间</span>
               <div className="sp-colophon-right">
                 <button
@@ -351,9 +346,9 @@ export default function SparkPage() {
                 </button>
                 <FolioMark className="sp-folio-mark" />
               </div>
-            </footer>
+            </footer>}
           </>
-        ) : null}
+        )}
       </main>
 
       {data?.bound && binding}
