@@ -107,7 +107,7 @@ function measurePlace(text, outline) {
   const rect = block.getBoundingClientRect()
   let heading = null
   for (let cursor = index; cursor >= 0; cursor -= 1) {
-    if (/^H[2-4]$/.test(blocks[cursor].tagName) && blocks[cursor].id) {
+    if (/^H[1-4]$/.test(blocks[cursor].tagName) && blocks[cursor].id) {
       heading = blocks[cursor]
       break
     }

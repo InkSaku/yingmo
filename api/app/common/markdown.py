@@ -10,7 +10,7 @@ import bleach
 import markdown
 from markdown.extensions import Extension
 from markdown.extensions.toc import slugify_unicode
-from markdown.inlinepatterns import HTML_RE, HtmlInlineProcessor, InlineProcessor, LinkInlineProcessor
+from markdown.inlinepatterns import HTML_RE, AutolinkInlineProcessor, HtmlInlineProcessor, InlineProcessor, LinkInlineProcessor
 from markdown.preprocessors import Preprocessor
 from markdown.treeprocessors import Treeprocessor
 from markdown.util import AtomicString
@@ -120,20 +120,30 @@ PANDOC_RAW_TEX_FENCE_RE = re.compile(
     r"(?ms)^[ \t]*(?:`{3,}|~{3,})\{=(?:tex|latex)\}[ \t]*\n"
     r"(.*?)\n[ \t]*(?:`{3,}|~{3,})[ \t]*$"
 )
-MATH_TEXT_TOKEN_RE = re.compile(r"\\text\s*\{|\\.|[{}]")
+MATH_UNDERSCORE_TOKEN_RE = re.compile(
+    r"(?P<text>\\(?:text(?:bf|it|md|normal|rm|sf|tt|up)?|mbox|hbox)\s*\{)"
+    r"|\\[A-Za-z]+|(?P<name>[A-Za-z0-9]+(?:\\_[A-Za-z0-9]+)+)|\\.|[{}]",
+    re.DOTALL,
+)
+MATH_WORD_RE = re.compile(r"[A-Za-z]{3,}")
 
 
 def _normalize_math_subscripts(expression):
-    # Pandoc escapes subscripts as \_. Inside \text{...} that escape is
-    # intentional. Count nested groups, treating \{ and \} as single tokens.
-    if r"\text" not in expression or r"\_" not in expression:
-        return expression.replace(r"\_", "_")
+    # Pandoc escapes subscripts as \_. Two spellings keep the escape because the
+    # author means a visible underscore: anything inside \text{...}, and a name
+    # with a whole word in it, such as enc\_outputs or d\_model (D-198). Short
+    # symbols (x\_i, W\_K) and \alpha\_i are still subscripts. Nested groups are
+    # counted, treating \{ and \} as single tokens.
+    if r"\_" not in expression:
+        return expression
     text_depth = 0
 
     def normalize_token(match):
         nonlocal text_depth
         token = match.group()
-        if token.startswith(r"\text") or (text_depth and token == "{"):
+        if match.group("name"):
+            return token if text_depth or MATH_WORD_RE.search(token) else token.replace(r"\_", "_")
+        if match.group("text") or (text_depth and token == "{"):
             text_depth += 1
         elif text_depth and token == "}":
             text_depth -= 1
@@ -141,7 +151,7 @@ def _normalize_math_subscripts(expression):
             return "_"
         return token
 
-    return MATH_TEXT_TOKEN_RE.sub(normalize_token, expression)
+    return MATH_UNDERSCORE_TOKEN_RE.sub(normalize_token, expression)
 
 
 def normalize_math_expression(expression):
@@ -223,6 +233,8 @@ class InternalFileInlineProcessor(InlineProcessor):
 
 class InternalMediaExtension(Extension):
     def extendMarkdown(self, md):
+        # Right after raw HTML blocks (20) are stashed.
+        md.preprocessors.register(HtmlMediaPreprocessor(md), "ym_html_media", 19)
         md.inlinePatterns.register(
             InternalMediaInlineProcessor(MEDIA_PLACEHOLDER_RE.pattern),
             "ym_internal_media",
@@ -253,6 +265,65 @@ class HttpLinkInlineProcessor(LinkInlineProcessor):
         if link is None or not link.get("href", "").lower().startswith(("http://", "https://")):
             return None, None, None
         return link, start, end
+
+
+# Names a reader expects to disappear as markup. Anything else in angle brackets,
+# such as the tokens <bos> and <pad> or "a<b 且 c>d", is text (D-198).
+HTML_TAG_NAMES = frozenset("""
+a abbr acronym address area article aside audio b base bdi bdo big blockquote body br button canvas caption center cite
+code col colgroup data datalist dd del details dfn dialog dir div dl dt em embed fieldset figcaption figure font footer
+form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map
+mark marquee menu meta meter nav nobr noframes noscript object ol optgroup option output p param picture pre progress q
+rp rt ruby s samp script section select slot small source span strike strong style sub summary sup table tbody td
+template textarea tfoot th thead time title tr track tt u ul var video wbr
+svg path circle rect ellipse polygon polyline tspan defs clippath lineargradient radialgradient marker
+math mrow mi mo mn msup msub msubsup mfrac msqrt mroot mtext mtable mtr mtd mover munder munderover mstyle mspace
+semantics annotation
+""".split())
+HTML_TAG_RE = re.compile(
+    r"""</?([A-Za-z][A-Za-z0-9-]*)(?:\s+[A-Za-z_:@][\w.:@-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*/?>""",
+    re.ASCII,
+)
+
+
+class KnownHtmlInlineProcessor(HtmlInlineProcessor):
+    """Stash real HTML tags and comments; leave other angle brackets as text."""
+
+    def handleMatch(self, match, data):
+        source = match.group(1)
+        if re.match(r"</?[A-Za-z]", source):
+            tag = HTML_TAG_RE.fullmatch(source)
+            if not tag or tag.group(1).lower() not in HTML_TAG_NAMES:
+                return None, None, None
+        return super().handleMatch(match, data)
+
+
+class HtmlMediaPreprocessor(Preprocessor):
+    """Show images and files whose placeholders sit inside a raw HTML block.
+
+    Raw HTML skips the inline patterns, so ``<center>[[ym-media:3]]</center>`` or an
+    image in an HTML table reached the reader as text (D-198).
+    """
+
+    KEPT_RE = re.compile(r"(<(pre|code|script|style)\b.*?</\2\s*>|<[^>]+>)", re.DOTALL | re.IGNORECASE)
+
+    def run(self, lines):
+        blocks = self.md.htmlStash.rawHtmlBlocks
+        for index, block in enumerate(blocks):
+            if not isinstance(block, str) or "[[ym-" not in block:
+                continue
+            output = []
+            cursor = 0
+            for kept in self.KEPT_RE.finditer(block):
+                output += [self._show(block[cursor:kept.start()]), kept.group(0)]
+                cursor = kept.end()
+            blocks[index] = "".join([*output, self._show(block[cursor:])])
+        return lines
+
+    @staticmethod
+    def _show(text):
+        text = MEDIA_PLACEHOLDER_RE.sub(r'<img data-media-id="\1" alt="">', text)
+        return FILE_PLACEHOLDER_RE.sub(r'<a data-file-id="\1"></a>', text)
 
 
 class LiteralUrlInlineProcessor(InlineProcessor):
@@ -568,7 +639,11 @@ class MathExtension(Extension):
         # raw HTML, bare URLs or inline math.
         md.inlinePatterns.register(HttpLinkInlineProcessor(r"(?<![!\\])\[", md), "ym_http_link", 189.5)
         # Dollars in HTML attributes belong to the tag, rather than a formula.
-        md.inlinePatterns.register(HtmlInlineProcessor(HTML_RE, md), "ym_math_safe_html", 189)
+        md.inlinePatterns.register(KnownHtmlInlineProcessor(HTML_RE, md), "ym_math_safe_html", 189)
+        # The stock pattern runs again later and must follow the same rule.
+        md.inlinePatterns.register(KnownHtmlInlineProcessor(HTML_RE, md), "html", 90)
+        # <https://…> is a link. It must win over the literal URL rule below.
+        md.inlinePatterns.register(AutolinkInlineProcessor(r"<(https?://[^\s<>]+)>", md), "ym_autolink", 188.5)
         md.inlinePatterns.register(
             LiteralUrlInlineProcessor(r"(?:https?://|www\.)(?:\\.|[^\s<*`\\\x02\x03])*", md),
             "ym_literal_url", 188,
@@ -731,8 +806,141 @@ class ListIndentPreprocessor(Preprocessor):
         return output
 
 
+class _ListColumns:
+    """Content columns of the open list items, outermost first."""
+
+    def __init__(self):
+        self.columns = []
+
+    def enter(self, line):
+        """Move to a non-blank line. Return True when the line starts a list item."""
+        indent = len(line) - len(line.lstrip(" "))
+        while self.columns and self.columns[-1] > indent:
+            self.columns.pop()
+        item = LIST_ITEM_RE.match(line)
+        if not item or THEMATIC_BREAK_RE.match(line) or (indent > 3 and not self.columns):
+            return False
+        spacing = len(item.group(3))
+        self.columns.append(indent + len(item.group(2)) + (spacing if 0 < spacing <= 4 else 1))
+        return True
+
+    @property
+    def base(self):
+        return self.columns[-1] if self.columns else 0
+
+
+def _closing_fence(lines, start, marker, base=0):
+    """Index of the line that closes a fence opened with ``marker``, or -1."""
+    closing = re.compile(rf"^ {{{base},{base + 3}}}{re.escape(marker[0])}{{{len(marker)},}} *$")
+    for index in range(start, len(lines)):
+        if closing.match(lines[index]):
+            return index
+        if base and lines[index].strip() and len(lines[index]) - len(lines[index].lstrip(" ")) < base:
+            return -1
+    return -1
+
+
+class FenceIndentPreprocessor(Preprocessor):
+    """Let a top-level fence be indented by up to three spaces (CommonMark).
+
+    Python-Markdown only sees fences that start in the first column and close with
+    exactly the same run. A closing fence written as `` ``` `` with a space in front was
+    missed, so the paragraph after it and the next code block ended up inside the
+    code (D-198). Fences inside list items are handled by ListIndentPreprocessor.
+    """
+
+    OPENING_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})( *(?:\{[^\n]*\}|\.?[\w#.+-]* *(?:hl_lines=(?:\"[^\"]*\"|'[^']*') *)?))$")
+
+    def run(self, lines):
+        if not any("```" in line or "~~~" in line for line in lines):
+            return lines
+        output = list(lines)
+        columns = _ListColumns()
+        index = 0
+        while index < len(lines):
+            line = lines[index]
+            index += 1
+            if not line.strip() or columns.enter(line):
+                continue
+            base = columns.base
+            opening = FENCE_OPEN_RE.match(line[base:]) if base else self.OPENING_RE.match(line)
+            if not opening:
+                continue
+            marker = opening.group(1) if base else opening.group(2)
+            closing = _closing_fence(lines, index, marker, base)
+            if closing < 0:
+                continue
+            if not base:
+                indent = len(opening.group(1))
+                output[index - 1] = line[indent:]
+                if indent:
+                    for inner in range(index, closing):
+                        text = lines[inner]
+                        output[inner] = text[min(indent, len(text) - len(text.lstrip(" "))):]
+                output[closing] = marker
+            index = closing + 1
+        return output
+
+
+TABLE_DELIMITER_RE = re.compile(r"^ *\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *$")
+
+
+def _table_cells(row):
+    """Number of cells in a pipe row, ignoring escaped pipes and pipes in code."""
+    text = CODE_SPAN_RE.sub("", row).replace("\\|", "").strip()
+    return len(text.removeprefix("|").removesuffix("|").split("|")) if "|" in text else 0
+
+
+class TableAfterTextPreprocessor(Preprocessor):
+    """Start a table right below a line of text, as GFM and Jupyter do (D-198).
+
+    Python-Markdown needs a blank line first and otherwise shows the raw pipes.
+    """
+
+    def run(self, lines):
+        output = []
+        columns = _ListColumns()
+        fence_end = -1
+        previous = ""
+        in_table = False
+        for index, line in enumerate(lines):
+            if index <= fence_end:
+                output.append(line)
+                continue
+            quote = QUOTE_PREFIX_RE.match(line)
+            prefix = quote.group(0) if quote else ""
+            content = line[len(prefix):]
+            if not content.strip():
+                previous = ""
+                in_table = False
+                output.append(line)
+                continue
+            item = columns.enter(content)
+            opening = None if item else FENCE_OPEN_RE.match(content[columns.base:])
+            if opening and not prefix:
+                fence_end = _closing_fence(lines, index + 1, opening.group(1), columns.base)
+            elif not item and not in_table and index + 1 < len(lines):
+                below = lines[index + 1]
+                if (
+                    "|" in content and "|" in below and below.startswith(prefix.rstrip())
+                    and len(content) - len(content.lstrip(" ")) - columns.base <= 3
+                    and TABLE_DELIMITER_RE.match(below[len(prefix):])
+                    and _table_cells(content) == _table_cells(below[len(prefix):])
+                ):
+                    in_table = True
+                    if previous:
+                        output.append(prefix.rstrip())
+            previous = content
+            output.append(line)
+        return output
+
+
 class ListIndentExtension(Extension):
     def extendMarkdown(self, md):
+        # Between LaTeX display math (26) and fenced code (25).
+        md.preprocessors.register(FenceIndentPreprocessor(md), "ym_fence_indent", 25.5)
+        # Top-level code and math are stashed by now; list items still have their own indent.
+        md.preprocessors.register(TableAfterTextPreprocessor(md), "ym_table_after_text", 23)
         # After fenced code (25) and math blocks (24, 26) are stashed, before raw
         # HTML blocks (20) and block parsing.
         md.preprocessors.register(ListIndentPreprocessor(md), "ym_list_indent", 22)
@@ -807,7 +1015,7 @@ def _flatten_outline(tokens):
         level = token.get("level")
         heading_id = str(token.get("id") or "").strip()
         label = str(token.get("name") or "").strip()
-        if level in {2, 3, 4} and heading_id and label:
+        if level in {1, 2, 3, 4} and heading_id and label:
             outline.append({"id": heading_id, "level": level, "label": label[:240]})
         outline.extend(_flatten_outline(token.get("children")))
     return outline

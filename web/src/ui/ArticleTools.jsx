@@ -60,14 +60,16 @@ function watchWidth(notify) {
   return () => query.removeEventListener('change', notify)
 }
 
-function normalizeOutline(outline) {
+// 一级标题和二级标题同列一层。开头那个与文章标题相同的，正文里不显示，目录也不列（D-198）。
+function normalizeOutline(outline, title) {
   const seen = new Set()
   const items = []
   for (const item of Array.isArray(outline) ? outline : []) {
     const id = typeof item?.id === 'string' ? item.id.trim() : ''
     const label = typeof item?.label === 'string' ? cleanOutlineLabel(item.label) : ''
     const level = Number(item?.level)
-    if (!id || !label || ![2, 3, 4].includes(level) || seen.has(id)) continue
+    if (!id || !label || ![1, 2, 3, 4].includes(level) || seen.has(id)) continue
+    if (level === 1 && !seen.size && label === cleanOutlineLabel(title)) continue
     seen.add(id)
     items.push({ id, label, level })
   }
@@ -402,13 +404,13 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
   const [pinned, setPinned] = useState(false)
 
   const items = useMemo(() => {
-    const headings = normalizeOutline(post.outline)
+    const headings = normalizeOutline(post.outline, post.title)
     return [
       { id: frontId, label: '开头', level: 2 },
       ...(headings.length ? headings : photoStops),
       { id: endId, label: '结尾', level: 2 },
     ]
-  }, [post.outline, frontId, endId, photoStops])
+  }, [post.outline, post.title, frontId, endId, photoStops])
   const { index: current, percent } = useArticlePosition(items, articleRef, textRef, progress, key, hash)
   const remaining = Math.max(1, Math.ceil(post.reading_minutes * (100 - percent) / 100))
   // 没有小标题、也没有照片节点时，目录只剩「开头」「结尾」两格，不挂出来；页顶进度线照常走。
@@ -438,7 +440,7 @@ export function ArticleContents({ post, wide, frontId, endId, photoStops, articl
     <nav id={outlineId} className="article-outline-links" aria-label="文章目录">
       <ol>
         {items.map(({ id, label, level }, index) => (
-          <li key={id} data-depth={level - 2} data-read={index < current || undefined}>
+          <li key={id} data-depth={Math.max(0, level - 2)} data-read={index < current || undefined}>
             <Link
               to={{ pathname, search, hash: `#${encodeURIComponent(id)}` }}
               state={state}

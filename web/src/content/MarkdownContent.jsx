@@ -344,7 +344,7 @@ export function renderMarkdown({
   const photoStops = []
   const article = articleLayout ? {
     plates, total: plateCount, stops: photoStops,
-    makeStops: !template.content.querySelector('h2[id], h3[id], h4[id]'),
+    makeStops: ![...template.content.querySelectorAll('h1[id], h2[id], h3[id], h4[id]')].some(node => node !== repeatedTitle),
   } : null
   const renderDiagram = diagramRenderer?.(template.content.querySelectorAll('pre > code[class="language-mermaid" i]').length)
   const context = {
