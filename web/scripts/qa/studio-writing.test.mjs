@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { extractMarkdownOutline } from '../../src/content/markdownEditing.js'
-import { studioPostChanges, studioPostForm } from '../../src/data/studioDraft.js'
+import { acknowledgedForm, hasStudioPostChanges, studioPostChanges, studioPostForm } from '../../src/data/studioDraft.js'
 import { previewSection } from '../../src/ui/usePreviewPosition.js'
 
 test('预览按光标上方的同级标题定位，区分重名并忽略代码块', () => {
@@ -45,4 +45,27 @@ test('题图、正文图和新上传的图片只提交修改过的替代文字',
   })
   form.image_alt_texts[8] = '海'
   assert.deepEqual(studioPostChanges(post, form, []), {})
+})
+
+test('存稿回执不吃掉首尾空格，也不因此反复存稿', () => {
+  const saved = { title: 'Hello', body: '  正文 \n\n', summary: '导语', location: null, bound_media: [{ id: 8, alt_text: 'Blue' }, { id: 9, alt_text: '海' }] }
+  const form = { ...studioPostForm(null), title: 'Hello ', body: '  正文 \n\n', summary: ' 导语', location: ' ', image_alt_texts: { 8: 'Blue ', 9: '海' } }
+  const merged = acknowledgedForm(saved, form, form)
+  assert.deepEqual([merged.title, merged.body, merged.summary, merged.location], ['Hello ', '  正文 \n\n', ' 导语', ' '])
+  assert.deepEqual(merged.image_alt_texts, { 8: 'Blue ' })
+  assert.equal(hasStudioPostChanges(saved, merged, []), false)
+})
+
+test('存稿回执保留提交后新写的字段，其余以服务器为准', () => {
+  const submitted = { ...studioPostForm(null), title: 'Hello ', slug: 'a' }
+  const current = { ...submitted, title: 'Hello world', body: '等回执时写的' }
+  const merged = acknowledgedForm({ title: 'Hello', slug: 'a-2', body: '' }, submitted, current)
+  assert.deepEqual([merged.title, merged.body, merged.slug], ['Hello world', '等回执时写的', 'a-2'])
+  assert.equal(acknowledgedForm({ slug: 'a-2' }, submitted, submitted, new Set(['slug'])).slug, 'a')
+})
+
+test('随记的标题和地点同样保留空格，不混入文章字段', () => {
+  const form = { ...studioPostForm(null, 'note'), title: 'Blue ', location: 'West ' }
+  const merged = acknowledgedForm({ title: 'Blue', location: 'West' }, form, form)
+  assert.deepEqual([merged.title, merged.location, 'summary' in merged], ['Blue ', 'West ', false])
 })

@@ -29,6 +29,24 @@ export function studioPostForm(post, postType) {
   }
 }
 
+/** 存稿回执并回编辑中的表单：提交后又改过的字段留用作者的，其余以服务器为准。 */
+export function acknowledgedForm(post, submitted, current, preservedFields = new Set()) {
+  const form = studioPostForm(post, 'occurred_at' in current ? 'note' : 'article')
+  for (const field of Object.keys(form)) {
+    if (preservedFields.has(field) || current[field] !== submitted[field]) form[field] = current[field]
+  }
+  // 服务器存的是去掉首尾空格的文字。拿它换掉输入框里的原文，接着打的字会和前一个词连在一起。
+  for (const field of ['title', 'summary', 'location']) {
+    if (field in form && current[field].trim() === form[field]) form[field] = current[field]
+  }
+  if (form.image_alt_texts && current.image_alt_texts === submitted.image_alt_texts) {
+    form.image_alt_texts = Object.fromEntries(
+      Object.entries(current.image_alt_texts).filter(([, text]) => text !== text.trim()),
+    )
+  }
+  return form
+}
+
 function knownMedia(post, uploads, id) {
   if (post?.cover_media?.id === id) return post.cover_media
   return post?.bound_media?.find((item) => item.id === id) ?? uploads.find((item) => item.id === id) ?? null

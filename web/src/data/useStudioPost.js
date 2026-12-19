@@ -6,7 +6,7 @@ import {
   saveStudioPost,
 } from '../api/studio.js'
 import {
-  AUTOSAVE_DELAY, hasInvalidDraftSlug, hasStudioPostChanges, isTransientSaveError, notePhotos, pendingImages, studioPostChanges, studioPostForm,
+  AUTOSAVE_DELAY, acknowledgedForm, hasInvalidDraftSlug, hasStudioPostChanges, isTransientSaveError, notePhotos, pendingImages, studioPostChanges, studioPostForm,
   studioSaveFailure,
 } from './studioDraft.js'
 import { createArticleDraftQueue, readOfflineDraft, removeOfflineDraft, writeOfflineDraft } from './offlineStudioDraft.js'
@@ -219,13 +219,10 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
     if (!previous.conflict) setSaveError(error => errorAfterEdit(error, next))
   }
 
-  const acknowledge = useCallback((post, submitted, preservedFields = new Set()) => {
+  const acknowledge = useCallback((post, submitted, preservedFields) => {
     const previous = current.current
     const position = submitted.post ?? session.initialPosition
-    const form = studioPostForm(post, session.postType)
-    for (const field of Object.keys(form)) {
-      if (preservedFields.has(field) || previous.form[field] !== submitted.form[field]) form[field] = previous.form[field]
-    }
+    const form = acknowledgedForm(post, submitted.form, previous.form, preservedFields)
     // 首次保存等待回执时，随记可能已多写一句。位置跟随合并后仍在编辑的同一份正文。
     if (position) confirmWritingPosition(session.ownerId, position, post, session.postType === 'note' ? form.body : undefined)
     const next = {
