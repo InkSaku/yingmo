@@ -1668,6 +1668,14 @@
   }
 }
 
+/* 横屏软键盘有时只留 157px，报错与按钮同排，正文区至少留出一行输入框。 */
+@media (min-width: 540px) and (max-width: 960px) {
+  .article-editor[data-short-viewport] .studio-submit-error {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+}
+
 @media (max-width: 960px) {
   .article-editor { --editor-page-start: 30px; }
   .article-editor .canvas-bar { top: var(--editor-visible-top, 0px); }
@@ -1679,6 +1687,12 @@
     padding-block: 2px;
   }
   .article-editor[data-short-viewport] .studio-drawer-body { padding-block: 6px; }
+  .article-editor[data-short-viewport] .studio-drawer-footer { row-gap: 1px; }
+  .article-editor[data-short-viewport] .studio-submit-error {
+    font-size: 13px;
+    line-height: 1.4;
+    max-block-size: 40px;
+  }
   .article-editor[data-short-viewport] .studio-dock {
     z-index: 41;
     bottom: calc(var(--editor-keyboard-inset, 0px) + 4px);

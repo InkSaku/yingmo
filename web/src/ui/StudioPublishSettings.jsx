@@ -97,7 +97,11 @@ export function StudioPublishSettings({
 }) {
   const { form, post, edit, saving, saveError, online, conflict } = studio
   const [suggestion, setSuggestion] = useState(null)
-  const [validation, setValidation] = useState('')
+  const [issue, setIssue] = useState(null)
+  const validation = issue && issue.title === form.title && issue.slug === form.slug
+    && issue.hasBody === Boolean(form.body.trim()) ? issue.message : ''
+  const setValidation = message => setIssue(message
+    ? { message, title: form.title, slug: form.slug, hasBody: Boolean(form.body.trim()) } : null)
   const [submitting, setSubmitting] = useState(false)
   const [quickCatOpen, setQuickCatOpen] = useState(false)
   const [quickCatName, setQuickCatName] = useState('')
@@ -205,8 +209,9 @@ export function StudioPublishSettings({
       if (!body.contains(field) || !field.matches('input, textarea') || !matchMedia('(max-width: 960px)').matches) return
       const bounds = body.getBoundingClientRect()
       const rect = field.getBoundingClientRect()
-      if (rect.bottom > bounds.bottom) body.scrollTop += rect.bottom - bounds.bottom + 6
-      else if (rect.top < bounds.top) body.scrollTop += rect.top - bounds.top - 6
+      const gap = Math.max(0, Math.min(6, (bounds.height - rect.height) / 2))
+      if (rect.bottom > bounds.bottom) body.scrollTop += rect.bottom - bounds.bottom + gap
+      else if (rect.top < bounds.top) body.scrollTop += rect.top - bounds.top - gap
     }
     const observer = new ResizeObserver(revealField)
     observer.observe(body)
@@ -699,7 +704,6 @@ export function StudioPublishSettings({
               </fieldset>
 
               {conflict && <State kind="error">请先处理版本冲突。</State>}
-              {!online && <p className="ps-muted" role="status">联网后可以提交发布设置。</p>}
               {widenPosts && (
                 <div ref={widenWarningRef} tabIndex={-1} className="studio-chain-warning" role="alert">
                   <p>{saveError.message || '公开这篇后，同系列下面这些仅自己可见的文章也会一并公开：'}</p>
@@ -783,6 +787,9 @@ export function StudioPublishSettings({
           <footer className="studio-drawer-footer">
             {!widenPosts && message && (
               <p id={warningId} className="studio-submit-error" role="alert">{message}</p>
+            )}
+            {!online && !message && (
+              <p className="studio-submit-error" role="status">联网后可以提交发布设置。</p>
             )}
             {onSaveDraft && (
               <button
