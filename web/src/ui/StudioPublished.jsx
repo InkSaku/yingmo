@@ -8,6 +8,7 @@ import { usePublishedOrdinal } from '../data/usePublishedOrdinal.js'
 import { BANDS, openBook, PUBLISH_HOLD } from '../motion/bookOpening.js'
 import { prefersReducedMotion } from '../motion/photoMotion.js'
 import { Phrases } from './Phrases.jsx'
+import { PublishedCoverArt } from './PublishedCoverArt.jsx'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
 import '../styles/studio-published.css'
 
@@ -190,10 +191,13 @@ export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }
               {lead && <p>{lead}</p>}
             </div>
           </div>
-          <div className="published-face published-front" aria-hidden="true">
-            <p className="published-brand">映墨 <i lang="en">Yingmo.</i></p>
-            <p className="published-title" data-size={titleSize(post.title)}><Phrases text={post.title} /></p>
-          </div>
+          {!flat && (
+            <div className="published-face published-front" aria-hidden="true">
+              <p className="published-brand">映墨 <i lang="en">Yingmo.</i></p>
+              <PublishedCoverArt id={post.id} />
+              <p className="published-title" data-size={titleSize(post.title)}><Phrases text={post.title} /></p>
+            </div>
+          )}
         </BookCover>
       </div>
     </dialog>
