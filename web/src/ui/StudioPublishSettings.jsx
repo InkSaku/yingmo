@@ -1,7 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { useDraftInput } from './useDraftInput.js'
 import { Link } from 'react-router-dom'
 import { createCategory } from '../api/taxonomy.js'
+import { selectTheme, useTheme } from '../app/theme.js'
+import { useDraftInput } from './useDraftInput.js'
 import { continuationLabel } from '../data/continuations.js'
 import { articleSlugFromTitle, validArticleSlug } from '../data/studioSlug.js'
 import { useCategoryOptions } from '../data/useTaxonomy.js'
@@ -24,49 +25,14 @@ export function validateArticle(form, slug) {
 
 // 和后端 summary 字段的上限一致。
 const LEAD_MAX = 500
-const THEME_KEY = 'yingmo-theme'
 const THEME_OPTIONS = [
   { value: 'system', label: '跟随系统' },
   { value: 'light', label: '浅色' },
   { value: 'dark', label: '深色' },
 ]
 
-function readThemeMode() {
-  try {
-    const saved = localStorage.getItem(THEME_KEY)
-    return saved === 'light' || saved === 'dark' ? saved : 'system'
-  } catch {
-    return 'system'
-  }
-}
-
-function applyThemeMode(next) {
-  if (next === 'system') delete document.documentElement.dataset.theme
-  else document.documentElement.dataset.theme = next
-}
-
 function DrawerThemeSegment() {
-  const [theme, setTheme] = useState(readThemeMode)
-
-  useEffect(() => {
-    function sync(event) {
-      if (event.key !== THEME_KEY && event.key !== null) return
-      const current = readThemeMode()
-      applyThemeMode(current)
-      setTheme(current)
-    }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
-  }, [])
-
-  function selectTheme(next) {
-    setTheme(next)
-    applyThemeMode(next)
-    try {
-      if (next === 'system') localStorage.removeItem(THEME_KEY)
-      else localStorage.setItem(THEME_KEY, next)
-    } catch { /* 只对当前标签页生效 */ }
-  }
+  const theme = useTheme()
 
   return (
     <div className="lp-seg studio-theme-seg" role="group" aria-label="显示主题">

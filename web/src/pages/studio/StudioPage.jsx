@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRequestId } from '../../data/requestId.js'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/auth/use-auth.js'
-import { readingListLinkState, restoreReadingPosition, saveReadingPosition, useFocusAfterPending } from '../../app/readingPosition.js'
+import { isPlainLinkClick, readingListLinkState, restoreReadingPosition, saveReadingPosition, useFocusAfterPending } from '../../app/readingPosition.js'
 import { continuationLabel } from '../../data/continuations.js'
 import { clockTime, dotDateLabel } from '../../data/feedFormat.js'
 import { NOTEBOOK_ACCEPT } from '../../data/notebookFile.js'
@@ -122,6 +122,11 @@ function StudioArticlePins({ pins, onChange, headingRef, toggleRef }) {
 
 function EntryNumber({ index }) {
   return <span className="studio-entry-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}<span>/</span></span>
+}
+
+// 慢网加载编辑器时列表还在，第二次轻触不要再压入一条历史记录。
+function guardNewDraft(event) {
+  if (isPlainLinkClick(event) && window.location.pathname === event.currentTarget.pathname) event.preventDefault()
 }
 
 function StudioPageInner({ notes }) {
@@ -353,7 +358,7 @@ function StudioPageInner({ notes }) {
       <div className="studio-list-tools">
         {notes ? (
           <div className="studio-list-actions">
-            <Link className="lp-cta" to="/studio/notes/new" state={{ draftKey: newKey }}>
+            <Link className="lp-cta" to="/studio/notes/new" state={{ ...linkState, draftKey: newKey }} onClick={guardNewDraft}>
               <StudioEditorMark name="plus" size={14} />
               <span>写随记</span>
             </Link>
@@ -364,14 +369,14 @@ function StudioPageInner({ notes }) {
               <StudioEditorMark name="notebook" size={15} />
               <span>导入<code> .ipynb</code></span>
             </button>
-            <Link className="lp-cta" to="/studio/new" state={{ draftKey: newKey }}>
+            <Link className="lp-cta" to="/studio/new" state={{ ...linkState, draftKey: newKey }} onClick={guardNewDraft}>
               <StudioEditorMark name="plus" size={14} />
               <span>写新文章</span>
             </Link>
             <input ref={notebookInput} type="file" hidden accept={NOTEBOOK_ACCEPT} onChange={(event) => {
               const chosen = event.currentTarget.files?.[0]
               event.currentTarget.value = ''
-              if (chosen) void navigate('/studio/new', { state: { pendingNotebook: chosen, draftKey: newKey } })
+              if (chosen) void navigate('/studio/new', { state: { ...linkState, pendingNotebook: chosen, draftKey: newKey } })
             }} />
           </div>
         )}

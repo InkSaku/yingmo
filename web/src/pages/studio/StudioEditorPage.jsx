@@ -458,7 +458,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   useEffect(() => {
     if (loading || loadError || !pendingNotebook || consumedNotebook.current === pendingNotebook) return
     consumedNotebook.current = pendingNotebook
-    void navigate(location.pathname, { replace: true, state: { studioEditorKey: editorKey, draftKey: location.state?.draftKey } })
+    void navigate(location.pathname, { replace: true, state: { studioEditorKey: editorKey, draftKey: location.state?.draftKey, readingList: location.state?.readingList } })
     void notebook.importFile(pendingNotebook)
   }, [loading, loadError, pendingNotebook, location.pathname, location.state, navigate, editorKey, notebook])
 

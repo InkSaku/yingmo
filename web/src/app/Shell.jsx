@@ -6,8 +6,8 @@ import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
 import { useDestination } from './AppRouter.jsx'
 import { clearReadingPosition, isPlainLinkClick, scrollToTop } from './readingPosition.js'
 import { useAuth } from './auth/use-auth.js'
+import { readTheme, selectTheme, useTheme } from './theme.js'
 
-const themeKey = 'yingmo-theme'
 const themeOrder = ['system', 'light', 'dark']
 const themeLabel = { system: '跟随系统', light: '浅色', dark: '深色' }
 const themeIcon = { system: 'theme-system', light: 'sun', dark: 'moon' }
@@ -23,20 +23,6 @@ const SHEET_LINKS = [
   { to: '/about', label: '关于', path: '/about', end: true },
   { to: '/tools/spark', label: '续火花', path: '/tools/spark', end: true },
 ]
-
-function readTheme() {
-  try {
-    const saved = localStorage.getItem(themeKey)
-    return saved === 'light' || saved === 'dark' ? saved : 'system'
-  } catch {
-    return 'system'
-  }
-}
-
-function applyTheme(theme) {
-  if (theme === 'system') delete document.documentElement.dataset.theme
-  else document.documentElement.dataset.theme = theme
-}
 
 function EditorialThemeIcon({ theme }) {
   if (theme === 'light') {
@@ -90,7 +76,7 @@ function crossFadeTheme(change) {
 }
 
 export function ThemeToggle({ className = 'ps-nav-link', iconVariant = 'wood', onThemeChange }) {
-  const [theme, setTheme] = useState(readTheme)
+  const theme = useTheme()
   // 淡变要等一帧才换上新主题，连点时按上一次点出的主题往下数，不按还没换上的画面。
   const intended = useRef(theme)
 
@@ -98,29 +84,14 @@ export function ThemeToggle({ className = 'ps-nav-link', iconVariant = 'wood', o
     onThemeChange?.(theme)
   }, [theme, onThemeChange])
 
-  useEffect(() => {
-    function sync(event) {
-      if (event.key !== themeKey && event.key !== null) return
-      const current = readTheme()
-      applyTheme(current)
-      intended.current = current
-      setTheme(current)
-    }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
-  }, [])
+  useLayoutEffect(() => {
+    intended.current = theme
+  }, [theme])
 
   function next() {
     const value = themeOrder[(themeOrder.indexOf(intended.current) + 1) % themeOrder.length]
     intended.current = value
-    crossFadeTheme(() => {
-      setTheme(value)
-      applyTheme(value)
-    })
-    try {
-      if (value === 'system') localStorage.removeItem(themeKey)
-      else localStorage.setItem(themeKey, value)
-    } catch { /* 只对这个标签页生效 */ }
+    crossFadeTheme(() => selectTheme(value))
   }
 
   return (
@@ -325,11 +296,11 @@ function HeaderContent({
   const [themePref, setThemePref] = useState(readTheme)
   // 索引和排版一样，往下读满一屏就自己收起，不一直挡着右上角的正文（D-153）。
   const indexOpenedAt = useRef(null)
-  const context = `${pathname}:${isAuthor}`
-  const [previousContext, setPreviousContext] = useState(context)
-  if (previousContext !== context) {
-    setPreviousContext(context)
-    setActiveId(null)
+  const [previousContext, setPreviousContext] = useState({ pathname, isAuthor })
+  if (previousContext.pathname !== pathname || previousContext.isAuthor !== isAuthor) {
+    setPreviousContext({ pathname, isAuthor })
+    // 首次鉴权回来只补作者入口，保留刚展开的索引。换页或退出账号时收起。
+    if (previousContext.pathname !== pathname || !isAuthor) setActiveId(null)
   }
 
   const brandMarkup = (
