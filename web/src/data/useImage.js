@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { acquireImageUrl, peekImageUrl, releaseImageUrl } from '../media/imageCache.js'
+import { acquireImageUrl, onImageRecovery, peekImageUrl, releaseImageUrl } from '../media/imageCache.js'
 
 export function useImage(path, { urgent = false } = {}) {
   const [loaded, setLoaded] = useState(null)
@@ -9,6 +9,7 @@ export function useImage(path, { urgent = false } = {}) {
     if (!path) return
     let active = true
     let currentUrl = null
+    let stopListening
     const wasCached = Boolean(peekImageUrl(path))
     const controller = new AbortController()
 
@@ -24,6 +25,7 @@ export function useImage(path, { urgent = false } = {}) {
       .catch((error) => {
         if (active && error?.code !== 'REQUEST_ABORTED') {
           setLoaded({ path, failed: true, cached: false })
+          stopListening = onImageRecovery(path, () => setRetryTick(tick => tick + 1))
         }
       })
 
@@ -34,6 +36,7 @@ export function useImage(path, { urgent = false } = {}) {
     return () => {
       active = false
       window.removeEventListener('online', retry)
+      stopListening?.()
       controller.abort()
       if (currentUrl) releaseImageUrl(currentUrl)
     }

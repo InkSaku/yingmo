@@ -94,45 +94,51 @@ export function PublicImage({
 
   const [frame, near] = useNearViewport(eager || Boolean(peekImageUrl(pickedPath)))
 
-  // 在绘制之前量图框，选好档再开始下载。图框还没有尺寸时（对话框未打开）等它排出来。
+  // 旋转屏幕或改变栏宽时只升级。保留原图，直到新档位完成解码。
   useLayoutEffect(() => {
-    if (!adapt || chosen || !near) return undefined
+    if (!adapt || !near || (chosen && chosen === fullPath)) return
     const element = frame.current
     const pick = () => {
       const { offsetWidth: width, offsetHeight: height } = element
-      if (!width || !height) return false
-      setChoice({ fullPath, path: pickImagePath(media, width, height) })
-      return true
+      if (!width || !height) return
+      const path = pickImagePath(media, width, height)
+      const sizes = [thumbnailPath, media.medium_path, fullPath]
+      if (chosen && sizes.indexOf(path) <= sizes.indexOf(chosen)) return
+      setChoice({ fullPath, path, previous: peekImageUrl(chosen) ? chosen : null })
     }
-    if (pick()) return undefined
-    const observer = new ResizeObserver(() => {
-      if (pick()) observer.disconnect()
-    })
+    pick()
+    const observer = new ResizeObserver(pick)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [adapt, chosen, near, fullPath, media, frame])
+  }, [adapt, chosen, near, fullPath, thumbnailPath, media, frame])
 
   const image = useImage(near ? pickedPath : null)
-  const [backdropPath] = useState(() => (adapt ? pickBackdrop(media, progressive) : null))
+  const [initialBackdrop] = useState(() => (adapt ? pickBackdrop(media, progressive) : null))
+  const previous = chosen ? choice.previous : null
+  const backdropPath = previous || initialBackdrop
   // 切换照片时，上一张的底图不能透到下一张。
   const backdrop = useImage(backdropPath && [fullPath, media?.medium_path, thumbnailPath].includes(backdropPath) ? backdropPath : null)
   const label = alt ?? media?.alt_text ?? ''
   const missingPath = !adapt && !pickedPath
   const failed = missingPath || Boolean(image?.failed) || (Boolean(image?.url) && failedUrl === image.url)
+  const keepPrevious = Boolean(previous && backdrop?.url && previous !== pickedPath)
 
   return (
     <span
       ref={frame}
       className={`public-image ${className}`.trim()}
-      data-failed={failed || undefined}
+      data-failed={(failed && !keepPrevious) || undefined}
+      data-image-pending={near && !image?.url && !failed ? '' : undefined}
       style={{ aspectRatio: publicImageAspectRatio(media), ...style }}
     >
-      {backdrop?.url && backdropPath !== pickedPath && !failed && (
+      {backdrop?.url && backdropPath !== pickedPath && (!failed || keepPrevious) && (
         <img className="public-image__backdrop" src={backdrop.url} alt="" aria-hidden="true" decoding="async"
-          data-sharp={backdropPath !== thumbnailPath || undefined} />
+          data-sharp={keepPrevious || backdropPath !== thumbnailPath || undefined}
+          onTransitionEnd={keepPrevious ? () => setChoice(current =>
+            current === choice ? { ...current, previous: null } : current) : undefined} />
       )}
       {failed
-        ? <ImageFailure label={label} />
+        ? (keepPrevious ? <span className="ps-sr-only" role="img" aria-label={label} /> : <ImageFailure label={label} />)
         : image?.url
           ? <ImageContent key={image.url} src={image.url} alt={label} cached={image.cached} onFail={() => setFailedUrl(image.url)} />
           : label && <span className="ps-sr-only" role="img" aria-label={label} />}

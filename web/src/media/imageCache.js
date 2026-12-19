@@ -10,6 +10,7 @@ const entriesByPath = new Map()
 const pathsByUrl = new Map()
 const pendingEntries = []
 const retainedEntries = new Set()
+const recoveryListeners = new Map()
 let retainedBytes = 0
 let activeRequests = 0
 
@@ -28,6 +29,7 @@ function startEntry(entry) {
       entry.url = URL.createObjectURL(data)
       pathsByUrl.set(entry.url, entry.path)
       entry.resolve(entry.url)
+      for (const listener of recoveryListeners.get(entry.path) ?? []) listener()
     })
     .catch((error) => {
       if (entriesByPath.get(entry.path) === entry) entriesByPath.delete(entry.path)
@@ -114,6 +116,17 @@ function waitForEntry(entry, signal) {
     }
     entry.promise.then((url) => settle(resolve, url), (error) => settle(reject, error))
   })
+}
+
+// 正文某张图失败后，灯箱或另一处成功加载同一路径时再唤醒它，不循环重试。
+export function onImageRecovery(path, listener) {
+  const listeners = recoveryListeners.get(path) ?? new Set()
+  listeners.add(listener)
+  recoveryListeners.set(path, listeners)
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size) recoveryListeners.delete(path)
+  }
 }
 
 export function peekImageUrl(path) {
