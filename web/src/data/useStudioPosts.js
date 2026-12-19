@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react
 import { deleteStudioPost, getStudioPost, getStudioPosts, saveStudioPost, STUDIO_PAGE_SIZE, undoStudioDeletion } from '../api/studio.js'
 import { OFFLINE_DRAFTS_CHANGED, listOfflineDrafts, pendingDeletedDrafts } from './offlineStudioDraft.js'
 import { matchingDrafts, studioListRows } from './studioListDrafts.js'
+import { isTransientSaveError } from './studioDraft.js'
 import { useCursorPages } from './useCursorPages.js'
 
 /** 本机还存着未保存改动的稿件；本页、别的标签页存取草稿或回到这个窗口时更新。 */
@@ -24,7 +25,7 @@ function useOfflineDrafts(ownerId, postType) {
 
 export function useStudioPosts(ownerId, group, postType, query, initialSize) {
   const drafts = useOfflineDrafts(ownerId, postType)
-  const { ids, fresh } = useMemo(() => matchingDrafts(drafts, query), [drafts, query])
+  const { ids, matches, fresh } = useMemo(() => matchingDrafts(drafts, query), [drafts, query])
   // 首次保存可能在返回列表之后才完成。副本移除时重新读取服务器编号与分组数。
   const localCount = fresh.length
   const getPage = useCallback(async options => {
@@ -32,15 +33,17 @@ export function useStudioPosts(ownerId, group, postType, query, initialSize) {
     return { data, meta: { ...meta, localCount } }
   }, [group, postType, query, ids, localCount])
   const page = useCursorPages(getPage, STUDIO_PAGE_SIZE, initialSize)
-  const items = useMemo(() => studioListRows(page.items, drafts, group === 'draft' ? fresh : [], postType),
-    [page.items, drafts, group, fresh, postType])
+  const fallback = isTransientSaveError(page.error)
+  const items = useMemo(() => studioListRows(page.items, drafts, group === 'draft' ? fresh : [], postType,
+    fallback ? { group, ids: matches } : null),
+  [page.items, drafts, group, fresh, postType, fallback, matches])
 
   const groupTotals = useMemo(() => {
     const totals = page.meta?.groupTotals
-    if (!totals) return null
+    if (!totals || fallback) return null
     const extra = group === 'draft' ? items.length - page.items.length : page.meta.localCount
     return { ...totals, draft: totals.draft + extra }
-  }, [page.meta, group, items.length, page.items.length])
+  }, [page.meta, group, items.length, page.items.length, fallback])
 
   const [deletions, setDeletions] = useState([])
 

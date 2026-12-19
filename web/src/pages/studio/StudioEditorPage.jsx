@@ -133,15 +133,16 @@ function caretPosition(textarea, before) {
   return before !== null && body.startsWith(before) ? before.length : body.length
 }
 
-function EditorStatus({ message, retry }) {
+function EditorStatus({ message, retry, copy }) {
   const [listPath] = useState(() => studioListPath('/studio'))
   const returnToList = useReadingListReturn('/studio')
   return (
     <main className="article-editor editor-loading" id="main" tabIndex={-1}>
       <StudioEmptyState
-        tone="error"
-        title="文章没加载出来"
+        tone={copy ? 'empty' : 'error'}
+        title={copy ? copy.title || '本机文章' : '文章没加载出来'}
         description={message}
+        offlineCopy={copy}
         actions={(
           <>
             <Link className="lp-btn" to={listPath} onClick={returnToList}>
@@ -1000,7 +1001,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     startContinuation,
   ])
 
-  if (loadError) return <EditorStatus message={loadError} retry={retryLoad} />
+  if (loadError) return <EditorStatus message={loadError} retry={retryLoad} copy={studio.offlineCopy} />
   if (loading) return <CanvasWaiting creating={!postId} />
 
   const hasContinuationInfo = Boolean(continuation?.is_continuation || laterCount > 0)

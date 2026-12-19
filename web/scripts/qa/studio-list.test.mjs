@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { listOfflineDrafts, readOfflineDraft } from '../../src/data/offlineStudioDraft.js'
-import { matchingDrafts, studioListRows } from '../../src/data/studioListDrafts.js'
+import { matchingDrafts, savedGroup, studioListRows } from '../../src/data/studioListDrafts.js'
 import { confirmWritingPosition, newNotePosition, resumeWritingPosition, saveWritingPosition } from '../../src/data/writingPosition.js'
 
 function storage(t) {
@@ -73,6 +73,21 @@ test('本机标题、首句、图片和时间用于排序检索，服务器编�
   assert.equal(server.title, '昨天')
   const changed = studioListRows([{ ...server, edit_version: 5 }], drafts, [], 'note')
   assert.equal(changed[0].needsReview, true)
+})
+
+test('列表断网时只补同组、匹配搜索且缺少服务端记录的本机副本', () => {
+  const local = { ...note('a', '山雾'), group: savedGroup({ status: 'draft' }) }
+  const drafts = new Map([[3, local], [4, { ...local, group: 'private' }], [5, note('b', '另一座山')]])
+  const { matches } = matchingDrafts(drafts, '山雾')
+  assert.equal(savedGroup({ status: 'published', visibility: 'public' }), 'published')
+  assert.equal(savedGroup({ status: 'archived', visibility: 'public' }), 'private')
+  assert.deepEqual(studioListRows([], drafts, [], 'note'), [])
+  const fallback = { group: 'draft', ids: matches }
+  const rows = studioListRows([], drafts, [], 'note', fallback)
+  assert.deepEqual(rows.map(row => [row.id, row.localOnly, row.content_excerpt]), [[3, true, '山雾']])
+  const listed = studioListRows([{ id: 3 }], drafts, [], 'note', fallback)
+  assert.equal(listed.length, 1)
+  assert.equal(listed[0].localOnly, undefined)
 })
 
 test('首存回执中断时合并同一键，保留可核对的本机入口，不凭相同文字合并两条随记', () => {

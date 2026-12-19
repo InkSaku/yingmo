@@ -77,6 +77,26 @@
   border-block-end: 1px solid var(--lp-line);
 }
 
+.studio .lp-folio-empty:has(.studio-local-copy) {
+  inline-size: min(100%, 44rem);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  padding-block: 16px;
+}
+.studio .studio-local-copy {
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: 42dvh;
+  resize: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: max(1rem, 16px);
+  line-height: 1.75;
+  padding: 12px;
+  border: 1px solid var(--lp-line);
+  user-select: text;
+}
 .studio .lp-folio-empty.is-compact {
   padding: 32px 18px;
 }

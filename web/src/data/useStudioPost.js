@@ -11,6 +11,7 @@ import {
   studioSaveFailure,
 } from './studioDraft.js'
 import { createArticleDraftQueue, readOfflineDraft, removeOfflineDraft, writeOfflineDraft } from './offlineStudioDraft.js'
+import { savedGroup } from './studioListDrafts.js'
 import { scheduleNoteAutosave } from './noteAutosave.js'
 import { insertPhoto, keepNotePhotos } from './notePhotos.js'
 import { confirmWritingPosition, newNotePosition } from './writingPosition.js'
@@ -72,6 +73,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
   const readingConflict = useRef(false)
   const retries = useRef(0)
   const [loadError, setLoadError] = useState(null)
+  const [retryableLoad, setRetryableLoad] = useState(false)
   const [loading, setLoading] = useState(Boolean(postId))
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [online, setOnline] = useState(navigator.onLine)
@@ -101,6 +103,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
     const previous = record.current
     const stored = writeOfflineDraft(session.ownerId, next.post?.id ?? session.storageId, session.writer, {
       draftKey: session.draftKey,
+      group: base?.group ?? savedGroup(next.post),
       preview: session.postType === 'note' ? notePreview(next) : undefined,
       baseVersion: base ? base.baseVersion : next.post?.edit_version ?? null,
       createdAt: base ? base.createdAt : next.post?.created_at ?? null,
@@ -145,7 +148,9 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
       if (!next.recovered) remember(next)
       show(next)
     }).catch((error) => {
-      if (!controller.signal.aborted) setLoadError(error.status === 404 ? missing : error.message)
+      if (controller.signal.aborted) return
+      setRetryableLoad(isTransientSaveError(error))
+      setLoadError(error.status === 404 ? missing : error.message)
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
@@ -156,6 +161,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
     const disconnected = () => setOnline(false)
     const connected = () => {
       setOnline(true)
+      if (retryableLoad) retryLoad()
       setSaveError((error) => error?.code === 'NETWORK_ERROR' && error.retry ? null : error)
     }
     // 从系统相册或锁屏回来时，页面可能错过了联网事件。
@@ -174,7 +180,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
       document.removeEventListener('visibilitychange', resume)
       window.removeEventListener('pageshow', resume)
     }
-  }, [])
+  }, [retryableLoad])
 
   const edit = useCallback((fields, images = []) => {
     const previous = current.current
@@ -443,6 +449,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
   }
 
   function retryLoad() {
+    setRetryableLoad(false)
     setLoadError(null)
     setLoading(true)
     setLoadAttempt((attempt) => attempt + 1)
@@ -454,6 +461,8 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
     postType,
     loading,
     loadError,
+    offlineCopy: retryableLoad && session.offline && ('occurred_at' in session.offline.data.form) === (postType === 'note')
+      ? session.offline.data.form : null,
     retryLoad,
     online,
     saving,

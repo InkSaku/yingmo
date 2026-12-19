@@ -26,6 +26,7 @@ import { useArrival } from '../../ui/useArrival.js'
 const groups = STUDIO_GROUPS
 
 function localLabel(post) {
+  if (post.localOnly) return '本机副本'
   if (post.received) return '待确认保存'
   if (post.needsReview) return '需核对版本'
   return post.id ? '本机有修改' : '仅存本机'
@@ -551,7 +552,7 @@ function StudioPageInner({ notes }) {
                     {(notes || post.local) && <span className="studio-entry-clock"> {clockTime(post.updated_at)}</span>}
                     {notes && post.visual_count > 0 && <span className="studio-entry-count"> · {post.visual_count} 张</span>}
                   </time>
-                  {post.id && (
+                  {post.id && !post.localOnly && (
                     <div className="studio-entry-actions">
                       {livePath && (
                         <Link className="lp-row-act studio-public-link" to={livePath} target="_blank" rel="noopener"

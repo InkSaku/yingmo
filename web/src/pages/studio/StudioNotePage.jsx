@@ -36,15 +36,16 @@ function measureNoteCaret(input) {
   return measureTextareaRange(input, tip)
 }
 
-function EditorStatus({ error, retry }) {
+function EditorStatus({ error, retry, copy }) {
   const [listPath] = useState(() => studioListPath(noteStudio))
   const returnToList = useReadingListReturn(noteStudio)
   return (
     <main className="studio-note-loading" id="main" tabIndex={-1}>
       <StudioEmptyState
-        tone="error"
-        title="随记没加载出来"
+        tone={copy ? 'empty' : 'error'}
+        title={copy ? copy.title || '本机随记' : '随记没加载出来'}
         description={error}
+        offlineCopy={copy}
         actions={(
           <>
             <Link className="lp-btn" to={listPath} onClick={returnToList}>
@@ -326,7 +327,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [loading, loadError, showConflict, showRevisions, leaving, review, composing, saveEdits, lastRemoved, submitting, saving])
 
-  if (loadError) return <EditorStatus error={loadError} retry={studio.retryLoad} />
+  if (loadError) return <EditorStatus error={loadError} retry={studio.retryLoad} copy={studio.offlineCopy} />
   if (loading) return <CanvasWaiting notes creating={!postId} />
 
   return (

@@ -9,7 +9,8 @@ export function matchingDrafts(drafts, query) {
     if (typeof id === 'number') ids.push(id)
     else fresh.push(draft)
   }
-  return { ids: ids.sort((a, b) => drafts.get(b).savedAt - drafts.get(a).savedAt).slice(0, 100).join(','), fresh }
+  ids.sort((a, b) => drafts.get(b).savedAt - drafts.get(a).savedAt)
+  return { ids: ids.slice(0, 100).join(','), matches: ids, fresh }
 }
 
 function localRow(post, draft) {
@@ -27,7 +28,13 @@ function localRow(post, draft) {
   }
 }
 
-export function studioListRows(items, drafts, fresh, postType) {
+// 列表不可达时只取上次服务端确认的分组，不按表单里尚未保存的可见范围重新归类。
+export function savedGroup(post) {
+  if (!post || post.status === 'draft') return 'draft'
+  return post.status === 'published' && post.visibility === 'public' ? 'published' : 'private'
+}
+
+export function studioListRows(items, drafts, fresh, postType, fallback) {
   if (!drafts.size) return items
   // 服务器已收到首存、浏览器还没拿到编号时，保留同一条恢复入口。重开会复用创建键核对。
   const pending = new Set(fresh.map(draft => draft.draftKey))
@@ -40,6 +47,16 @@ export function studioListRows(items, drafts, fresh, postType) {
     }
     const draft = drafts.get(post.id)
     rows.push(draft ? localRow(post, draft) : post)
+  }
+  if (fallback) {
+    const seen = new Set(items.map(post => post.id))
+    for (const id of fallback.ids) {
+      const draft = drafts.get(id)
+      if (seen.has(id) || !draft || draft.group !== fallback.group) continue
+      rows.push(localRow({
+        id, post_type: postType, localOnly: true, edit_version: draft.baseVersion, created_at: draft.createdAt,
+      }, draft))
+    }
   }
   for (const draft of fresh) {
     const { draftKey } = draft
