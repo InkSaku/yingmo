@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { acquireImageUrl, peekImageUrl, releaseImageUrl } from '../media/imageCache.js'
 
-export function useImage(path) {
+export function useImage(path, { urgent = false } = {}) {
   const [loaded, setLoaded] = useState(null)
   const [retryTick, setRetryTick] = useState(0)
 
@@ -12,7 +12,7 @@ export function useImage(path) {
     const wasCached = Boolean(peekImageUrl(path))
     const controller = new AbortController()
 
-    acquireImageUrl(path, { signal: controller.signal })
+    acquireImageUrl(path, { signal: controller.signal, urgent })
       .then((url) => {
         if (!active) {
           if (url) releaseImageUrl(url)
@@ -37,7 +37,7 @@ export function useImage(path) {
       controller.abort()
       if (currentUrl) releaseImageUrl(currentUrl)
     }
-  }, [path, retryTick])
+  }, [path, retryTick, urgent])
 
   if (!path) return null
   const cachedUrl = peekImageUrl(path)

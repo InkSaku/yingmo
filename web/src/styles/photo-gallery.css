@@ -261,6 +261,15 @@ a.lightbox-control { gap: 6px; text-decoration: none; }
 }
 .lightbox-image { transition: opacity .2s var(--ps-ease-out); }
 .lightbox-image[data-loaded="false"] { opacity: 0; }
+.lightbox-image-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: inherit;
+  font-size: .875rem;
+}
 .lightbox-image-error {
   position: absolute;
   inset: 12px;

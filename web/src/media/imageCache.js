@@ -86,7 +86,12 @@ function releaseEntry(entry) {
     if (!retainedEntries.has(entry)) retainEntry(entry)
     return
   }
-  cancelEntry(entry)
+  // 相邻预览和正片是不同的组件，翻页时允许同一次 React 更新接手仍在下载的预览。
+  queueMicrotask(() => {
+    if (entry.references || entriesByPath.get(entry.path) !== entry) return
+    if (entry.url) retainEntry(entry)
+    else cancelEntry(entry)
+  })
 }
 
 function waitForEntry(entry, signal) {
@@ -115,7 +120,7 @@ export function peekImageUrl(path) {
   return path ? entriesByPath.get(path)?.url ?? null : null
 }
 
-export function acquireImageUrl(path, { signal } = {}) {
+export function acquireImageUrl(path, { signal, urgent = false } = {}) {
   if (!path) return Promise.resolve(null)
   if (signal?.aborted) return Promise.reject(abortedError())
 
@@ -123,6 +128,10 @@ export function acquireImageUrl(path, { signal } = {}) {
   if (entry) {
     entry.references += 1
     reclaimEntry(entry)
+    if (urgent) {
+      const position = pendingEntries.indexOf(entry)
+      if (position > 0) pendingEntries.unshift(...pendingEntries.splice(position, 1))
+    }
   } else {
     entry = {
       path,
@@ -138,7 +147,8 @@ export function acquireImageUrl(path, { signal } = {}) {
       entry.reject = reject
     })
     entriesByPath.set(path, entry)
-    pendingEntries.push(entry)
+    if (urgent) pendingEntries.unshift(entry)
+    else pendingEntries.push(entry)
   }
 
   const result = waitForEntry(entry, signal)
@@ -154,9 +164,9 @@ export function releaseImageUrl(url) {
   releaseEntry(entry)
 }
 
-export function preloadImage(path) {
+export function preloadImage(path, signal) {
   if (!path || entriesByPath.has(path)) return
-  void acquireImageUrl(path).then((url) => {
+  void acquireImageUrl(path, { signal }).then((url) => {
     if (url) releaseImageUrl(url)
   }).catch(() => {})
 }

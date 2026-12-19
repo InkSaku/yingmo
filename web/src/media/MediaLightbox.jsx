@@ -34,8 +34,8 @@ function LightboxFrame({ photo, preview = false, frameRef }) {
   // 大图刚下载完还要解码，已显示的垫图留到 onLoad 再撤。
   const [initial] = useState(() => peekImageUrl(display))
   const ready = initial && !broken.includes(initial)
+  const fallback = useImage(!preview && !ready && thumbnail !== display ? thumbnail : null, { urgent: true })
   const preferred = useImage(preview && !ready ? thumbnail || display : display)
-  const fallback = useImage(!preview && !ready && thumbnail !== display ? thumbnail : null)
   const [naturalSize, setNaturalSize] = useState(null)
   const width = naturalSize?.width || media.width || 800
   const height = naturalSize?.height || media.height || 600
@@ -63,9 +63,20 @@ function LightboxFrame({ photo, preview = false, frameRef }) {
             setLoaded(source)
           }}
           onError={() => setBroken((urls) => [...urls, source])} />
-      ) : !preview && failed && <p className="lightbox-image-error" role="status">照片暂时无法显示。</p>}
+      ) : !preview && (failed
+        ? <p className="lightbox-image-error" role="status">照片暂时无法显示。</p>
+        : <PhotoWaiting />)}
     </div>
   )
+}
+
+function PhotoWaiting() {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), 240)
+    return () => clearTimeout(timer)
+  }, [])
+  return visible ? <p className="lightbox-image-wait" role="status">正在加载照片…</p> : null
 }
 
 function LightboxRailThumb({ photo, itemIndex, activeIndex, onSelect }) {
@@ -226,11 +237,21 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
   }, [session, findTrigger, album])
 
   useEffect(() => {
-    for (const item of [previous, next]) {
-      const target = item && publicImagePath(item.media)
-      if (target) preloadImage(target)
+    // 邻页的预览由 LightboxFrame 立即取。手机连续翻图时，等停下来再取邻页大图。
+    const controller = new AbortController()
+    const warm = () => {
+      for (const item of [previous, next]) {
+        const target = item && publicImagePath(item.media)
+        if (target) preloadImage(target, controller.signal)
+      }
     }
-  }, [previous, next])
+    const timer = showRail ? null : setTimeout(warm, 700)
+    if (showRail) warm()
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [previous, next, showRail])
 
   useLayoutEffect(() => {
     const handler = attachLightboxGestures({
