@@ -72,13 +72,16 @@ export function StudioSaveStatus({ studio, validation, busy, onSave, onDialog, o
       <div ref={panel} id={panelId} className="editor-save-feedback" role="group" aria-label="保存情况">
         <p role="status">{detail}</p>
         {action && (
-          <button type="button" className="lp-btn" disabled={busy} onClick={() => {
-            setExpanded(false)
-            trigger.current?.focus({ preventScroll: true })
-            if (action === 'settings') onSettings()
-            else if (action === 'verify') onVerify()
-            else void onSave()
-          }}>
+          <button type="button" className="lp-btn" disabled={busy}
+            // WebKit 按下按钮会先聚焦外层 main，触发外部点击判断，导致重试按钮在 click 前消失。
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => {
+              setExpanded(false)
+              trigger.current?.focus({ preventScroll: true })
+              if (action === 'settings') onSettings()
+              else if (action === 'verify') onVerify()
+              else void onSave()
+            }}>
             {action === 'settings' ? '打开发布设置' : action === 'verify' ? '核对结果' : '重试保存'}
           </button>
         )}
