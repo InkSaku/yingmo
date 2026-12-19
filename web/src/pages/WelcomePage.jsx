@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-
 import { Header } from '../app/Shell.jsx'
 import {
   clearReadingPosition,
-  replaceReadingPosition,
   readingListLinkState,
   restoreReadingPosition,
   saveReadingPosition,
@@ -150,12 +149,6 @@ function PhotoPrints({ photos, album, linkState, onOpen }) {
   )
 }
 
-// 与「最近写的」的位置分开保存，回到顶部时仍停在读者选过的封面。
-function rememberCover(id) {
-  if (id == null) clearReadingPosition('yingmoHomeCover')
-  else if (window.history.state?.yingmoHomeCover !== id) replaceReadingPosition('yingmoHomeCover', id)
-}
-
 export default function WelcomePage() {
   const { hash, key } = useLocation()
   const navigate = useNavigate()
@@ -166,7 +159,6 @@ export default function WelcomePage() {
   const [pastCover, setPastCover] = useState(false)
   const [scrolledCover, setScrolledCover] = useState(false)
   const [savedPosition] = useState(() => window.history.state?.yingmoHome)
-  const [savedCover] = useState(() => navigationType === 'POP' ? window.history.state?.yingmoHomeCover : null)
   const pendingReturn = useRef(navigationType === 'POP' ? savedPosition : null)
   const { latest, album } = useHomeShowcase()
   const photos = album.items.filter(publicImagePath)
@@ -177,13 +169,17 @@ export default function WelcomePage() {
     const element = cover.current
     const header = page.current?.querySelector('.site-header')
     if (!element || !header) return
+    const imprint = element.querySelector('.home-cover-inner')
     let frame = 0
 
     function update() {
       frame = 0
-      const past = element.getBoundingClientRect().bottom <= header.offsetHeight + 1
+      const space = element.getBoundingClientRect().bottom - header.offsetHeight
+      const past = space <= 1
+      // 只在题字经过书眉时移动遮罩，照片和滚动仍由浏览器控制。
+      const visible = Math.max(0, Math.min(space, imprint.offsetHeight))
+      imprint.style.setProperty('--home-visible', `${visible}px`)
       setPastCover(past)
-      // 封面里往下滚，书眉先加暗纱，大字「映墨」不再从站名底下穿过（D-109）。
       setScrolledCover(!past && window.scrollY > 24)
     }
 
@@ -263,7 +259,7 @@ export default function WelcomePage() {
       <Header variant="cinema" navigation pastCover={pastCover} scrolled={scrolledCover} />
       <main id="top" tabIndex={-1}>
         <section className="home-cover" ref={cover} aria-label="映墨封面">
-          <HomeCover initialPhotoId={savedCover} onPhotoChange={rememberCover} onReadInner={readInner} />
+          <HomeCover onReadInner={readInner} />
         </section>
         <div className="home-inner" id="inner" ref={inner} tabIndex={-1}>
           <div className="home-wrap">

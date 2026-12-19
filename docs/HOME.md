@@ -1,10 +1,12 @@
 # 首页
 
-## 暗房扉页（D-076）
+## 暗房扉页（D-076、D-210）
 
-首屏在实拍封面上排站名「映墨」与阅读入口。三张封面固定为「水边」「水面上的帆」（宽取景）和「云隙下的草地」（D-155）。照片放在 `web/src/assets/home/`，首页预加载与分享图同用首张 `waterside.webp`。个人宣言放在关于页（D-087）。
+首页固定一张西湖实拍。细宋体「映墨」竖排在左下方的倒影里，右下角一支笔迹箭头指向「最近写的」。桌面保留两侧树影，手机让水边的亭子落在画面中间，右侧留出垂柳。个人宣言放在关于页（D-087）。
 
-滚过封面，书眉切到浅纸或夜纸。内页直接展示「最近写的」与「照片」（D-139）。实现见 `web/src/pages/WelcomePage.jsx`、`web/src/ui/HomeCover.jsx`、`web/src/data/useHomeShowcase.js` 和 `web/src/styles/home.css`。验收截图见 [D-139](../qa-output/d139-public-reading/after/)。
+原片 `web/src/assets/home/west-lake.webp` 用于生成分享图。同目录的展示图保留原片的 ICC 色彩配置。宽高比不超过 2∶3 时用竖版（原片从左侧 824 px 处截取 1140 × 1707），其他窗口按需用 1600 或 2400 px 宽的横版。`api/app/share_preview.py` 和 `web/src/ui/HomeCover.jsx` 使用同一组选图条件，浏览器只预加载一张。等待时显示内联缩样。
+
+滚动时题字在书眉前淡出，书眉随纸面切到浅色或深色。内页直接展示「最近写的」与「照片」（D-139）。实现见 `web/src/pages/WelcomePage.jsx`、`web/src/data/useHomeShowcase.js` 和 `web/src/styles/home.css`。[封面对照与滚动截图](../qa-output/west-lake/index.html)
 
 ## 早期首页与版画资产
 

@@ -5,9 +5,9 @@
 {% for script in preload_scripts or () %}
 <link rel="modulepreload" crossorigin href="{{ script }}">
 {% endfor %}
-{% if preload_image %}
-<link rel="preload" as="image" type="image/webp" href="{{ preload_image }}"{% if preload_image_srcset %} imagesrcset="{{ preload_image_srcset }}" imagesizes="100vw"{% endif %} fetchpriority="high">
-{% endif %}
+{% for image in preload_images %}
+<link rel="preload" as="image" type="image/webp" href="{{ image.href }}"{% if image.media %} media="{{ image.media }}"{% endif %}{% if image.srcset %} imagesrcset="{{ image.srcset }}" imagesizes="100vw"{% endif %} fetchpriority="high">
+{% endfor %}
 {% if share %}
 <meta name="description" content="{{ share.description }}">
 <link rel="canonical" href="{{ share.url }}">

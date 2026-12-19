@@ -1,5 +1,7 @@
 .home-page {
   --home-gutter: clamp(24px, 5vw, 76px);
+  --home-edge: max(clamp(24px, 6vw, 104px), env(safe-area-inset-left), env(safe-area-inset-right));
+  --home-head: calc(var(--mono-cinema-header-height) + env(safe-area-inset-top));
   --home-footer-height: 88px;
   min-block-size: 100svh;
   background: var(--mono-paper);
@@ -26,20 +28,54 @@
   padding-inline: var(--home-gutter);
 }
 
-.home-cover {
-  --home-cover-width: 1600px;
-  --home-cover-bottom: clamp(47px, 7vh, 92px);
-  --home-title-size: clamp(59px, 6.2vw, 95px);
-  isolation: isolate;
-  position: relative;
-  min-block-size: 100svh;
-  display: grid;
-  align-items: end;
-  color: var(--mono-on-photo);
-  background: radial-gradient(ellipse at 25% 18%, rgb(245 241 232 / 5%) 0%, transparent 54%), var(--mono-darkroom);
+/* 书眉和页角共用同一对页边。手机横放时让开屏幕切口。 */
+.home-page .site-header.site-header--cinema {
+  --site-header-h: var(--home-head);
+  padding-block-start: env(safe-area-inset-top);
+  padding-inline: var(--home-edge);
+  -webkit-font-smoothing: antialiased;
 }
 
+.home-page .site-header--cinema:not(.is-scrolled, .is-past-cover) {
+  translate: 0 clamp(4px, min(2vw, 2svh), 16px);
+}
+
+.home-page .public-nav { gap: clamp(18px, 2.8vw, 42px); }
+.home-page .site-nav-link { letter-spacing: .12em; }
+
+.home-cover {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  min-block-size: 100svh;
+  color: var(--mono-on-photo);
+  background: var(--mono-darkroom);
+}
+
+/* 只在书眉下压暗，跟着封面走到纸边为止。宽屏让出两帘垂柳间的天光。 */
+.home-cover::before {
+  content: '';
+  position: sticky;
+  inset-block-start: 0;
+  grid-area: 1 / 1;
+  align-self: start;
+  z-index: 1;
+  pointer-events: none;
+  block-size: calc(var(--home-head) + clamp(100px, 15svh, 160px));
+  background: linear-gradient(to bottom,
+    rgb(12 11 9 / 76%), rgb(12 11 9 / 65%) calc(var(--home-head) - 4px),
+    rgb(12 11 9 / 27%) 56%, rgb(12 11 9 / 7%) 78%, transparent);
+}
+
+@media (min-width: 1100px) {
+  .home-cover::before {
+    mask-image: linear-gradient(to right, black 19%, rgb(0 0 0 / 26%) 38%, black min(63%, 100% - 535px));
+  }
+}
+
+/* 竖版取自同一张照片，按 58% 的横向焦点裁掉两侧，留住亭子和右边的柳梢。 */
 .home-cover-media {
+  --lake-position: 58% 55%;
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -47,114 +83,100 @@
   pointer-events: none;
 }
 
-/* 封面原图到达之前，先用同一张照片的 40px 缩样柔焦铺底，首屏不再整片发黑。 */
-.home-cover-brand::before {
+.home-cover-media::before {
   content: '';
   position: absolute;
-  inset: -48px;
-  background: url('../assets/home/waterside-blur.webp') var(--home-position) / cover no-repeat;
-  filter: blur(28px);
+  inset: -20px;
+  z-index: -1;
+  background: var(--lake-preview) var(--lake-position) / cover;
+  filter: blur(12px);
 }
 
-/* 书眉的暗角跟随照片，帆船上方有深色山林，只需轻压（D-155）。 */
-.home-cover-brand::after,
-.home-cover-photo::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to bottom,
-    rgb(10 9 7 / var(--home-top, 74%)), rgb(10 9 7 / var(--home-rim, 63%)) 44px, transparent max(16%, 96px));
-}
-
-/* 下方只压一次，暗角中心对准书名和编号，宽屏也跟随版心收拢。 */
-.home-cover-media::after {
-  --edge: calc(max(0px, 50% - var(--home-cover-width) / 2) + var(--home-gutter));
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  background:
-    radial-gradient(ellipse max(284px, 24vw) max(156px, 19vh)
-      at calc(var(--edge) + var(--home-title-size)) calc(100% - var(--home-cover-bottom) - var(--home-title-size) * .52),
-      rgb(10 9 7 / 62%) 35%, transparent),
-    radial-gradient(ellipse max(310px, 24vw) max(150px, 20vh)
-      at calc(100% - var(--edge) - 97px) calc(100% - var(--home-cover-bottom) - 35px),
-      rgb(10 9 7 / 59%) 36%, transparent),
-    linear-gradient(to top, rgb(10 9 7 / 25%), transparent max(21%, 170px));
-}
-
-@media (min-width: 721px) and (max-height: 520px) {
-  .home-cover-media::after {
-    background: linear-gradient(to top, rgb(10 9 7 / 67%), rgb(10 9 7 / 64%) 104px, transparent 190px);
-  }
-}
-
-/* 窄屏的水平焦点留住孩子与帆船，宽屏只裁上下，保留 09 的码头。 */
-.home-cover-brand { --home-position: 78% 54%; }
-.home-cover-photo[data-photo="sailboat"] {
-  --home-position: 57% 47%;
-  --home-top: 26%;
-  --home-rim: 14%;
-}
-
-.home-cover-brand,
-.home-cover-brand > img,
-.home-cover-photo,
-.home-cover-photo > img {
-  position: absolute;
-  inset: 0;
+.home-cover-media img {
   inline-size: 100%;
   block-size: 100%;
-}
-
-.home-cover-brand > img,
-.home-cover-photo > img {
   object-fit: cover;
-  object-position: var(--home-position, 50% 50%);
+  object-position: var(--lake-position);
 }
 
-.home-cover-photo {
-  opacity: 0;
-  transform: scale(1.035);
-  filter: blur(5px);
-  transition:
-    opacity .58s var(--mono-ease-lens),
-    filter .62s var(--mono-ease-lens),
-    transform .95s var(--mono-ease-lens);
+.home-cover-media::after {
+  --left-shade: 30%;
+  --right-shade: 8%;
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 24% max(190px, 31svh) at 9% 82%, rgb(12 11 9 / var(--left-shade)) 28%, transparent),
+    radial-gradient(ellipse 21% max(136px, 22svh) at 92% 88%, rgb(12 11 9 / var(--right-shade)) 24%, transparent),
+    linear-gradient(to top, rgb(12 11 9 / 39%), rgb(12 11 9 / 17%) 15%, transparent 34%);
 }
 
-.home-cover-photo[data-layer="overlay"] {
-  z-index: 1;
-}
-
-.home-cover-photo.is-visible {
-  opacity: 1;
-  transform: none;
-  filter: none;
-}
-
-.home-cover-photo[data-layer="base"] {
-  transition: transform .95s var(--mono-ease-lens);
+/* 横屏裁掉了下方的深色倒影，只补题字和笔尖所在的两个角。 */
+@media (max-height: 540px), (min-aspect-ratio: 2/1) {
+  .home-cover-media::after { --left-shade: 51%; --right-shade: 34%; }
 }
 
 .home-cover-inner {
-  inline-size: 100%;
-  max-inline-size: var(--home-cover-width);
-  margin-inline: auto;
-  padding: calc(var(--mono-cinema-header-height) + 42px) var(--home-gutter) var(--home-cover-bottom);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem) auto;
-  grid-template-areas: "title meta down";
-  column-gap: clamp(24px, 2.2vw, 38px);
-  align-items: end;
+  grid-area: 1 / 1;
+  align-self: end;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding-inline: var(--home-edge);
+  padding-block: calc(var(--home-head) + 32px) max(9svh, env(safe-area-inset-bottom) + 24px);
+  mask-image: linear-gradient(to top, black calc(var(--home-visible, 100%) - 64px), transparent var(--home-visible, 100%));
 }
 
 .home-cover .home-cover-title {
-  grid-area: title;
-  font-size: var(--home-title-size);
+  writing-mode: vertical-rl;
+  font-size: min(12vw, max(36px, 8svh), clamp(50px, 4.6vw, 74px));
   font-weight: 200;
-  letter-spacing: .06em;
-  line-height: 1.16;
+  line-height: 1;
+  letter-spacing: .17em;
+  margin-inline-end: -.17em;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 笔尖落在「墨」的底线上，热区不随笔画缩小。 */
+.home-cover-down {
+  display: grid;
+  place-items: center;
+  inline-size: 52px;
+  min-block-size: 48px;
+  scroll-margin-block-start: calc(var(--home-head) + 64px);
+  margin-inline-end: -14px;
+  margin-block-end: -3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.home-cover-pen {
+  display: block;
+  inline-size: 21px;
+  block-size: 46px;
+  overflow: visible;
+}
+
+/* 只写一次。照片、标题和滚动位置都不参与入场动画。 */
+@media (prefers-reduced-motion: no-preference) {
+  .home-page .site-header.site-header--cinema {
+    transition: translate .55s var(--mono-ease-paper), color .32s var(--mono-ease-paper),
+      background-color .32s var(--mono-ease-paper), border-color .32s var(--mono-ease-paper);
+  }
+  .home-cover-down { transition: opacity .32s var(--mono-ease-paper); }
+  .home-cover-pen [data-pen-reveal="stem"] {
+    animation: home-pen-draw .96s var(--mono-ease-paper) .5s backwards;
+  }
+  .home-cover-pen [data-pen-reveal="tip"] {
+    animation: home-pen-draw .48s var(--mono-ease-paper) 1.42s backwards;
+  }
+}
+@keyframes home-pen-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+@media (hover: hover) and (pointer: fine) {
+  .home-cover-down:hover { opacity: .75; }
 }
 
 .home-reading-actions {
@@ -205,120 +227,9 @@
   .home-text-link:hover::after { opacity: 1; }
 }
 
-.home-cover-meta {
-  grid-area: meta;
-  display: grid;
-  justify-items: end;
-  gap: 4px;
-  min-inline-size: 0;
-}
-
-.home-cover-caption {
-  max-inline-size: 100%;
-  overflow: hidden;
-  color: var(--mono-on-photo);
-  font-size: .75rem;
-  letter-spacing: .095em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.home-cover-caption:empty { display: none; }
-
-/* 桌面笔尖与图名底线齐平。缩小笔迹，保留周围的点击区域（D-146）。 */
-.home-cover-down {
-  grid-area: down;
-  display: grid;
-  place-items: center;
-  min-inline-size: 52px;
-  min-block-size: 44px;
-  margin-inline-end: -9px;
-  margin-block-end: -4px;
-  padding: 4px 9px;
-  border: 0;
-  background: none;
-  color: var(--mono-on-photo);
-  cursor: pointer;
-  transition: opacity .25s var(--mono-ease-paper);
-}
-
-.home-cover-pen {
-  display: block;
-  inline-size: 24px;
-  block-size: 52px;
-  overflow: visible;
-  opacity: .92;
-}
-
-/* 入场只画一次，竖画落定后停 90ms 再折回笔尖。 */
-@media (prefers-reduced-motion: no-preference) {
-  .home-cover-pen [data-pen-reveal="stem"] {
-    animation: home-pen-draw .64s cubic-bezier(.5, 0, .32, 1) .45s backwards;
-  }
-  .home-cover-pen [data-pen-reveal="tip"] {
-    animation: home-pen-draw .33s cubic-bezier(.36, 0, .22, 1) 1.18s backwards;
-  }
-}
-@keyframes home-pen-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-
-@media (hover: hover) and (pointer: fine) {
-  .home-cover-down:hover { opacity: .64; }
-}
-
-.home-plate-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.home-plate-tick {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  min-inline-size: 44px;
-  min-block-size: 40px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--mono-on-photo);
-  font: 400 .75rem/1 var(--ps-font-mono);
-  font-variant-numeric: tabular-nums;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.home-plate-tick:active { opacity: .64; }
-
-.home-plate-tick::before {
-  content: '';
-  inline-size: 10px;
-  block-size: 1px;
-  background: currentColor;
-  opacity: .5;
-}
-
-.home-plate-tick[aria-pressed="true"]::before { inline-size: 23px; opacity: 1; }
-
-/* 只给等了 180ms 的编号加一条短线，原来的选中刻度保持到新图解码完成。 */
-.home-plate-tick::after {
-  content: '';
-  position: absolute;
-  inset-block-start: calc(50% + .7em);
-  inset-inline-end: 0;
-  inline-size: 2ch;
-  block-size: 1px;
-  background: currentColor;
-  opacity: 0;
-}
-.home-plate-tick[data-pending]::after {
-  opacity: .85;
-  transition: opacity .18s var(--mono-ease-paper) .18s;
-}
-
 .home-inner {
   min-block-size: calc(100svh - var(--home-footer-height));
-  scroll-margin-block-start: var(--mono-cinema-header-height);
+  scroll-margin-block-start: var(--home-head);
 }
 
 .home-first-page {
@@ -495,14 +406,6 @@
 .home-print-image .public-image__error { border: 0; color: var(--mono-muted); }
 .home-print-image .public-image__error-mark { display: none; }
 
-/* 封面里往下滚，书眉先加暗纱，大字「映墨」不再从站名底下穿过（D-109）。 */
-.home-page .site-header--cinema.is-scrolled:not(.is-past-cover) {
-  background: rgb(14 13 11 / 82%);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border-block-end-color: rgb(245 241 232 / 12%);
-}
-
 .home-colophon {
   display: flex;
   align-items: center;
@@ -550,48 +453,10 @@
 
 @media (max-width: 720px) {
   .home-page { --home-footer-height: 76px; }
-  .home-cover {
-    --home-cover-bottom: clamp(34px, 5.3vh, 52px);
-    --home-title-size: clamp(50px, 15vw, 66px);
-  }
+  .home-page .site-header.site-header--cinema { padding-inline: max(21px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  .home-cover-inner { padding-inline: max(9vw, var(--home-edge)); }
+  .home-cover-pen { inline-size: 18px; block-size: 40px; }
 
-  .home-cover-inner {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "title title"
-      "meta down";
-    gap: 23px clamp(18px, 24vw - 59px, 48px);
-    padding-block-start: calc(var(--mono-cinema-header-height) + 37px);
-  }
-
-  .home-cover-media::after {
-    background:
-      radial-gradient(ellipse max(208px, 55vw) 126px at 86px calc(100% - var(--home-cover-bottom) - 102px),
-        rgb(10 9 7 / 63%) 37%, transparent),
-      linear-gradient(to top, rgb(10 9 7 / 72%), rgb(10 9 7 / 60%) calc(var(--home-cover-bottom) + 40px),
-        transparent calc(var(--home-cover-bottom) + 145px));
-  }
-
-  .home-cover .home-cover-title {
-    line-height: 1.18;
-  }
-
-  /* 箭头单独占据图名行的右端，避免笔尖指向照片编号。 */
-  .home-cover-down { min-inline-size: 44px; margin-block-end: 0; padding-block: 0; }
-  .home-cover-pen { inline-size: 20px; block-size: 42px; opacity: 1; }
-
-  .home-cover-meta {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-block-size: 44px;
-  }
-
-  .home-cover-caption { order: -1; min-inline-size: 0; }
-  .home-plate-controls { flex: none; margin-inline-start: auto; gap: 0; }
-  .home-plate-tick { min-block-size: 44px; padding-inline-end: 3px; }
-  .home-plate-tick::after { inset-inline-end: 3px; }
-  .home-plate-tick[aria-pressed="true"]::before { inline-size: 17px; }
   .home-text-link { min-block-size: 44px; }
 
   .home-first-page {
@@ -623,13 +488,6 @@
   .home-photos-sheet .home-photos-print { block-size: 52px; }
   .home-colophon { gap: 12px; padding-block: 12px; }
   .home-colophon-links { gap: 15px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .home-plate-tick[data-pending]::after { transition-duration: 0s; }
-  .home-cover-down,
-  .home-cover-photo { transition: none; }
-  .home-cover-photo { transform: none; filter: none; }
 }
 
 /* ---------- 内容在路上（D-117、D-201）：虚排的字与潜影见 components.css ---------- */

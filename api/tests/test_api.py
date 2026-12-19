@@ -483,7 +483,7 @@ def test_home_share_and_reader_shell_keep_the_vite_build(app, client, author, tm
     assert home_head.links["canonical"] == f"{site}/"
     assert home_head.values("description") == home_head.values("og:description")
     assert home_head.values("og:image") == [f"{site}/api/v1/share/home/{name}.jpg" for name in ("wide", "square")]
-    assert home_head.values("og:image:alt") == ["穿绿衣的孩子在岸边俯身望向水面"] * 2
+    assert home_head.values("og:image:alt") == ["垂柳下的西湖，薄雾中的远山和水边的亭子"] * 2
     for variant, size in (("wide", (1200, 675)), ("square", (600, 600))):
         response = client.get(f"{API}/share/home/{variant}.jpg")
         assert response.status_code == 200
@@ -506,10 +506,10 @@ def test_home_share_and_reader_shell_keep_the_vite_build(app, client, author, tm
     )
     (dist / ".vite").mkdir()
     (dist / ".vite" / "manifest.json").write_text(
-        '{"src/assets/home/waterside.webp": {"file": "assets/waterside-qa.webp", "src": "src/assets/home/waterside.webp"}}',
+        '{"src/assets/home/west-lake-2400.webp": {"file": "assets/west-lake-qa.webp"}}',
         encoding="utf-8",
     )
-    assert DocumentHead(client.get("/")).links["preload"] == "/assets/waterside-qa.webp"
+    assert DocumentHead(client.get("/")).links["preload"] == "/assets/west-lake-qa.webp"
     assert "preload" not in DocumentHead(client.get("/posts")).links
     title = '标题 <一> & "引号"'
     description = '摘要 <img src="x"> & "引号"'
@@ -3241,8 +3241,9 @@ def test_document_head_emits_modulepreload_and_home_imagesrcset(app, client, tmp
         '"_shared.js": {"file": "assets/shared-qa.js"},'
         '"src/pages/WelcomePage.jsx": {"file": "assets/WelcomePage-qa.js", "css": ["assets/WelcomePage-qa.css"], "isDynamicEntry": true, "imports": ["index.html", "_shared.js"]},'
         '"src/pages/PostsPage.jsx": {"file": "assets/PostsPage-qa.js", "css": ["assets/PostsPage-qa.css"], "isDynamicEntry": true, "imports": ["index.html"]},'
-        '"src/assets/home/waterside.webp": {"file": "assets/waterside-qa.webp"},'
-        '"src/assets/home/waterside-1280.webp": {"file": "assets/waterside-1280-qa.webp"}'
+        '"src/assets/home/west-lake-2400.webp": {"file": "assets/west-lake-2400-qa.webp"},'
+        '"src/assets/home/west-lake-1600.webp": {"file": "assets/west-lake-1600-qa.webp"},'
+        '"src/assets/home/west-lake-portrait.webp": {"file": "assets/west-lake-portrait-qa.webp"}'
         '}',
         encoding="utf-8",
     )
@@ -3253,13 +3254,16 @@ def test_document_head_emits_modulepreload_and_home_imagesrcset(app, client, tmp
     assert '<link rel="modulepreload" crossorigin href="/assets/WelcomePage-qa.js">' in home_html
     assert '<link rel="modulepreload" crossorigin href="/assets/shared-qa.js">' in home_html
     assert 'href="/assets/index-qa.js"' not in home_html
-    assert 'imagesrcset="/assets/waterside-1280-qa.webp 1280w, /assets/waterside-qa.webp 2048w"' in home_html
+    assert home_html.count('rel="preload" as="image"') == 2
+    assert 'href="/assets/west-lake-portrait-qa.webp" media="(max-aspect-ratio: 2/3)"' in home_html
+    assert 'href="/assets/west-lake-2400-qa.webp" media="not all and (max-aspect-ratio: 2/3)"' in home_html
+    assert 'imagesrcset="/assets/west-lake-1600-qa.webp 1600w, /assets/west-lake-2400-qa.webp 2400w"' in home_html
     assert 'imagesizes="100vw"' in home_html
 
     posts_html = client.get("/posts").get_data(as_text=True)
     assert '<link rel="preload" as="style" crossorigin href="/assets/PostsPage-qa.css">' in posts_html
     assert '<link rel="modulepreload" crossorigin href="/assets/PostsPage-qa.js">' in posts_html
-    assert "waterside-qa.webp" not in posts_html
+    assert "west-lake-" not in posts_html
 
 
 def test_share_jpeg_cache_avoids_reencoding_and_respects_revocation(client, author, monkeypatch):

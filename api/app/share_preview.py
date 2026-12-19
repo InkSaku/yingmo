@@ -22,11 +22,9 @@ from app.models import Media, Post
 bp = Blueprint("share_preview", __name__)
 
 WEB_ROOT = BASE_DIR.parent / "web"
-HOME_PHOTO_SOURCE = "src/assets/home/waterside.webp"
-HOME_PHOTO_COMPACT_SOURCE = "src/assets/home/waterside-1280.webp"
-HOME_PHOTO = WEB_ROOT / HOME_PHOTO_SOURCE
+HOME_PHOTO = WEB_ROOT / "src/assets/home/west-lake.webp"
 HOME_DESCRIPTION = "文章、随记和照片。"
-HOME_PHOTO_ALT = "穿绿衣的孩子在岸边俯身望向水面"
+HOME_PHOTO_ALT = "垂柳下的西湖，薄雾中的远山和水边的亭子"
 SHARE_IMAGE_SIZE = {"wide": (1200, 675), "square": (600, 600)}
 PAPER_COLOR = "#fbf9f7"
 TITLE_TAG = re.compile(r"<title\b[^>]*>.*?</title>", re.IGNORECASE | re.DOTALL)
@@ -127,13 +125,21 @@ def _built_page_preloads(source):
     return tuple(scripts), tuple(styles)
 
 
-def _home_preload_image():
-    full = _built_asset(HOME_PHOTO_SOURCE)
+def _home_preload_images():
+    # 与 HomeCover 的 picture 互斥选图，竖屏不提前下载横版。
+    full = _built_asset("src/assets/home/west-lake-2400.webp")
     if not full:
-        return None, None
-    compact = _built_asset(HOME_PHOTO_COMPACT_SOURCE)
-    srcset = f"{compact} 1280w, {full} 2048w" if compact else None
-    return full, srcset
+        return ()
+    compact = _built_asset("src/assets/home/west-lake-1600.webp")
+    portrait = _built_asset("src/assets/home/west-lake-portrait.webp")
+    wide = {"href": full}
+    if compact:
+        wide["srcset"] = f"{compact} 1600w, {full} 2400w"
+    if not portrait:
+        return (wide,)
+    media = "(max-aspect-ratio: 2/3)"
+    wide["media"] = f"not all and {media}"
+    return ({"href": portrait, "media": media}, wide)
 
 
 def _no_store(response):
@@ -141,15 +147,14 @@ def _no_store(response):
     return response
 
 
-def _document(title, *, share=None, status=200, preload_image=None, preload_image_srcset=None, page_module=None):
+def _document(title, *, share=None, status=200, preload_images=(), page_module=None):
     dist = Path(current_app.config["WEB_DIST_DIR"])
     preload_scripts, preload_styles = _built_page_preloads(page_module)
     head = render_template(
         "share_head.html",
         title=title,
         share=share,
-        preload_image=preload_image,
-        preload_image_srcset=preload_image_srcset,
+        preload_images=preload_images,
         preload_scripts=preload_scripts,
         preload_styles=preload_styles,
     )
@@ -178,12 +183,10 @@ def not_found_document():
 
 @bp.get("/")
 def home_page():
-    preload_image, preload_image_srcset = _home_preload_image()
     return _document("映墨", share={
         "title": "映墨", "description": HOME_DESCRIPTION, "url": _site_url("/"),
         "type": "website", "images": _home_share_images(),
-    }, preload_image=preload_image, preload_image_srcset=preload_image_srcset,
-       page_module="src/pages/WelcomePage.jsx")
+    }, preload_images=_home_preload_images(), page_module="src/pages/WelcomePage.jsx")
 
 
 @bp.get("/home", strict_slashes=False)
