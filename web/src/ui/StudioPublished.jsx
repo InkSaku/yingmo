@@ -194,7 +194,7 @@ export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }
           {!flat && (
             <div className="published-face published-front" aria-hidden="true">
               <p className="published-brand">映墨 <i lang="en">Yingmo.</i></p>
-              <PublishedCoverArt id={post.id} />
+              <PublishedCoverArt />
               <p className="published-title" data-size={titleSize(post.title)}><Phrases text={post.title} /></p>
             </div>
           )}
