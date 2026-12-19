@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRequestId } from './requestId.js'
 import {
   createStudioDraft,
@@ -81,8 +81,16 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
   const [saveError, setSaveError] = useState(null)
   const pendingPublication = saveError?.pendingPublication
   const [localAvailable, setLocalAvailable] = useState(true)
-  const dirty = hasStudioPostChanges(model.post, model.form, model.uploads)
-  const autoSaveable = hasStudioPostChanges(model.post, model.form, model.uploads, { skipInvalidSlug: true })
+  const dirty = useMemo(
+    () => hasStudioPostChanges(model.post, model.form, model.uploads),
+    [model.post, model.form, model.uploads],
+  )
+  const autoSaveable = useMemo(
+    () => (hasInvalidDraftSlug(model.form)
+      ? hasStudioPostChanges(model.post, model.form, model.uploads, { skipInvalidSlug: true })
+      : dirty),
+    [model.post, model.form, model.uploads, dirty],
+  )
 
   const show = useCallback((next) => {
     current.current = next
@@ -405,10 +413,8 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
     if (pauseAutosave || loading || loadError || !online || !autoSaveable || saving || model.conflict) return
     if (saveError && saveError.code !== 'UNPUBLISHED') return
     if (model.post && model.post.status !== 'draft') return
-    // 已上传照片尽早绑定到草稿，后续图片无需等整批传完。
-    if (postType === 'note') return scheduleNoteAutosave(save, model.uploads.length ? 0 : AUTOSAVE_DELAY)
-    const timer = setTimeout(() => { void save() }, AUTOSAVE_DELAY)
-    return () => clearTimeout(timer)
+    // 已上传照片尽早绑定到草稿，切后台或进入往返缓存时文章与随记草稿都立即尝试同步。
+    return scheduleNoteAutosave(save, postType === 'note' && model.uploads.length ? 0 : AUTOSAVE_DELAY)
   }, [model.form, model.uploads, model.post, model.conflict, autoSaveable, loading, loadError, online,
     save, saveError, saving, postType, pauseAutosave])
 

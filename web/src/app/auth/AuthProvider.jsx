@@ -53,6 +53,23 @@ export function AuthProvider({ children }) {
     };
   }, [confirmSession]);
 
+  // 后台被系统回收后在弱网或离线时唤醒会落到连接失败页；网络恢复或回到前台时自动重试会话。
+  useEffect(() => {
+    if (session.status !== "error") return undefined;
+    const recover = () => {
+      if (document.visibilityState === "hidden" || !navigator.onLine) return;
+      void confirmSession();
+    };
+    window.addEventListener("online", recover);
+    document.addEventListener("visibilitychange", recover);
+    window.addEventListener("pageshow", recover);
+    return () => {
+      window.removeEventListener("online", recover);
+      document.removeEventListener("visibilitychange", recover);
+      window.removeEventListener("pageshow", recover);
+    };
+  }, [session.status, confirmSession]);
+
   return (
     <AuthContext.Provider value={{ ...session, login, logout, retry, retryTrigger }}>
       {children}

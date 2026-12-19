@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { uploadStudioFile, uploadStudioImage } from '../api/studio.js'
 
-export const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,image/gif,image/bmp,image/tiff,image/avif,.heic,.heif,.tif,.tiff'
-const IMAGE_TYPES = new Set(IMAGE_ACCEPT.split(',').filter((item) => item.startsWith('image/')))
+// 选用 image/* 让安卓与微信拉起系统相册而非通用文件管理器；实际可上传位图仍由 IMAGE_TYPES 与后端校验。
+export const IMAGE_ACCEPT = 'image/*'
+const IMAGE_TYPES = new Set([
+  'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif',
+  'image/gif', 'image/bmp', 'image/tiff', 'image/avif',
+])
 
 // 照片走插图上传（会去掉拍摄地点等信息）；其余文件作为附件（D-179）。
 export function isUploadableImage(file) {

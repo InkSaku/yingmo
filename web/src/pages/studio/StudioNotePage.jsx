@@ -25,7 +25,7 @@ import { StudioRevisionsDialog } from '../../ui/StudioRevisionsDialog.jsx'
 import { StudioSaveStatus } from '../../ui/StudioSaveStatus.jsx'
 import { useWritingPosition } from '../../ui/useWritingPosition.js'
 import { noteInsets } from '../../ui/noteViewport.js'
-import { followWritingCaret, revealWritingCaret } from '../../ui/writingCaret.js'
+import { followWritingCaret, isUnzoomed, revealWritingCaret } from '../../ui/writingCaret.js'
 import { StudioTagPicker } from '../../ui/StudioTagPicker.jsx'
 
 const noteStudio = '/studio/notes'
@@ -94,7 +94,8 @@ function NoteEditor({ postId, editorKey, draftKey }) {
   const { post, form, edit, save, loading, loadError, saving, conflict, online, dirty } = studio
   const photos = notePhotos(post, form, studio.uploads)
   const draft = !post || post.status === 'draft'
-  const busy = submitting || composing || pending > 0
+  // 安卓输入法末词常保持组字态，不再因 composing 禁用顶栏发布按钮；点发布时先失焦提交当前词。
+  const busy = submitting || pending > 0
   const canSave = !busy && !saving && online && !conflict
   const readable = post?.status === 'published' && post.visibility === 'public'
   const stats = useMemo(() => studioDraftStats(form.body), [form.body])
@@ -135,7 +136,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
       editor.style.setProperty('--note-top', top + 'px')
       editor.style.setProperty('--note-bottom', bottom + 'px')
       editor.style.setProperty('--note-keyboard', keyboard + 'px')
-      editor.toggleAttribute('data-short-viewport', next.scale === 1 && next.height < 500)
+      editor.toggleAttribute('data-short-viewport', isUnzoomed(next.scale) && next.height < 500)
       // 不追随主动翻阅，只在键盘盖住原本可见的行时补偿。
       if (last && next.height < last.height && document.activeElement === input) {
         const caret = measureNoteCaret(input)
@@ -262,7 +263,8 @@ function NoteEditor({ postId, editorKey, draftKey }) {
     if (busy || conflict) return
     if (verifyPublish) return void verifyResult()
     if (!noteForm.current.reportValidity()) return
-    if (!form.body.trim() && !photos.length && !post?.external_video_url) {
+    const bodyText = text.current?.value ?? form.body
+    if (!bodyText.trim() && !photos.length && !post?.external_video_url) {
       setValidation('请写一点正文，或添加一张照片。')
       text.current?.focus()
       return
@@ -470,7 +472,10 @@ function NoteEditor({ postId, editorKey, draftKey }) {
 
         {/* 补充字段的回车不能触发发布。提交操作仅绑定在顶栏按钮上。 */}
         <form ref={noteForm} className="studio-note-form" onSubmit={event => event.preventDefault()}
-          onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}>
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
+          onBlur={() => setComposing(false)}
+          onInput={event => { if (composing && event.nativeEvent?.isComposing === false) setComposing(false) }}>
           <fieldset disabled={submitting}>
             <label htmlFor="note-text" className="ps-sr-only">随记正文</label>
             <div className="studio-note-writing">

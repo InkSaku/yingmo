@@ -1,6 +1,11 @@
+// iOS 缩放或转屏后 visualViewport.scale 可能出现极小浮点漂移（如 1.000001），按未缩放处理。
+export function isUnzoomed(scale) {
+  return Math.abs((scale ?? 1) - 1) <= 0.01
+}
+
 // 页面留白只跟键盘高度走。可见视口平移时若连留白一起改，页高会变，浏览器夹住滚动位置，正文就跟着跳。
 export function keyboardInsets(viewport, layoutHeight) {
-  if (viewport.scale !== 1) return { keyboard: 0, inset: 0 }
+  if (!viewport || !isUnzoomed(viewport.scale)) return { keyboard: 0, inset: 0 }
   const keyboard = Math.max(0, Math.round(layoutHeight - viewport.height))
   return { keyboard, inset: Math.max(0, keyboard - Math.round(viewport.offsetTop)) }
 }
@@ -44,7 +49,7 @@ export function revealWritingCaret(textarea, caret, previousCenter) {
 }
 
 export function followWritingCaret(caret, previous, next, barHeight, reserve = 0) {
-  if (!caret || previous.scale !== 1 || next.scale !== 1 || next.height >= previous.height) return false
+  if (!caret || !isUnzoomed(previous.scale) || !isUnzoomed(next.scale) || next.height >= previous.height) return false
   const wasVisible = caret.bottom > previous.top + barHeight && caret.top < previous.top + previous.height - reserve
   return wasVisible && (caret.top < next.top + barHeight || caret.bottom > next.top + next.height - reserve)
 }

@@ -100,11 +100,20 @@ export function useStudioPosts(ownerId, group, postType, query, initialSize) {
     return page.reload(keepCount)
   }, [page, initialSize])
 
-  // 网络可能在离线请求报错前恢复。回到线上立即重读，取消尚未结束的旧请求。
+  // 网络可能在离线请求报错前恢复，锁屏或切后台期间也可能错过 online 事件。
   const onReconnect = useEffectEvent(() => { void refresh() })
+  const onResume = useEffectEvent(() => {
+    if (document.visibilityState === 'visible' && navigator.onLine && page.error) void refresh()
+  })
   useEffect(() => {
     window.addEventListener('online', onReconnect)
-    return () => window.removeEventListener('online', onReconnect)
+    document.addEventListener('visibilitychange', onResume)
+    window.addEventListener('pageshow', onResume)
+    return () => {
+      window.removeEventListener('online', onReconnect)
+      document.removeEventListener('visibilitychange', onResume)
+      window.removeEventListener('pageshow', onResume)
+    }
   }, [])
 
   return { ...page, items, groupTotals, serverCount: page.items.length, remove, undo, deletions, makePrivate, refresh, drafts }
