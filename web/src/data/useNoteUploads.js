@@ -21,7 +21,16 @@ export function useNoteUploads(onPhoto, paused) {
   })
 
   useEffect(() => {
-    if (!file) return
+    // 文件选择器交回照片时，网络错误可能早于 offline 事件。只在恢复联网时补传这一类失败。
+    function reconnect() {
+      setQueue(items => items.map(item => item.interrupted ? { ...item, interrupted: false, error: '' } : item))
+    }
+    window.addEventListener('online', reconnect)
+    return () => window.removeEventListener('online', reconnect)
+  }, [])
+
+  useEffect(() => {
+    if (!file || !navigator.onLine) return
     const controller = new AbortController()
     const { signal } = controller
     uploadStudioImage(file, signal).then(({ data }) => {
@@ -29,7 +38,7 @@ export function useNoteUploads(onPhoto, paused) {
     }).catch(error => {
       if (signal.aborted) return
       setQueue(items => items.map(item => item.key === key
-        ? { ...item, error: error.message || '照片没有传上去。', replace: [413, 415, 422].includes(error.status) }
+        ? { ...item, interrupted: error.code === 'NETWORK_ERROR', error: error.message || '照片没有传上去。', replace: [413, 415, 422].includes(error.status) }
         : item))
     })
     return () => controller.abort()
@@ -43,7 +52,7 @@ export function useNoteUploads(onPhoto, paused) {
 
   function retry(task, file = task.file) {
     const turn = sequence.current++
-    setQueue(items => items.map(item => item.key === task.key ? { ...item, file, error: '', replace: false, turn } : item))
+    setQueue(items => items.map(item => item.key === task.key ? { ...item, file, error: '', interrupted: false, replace: false, turn } : item))
   }
 
   function replaceAnchor(id, beforeId) {

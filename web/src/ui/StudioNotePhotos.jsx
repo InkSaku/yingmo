@@ -44,13 +44,13 @@ export function StudioNotePhotos({ photos, uploader, studio, list, addButton, on
   const pending = uploader.queue.length - uploader.failed
   const total = uploader.completed + uploader.queue.length
 
-  function focusNeighbor(index) {
+  function focusNeighbor(index, pointer) {
     requestAnimationFrame(() => {
       const items = list.current?.children
       const neighbor = items?.[Math.min(index, items.length - 1)]
       if (!neighbor) {
         if (addButton.current?.disabled) document.querySelector('.note-back')?.focus({ preventScroll: true })
-        else addButton.current?.focus()
+        else addButton.current?.focus({ preventScroll: pointer })
         return
       }
       const target = neighbor.querySelector('.studio-note-remove,button:not(:disabled)')
@@ -100,7 +100,7 @@ export function StudioNotePhotos({ photos, uploader, studio, list, addButton, on
         {slots.map((photo, index) => photo.file ? (
           <PendingPhoto key={photo.key} task={photo} index={index} uploader={uploader}
             online={studio.online} conflict={studio.conflict}
-            onCancel={() => { uploader.cancel(photo); focusNeighbor(index) }} />
+            onCancel={event => { uploader.cancel(photo); focusNeighbor(index, event.detail > 0) }} />
         ) : (
           <li key={photo.id} className="studio-note-photo-card" data-photo-id={photo.id}
             data-dragging={dragging === photo.id || undefined}
@@ -124,9 +124,9 @@ export function StudioNotePhotos({ photos, uploader, studio, list, addButton, on
               <StudioImage media={photo} thumbnail />
               {index === 0 && <span className="note-first-photo">列表首图</span>}
               <button type="button" className="studio-note-remove" aria-label={`移除第 ${index + 1} 张照片`}
-                title="移除照片" onClick={() => {
+                title="移除照片" onClick={event => {
                   onRemove(photo, photos.indexOf(photo), index)
-                  focusNeighbor(index)
+                  focusNeighbor(index, event.detail > 0)
                 }}>
                 <StudioEditorMark name="close" size={16} />
               </button>
