@@ -13,7 +13,7 @@ export const loadTaxonomyDetailPage = () => import('../pages/TaxonomyDetailPage.
 export const loadTagsPage = () => import('../pages/TagsPage.jsx')
 export const loadSearchPage = () => import('../pages/SearchPage.jsx')
 export const loadSparkPage = () => import('../pages/SparkPage.jsx')
-export const loadLoginPage = () => import('../pages/LoginPage.jsx').then((module) => ({ default: module.LoginPage }))
+export const loadLoginPage = () => import('../pages/LoginPage.jsx')
 
 export const loadStudioPage = () => import('../pages/studio/StudioPage.jsx')
 export const loadStudioEditorPage = () => import('../pages/studio/StudioEditorPage.jsx')

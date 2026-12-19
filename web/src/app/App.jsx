@@ -1,5 +1,6 @@
 import { lazy, useEffect, useLayoutEffect } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
+import { loadPageModule } from '../api/pageAssets.js'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { MailLinkRoute } from './auth/MailLinkRoute.jsx'
 import {
@@ -16,39 +17,43 @@ import { Header } from './Shell.jsx'
 import { PageBoundary } from './PageBoundary.jsx'
 import { syncSerifFontsForPath } from './serifFonts.js'
 
+function lazyPage(name, load) {
+  return lazy(() => loadPageModule(name, load))
+}
+
 const DevKit = import.meta.env.DEV ? lazy(() => import('../pages/DevKit.jsx')) : null
-const LoginPage = lazy(loadLoginPage)
+const LoginPage = lazy(() => loadPageModule('LoginPage', loadLoginPage).then(module => ({ default: module.LoginPage })))
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage.jsx').then((module) => ({ default: module.NotFoundPage })))
-const WelcomePage = lazy(loadWelcomePage)
-const PostsPage = lazy(loadPostsPage)
-const PostPage = lazy(loadPostPage)
-const AlbumPage = lazy(loadAlbumPage)
-const NotesPage = lazy(loadNotesPage)
-const NotePage = lazy(loadNotePage)
-const ArchivePage = lazy(loadArchivePage)
-const AboutPage = lazy(loadAboutPage)
-const TaxonomyIndexPage = lazy(loadTaxonomyIndexPage)
-const TaxonomyDetailPage = lazy(loadTaxonomyDetailPage)
-const TagsPage = lazy(loadTagsPage)
-const SearchPage = lazy(loadSearchPage)
-const SparkPage = lazy(loadSparkPage)
+const WelcomePage = lazyPage('WelcomePage', loadWelcomePage)
+const PostsPage = lazyPage('PostsPage', loadPostsPage)
+const PostPage = lazyPage('PostPage', loadPostPage)
+const AlbumPage = lazyPage('AlbumPage', loadAlbumPage)
+const NotesPage = lazyPage('NotesPage', loadNotesPage)
+const NotePage = lazyPage('NotePage', loadNotePage)
+const ArchivePage = lazyPage('ArchivePage', loadArchivePage)
+const AboutPage = lazyPage('AboutPage', loadAboutPage)
+const TaxonomyIndexPage = lazyPage('TaxonomyIndexPage', loadTaxonomyIndexPage)
+const TaxonomyDetailPage = lazyPage('TaxonomyDetailPage', loadTaxonomyDetailPage)
+const TagsPage = lazyPage('TagsPage', loadTagsPage)
+const SearchPage = lazyPage('SearchPage', loadSearchPage)
+const SparkPage = lazyPage('SparkPage', loadSparkPage)
 const EmailRequestPage = lazy(() => import('../pages/EmailRequestPage.jsx'))
 const AccountLinkPage = lazy(() => import('../pages/AccountLinkPage.jsx'))
-const StudioPage = lazy(loadStudioPage)
+const StudioPage = lazyPage('StudioPage', loadStudioPage)
 
 // 书签可能直达编辑器。并行取好返回列表所需的代码，首次存稿前断网也能找到本机稿。
-function studioEditor(load) {
+function studioEditor(name, load) {
   return lazy(() => {
     void loadStudioPage().catch(() => {})
-    return load()
+    return loadPageModule(name, load)
   })
 }
 
-const StudioEditorPage = studioEditor(loadStudioEditorPage)
-const StudioNotePage = studioEditor(loadStudioNotePage)
-const StudioProfilePage = lazy(loadStudioProfilePage)
-const StudioTaxonomyPage = lazy(loadStudioTaxonomyPage)
-const StudioLayout = lazy(() => loadStudioLayout())
+const StudioEditorPage = studioEditor('StudioEditorPage', loadStudioEditorPage)
+const StudioNotePage = studioEditor('StudioNotePage', loadStudioNotePage)
+const StudioProfilePage = lazyPage('StudioProfilePage', loadStudioProfilePage)
+const StudioTaxonomyPage = lazyPage('StudioTaxonomyPage', loadStudioTaxonomyPage)
+const StudioLayout = lazyPage('StudioLayout', loadStudioLayout)
 
 const accountPages = [
   { page: 'login', title: '登录', element: <LoginAccess><LoginPage /></LoginAccess> },
