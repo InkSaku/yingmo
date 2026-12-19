@@ -175,13 +175,6 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
     }
   }, [postType])
 
-  useEffect(() => {
-    if (!dirty || localAvailable) return
-    const warn = (event) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, localAvailable])
-
   const edit = useCallback((fields, images = []) => {
     const previous = current.current
     const partial = typeof fields === 'function' ? fields(previous.form) : fields
@@ -467,6 +460,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
       : saveError,
     localAvailable,
     flushOfflineDraft: localDraft.flush,
+    retryOfflineDraft: writeCurrent,
     dirty,
     edit,
     addNoteImage,

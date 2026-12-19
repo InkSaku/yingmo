@@ -7,14 +7,19 @@ let pending = null
 export function guardHistory(event) {
   if (!pending) return
   const delta = pending.index - event.state?.idx
-  if (!delta || window.confirm(pending.message)) return
+  if (!delta) return
+  const message = pending.readMessage()
+  if (!message || window.confirm(message)) return
   event.stopImmediatePropagation()
   window.history.go(delta)
 }
 
 export function warnBeforeLeaving(message) {
-  pending = { index: window.history.state?.idx, message }
-  const warn = event => event.preventDefault()
+  const readMessage = typeof message === 'function' ? message : () => message
+  pending = { index: window.history.state?.idx, readMessage }
+  const warn = event => {
+    if (readMessage()) event.preventDefault()
+  }
   window.addEventListener('beforeunload', warn)
   return () => {
     pending = null

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { warnBeforeLeaving } from '../../app/leaveGuard.js'
 import { useReadingListReturn } from '../../app/readingPosition.js'
 import { ThemeToggle } from '../../app/Shell.jsx'
 import { useAuth } from '../../app/auth/use-auth.js'
@@ -11,7 +10,7 @@ import { audienceChange } from '../../data/studioPublished.js'
 import { useStudioPost } from '../../data/useStudioPost.js'
 import { useNoteUploads } from '../../data/useNoteUploads.js'
 import { IMAGE_ACCEPT } from '../../data/useStudioUpload.js'
-import { Dialog } from '../../ui/ExtraControls.jsx'
+import { StudioLeaveDialog, useEditorLeave } from '../../ui/StudioLeaveDialog.jsx'
 import { TimePicker } from '../../ui/TimePicker.jsx'
 import { StudioNotePhotos } from '../../ui/StudioNotePhotos.jsx'
 import { StudioNoteReview } from '../../ui/StudioNoteReview.jsx'
@@ -70,7 +69,6 @@ function NoteEditor({ postId, editorKey, draftKey }) {
   }, [editorKey, navigate, state])
   const [scrollFloor, setScrollFloor] = useState(0)
   const [removed, setRemoved] = useState([])
-  const [leaving, setLeaving] = useState(false)
   // 输入法的候选串参与排版，确认后才写入本机稿和自动保存队列。
   const [markedText, setMarkedText] = useState(null)
   const composing = markedText !== null
@@ -102,18 +100,14 @@ function NoteEditor({ postId, editorKey, draftKey }) {
   const verifyPublish = Boolean(studio.saveError?.pendingPublication)
 
   const lastRemoved = removed.at(-1)
-  const leaveMessage = `还有 ${pending} 张照片未上传成功。离开后需要重新选择这些照片。`
+  const { leaving, onBack, stay } = useEditorLeave(studio, returnToList,
+    pending ? `还有 ${pending} 张照片未上传成功。离开后需要重新选择这些照片。` : '')
 
   useEffect(() => {
     if (!lastRemoved) return
     const timer = setTimeout(() => setRemoved([]), UNDO_DELAY)
     return () => clearTimeout(timer)
   }, [lastRemoved])
-
-  useEffect(() => {
-    if (!pending) return
-    return warnBeforeLeaving(leaveMessage)
-  }, [pending, leaveMessage])
 
   const revealCaret = useCallback(() => {
     cancelAnimationFrame(caretFrame.current)
@@ -338,12 +332,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
         <div className="canvas-bar-inner">
           <div className="canvas-bar-left">
             <Link className="lp-btn note-back" to={listPath} aria-label="返回随记列表" title="返回随记列表"
-              onClick={event => {
-                if (!pending) return returnToList(event)
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                event.preventDefault()
-                setLeaving(true)
-              }}>
+              onClick={onBack}>
               <StudioEditorMark name="back" />
               <span>随记</span>
             </Link>
@@ -618,18 +607,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
           onConfirm={confirmReview} canSave={canSave && (draft || dirty)}
           onNew={() => navigate(`${noteStudio}/new`, { state: { draftKey: crypto.randomUUID(), readingList: state?.readingList } })} />
       )}
-      {leaving && (
-        <Dialog open title={pending ? '离开随记编辑器？' : '照片已传完'} onClose={() => setLeaving(false)}
-          closeIcon={<StudioEditorMark name="close" />} className="studio-dialog note-leave-dialog">
-          <p className="studio-dialog-copy">{pending ? leaveMessage : '可以继续编辑，或返回随记列表。'}</p>
-          <div className="studio-dialog-actions">
-            <button type="button" className="lp-btn" onClick={() => navigate(listPath)}>
-              {pending ? '仍然离开' : '返回列表'}
-            </button>
-            <button type="button" className="lp-cta" onClick={() => setLeaving(false)}>继续编辑</button>
-          </div>
-        </Dialog>
-      )}
+      {leaving && <StudioLeaveDialog studio={studio} leaving={leaving} path={listPath} onStay={stay} />}
       {showConflict && <StudioConflict studio={studio} label="随记" onClose={() => setShowConflict(false)}
         onResolved={(keepLocal, message) => {
           setRemoved([])

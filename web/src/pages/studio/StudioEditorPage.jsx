@@ -37,6 +37,7 @@ import { StudioPreview } from '../../ui/StudioPreview.jsx'
 import { StudioPublished } from '../../ui/StudioPublished.jsx'
 import { StudioPublishSettings, validateArticle } from '../../ui/StudioPublishSettings.jsx'
 import { StudioRevisionsDialog } from '../../ui/StudioRevisionsDialog.jsx'
+import { StudioLeaveDialog, useEditorLeave } from '../../ui/StudioLeaveDialog.jsx'
 import { StudioSaveStatus } from '../../ui/StudioSaveStatus.jsx'
 import { QUICK_INSERT_ITEMS, QuickInsertPopover, StudioSource } from '../../ui/StudioSource.jsx'
 import '../../styles/studio-article.css'
@@ -234,6 +235,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     media.find((photo) => photo.id === cover_media_id) || null, { cover_media_id, cover_illustration },
   ), [media, cover_media_id, cover_illustration])
   const uploadBusy = Boolean(uploader.progress || notebook.progress)
+  const { leaving, onBack, stay } = useEditorLeave(studio, returnToList)
   const stats = useMemo(() => studioDraftStats(form.body), [form.body])
   const outline = useMemo(() => (plain ? [] : extractMarkdownOutline(form.body)), [form.body, plain])
 
@@ -612,12 +614,16 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
 
   const startContinuation = useCallback(async () => {
     if (!post?.id || uploadBusy) return
+    if (!flushOfflineDraft() || !studio.localAvailable) {
+      setNotice({ tone: 'error', message: '本机无法存稿，请先保存修改再写续篇。' })
+      return
+    }
     const nextDraft = await starter.start(post.id)
     if (nextDraft) {
       flushOfflineDraft()
       void navigate(`/studio/${nextDraft.id}`)
     }
-  }, [post?.id, uploadBusy, starter, navigate, flushOfflineDraft])
+  }, [post?.id, uploadBusy, starter, navigate, flushOfflineDraft, studio.localAvailable])
 
   const jumpToBodyRange = useCallback(({ start, end }, { closeSide = false, source } = {}) => {
     if (mobilePreviewOnly) showProof(false)
@@ -678,7 +684,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         toggleZen()
         return
       }
-      if (event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return
+      if (leaving || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return
       const key = event.key.toLowerCase()
       if (key === 's' && !event.shiftKey) {
         event.preventDefault()
@@ -711,7 +717,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [loading, loadError, dialog, dirty, online, saving, conflict, uploadBusy, saveEdits, proofOpen, showProof, rememberSelection, drawer.open, closeDrawer, openDrawer, zenMode, toggleZen])
+  }, [loading, loadError, leaving, dialog, dirty, online, saving, conflict, uploadBusy, saveEdits, proofOpen, showProof, rememberSelection, drawer.open, closeDrawer, openDrawer, zenMode, toggleZen])
 
   const pickBodyImages = useCallback(() => {
     bodyFilesInputRef.current?.click()
@@ -1039,8 +1045,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       <header className="canvas-bar">
         <div className="canvas-bar-inner">
           <div className="canvas-bar-left">
-            <Link ref={backRef} className="lp-btn editor-back-btn" to={listPath} onClickCapture={flushOfflineDraft}
-              onClick={returnToList} aria-label="返回文章列表" title="返回文章列表">
+            <Link ref={backRef} className="lp-btn editor-back-btn" to={listPath} onClick={onBack} aria-label="返回文章列表" title="返回文章列表">
               <StudioEditorMark name="left" size={18} /><span>文章</span>
             </Link>
             <StudioSaveStatus
@@ -1555,6 +1560,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         {notice && <StudioNotice notice={notice} onClose={() => setNotice(null)} />}
       </div>
 
+      {leaving && <StudioLeaveDialog studio={studio} leaving={leaving} path={listPath} onStay={stay} />}
       <StudioPublishSettings
         open={drawer.open}
         tab={drawer.tab}

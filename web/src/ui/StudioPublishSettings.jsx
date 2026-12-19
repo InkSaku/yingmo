@@ -144,7 +144,6 @@ export function StudioPublishSettings({
   const layerRef = useRef(null)
   const panelRef = useRef(null)
   const widenWarningRef = useRef(null)
-  const formId = useId()
   const leadId = useId()
   const settingsTabId = useId()
   const outlineTabId = useId()
@@ -268,8 +267,7 @@ export function StudioPublishSettings({
     }
   }
 
-  async function submit(event) {
-    event.preventDefault()
+  async function submit() {
     if (saving || busy || conflict || !online) return
     setSubmitting(true)
     setValidation('')
@@ -381,7 +379,7 @@ export function StudioPublishSettings({
             aria-labelledby={settingsTabId}
             hidden={tab !== 'settings'}
           >
-            <form id={formId} onSubmit={submit} className="studio-publish-form studio-drawer-form">
+            <div className="studio-publish-form studio-drawer-form">
               <fieldset disabled={submitting}>
                 <section className="studio-publish-summary" aria-label="发布去向" data-visibility={form.visibility}>
                   <div className="studio-publish-summary-head">
@@ -632,7 +630,7 @@ export function StudioPublishSettings({
                             <button
                               type="button"
                               className="lp-btn is-sm"
-                              disabled={busy || startingContinuation || !online}
+                              disabled={busy || startingContinuation || !online || !studio.localAvailable}
                               onClick={onStartContinuation}
                             >
                               <StudioEditorMark name="continue" size={14} />
@@ -641,6 +639,7 @@ export function StudioPublishSettings({
                           )}
                         </div>
                       </div>
+                      {!studio.localAvailable && continuation?.can_continue && <p role="alert">请先保存修改再写续篇。</p>}
                       {continuationError && <p className="studio-inline-error" role="alert">{continuationError}</p>}
                     </div>
                   )}
@@ -699,7 +698,7 @@ export function StudioPublishSettings({
               {!widenPosts && (validation || saveValidation || saveError) && (
                 <State kind="error">{validation || saveValidation || saveError.message}</State>
               )}
-            </form>
+            </div>
           </div>
 
           <div
@@ -784,8 +783,8 @@ export function StudioPublishSettings({
               返回写作
             </button>
             <button
-              type="submit"
-              form={formId}
+              type="button"
+              onClick={submit}
               className="lp-cta"
               disabled={busy || saving || conflict || !online}
             >
