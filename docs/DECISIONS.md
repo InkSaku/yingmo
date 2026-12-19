@@ -1676,3 +1676,17 @@
 - **本机副本**　沿用 D-165，用服务器上次确认的分组找回已有编号的未同步稿。仅在当前作者会话遇到临时请求失败时显示本机副本。暂时无法核对版本时可读、可复制，关闭服务器管理操作。恢复连接后自动核对，冲突保留双方。无编号的新稿继续使用原有本机编辑流程。文章和随记都在回到前台时检查网络。
 - **照片**　手机连翻时先取当前预览，停下后再取邻图大图。换页时取消不再使用的预取，共用同一张图片的其他位置继续下载。正文某张图失败后，另一个位置成功获取同一张图时恢复。图框放大可换清晰图，保留已显示的底图。手机文章列表的其他封面和阅读页空闲预取等首屏图片落定，沿用等待上限。
 - **导航**　同一地址尚未切换完的重复点按共用一条历史记录。页面入口模块预取失败，正式进入时若正常导入仍失败，仅重试同一构建的本站页面脚本一次。仍失败时沿用 D-149 的重新加载与返回，不自动刷新整页。
+
+### D-205 实体手机真机前加固与长文编辑器外围热路径优化（2026-12-19）
+
+- **起因**　复查 D-204 留下的长文输入日志与源码后发现：Chromium 156 的 186 ms 耗时源自内核对多行 `<textarea>` 输入事件的线性退化（本机 Chrome 159 裸框已降回 5 ms），但编辑器外围在 Chrome 159（3,469 行中位 21.6 ms / 最大长任务 113 ms）与 WebKit（帧中位 35 ms）上仍有可零风险削减的同步开销；同时静态审计在实体手机实测前查出安卓输入法、锁屏恢复与 iOS 视口漂移四处隐患。
+- **安卓输入法与失焦兜底**　`useDraftInput` 抽出可测状态机 `stepDraftInput`，以 `event.nativeEvent.isComposing` 与 `onBlur` 收尾，避免安卓输入法（Gboard / 搜狗 / 微信）漏发 `compositionend` 或无 `compositionstart` 触发 `isComposing=true` 时 `marked` 永久滞留导致停止同步；Safari 先发 `isComposing=false` 再发 `compositionend` 不重复提交。随记编辑页不再因 `composing` 禁用顶栏「预览发布 / 预览修改」与「修订」按钮，`<form>` 补齐 `onBlur` 与非组字 `onInput` 复位（文章编辑页同补），防止安卓末词带下划线时无法直接点发布。
+- **锁屏与后台回收恢复**　文章草稿改用与随记相同的 `scheduleNoteAutosave`，切后台（`visibilitychange: hidden`）或进入往返缓存时立即尝试同步服务器草稿，不再只靠 1.2 秒计时器。`AuthProvider` 在启动刷新失败落到「连不上」后，监听 `online`、`visibilitychange` 与 `pageshow` 自动重试会话；`useStudioPosts` 稿件列表在离线回退态回到前台时同样自动重读。
+- **iOS 视口漂移与安卓相册**　`writingCaret.js`、`noteViewport.js` 及两处编辑页改为容差判断 `isUnzoomed(scale)`（`|scale - 1| <= 0.01`），避免 iOS 缩放/转屏后的浮点漂移关闭键盘避让。`IMAGE_ACCEPT` 改为 `image/*`（保留 `IMAGE_TYPES` 位图白名单与后端校验），使安卓与微信直接拉起系统相册。
+- **长文外围热路径（不动 `<textarea>` 输入模型与原生撤销栈）**　`StudioSource` 将 `--editor-line-center` 从祖先 `.canvas-body-stage` 移至 `.editor-line-mark` 与 `.canvas-gutter-handle` 两个节点并通过 ref 直接更新，避免换行触发 3,469 个 `.ink-line` 子树样式重算与组件重渲染；`markdownInk.js` 加行内记号快检与未变普通行对象复用缓存（`sameLine` 先判引用相等）；`markdownEditing.js` 与 `useOutlineLocation.js` 改用零分配 `lineOffsetAt`；`StudioEditorPage` 用 `useDeferredValue` 延后字数、大纲、正文已用图片与链接预览扫描，并用 `startTransition` 更新 `cursorOffset`；`hasStudioPostChanges` 先做正文快判并由 `useStudioPost` `useMemo` 复用；`StudioSelectionBubble` 移除 `value` 依赖停止逐键拆装 8 个 DOM 监听。
+- **实测对照**　生产构建 + 隔离 SQLite，390 × 844 手机视口下写 33 字符（含 3 次回车），Chrome 159（4 倍 CPU 降速）与 WebKit 27.2（无降速）改前改后对照：
+  - Chrome 159 `long-lines`（1.6 万字 / 3,469 行）：同步 `input` 中位 `7.9 → 3.8 ms`（-52%），帧中位 `21.6 → 17.7 ms`（-18%），长任务 `3 次（最大 113 ms）→ 2 次（最大 69 ms）`；`long`（649 行）同步中位 `4.0 → 2.7 ms`。
+  - WebKit 27.2：同步 `input` 中位 `long` `5 → 2 ms`、`long-lines` `4 → 2 ms`（-50%），`long-lines` 帧中位 `35 → 30 ms`、`normal` `29 → 26 ms`。
+  - Chrome 159 与 WebKit 27.2 共 12 项双内核 E2E（安卓漏 `compositionend` 失焦恢复、随记组字态直接点预览发布、文章草稿切后台即刻同步、`AuthProvider` 与离线列表回到前台自动恢复、桌面 `⌘Z` 撤销/格式/列表回车续写/行标跟随/划词气泡）、110 项前端单测、162 项后端 `pytest`、`npm run check` 及 16 张 1440 / 390 浅深色 2× 截图全部通过。
+- **真机验收准备**　新增隔离局域网启动脚本 `api/scripts/run_mobile_qa.py`（预置两篇 1.6 万字草稿，不碰本地开发库）与专项手卡 `docs/MOBILE-QA.md`。实体手机实测（iPhone Safari、微信内置浏览器、安卓真机输入法、锁屏与后台进程强杀）仍待维护者在真机完成。
+- 此条补充 D-166、D-190、D-203、D-204。
