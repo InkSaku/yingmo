@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createArticleDraftQueue } from '../../src/data/offlineStudioDraft.js'
 import { studioSaveStatus } from '../../src/data/studioSaveStatus.js'
 import { studioSaveFailure } from '../../src/data/studioDraft.js'
-import { writingScrollDelta } from '../../src/ui/writingCaret.js'
+import { keyboardInsets, writingScrollDelta } from '../../src/ui/writingCaret.js'
 
 const saved = {
   post: { status: 'published', updated_at: '2026-12-12T08:00:00Z' },
@@ -18,6 +18,15 @@ function localQueue(t) {
   const page = Object.assign(new EventTarget(), { document: new EventTarget() })
   return { page, queue: createArticleDraftQueue(page) }
 }
+
+test('键盘弹起后平移可见视口，只移动工具栏，不改变页面留白', () => {
+  const at = offsetTop => keyboardInsets({ scale: 1, height: 328, offsetTop }, 664)
+  assert.deepEqual([0, 120, 336].map(at), [
+    { keyboard: 336, inset: 336 }, { keyboard: 336, inset: 216 }, { keyboard: 336, inset: 0 },
+  ])
+  assert.deepEqual(keyboardInsets({ scale: 1, height: 664, offsetTop: 0 }, 664), { keyboard: 0, inset: 0 })
+  assert.deepEqual(keyboardInsets({ scale: 2, height: 332, offsetTop: 40 }, 664), { keyboard: 0, inset: 0 })
+})
 
 test('文章停笔 160 ms 只写最新版，连续输入每秒补写一次', t => {
   const { queue } = localQueue(t)

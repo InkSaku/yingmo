@@ -90,10 +90,12 @@ test('只收到 pagehide 时区分往返缓存和彻底卸载，已撤销的定�
 
 test('键盘挤压可见视口时上下分别让位，不重复计算已平移或被浏览器扣掉的高度', () => {
   const screen = { offsetTop: 60, height: 335, scale: 1 }
-  assert.deepEqual(noteInsets(screen, 844), { top: 60, bottom: 449 })
-  assert.deepEqual(noteInsets(screen, 395), { top: 60, bottom: 0 })
-  assert.deepEqual(noteInsets({ ...screen, scale: 2 }, 844), { top: 0, bottom: 0 })
-  assert.deepEqual(noteInsets(null, 844), { top: 0, bottom: 0 })
+  assert.deepEqual(noteInsets(screen, 844), { top: 60, bottom: 449, keyboard: 509 })
+  // 平移到头，书眉和提示跟着走，页面留白不变。
+  assert.deepEqual(noteInsets({ ...screen, offsetTop: 509 }, 844), { top: 509, bottom: 0, keyboard: 509 })
+  assert.deepEqual(noteInsets(screen, 395), { top: 60, bottom: 0, keyboard: 60 })
+  assert.deepEqual(noteInsets({ ...screen, scale: 2 }, 844), { top: 0, bottom: 0, keyboard: 0 })
+  assert.deepEqual(noteInsets(null, 844), { top: 0, bottom: 0, keyboard: 0 })
 })
 
 test('只在可见行被键盘或平移后的书眉挡住时跟随光标，不打断翻阅和缩放', () => {

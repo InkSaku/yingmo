@@ -1,3 +1,9 @@
+/* iOS 聚焦小于 16px 的输入框会放大整页，放大后工具栏就不再避让键盘。触屏上输入框不小于这个字号。 */
+:root { --studio-field-floor: 0px; }
+@media (pointer: coarse) {
+  :root { --studio-field-floor: 16px; }
+}
+
 .studio {
   min-block-size: 100svh;
   padding-block-end: max(2.5rem, env(safe-area-inset-bottom, 0px));
@@ -1616,7 +1622,7 @@
   border: 0;
   background: transparent;
   color: var(--ps-text);
-  font-size: .98rem;
+  font-size: max(.98rem, var(--studio-field-floor));
 }
 .studio-palette-search:focus {
   outline: none;
@@ -1837,7 +1843,7 @@
   border-radius: var(--ps-radius-md);
   background-color: var(--ps-paper-veil);
   color: var(--ps-text);
-  font-size: .96rem;
+  font-size: max(.96rem, var(--studio-field-floor));
   transition: border-color .2s ease, background-color .2s ease;
 }
 .studio-setting-field :is(input:not([type="checkbox"]):not(.studio-tag-input):not(.studio-taxonomy-search-input), textarea, select):focus {
@@ -2522,7 +2528,7 @@
   background: transparent;
   color: var(--ps-text);
   font: inherit;
-  font-size: .9rem;
+  font-size: max(.9rem, var(--studio-field-floor));
 }
 .continuation-search-box input:focus {
   outline: none;

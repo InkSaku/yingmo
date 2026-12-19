@@ -477,13 +477,13 @@
 
 .article-editor .canvas-body-grid[data-font="sans"] {
   font-family: var(--ps-font-sans);
-  font-size: .98rem;
+  font-size: max(.98rem, var(--studio-field-floor));
   line-height: 1.86;
 }
 
 .article-editor .canvas-body-grid[data-font="mono"] {
   font-family: var(--ps-font-mono);
-  font-size: .88rem;
+  font-size: max(.88rem, var(--studio-field-floor));
   line-height: 1.82;
 }
 
@@ -610,7 +610,7 @@
 .article-editor .editor-picker[data-placement="colophon"] {
   inset: auto auto calc(100% + 12px) 50%;
   transform: translateX(-50%);
-  max-block-size: min(25rem, 55dvh, 100dvh - var(--editor-keyboard-inset, 0px) - var(--editor-bar-height) - 90px);
+  max-block-size: min(25rem, 55dvh, 100dvh - var(--editor-keyboard, 0px) - var(--editor-bar-height) - 90px);
 }
 
 .article-editor .editor-picker-item {
@@ -1661,7 +1661,7 @@
 @media (max-width: 960px) {
   .article-editor { --editor-page-start: 30px; }
   .article-editor .canvas-stage[data-proof="closed"] {
-    padding-block-end: calc(var(--editor-keyboard-inset, 0px) + max(8.5rem, 6.5rem + env(safe-area-inset-bottom, 0px)));
+    padding-block-end: calc(var(--editor-keyboard, 0px) + max(8.5rem, 6.5rem + env(safe-area-inset-bottom, 0px)));
   }
   .article-editor .canvas-bar-actions { gap: 12px; }
   .article-editor :is(.editor-scroll-title,.editor-save-draft,.editor-view) { display: none; }

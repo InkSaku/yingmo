@@ -132,17 +132,20 @@ function NoteEditor({ postId, editorKey, draftKey }) {
     const bar = editor.querySelector('.canvas-bar')
     let previous
     function update() {
-      const { top, bottom } = noteInsets(viewport, window.innerHeight)
+      const { top, bottom, keyboard } = noteInsets(viewport, window.innerHeight)
       const next = { top, height: viewport.height, scale: viewport.scale }
+      // 先记下这次的视口：下面滚动后会当场再对齐一次，不能拿旧高度重复补偿。
+      const last = previous
+      previous = next
       editor.style.setProperty('--note-top', top + 'px')
       editor.style.setProperty('--note-bottom', bottom + 'px')
+      editor.style.setProperty('--note-keyboard', keyboard + 'px')
       editor.toggleAttribute('data-short-viewport', next.scale === 1 && next.height < 500)
       // 不追随主动翻阅，只在键盘盖住原本可见的行时补偿。
-      if (previous && next.height < previous.height && document.activeElement === input) {
+      if (last && next.height < last.height && document.activeElement === input) {
         const caret = measureNoteCaret(input)
-        if (followNoteCaret(caret, previous, next, bar.offsetHeight)) revealWritingCaret(input, caret)
+        if (followNoteCaret(caret, last, next, bar.offsetHeight)) revealWritingCaret(input, caret)
       }
-      previous = next
     }
     update()
     viewport.addEventListener('resize', update)

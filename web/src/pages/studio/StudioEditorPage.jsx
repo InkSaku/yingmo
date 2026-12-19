@@ -28,7 +28,7 @@ import { StudioCoverInput, StudioCoverTarget } from '../../ui/StudioCoverTarget.
 import { StudioOutlineRail } from '../../ui/StudioOutline.jsx'
 import { useOutlineLocation } from '../../ui/useOutlineLocation.js'
 import { useWritingPosition } from '../../ui/useWritingPosition.js'
-import { revealWritingCaret } from '../../ui/writingCaret.js'
+import { keyboardInsets, revealWritingCaret } from '../../ui/writingCaret.js'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
 import { CanvasWaiting } from '../../ui/StudioWaiting.jsx'
@@ -164,7 +164,9 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     void navigate(`/studio/${id}`, { replace: true, state: { studioEditorKey: editorKey, readingList: location.state?.readingList } })
   }, [navigate, editorKey, location.state])
 
-  const studio = useStudioPost(user.id, postId, assignPost, { draftKey: location.state?.draftKey })
+  // 拼音还没选定时先不存到服务器，本机稿照常写。
+  const [composing, setComposing] = useState(false)
+  const studio = useStudioPost(user.id, postId, assignPost, { pauseAutosave: composing, draftKey: location.state?.draftKey })
   const uploader = useStudioUpload()
   const { post, form, edit, save, flushOfflineDraft, uploads, loading, loadError, retryLoad, saving, dirty, online, conflict } = studio
   const notebook = useNotebookImport({ form, edit })
@@ -312,8 +314,12 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const resizeTitle = useCallback(() => {
     const element = titleRef.current
     if (!element) return
+    // 量高度时先撑住外框。页面若短一截，WebKit 会夹住文末的滚动位置，正文就往下跳。
+    const field = element.parentElement
+    field.style.minHeight = `${field.offsetHeight}px`
     element.style.height = 'auto'
     element.style.height = `${element.scrollHeight}px`
+    field.style.minHeight = ''
   }, [])
 
   useLayoutEffect(() => {
@@ -392,7 +398,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     if (!editor || !viewport || !isNarrow) return undefined
     let frame = 0
     function alignDock() {
-      const inset = viewport.scale === 1 ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
+      const { keyboard, inset } = keyboardInsets(viewport, window.innerHeight)
+      editor.style.setProperty('--editor-keyboard', keyboard + 'px')
       editor.style.setProperty('--editor-keyboard-inset', inset + 'px')
     }
     function resizeViewport() {
@@ -412,6 +419,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       cancelAnimationFrame(frame)
       viewport.removeEventListener('resize', resizeViewport)
       viewport.removeEventListener('scroll', alignDock)
+      editor.style.removeProperty('--editor-keyboard')
       editor.style.removeProperty('--editor-keyboard-inset')
     }
   }, [isNarrow, loading, loadError])
@@ -978,6 +986,9 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       data-rail={railVisible ? 'shown' : 'hidden'}
       data-zen={zenMode || undefined}
       data-narrow-preview={mobilePreviewOnly || undefined}
+      onCompositionStart={() => setComposing(true)}
+      onCompositionEnd={() => setComposing(false)}
+      onBlur={() => setComposing(false)}
     >
       <h1 className="ps-sr-only">{draft ? '写文章' : '编辑文章'}</h1>
       <StudioCoverInput ref={coverInputRef} onFiles={uploadCoverFiles} />
@@ -1095,6 +1106,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 <button
                   type="button"
                   className="lp-btn editor-save-draft"
+                  onMouseDown={event => event.preventDefault()}
                   onClick={() => void saveEdits()}
                   disabled={!online || saving || conflict || uploadBusy}
                 >
@@ -1118,7 +1130,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 </span>
               </button>
               {!draft && dirty && (
-                <button type="button" className="lp-cta editor-primary" onClick={() => void saveEdits()}
+                <button type="button" className="lp-cta editor-primary"
+                  onMouseDown={event => event.preventDefault()} onClick={() => void saveEdits()}
                   disabled={!online || saving || conflict || uploadBusy}>
                   保存修改
                 </button>
@@ -1207,7 +1220,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                   edit({ title: event.target.value.replace(/[\r\n]+/g, ' ') })
                 }}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  // Safari 选词的回车在选词结束后才到，只能靠 229 认出来。
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
                     event.preventDefault()
                     bodyRef.current?.focus()
                   }

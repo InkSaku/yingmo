@@ -158,7 +158,7 @@
 .studio-profile-form textarea {
   padding: 11px 13px;
   font-family: var(--mono-serif);
-  font-size: .96rem;
+  font-size: max(.96rem, var(--studio-field-floor));
   line-height: 1.78;
   resize: vertical;
   min-block-size: 132px;
@@ -312,7 +312,7 @@
   padding: 2px 0;
   background: transparent;
   color: var(--lp-ink);
-  font-size: .86rem;
+  font-size: max(.86rem, var(--studio-field-floor));
   box-shadow: none;
 }
 

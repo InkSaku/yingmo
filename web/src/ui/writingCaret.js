@@ -1,3 +1,10 @@
+// 页面留白只跟键盘高度走。可见视口平移时若连留白一起改，页高会变，浏览器夹住滚动位置，正文就跟着跳。
+export function keyboardInsets(viewport, layoutHeight) {
+  if (viewport.scale !== 1) return { keyboard: 0, inset: 0 }
+  const keyboard = Math.max(0, Math.round(layoutHeight - viewport.height))
+  return { keyboard, inset: Math.max(0, keyboard - Math.round(viewport.offsetTop)) }
+}
+
 // 编辑时才让出一到两行，滚动阅读时不要把作者拉回光标。
 export function writingScrollDelta(caret, top, bottom) {
   const room = bottom - top - caret.height
@@ -30,5 +37,8 @@ export function revealWritingCaret(textarea, caret, previousCenter) {
   const delta = previousCenter === undefined
     ? writingScrollDelta(caret, top, bottom)
     : reflowScrollDelta(caret, previousCenter, top, bottom)
-  if (delta) window.scrollBy({ top: delta, behavior: 'instant' })
+  if (!delta) return
+  window.scrollBy({ top: delta, behavior: 'instant' })
+  // 浏览器的 scroll 事件晚一帧才到。当场对齐，工具栏不会先闪到正文中间再回来。
+  viewport?.dispatchEvent(new Event('scroll'))
 }

@@ -51,6 +51,8 @@ export function StudioSaveStatus({ studio, validation, busy, onSave, onDialog, o
       aria-expanded={detail ? open : undefined}
       aria-controls={open ? panelId : undefined}
       title={interactive ? title : undefined}
+      // 边写边存时焦点留在正文，手机键盘不收起。
+      onMouseDown={action === 'save' ? event => event.preventDefault() : undefined}
       onClick={() => {
         if (!interactive) return
         if (detail) setExpanded(!open)
