@@ -1,4 +1,4 @@
-/* 文章发布提示：一本翻开的小书（D-193、D-206 至 D-208）。动效在 motion/bookOpening.js。 */
+/* 文章发布提示：一本翻开的小书（D-193、D-206 至 D-209）。动效在 motion/bookOpening.js。 */
 .studio-published {
   --page-w: min(344px, calc((100vw - 48px) / 2));
   --page-h: clamp(404px, calc(100dvh - 48px), 468px);
@@ -218,8 +218,9 @@
     linear-gradient(160deg, #191816 0%, #0b0a09 100%);
   color: var(--mono-on-photo);
 }
-/* 浅色「过水」。翻过去仍是题图或原来的黑布面。 */
+/* 同一套版式，浅色「过水」，深色「截稿」。 */
 .published-front {
+  --cover-paper: var(--mono-print-stock);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 12px;
@@ -228,7 +229,7 @@
     linear-gradient(var(--across), rgb(83 69 40 / 9%), transparent 8%),
     repeating-linear-gradient(0deg, transparent 0 2px, rgb(93 80 52 / 2%) 2px 3px),
     repeating-linear-gradient(90deg, transparent 0 1px, rgb(93 80 52 / 2%) 1px 2px),
-    var(--mono-print-stock);
+    var(--cover-paper);
   color: #211f1b;
 }
 .published-front::after {
@@ -239,6 +240,19 @@
   background: linear-gradient(var(--across), rgb(55 43 24 / 21%), rgb(255 255 255 / 45%) 18%,
     transparent 48%, rgb(84 67 39 / 13%) 66%, rgb(255 255 255 / 65%) 77%, transparent);
 }
+.published-front[data-night] {
+  --cover-paper: #21211f;
+  color: var(--mono-ink);
+  box-shadow: inset 0 0 0 1px var(--mono-hairline);
+}
+.published-front[data-night]::after {
+  background: linear-gradient(var(--across), rgb(0 0 0 / 36%), rgb(239 236 224 / 8%) 18%,
+    transparent 45%, rgb(0 0 0 / 30%) 65%, rgb(243 239 227 / 9%) 77%, transparent);
+}
+/* 横屏高度不足一页时，篇名在视口下沿留出 16px。 */
+@media (min-width: 721px) and (max-height: 404px) {
+  .published-front { padding-block: 18px clamp(36px, calc(var(--page-h) + 36px - 100dvh), 104px); }
+}
 .published-art {
   place-self: center;
   inline-size: 90%;
@@ -246,7 +260,7 @@
   min-block-size: 0;
   max-block-size: 200px;
 }
-.published-spot { fill: #cf7557; stroke: none; }
+.published-spot { fill: light-dark(#cf7557, #d98364); stroke: none; }
 .published-brand {
   display: flex;
   align-items: baseline;
@@ -278,52 +292,6 @@
   letter-spacing: .01em;
 }
 .published-title[data-size='longest'] { font-size: 1.15rem; line-height: 1.6; }
-
-/* 深色「山灯」：篇名上移，山景铺到两边，字标落在近处的山坡上。 */
-.published-front[data-night] {
-  padding: 48px 0 28px;
-  gap: 0;
-  color: var(--mono-on-photo);
-  background: linear-gradient(#242b32, #1c2026 50%, #14181d 78%);
-}
-.published-front[data-night] .published-title {
-  grid-row: 1;
-  margin-inline: 30px 24px;
-  margin-block-end: 8px;
-  text-align: center;
-  letter-spacing: .05em;
-  -webkit-line-clamp: 4;
-}
-.published-front[data-night] .published-art {
-  inline-size: 100%;
-  max-block-size: none;
-  object-fit: cover;
-  object-position: center 35%;
-}
-.published-front[data-night] .published-brand {
-  grid-row: 3;
-  justify-content: center;
-  color: #cac9c2;
-}
-.published-front[data-night]::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-linear-gradient(0deg, rgb(0 0 0 / 4%) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(90deg, rgb(252 241 218 / 3%) 0 1px, transparent 1px 2px);
-  box-shadow: inset 0 0 0 1px rgb(247 242 223 / 12%);
-}
-.published-front[data-night]::after {
-  background: linear-gradient(var(--across), rgb(0 0 0 / 45%), rgb(239 236 224 / 10%) 18%,
-    transparent 45%, rgb(0 0 0 / 36%) 65%, rgb(243 239 227 / 13%) 77%, transparent);
-}
-/* 手机横放时，书页可能比视口高。把字标留在可见范围内。 */
-@media (min-width: 721px) and (max-height: 412px) {
-  .published-front[data-night] {
-    padding-block: 26px clamp(28px, calc(var(--page-h) + 36px - 100dvh), 120px);
-  }
-}
 
 .published-back::after {
   content: '';
@@ -444,8 +412,6 @@
   .published-art { max-block-size: 146px; }
   .published-title { font-size: clamp(1.56rem, 7.5vw, 1.85rem); -webkit-line-clamp: 3; }
   .published-title[data-size] { font-size: 1.2rem; -webkit-line-clamp: 4; }
-  .published-front[data-night] { padding: 32px 0 15px; }
-  .published-front[data-night] .published-title { margin-inline: 24px; -webkit-line-clamp: 3; }
   .published-back { transform: scaleY(-1); }
   .published-back::after {
     inset: auto 0 0;
