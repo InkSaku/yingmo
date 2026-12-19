@@ -2,13 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { cycleDialogFocus } from '../app/dialogFocus.js'
-import { frameCode, ratioLabel } from '../data/albumLayout.js'
+import { ratioLabel } from '../data/albumLayout.js'
 import { dateLabel, photoSourceTitle } from '../data/feedFormat.js'
 import { useImage } from '../data/useImage.js'
 import { canFlyPhoto, flyPhoto } from '../motion/photoFlight.js'
 import { photoEase, prefersReducedMotion } from '../motion/photoMotion.js'
 import { InkArrow } from '../ui/InkArrow.jsx'
-import { StudioInkMark } from '../ui/StudioInkMarks.jsx'
 import { peekImageUrl, preloadImage } from './imageCache.js'
 import { attachLightboxGestures } from './lightboxGestures.js'
 import { publicImagePath } from './PublicImage.jsx'
@@ -69,7 +68,7 @@ function LightboxFrame({ photo, preview = false, frameRef }) {
   )
 }
 
-function LightboxRailThumb({ photo, itemIndex, activeIndex, onSelect, darkroom }) {
+function LightboxRailThumb({ photo, itemIndex, activeIndex, onSelect }) {
   const active = itemIndex === activeIndex
   const inWindow = Math.abs(itemIndex - activeIndex) <= RAIL_LOAD_WINDOW
   const thumbPath = photo.media.thumbnail_path || publicImagePath(photo.media)
@@ -99,7 +98,7 @@ function LightboxRailThumb({ photo, itemIndex, activeIndex, onSelect, darkroom }
       <span className="lightbox-thumb-pointer" aria-hidden="true" />
       <span className="lightbox-thumb-box">
         {image?.url ? <img src={image.url} alt="" decoding="async" draggable="false" /> : (
-          <span className="lightbox-thumb-code">{darkroom ? itemIndex + 1 : frameCode(itemIndex)}</span>
+          <span className="lightbox-thumb-code">{itemIndex + 1}</span>
         )}
       </span>
     </button>
@@ -153,9 +152,8 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
   const hasMobileFooter = Boolean(headline || hasSubmeta || photo.post)
   const hasFooter = Boolean(hasMobileFooter || specsText)
   const album = variant === 'album'
-  const darkroom = album || variant === 'article'
-  const control = darkroom ? 'lightbox-control darkroom-lightbox-button' : 'wood-tool-btn lightbox-control'
-  const lightboxClass = ['photo-lightbox', darkroom && 'darkroom-lightbox', album && 'album-lightbox'].filter(Boolean).join(' ')
+  const control = 'lightbox-control darkroom-lightbox-button'
+  const lightboxClass = ['photo-lightbox', 'darkroom-lightbox', album && 'album-lightbox'].filter(Boolean).join(' ')
 
   const jumpTo = useCallback((targetIndex) => {
     if (closing.current || targetIndex === index || targetIndex < 0 || targetIndex >= photos.length) return
@@ -217,7 +215,11 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
       const trigger = (id !== null && findTrigger(id, session.opener)) || session.opener
       if (!trigger?.isConnected) return
       trigger.focus({ preventScroll: true })
-      if (id !== null && !album) trigger.scrollIntoView({
+      // 手机文章有常驻目录，归位时把同一幅的图注也算进去。
+      if (id === null || album) return
+      const plate = matchMedia('(max-width: 980px)').matches && trigger.closest('.article-shell .content-photo')
+      const target = plate || trigger
+      target.scrollIntoView({
         block: 'nearest', inline: 'nearest', behavior: prefersReducedMotion() ? 'instant' : 'smooth',
       })
     }
@@ -270,7 +272,6 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
           <p className="lightbox-count" role="status" aria-atomic="true">
             <span className="ps-sr-only">第 {index + 1} 张，共 {photos.length} 张{description && `，${description}`}</span>
             <span aria-hidden="true">
-              {!darkroom && <><strong className="lightbox-frame-code">{frameCode(index)}</strong><span className="lightbox-count-sep">·</span></>}
               {index + 1} <span>/</span> {photos.length}
             </span>
           </p>
@@ -281,7 +282,6 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
               aria-pressed={zoomed}
               onClick={() => gestures.current?.toggleZoom()}
             >
-              {!darkroom && <StudioInkMark name={zoomed ? 'zoom-out' : 'zoom-in'} size={20} />}
               <span>{zoomed ? '还原' : '放大'}</span>
             </button>
             <button
@@ -290,9 +290,8 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
               className={control + ' lightbox-close'}
               onClick={(event) => dismiss(event.detail > 0)}
             >
-              {!darkroom && <StudioInkMark name="close" size={18} />}
               <span>关闭</span>
-              {darkroom && <span aria-hidden="true">×</span>}
+              <span aria-hidden="true">×</span>
             </button>
           </div>
         </header>
@@ -306,7 +305,6 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
                 itemIndex={itemIndex}
                 activeIndex={index}
                 onSelect={jumpTo}
-                darkroom={darkroom}
               />
             ))}
           </nav>
@@ -314,7 +312,7 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
 
         {photos.length > 1 && <button type="button" className={control + ' lightbox-arrow lightbox-previous'}
           aria-label="上一张照片" aria-disabled={!previous} onClick={() => gestures.current?.step(-1)}>
-          <InkArrow direction="left" size={22} carved={!darkroom} />
+          <InkArrow direction="left" size={22} carved={false} />
         </button>}
 
         <div ref={viewportRef} className="lightbox-viewport">
@@ -333,7 +331,7 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
 
         {photos.length > 1 && <button type="button" className={control + ' lightbox-arrow lightbox-next'}
           aria-label="下一张照片" aria-disabled={!next} onClick={() => gestures.current?.step(1)}>
-          <InkArrow direction="right" size={22} carved={!darkroom} />
+          <InkArrow direction="right" size={22} carved={false} />
         </button>}
 
         {hasFooter && (
@@ -370,9 +368,8 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
                     aria-label={`阅读原文：${sourceTitle}`}
                     onClick={(event) => onOpenSource?.(event, photo.media.id, session.opener)}
                   >
-                    {!darkroom && <StudioInkMark name="article" size={18} />}
                     <span>阅读原文</span>
-                    {darkroom && <span aria-hidden="true">→</span>}
+                    <span aria-hidden="true">→</span>
                   </Link>
                 )}
               </div>

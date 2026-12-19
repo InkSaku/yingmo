@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigationType, useParams } from 'react-router-dom'
-import { useFocusAfterPending, useReadingReturn, visitReadingAnchor } from '../app/readingPosition.js'
+import { replaceReadingPosition, useFocusAfterPending, useReadingReturn, visitReadingAnchor } from '../app/readingPosition.js'
 import { Header } from '../app/Shell.jsx'
 import { renderMarkdown } from '../content/MarkdownContent.jsx'
 import { useSearchHitLanding } from '../content/searchHitLanding.js'
@@ -81,9 +81,18 @@ function NoteWaiting({ preview, back }) {
 }
 
 function NoteContent({ note, back, contentRef, titleRef, arrival, searchHit, landingKey }) {
-  const [photoIndex, setPhotoIndex] = useState(0)
   useSearchHitLanding(contentRef, searchHit, landingKey, '.note-copy')
   const gallery = note.gallery_media
+  const navigation = useNavigationType()
+  const [photoId, setPhotoId] = useState(() => navigation === 'POP' ? window.history.state?.notePhoto : null)
+  const photoIndex = Math.max(0, gallery.findIndex(media => media.id === photoId))
+  function selectPhoto(index) {
+    const id = gallery[index]?.id
+    if (id == null) return
+    setPhotoId(id)
+    replaceReadingPosition('notePhoto', id)
+  }
+
   const { content, photos } = useMemo(() => {
     const markdown = renderMarkdown({
       html: note.rendered_html, media: note.bound_media, linkPreviews: note.link_previews, title: note.title, paperCode: true,
@@ -93,7 +102,7 @@ function NoteContent({ note, back, contentRef, titleRef, arrival, searchHit, lan
 
   function selectLightboxPhoto(id) {
     const index = gallery.findIndex((media) => media.id === id)
-    if (index >= 0) setPhotoIndex(index)
+    if (index >= 0) selectPhoto(index)
   }
 
   return (
@@ -109,7 +118,7 @@ function NoteContent({ note, back, contentRef, titleRef, arrival, searchHit, lan
               note.body?.trim() && <p className="note-copy note-copy-plain">{note.body}</p>
             )}
             {gallery.length > 0 && (
-              <NotePhotoSequence media={gallery} index={photoIndex} onSelect={setPhotoIndex} />
+              <NotePhotoSequence media={gallery} index={photoIndex} onSelect={selectPhoto} />
             )}
             {note.external_video_url && (
               <a className="note-text-action" href={note.external_video_url}

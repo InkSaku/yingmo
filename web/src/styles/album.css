@@ -408,7 +408,6 @@ body:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; }
 .album-focus-facts time small { margin-block-start: 8px; }
 .album-focus-facts > span { min-inline-size: 0; overflow-wrap: anywhere; }
 .album-focus-back .album-focus-title {
-  margin-block-start: 20px;
   font-size: clamp(1.3rem, 4.6cqi, 2.3rem);
   font-weight: 300;
   line-height: 1.36;
@@ -418,12 +417,16 @@ body:has(.album-focus[open]) { overflow: hidden; overscroll-behavior: none; }
 }
 .album-focus-back .album-focus-title[data-long] { font-size: clamp(1.08rem, 3cqi, 1.5rem); line-height: 1.5; }
 .album-focus-copy > * { flex: none; }
-/* 图注最长 500 字，纸面放不下时在原处上下滑。 */
-.album-focus-copy > .album-focus-caption {
+/* 篇名和图注共同滚动，保留底部的原文入口。 */
+.album-focus-copy > .album-focus-description {
   flex: 0 1 auto;
+  min-block-size: 0;
+  margin-block-start: 20px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+.album-focus-caption {
   max-inline-size: 36em;
   margin-block-start: 10px;
   color: var(--mono-body);

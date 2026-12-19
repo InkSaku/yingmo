@@ -47,6 +47,9 @@
 .article-column[data-font="sans"] { --article-font: var(--ps-font-sans); }
 
 .article-column [id] { scroll-margin-block: 5.5rem var(--article-drawer-height); }
+@media (max-width: 980px) {
+  .article-shell .content-photo { scroll-margin-block: 5rem calc(var(--article-drawer-height) + 1rem); }
+}
 .article-front { margin-block-end: clamp(30px, 3.55vw, 48px); }
 
 .article-back {

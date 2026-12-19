@@ -57,8 +57,10 @@ function TurningPhoto({ photo, back, onTurn, onOpenSource, sourceLinkState }) {
                 {dimensions && <small>{dimensions}</small>}
               </span>
             </p>
-            <h2 className="album-focus-title" data-long={title.length > 42 || undefined} data-rise>{title}</h2>
-            {caption && <p className="album-focus-caption" data-rise>{caption}</p>}
+            <div className="album-focus-description">
+              <h2 className="album-focus-title" data-long={title.length > 42 || undefined} data-rise>{title}</h2>
+              {caption && <p className="album-focus-caption" data-rise>{caption}</p>}
+            </div>
             {photo.post?.url && (
               <p data-rise>
                 <Link
