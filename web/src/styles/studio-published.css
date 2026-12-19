@@ -1,4 +1,4 @@
-/* 文章发布提示：一本翻开的小书（D-193）。动效在 motion/bookOpening.js。 */
+/* 文章发布提示：一本翻开的小书（D-193、D-206）。动效在 motion/bookOpening.js。 */
 .studio-published {
   --page-w: min(344px, calc((100vw - 48px) / 2));
   --page-h: clamp(404px, calc(100dvh - 48px), 468px);
@@ -19,7 +19,6 @@
   overflow: hidden auto;
   overscroll-behavior: contain;
   outline: none;
-  perspective: 2100px;
 }
 .studio-published[open] {
   display: grid;
@@ -48,9 +47,9 @@
   inline-size: calc(var(--page-w) * 2);
   block-size: var(--page-h);
   margin-block: 20px;
-  transform-style: preserve-3d;
 }
 .published-cast {
+  transform-origin: right center;
   position: absolute;
   inset: 0;
   box-shadow:
@@ -84,7 +83,8 @@
 .published-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to right, rgb(10 9 7 / 62%), rgb(10 9 7 / 26%));
+  transform-origin: left center;
+  background: linear-gradient(to right, rgb(10 9 7 / 46%), rgb(10 9 7 / 17%) 52%, transparent);
   opacity: 0;
   pointer-events: none;
 }
@@ -180,8 +180,30 @@
 .published-cover {
   left: 50%;
   z-index: 1;
-  transform-origin: 0 50%;
-  transform-style: preserve-3d;
+  --across: to right;
+}
+/* 翻动时每段只露出一截原大的纸面。交叠 3px 消除斜边的抗锯齿白缝。 */
+.published-band,
+.published-edge {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  transform-origin: left center;
+}
+.published-band { inline-size: calc(100% / var(--bands) + 3px); }
+.published-edge {
+  inline-size: 3px;
+  background: linear-gradient(var(--across), #292723, #d7cfc1 48%, #36342f);
+}
+.published-light {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(var(--across), rgb(0 0 0 / 38%), transparent 55%, rgb(255 249 228 / 12%) 90%, rgb(0 0 0 / 12%));
+}
+.studio-published:not([data-flat]) :is(.published-face, .published-light) {
+  inset: 0 auto 0 calc(-1 * var(--page-w) * var(--offset));
+  inline-size: var(--page-w);
 }
 .published-face {
   position: absolute;
@@ -235,7 +257,7 @@
   letter-spacing: .01em;
 }
 .published-title[data-size='longest'] { font-size: 1.15rem; line-height: 1.6; }
-.published-back { transform: rotateY(180deg); }
+.published-back { transform: scaleX(-1); }
 .published-back::after {
   content: '';
   position: absolute;
@@ -243,19 +265,12 @@
   inline-size: 34px;
   background: linear-gradient(to left, rgb(0 0 0 / 42%), transparent);
 }
-.published-dim {
-  position: absolute;
-  inset: 0;
-  background: #000;
-  opacity: 0;
-  pointer-events: none;
-}
 .published-plate { position: absolute; inset: 0; }
 .published-plate img {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-  animation: published-plate .58s var(--mono-ease-lens) both;
+  animation: published-plate .2s var(--mono-ease-lens) both;
 }
 @keyframes published-plate { from { opacity: 0; } }
 .published-back[data-cover='photo'] .published-plate::after {
@@ -298,7 +313,8 @@
 .published-back[data-cover='drawing']::after { background: linear-gradient(to left, rgb(18 18 16 / 13%), transparent); }
 
 /* ---------- 翻完后的平面排版 ---------- */
-.studio-published[data-flat] :is(.published-book, .published-cover) { transform-style: flat; }
+.studio-published[data-flat] .published-band { inset: 0; inline-size: auto; block-size: auto; }
+.studio-published[data-flat] :is(.published-band ~ .published-band, .published-edge, .published-light) { display: none; }
 .studio-published[data-flat] .published-cover { left: 0; }
 .studio-published[data-flat] .published-front { display: none; }
 .studio-published[data-flat] .published-back { transform: none; }
@@ -315,7 +331,6 @@
   .studio-published {
     --page-w: min(330px, calc(100vw - 40px));
     --page-h: 310px;
-    perspective: 1500px;
   }
   .published-book { inline-size: var(--page-w); block-size: calc(var(--page-h) * 2); }
   .published-leaf { inset: auto 0; inline-size: 100%; block-size: 50%; }
@@ -330,13 +345,30 @@
     block-size: 24px;
     background: linear-gradient(to bottom, var(--page-fold), transparent);
   }
-  .published-shade { background: linear-gradient(to bottom, rgb(10 9 7 / 62%), rgb(10 9 7 / 26%)); }
+  .published-cast { transform-origin: center bottom; }
+  .published-shade {
+    transform-origin: center top;
+    background: linear-gradient(to bottom, rgb(10 9 7 / 46%), rgb(10 9 7 / 17%) 52%, transparent);
+  }
   .studio-published .published-close { inset: 10px 8px auto auto; }
   .studio-published .published-done { margin-block-start: 0; font-size: 2.05rem; }
   .studio-published .published-name { margin-block-start: 8px; line-height: 1.6; -webkit-line-clamp: 2; }
   .studio-published .published-note { margin-block-start: 2px; line-height: 1.7; }
   .published-actions { margin-block-start: 4px; }
-  .published-cover { top: 50%; transform-origin: 50% 0; }
+  .published-cover { top: 50%; --across: to bottom; }
+  .published-band,
+  .published-edge {
+    inset: 0 0 auto;
+    inline-size: auto;
+    transform-origin: center top;
+  }
+  .published-band { block-size: calc(100% / var(--bands) + 3px); }
+  .published-edge { block-size: 3px; }
+  .studio-published:not([data-flat]) :is(.published-face, .published-light) {
+    inset: calc(-1 * var(--page-h) * var(--offset)) 0 auto;
+    inline-size: auto;
+    block-size: var(--page-h);
+  }
   .published-front { padding: 26px; }
   .published-front::after {
     inset: 0 0 auto;
@@ -345,7 +377,7 @@
     background: linear-gradient(to bottom, rgb(0 0 0 / 55%), transparent);
   }
   .published-title { -webkit-line-clamp: 4; }
-  .published-back { transform: rotateX(180deg); }
+  .published-back { transform: scaleY(-1); }
   .published-back::after {
     inset: auto 0 0;
     inline-size: auto;

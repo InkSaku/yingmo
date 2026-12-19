@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { bookFrames } from '../../src/motion/bookOpening.js'
 import { articleSaveFeedback, audienceChange, publishedLead, seriesCount } from '../../src/data/studioPublished.js'
 
 const lead = (body, extra) => publishedLead({ body, content_format: 'markdown', ...extra })
@@ -68,3 +69,31 @@ test('整串的篇数把自己算进去，没串过就是 0', () => {
   assert.equal(seriesCount({ continuation: { chain_posts: [] } }), 0)
   assert.equal(seriesCount({}), 0)
 })
+
+for (const stacked of [false, true]) {
+  const axis = stacked ? 'Y' : 'X'
+  const length = stacked ? 310 : 344
+  const { spine, bands, cast, edge } = bookFrames(length, length * 6, stacked)
+
+  test(`小书${stacked ? '上掀' : '左翻'}时先抬外沿，书脊在纸面落下前停稳`, () => {
+    assert.equal(spine[0].transform, `translate${axis}(-25%)`)
+    assert.equal(spine.at(-1).transform, `translate${axis}(0%)`)
+    assert.deepEqual(spine[2], spine[0])
+    assert.notDeepEqual(edge[2], edge[0])
+    assert.deepEqual(spine.at(-3), spine.at(-1))
+    assert.notDeepEqual(edge.at(-3), edge.at(-1))
+    assert.equal(cast[0].transform, `scale${axis}(0.5)`)
+    assert.equal(cast.at(-1).transform, `scale${axis}(1)`)
+  })
+
+  test(`沿 ${axis} 轴展开时各段从外沿到书脊依次换面，正侧面仍能看见弧度`, () => {
+    const flips = bands.map(band => band.flipAt)
+    assert.ok(flips.at(-1) < .5 && flips[0] > .5)
+    for (const [i, band] of bands.entries()) {
+      assert.ok(band.flipAt > 0 && band.flipAt < 1)
+      if (i) assert.ok(band.flipAt < flips[i - 1])
+      assert.equal(band.poses.length, spine.length)
+      assert.ok(band.poses.every(pose => !/Infinity|NaN/.test(pose.transform)))
+    }
+  })
+}

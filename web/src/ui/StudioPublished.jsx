@@ -5,7 +5,8 @@ import { clockTime, monthDayPair } from '../data/feedFormat.js'
 import { publishedLead, seriesCount } from '../data/studioPublished.js'
 import { useImage } from '../data/useImage.js'
 import { usePublishedOrdinal } from '../data/usePublishedOrdinal.js'
-import { openBook } from '../motion/bookOpening.js'
+import { BANDS, openBook, PUBLISH_HOLD } from '../motion/bookOpening.js'
+import { prefersReducedMotion } from '../motion/photoMotion.js'
 import { Phrases } from './Phrases.jsx'
 import { StudioEditorMark } from './StudioEditorMark.jsx'
 import '../styles/studio-published.css'
@@ -28,8 +29,24 @@ function PublishedNote({ isPublic, updated, dirty, ordinal, series }) {
   </>
 }
 
+// 动画中各段共用同一份正反面，只有第一段参与读屏。落定后保留一份完整的内页。
+function BookCover({ flat, children }) {
+  return (
+    <div className="published-leaf published-cover" data-book="cover">
+      {Array.from({ length: flat ? 1 : BANDS }, (_, i) => (
+        <div key={i} className="published-band" aria-hidden={i > 0 || undefined}
+          style={{ '--offset': i / BANDS, '--bands': BANDS }}>
+          {children}
+          <div className="published-light" />
+        </div>
+      ))}
+      <div className="published-edge" data-book="edge" />
+    </div>
+  )
+}
+
 /**
- * 首次发布、改成公开和保存修改后翻开同一本小书（D-193、D-194、D-202）。
+ * 首次发布、改成公开和保存修改后翻开同一本小书（D-193、D-194、D-202、D-206）。
  * onRead 只给仅自己可见的文章用。
  */
 export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }) {
@@ -37,6 +54,7 @@ export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }
   const book = useRef(null)
   const primary = useRef(null)
   const ready = useRef(false)
+  const [flat, setFlat] = useState(prefersReducedMotion)
   const [copied, setCopied] = useState('')
   const doneId = useId()
   const aboutId = useId()
@@ -44,7 +62,7 @@ export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }
   const isPublic = post.visibility === 'public'
   const updated = result === 'updated'
   const heading = updated ? '已更新' : result === 'opened' ? '已公开' : isPublic ? '已发布' : '已收好'
-  const ordinal = usePublishedOrdinal(isPublic && result === 'published')
+  const ordinal = usePublishedOrdinal(!flat && isPublic && result === 'published', PUBLISH_HOLD)
   const series = result === 'opened' ? seriesCount(post) : 0
   const cover = post.cover_media
   const image = useImage(cover?.manage_display_path || cover?.manage_thumbnail_path || null)
@@ -61,8 +79,10 @@ export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }
     ready.current = false
     book.current = openBook(element, {
       stacked: window.matchMedia(STACKED).matches,
+      updated,
       onReady: () => {
         ready.current = true
+        setFlat(true)
         if (document.activeElement === element) primary.current?.focus({ preventScroll: true })
       },
     })
@@ -70,7 +90,7 @@ export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }
       book.current.stop()
       if (element.open) element.close()
     }
-  }, [])
+  }, [updated])
 
   useEffect(() => {
     if (!copied) return undefined
@@ -128,24 +148,24 @@ export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }
       <div className="published-book" data-book="book">
         <div className="published-cast" data-book="cast" />
         <section className="published-leaf published-page">
-          <button type="button" className="published-close" data-book="close" aria-label="关闭" onClick={() => leave(onClose)}>
+          <button type="button" className="published-close" aria-label="关闭" onClick={() => leave(onClose)}>
             <StudioEditorMark name="close" size={18} />
           </button>
-          <h2 className="published-done" id={doneId} data-rise>{heading}</h2>
+          <h2 className="published-done" id={doneId}>{heading}</h2>
           <div className="published-about" id={aboutId}>
-            <p className="published-name" data-rise>《{post.title}》</p>
-            <p className="published-note" data-rise>
+            <p className="published-name">《{post.title}》</p>
+            <p className="published-note">
               <PublishedNote isPublic={isPublic} updated={updated} dirty={dirty} ordinal={ordinal} series={series} />
             </p>
           </div>
           {isPublic && (
-            <div className="published-address" data-rise>
+            <div className="published-address">
               <code title={path}>{path}</code>
               <button type="button" onClick={() => void copyLink()}><span>{COPY_LABEL[copied] || '复制链接'}</span></button>
               <span className="ps-sr-only" role="status">{COPY_LABEL[copied]}</span>
             </div>
           )}
-          <div className="published-actions" data-rise>
+          <div className="published-actions">
             {isPublic ? (
               <Link ref={primary} className="published-go" to={path} target="_blank" rel="noopener" onClick={() => leave(onClose)}>
                 去看文章 <StudioEditorMark name="upRight" size={15} />
@@ -157,26 +177,24 @@ export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }
           </div>
           <div className="published-shade" data-book="shade" />
         </section>
-        <div className="published-leaf published-cover" data-book="cover">
-          <div className="published-face published-back" data-book="back" data-cover={image?.url ? (drawing ? 'drawing' : 'photo') : undefined}>
-            <div className="published-plate" data-book="plate">
+        <BookCover flat={flat}>
+          <div className="published-face published-back" data-cover={image?.url ? (drawing ? 'drawing' : 'photo') : undefined}>
+            <div className="published-plate">
               {image?.url && <img src={image.url} alt="" decoding="async" />}
             </div>
-            <div className="published-imprint" data-book="imprint">
+            <div className="published-imprint">
               {date && <time dateTime={timestamp}>
                 <b>{date.month}.{date.day}</b>
                 <small>{date.year}<span>{clockTime(timestamp)}</span></small>
               </time>}
               {lead && <p>{lead}</p>}
             </div>
-            <div className="published-dim" data-book="back-dim" />
           </div>
-          <div className="published-face published-front" data-book="front" aria-hidden="true">
+          <div className="published-face published-front" aria-hidden="true">
             <p className="published-brand">映墨 <i lang="en">Yingmo.</i></p>
             <p className="published-title" data-size={titleSize(post.title)}><Phrases text={post.title} /></p>
-            <div className="published-dim" data-book="front-dim" />
           </div>
-        </div>
+        </BookCover>
       </div>
     </dialog>
   )
