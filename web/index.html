@@ -146,9 +146,9 @@
         const names = {
           '/': '首页', '/posts': '文章', '/notes': '随记', '/album': '相册',
           '/archive': '归档', '/categories': '分类', '/tags': '标签',
-          '/search': '搜索', '/about': '关于', '/tools/spark': '续火花',
+          '/search': '搜索', '/about': '关于', '/tools/spark': '续火花', '/studio': '写作后台',
         };
-        const section = path.replace(/^\/(posts|notes|tags|categories)\/[^/]+$/, '/$1');
+        const section = /^\/studio(?:\/|$)/.test(path) ? '/studio' : path.replace(/^\/(posts|notes|tags|categories)\/[^/]+$/, '/$1');
         const name = names[section];
         if (!name) return;
         document.querySelector('.boot-mark').dataset.page = name;

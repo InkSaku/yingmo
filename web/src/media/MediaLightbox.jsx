@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { cycleDialogFocus } from '../app/dialogFocus.js'
@@ -17,15 +17,26 @@ const ENTER_MS = 260
 const EXIT_MS = 210
 const RAIL_LOAD_WINDOW = 10
 
+const HIDDEN_RAIL = '(max-width: 900px)'
+
+function watchRail(update) {
+  const query = matchMedia(HIDDEN_RAIL)
+  query.addEventListener('change', update)
+  return () => query.removeEventListener('change', update)
+}
+
 function LightboxFrame({ photo, preview = false, frameRef }) {
   const { media, alt } = photo
   // 灯箱始终看最大的一档；它在路上时先垫页面上已经有的中间图，没有再垫缩略图。
-  const thumbnail = !preview && peekImageUrl(media.medium_path) ? media.medium_path : media.thumbnail_path
+  const thumbnail = peekImageUrl(media.medium_path) ? media.medium_path : media.thumbnail_path
   const display = publicImagePath(media)
-  const preferred = useImage(preview ? thumbnail || display : display)
-  const fallback = useImage(!preview && thumbnail !== display ? thumbnail : null)
   const [loaded, setLoaded] = useState(null)
   const [broken, setBroken] = useState([])
+  // 大图刚下载完还要解码，已显示的垫图留到 onLoad 再撤。
+  const [initial] = useState(() => peekImageUrl(display))
+  const ready = initial && !broken.includes(initial)
+  const preferred = useImage(preview && !ready ? thumbnail || display : display)
+  const fallback = useImage(!preview && !ready && thumbnail !== display ? thumbnail : null)
   const [naturalSize, setNaturalSize] = useState(null)
   const width = naturalSize?.width || media.width || 800
   const height = naturalSize?.height || media.height || 600
@@ -123,6 +134,7 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
   const motion = useRef(null)
   const closing = useRef(false)
   const returnTo = useRef(null)
+  const showRail = useSyncExternalStore(watchRail, () => !matchMedia(HIDDEN_RAIL).matches)
   const photo = photos[index]
   const previous = photos[index - 1]
   const next = photos[index + 1]
@@ -287,7 +299,7 @@ export function MediaLightbox({ photos, initialIndex, session, findTrigger, onCl
 
         {photos.length > 1 && (
           <nav className="lightbox-rail" aria-label="缩略图快速跳转">
-            {photos.map((item, itemIndex) => (
+            {showRail && photos.map((item, itemIndex) => (
               <LightboxRailThumb
                 key={item.media.id}
                 photo={item}
