@@ -9,7 +9,7 @@ export function useStudioFiles() {
   const openFile = useCallback(async (file, { newTab = false } = {}) => {
     if (running.current.has(file.path)) return
     running.current.add(file.path)
-    const busy = { tone: 'busy', message: `正在${newTab ? '打开' : '下载'}「${file.filename}」…` }
+    const busy = { tone: 'busy', message: `正在${newTab ? '打开' : '下载'}「${file.filename}」` }
     setNotice(busy)
     try {
       await (newTab ? openStudioFileInTab(file) : saveStudioFile(file))

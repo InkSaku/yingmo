@@ -45,6 +45,13 @@ export async function readCoverClipboard(clipboard) {
   }
 }
 
+// 字节发完后后端仍需压图或生成缩略图，进度留出一小段收尾空间，不提前拉满。
+export function uploadVisualRatio(loadedRatio) {
+  if (typeof loadedRatio !== 'number' || !Number.isFinite(loadedRatio)) return null
+  const clamped = Math.min(1, Math.max(0, loadedRatio))
+  return Math.round((0.04 + clamped * 0.86) * 1000) / 1000
+}
+
 export function useStudioUpload() {
   const queue = useRef([])
   const active = useRef(null)
@@ -83,10 +90,19 @@ export function useStudioUpload() {
       }
       for (const file of task.files) {
         if (controller.signal.aborted || disposed.current) break
-        setProgress({ target: task.target, current: wave.current.completed + 1, total: wave.current.total })
+        const currentIndex = wave.current.completed + 1
+        setProgress({ target: task.target, current: currentIndex, total: wave.current.total, ratio: null })
         try {
           const send = task.target === 'file' ? uploadStudioFile : uploadStudioImage
-          const { data } = await send(file, controller.signal)
+          const { data } = await send(file, controller.signal, (loaded) => {
+            if (controller.signal.aborted || disposed.current) return
+            const nextRatio = uploadVisualRatio(loaded)
+            setProgress((current) => {
+              if (!current || current.target !== task.target || current.current !== currentIndex) return current
+              if (current.ratio !== null && nextRatio !== null && Math.abs(current.ratio - nextRatio) < 0.015) return current
+              return { ...current, ratio: nextRatio }
+            })
+          })
           if (!controller.signal.aborted && !disposed.current) {
             images.push(data)
             await task.onUploaded?.(data)

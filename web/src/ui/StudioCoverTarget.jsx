@@ -19,9 +19,10 @@ export function StudioCoverTarget({ ref, cover, onFiles, busy, uploader, compact
   const [dragging, setDragging] = useState(false)
   const [reading, setReading] = useState(false)
   const uploading = uploader.progress?.target === 'cover'
+  const coverRatio = uploading && typeof uploader.progress.ratio === 'number' ? uploader.progress.ratio : null
   const canPaste = Boolean(navigator.clipboard?.read)
   const dropReady = dragging && !busy
-  const hint = uploading ? '正在上传题图…' : dropReady && (cover ? '松开更换题图' : '松开设为题图')
+  const hint = uploading ? '正在上传题图' : dropReady && (cover ? '松开更换题图' : '松开设为题图')
 
   function dragOver(event) {
     event.preventDefault()
@@ -59,6 +60,8 @@ export function StudioCoverTarget({ ref, cover, onFiles, busy, uploader, compact
       tabIndex={0}
       className={compact ? 'cover-target is-compact' : 'cover-target editor-cover-photo'}
       data-uploading={uploading || undefined}
+      data-determinate={coverRatio !== null || undefined}
+      style={coverRatio !== null ? { '--cover-upload-ratio': coverRatio } : undefined}
       data-filled={Boolean(cover) || undefined}
       data-dragging={dropReady || undefined}
       onDragEnter={dragOver}

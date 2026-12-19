@@ -74,13 +74,92 @@ function requestUrl(path) {
   return path.startsWith("/api/") ? path : `${apiBase}${path}`;
 }
 
-async function send(path, { body, headers: customHeaders, redirect = "error", responseType, cache = "no-store", ...options } = {}, token = null) {
+function parseJsonResult(status, ok, payload, headerRequestId) {
+  const requestId = payload?.request_id ?? headerRequestId;
+  if (!ok || payload?.ok === false) {
+    const fallback = status >= 500 ? "服务器暂时没有响应，请稍后再试。" : `请求失败（${status}）。`;
+    throw new ApiError(payload?.error?.message || fallback, {
+      status,
+      code: payload?.error?.code || "HTTP_ERROR",
+      details: payload?.error?.details ?? null,
+      requestId,
+    });
+  }
+  if (payload?.ok !== true) {
+    throw new ApiError("服务器返回了无法识别的响应。", {
+      status, code: "UNEXPECTED_RESPONSE", requestId,
+    });
+  }
+  return { data: payload.data ?? null, meta: payload.meta ?? null, requestId };
+}
+
+function sendWithProgress(url, { method = "POST", body, headers, signal, onProgress }) {
+  if (signal?.aborted) {
+    return Promise.reject(new ApiError("请求已取消。", { code: "REQUEST_ABORTED" }));
+  }
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener("abort", handleAbort);
+      fn(value);
+    };
+    const handleAbort = () => xhr.abort();
+    signal?.addEventListener("abort", handleAbort, { once: true });
+
+    xhr.open(method, url);
+    xhr.withCredentials = true;
+    headers.forEach((value, key) => xhr.setRequestHeader(key, value));
+
+    onProgress(null);
+    xhr.upload?.addEventListener("progress", (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(1, event.loaded / event.total));
+      }
+    });
+    xhr.addEventListener("load", () => {
+      let payload = null;
+      try {
+        payload = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        /* 响应体不是 JSON 时按非预期响应处理 */
+      }
+      try {
+        const result = parseJsonResult(
+          xhr.status,
+          xhr.status >= 200 && xhr.status < 300,
+          payload,
+          xhr.getResponseHeader("X-Request-ID"),
+        );
+        finish(resolve, result);
+      } catch (error) {
+        finish(reject, error);
+      }
+    });
+    xhr.addEventListener("error", () => {
+      finish(reject, new ApiError("无法连接服务器，请稍后重试。"));
+    });
+    xhr.addEventListener("abort", () => {
+      finish(reject, new ApiError("请求已取消。", { code: "REQUEST_ABORTED" }));
+    });
+    xhr.send(body);
+  });
+}
+
+async function send(path, { body, headers: customHeaders, redirect = "error", responseType, cache = "no-store", onProgress, ...options } = {}, token = null) {
   const url = requestUrl(path);
   const headers = new Headers(customHeaders);
   const hasBody = body !== undefined && body !== null;
   const form = body instanceof FormData;
   if (hasBody && !form && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
+  const payloadBody = hasBody && !form && typeof body !== "string" ? JSON.stringify(body) : body;
+
+  if (typeof onProgress === "function" && typeof XMLHttpRequest !== "undefined") {
+    return sendWithProgress(url, { method: options.method, body: payloadBody, headers, signal: options.signal, onProgress });
+  }
 
   let response;
   try {
@@ -90,7 +169,7 @@ async function send(path, { body, headers: customHeaders, redirect = "error", re
       credentials: "same-origin",
       redirect,
       cache,
-      body: hasBody && !form && typeof body !== "string" ? JSON.stringify(body) : body,
+      body: payloadBody,
     });
   } catch (error) {
     if (error?.name === "AbortError") throw new ApiError("请求已取消。", { code: "REQUEST_ABORTED" });
@@ -108,22 +187,7 @@ async function send(path, { body, headers: customHeaders, redirect = "error", re
     return { data: await response.blob(), headers: response.headers, meta: null, requestId: headerRequestId };
   }
   const payload = await response.json().catch(() => null);
-  const requestId = payload?.request_id ?? headerRequestId;
-  if (!response.ok || payload?.ok === false) {
-    const fallback = response.status >= 500 ? '服务器暂时没有响应，请稍后再试。' : `请求失败（${response.status}）。`
-    throw new ApiError(payload?.error?.message || fallback, {
-      status: response.status,
-      code: payload?.error?.code || "HTTP_ERROR",
-      details: payload?.error?.details ?? null,
-      requestId,
-    });
-  }
-  if (payload?.ok !== true) {
-    throw new ApiError("服务器返回了无法识别的响应。", {
-      status: response.status, code: "UNEXPECTED_RESPONSE", requestId,
-    });
-  }
-  return { data: payload.data ?? null, meta: payload.meta ?? null, requestId };
+  return parseJsonResult(response.status, response.ok, payload, headerRequestId);
 }
 
 async function cookieRequest(path, csrf = csrfToken()) {

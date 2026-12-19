@@ -113,8 +113,14 @@ function mediaDisplayName(item, fallbackIndex) {
 
 const UPLOADING = { body: '正在上传图片', file: '正在上传文件', cover: '正在上传题图' }
 
-function uploadingLabel({ target, current, total }) {
-  return total > 1 ? `${UPLOADING[target]} ${current} / ${total}` : `${UPLOADING[target]}…`
+function uploadingNotice({ target, current, total, ratio }) {
+  return {
+    tone: 'busy',
+    message: UPLOADING[target] || '正在上传',
+    current,
+    total,
+    ratio,
+  }
 }
 
 function insertedLabel(images, attachments) {
@@ -1564,12 +1570,14 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       )}
 
       <div className="studio-undo" aria-live="polite">
-        {uploader.progress && <StudioNotice notice={{ tone: 'busy', message: uploadingLabel(uploader.progress) }} />}
+        {uploader.progress && <StudioNotice notice={uploadingNotice(uploader.progress)} />}
         {notebook.progress && (
           <StudioNotice
             notice={{
               tone: 'busy',
-              message: `${notebook.progress.stage}${notebook.progress.total ? ` ${notebook.progress.current} / ${notebook.progress.total}` : ''}（${notebook.progress.fileName}）`,
+              message: `${notebook.progress.stage.replace(/…$/, '')}（${notebook.progress.fileName}）`,
+              current: notebook.progress.current,
+              total: notebook.progress.total,
             }}
             action="取消"
             onClose={notebook.cancel}
@@ -1587,7 +1595,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         {!drawer.open && notebook.notice && (
           <StudioNotice notice={{ tone: 'note', message: notebook.notice }} action="知道了" onClose={notebook.clearMessages} onRetry={notebook.retry} />
         )}
-        {!drawer.open && starter.startingId !== null && <StudioNotice notice={{ tone: 'busy', message: '正在新建续篇…' }} />}
+        {!drawer.open && starter.startingId !== null && <StudioNotice notice={{ tone: 'busy', message: '正在新建续篇' }} />}
         {!drawer.open && starter.error && (
           <StudioNotice notice={{ tone: 'error', message: starter.error }} onClose={starter.clearError} />
         )}

@@ -410,15 +410,17 @@ function StudioPageInner({ notes }) {
       </div>
 
       <div className="studio-undo" ref={undoArea} aria-live="polite">
-        {starter.startingId !== null && <StudioNotice notice={{ tone: 'busy', message: '正在新建续篇…' }} />}
+        {starter.startingId !== null && <StudioNotice notice={{ tone: 'busy', message: '正在新建续篇' }} />}
         {starter.error && <StudioNotice notice={{ tone: 'error', message: starter.error }} onClose={starter.clearError} />}
         {outcome && <StudioNotice notice={outcome} onClose={() => setOutcome(null)} />}
         {page.deletions.map(item => (
-          <div className="studio-undo-row" key={item.token}>
-            <span>已删除「{entryTitle(item.post)}」</span>
-            <button type="button" className="lp-btn" disabled={item.busy} onClick={() => void undoDelete(item)}>
-              {item.busy ? '正在恢复…' : '撤销'}
-            </button>
+          <div className="studio-undo-row" data-tone="undo" key={item.token}>
+            <span className="studio-notice-msg">已删除「{entryTitle(item.post)}」</span>
+            <span className="studio-notice-actions">
+              <button type="button" className="lp-btn" disabled={item.busy} onClick={() => void undoDelete(item)}>
+                {item.busy ? '正在恢复…' : '撤销'}
+              </button>
+            </span>
           </div>
         ))}
       </div>

@@ -830,8 +830,11 @@
   transition: opacity .24s var(--lp-ease);
 }
 
-/* 提示停在工具栏上方，键盘弹起时一起让开（D-194）。 */
+/* 提示停在工具栏上方，键盘弹起时一起让开；专注或无工具栏时自然贴近底边（更新 D-194）。 */
 .studio .article-editor .studio-undo {
+  inset-block-end: calc(var(--editor-keyboard-inset, 0px) + max(18px, env(safe-area-inset-bottom, 0px)));
+}
+.studio .article-editor:has(.studio-dock:not([inert])) .studio-undo {
   inset-block-end: calc(var(--editor-keyboard-inset, 0px) + max(18px, env(safe-area-inset-bottom, 0px)) + 60px);
 }
 
@@ -1552,6 +1555,13 @@
     left: calc(50% - min(25vw, var(--editor-proof-width) / 4));
   }
 
+  .studio .article-editor[data-proof="open"] .studio-undo {
+    inset-inline: auto;
+    left: calc(50% - min(25vw, var(--editor-proof-width) / 4));
+    transform: translateX(-50%);
+    inline-size: min(calc(50vw - 32px), 32rem);
+  }
+
   .article-editor[data-proof="open"] :is(.canvas-title-field textarea, .studio-preview-title) {
     font-size: clamp(1.65rem, 2.8vw, 2.3rem);
   }
@@ -1696,6 +1706,9 @@
   .article-editor[data-short-viewport] .studio-dock {
     z-index: 41;
     bottom: calc(var(--editor-keyboard-inset, 0px) + 4px);
+  }
+  .studio .article-editor[data-short-viewport]:has(.studio-dock:not([inert])) .studio-undo {
+    inset-block-end: calc(var(--editor-keyboard-inset, 0px) + 60px);
   }
   .article-editor[data-short-viewport] .editor-picker[data-placement="colophon"] {
     inset-block-end: calc(100% + 6px);
@@ -1907,7 +1920,7 @@
   .studio-checks summary { line-height: 44px; }
 }
 
-/* 题图上传时保留原片，在接收区的下沿描一条细线。 */
+/* 题图上传时保留原片，在接收区的下沿描一条细线；拿到真实字节进度时平滑推进。 */
 .article-editor .cover-target[data-uploading]::after {
   content: '';
   position: absolute;
@@ -1917,8 +1930,17 @@
   transform-origin: left;
   pointer-events: none;
 }
+.article-editor .cover-target[data-uploading][data-determinate]::after {
+  transform: scaleX(var(--cover-upload-ratio, .08));
+  transition: transform .22s var(--lp-ease);
+}
 @media (prefers-reduced-motion: no-preference) {
-  .article-editor .cover-target[data-uploading]::after {
+  .article-editor .cover-target[data-uploading]:not([data-determinate])::after {
     animation: studio-writing-rule 2s var(--lp-ease) infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .article-editor .cover-target[data-uploading][data-determinate]::after {
+    transition: none;
   }
 }

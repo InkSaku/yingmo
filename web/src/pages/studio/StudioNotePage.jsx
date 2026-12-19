@@ -592,9 +592,11 @@ function NoteEditor({ postId, editorKey, draftKey }) {
       <div className="studio-undo" aria-live="polite">
         {notice && <StudioNotice notice={notice} onClose={() => setNotice(null)} />}
         {lastRemoved && (
-          <div className="studio-undo-row">
-            <span>已移除第 {lastRemoved.slot + 1} 张照片</span>
-            <button type="button" className="lp-btn" disabled={submitting || saving} onClick={undoRemoval}>撤销</button>
+          <div className="studio-undo-row" data-tone="undo">
+            <span className="studio-notice-msg">已移除第 {lastRemoved.slot + 1} 张照片</span>
+            <span className="studio-notice-actions">
+              <button type="button" className="lp-btn" disabled={submitting || saving} onClick={undoRemoval}>撤销</button>
+            </span>
           </div>
         )}
       </div>

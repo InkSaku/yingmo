@@ -786,58 +786,186 @@
   pointer-events: none;
 }
 
+/* 暖纸薄签轻提示（更新 D-194）：浅色暖纸单层柔影、深色抬升夜纸配极淡微廓。 */
 .studio .studio-undo-row {
-  display: flex;
+  --slip-shadow:
+    0 10px 30px light-dark(rgb(18 18 16 / 13%), rgb(0 0 0 / 56%)),
+    0 1px 3px light-dark(rgb(18 18 16 / 6%), rgb(0 0 0 / 24%));
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 16px;
-  padding: 6px 8px 6px 16px;
-  max-inline-size: min(100%, 32rem);
-  font-size: .9rem;
-  line-height: 1.6;
-  background: var(--lp-ink);
-  color: var(--lp-paper);
+  gap: 10px;
+  min-block-size: 36px;
+  max-inline-size: min(100%, 30rem);
+  padding: 6px 14px;
+  font: 400 13px/22px var(--mono-serif);
+  background: light-dark(var(--mono-paper), var(--mono-elevated));
+  color: var(--lp-ink);
   border-radius: var(--lp-r);
-  box-shadow: var(--lp-tray-shadow);
+  outline: 1px solid light-dark(transparent, rgb(242 239 230 / 13%));
+  box-shadow: var(--slip-shadow);
+  overflow: hidden;
   pointer-events: auto;
-  animation: studio-notice-in .28s var(--lp-ease) backwards;
+  animation: studio-notice-in .26s var(--lp-ease) backwards;
 }
-/* 墨块与纸面明暗相反，报错色也取另一面的那一档。 */
-.studio .studio-undo-row[data-tone="error"] span { color: light-dark(#ec8879, #992b22); }
+.studio .studio-undo-row[data-tone="error"] {
+  color: var(--lp-danger);
+  box-shadow: inset 2px 0 0 var(--lp-danger), var(--slip-shadow);
+}
+.studio .studio-undo-row[data-tone="undo"],
+.studio .studio-undo-row[data-tone="note"] {
+  box-shadow: inset 2px 0 0 var(--lp-ink), var(--slip-shadow);
+}
 /* 很快就办完的不闪一下。 */
 .studio .studio-undo-row[data-tone="busy"] { animation-delay: .25s; }
-.studio .studio-undo-row:not(:has(button)) { padding: 8px 16px; }
+.studio .studio-undo-row:has(button) { padding-block: 4px; }
 
-@keyframes studio-notice-in {
-  from { opacity: 0; transform: translateY(8px); }
+.studio .studio-notice-lead {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 13px;
+  block-size: 14px;
+  flex: none;
+  color: var(--lp-ink);
 }
-@media (prefers-reduced-motion: reduce) {
-  .studio .studio-undo-row { animation-name: none; }
+/* 呼吸光标：沿用 D-197 稿纸光标语言表达进行态。 */
+.studio .studio-notice-caret {
+  display: inline-block;
+  inline-size: 1.5px;
+  block-size: 12px;
+  border-radius: .5px;
+  background: currentColor;
+  animation: studio-notice-caret 1.08s ease-in-out infinite;
 }
 
-.studio .studio-undo-row span {
+.studio .studio-notice-msg {
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.studio .studio-undo-row[role] span {
+.studio .studio-undo-row:is([data-tone="error"], [data-tone="note"]) .studio-notice-msg {
   max-block-size: 36dvh;
-  padding-block: 4px;
+  padding-block: 2px;
   overflow-y: auto;
   white-space: pre-line;
   overflow-wrap: anywhere;
+  line-height: 1.55;
 }
 
-.studio .studio-undo .studio-undo-row button:not(:disabled):hover,
+.studio .studio-notice-count {
+  flex: none;
+  font: 400 11.5px/18px var(--ps-font-mono);
+  color: var(--lp-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.studio .studio-notice-slash {
+  color: var(--lp-slash);
+  padding-inline: 1px;
+}
+
+.studio .studio-notice-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: 4px;
+  flex: none;
+}
+
 .studio .studio-undo-row button {
-  padding-inline: 8px;
-  color: inherit;
+  min-block-size: 28px;
+  padding: 2px 2px;
+  flex-shrink: 0;
+  color: var(--lp-muted);
+  font: 400 12.5px/20px var(--mono-serif);
   text-decoration: underline;
-  text-underline-offset: 5px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--lp-line-mid);
 }
-.studio .studio-undo-row button:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+.studio .studio-undo-row[data-tone="error"] button {
+  color: var(--lp-danger);
+  text-decoration-color: color-mix(in srgb, var(--lp-danger) 42%, transparent);
+}
+.studio .studio-undo-row[data-tone="undo"] button {
+  color: var(--lp-ink);
+  text-decoration-color: currentColor;
+}
+.studio .studio-undo-row button:focus-visible { outline-color: currentColor; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .studio .studio-undo .studio-undo-row button:not(:disabled):hover {
+    color: var(--lp-ink);
+    text-decoration-color: currentColor;
+  }
+  .studio .studio-undo .studio-undo-row[data-tone="error"] button:not(:disabled):hover {
+    color: var(--lp-danger);
+    text-decoration-color: currentColor;
+  }
+}
 
-.studio .studio-undo-row button,
+/* 底沿 2px 进度墨线：单文件先快后慢掠过，多图或有字节进度时平滑推进。 */
+.studio .studio-notice-track {
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 2px;
+  background: var(--lp-line);
+  overflow: hidden;
+  pointer-events: none;
+}
+.studio .studio-notice-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--lp-ink);
+  transform-origin: left center;
+}
+.studio .studio-notice-fill.is-det {
+  transition: transform .22s var(--lp-ease);
+}
+.studio .studio-notice-fill.is-indet {
+  animation: studio-notice-sweep 1.85s var(--mono-ease-lens) infinite;
+}
+
+@keyframes studio-notice-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes studio-notice-caret {
+  0%, 100% { opacity: .94; }
+  50% { opacity: .2; }
+}
+@keyframes studio-notice-sweep {
+  0% { transform: translateX(-100%) scaleX(.22); opacity: .25; }
+  38% { transform: translateX(18%) scaleX(.52); opacity: 1; }
+  78% { transform: translateX(82%) scaleX(.34); opacity: .88; }
+  100% { transform: translateX(110%) scaleX(.18); opacity: 0; }
+}
+@media (max-width: 740px), (pointer: coarse) {
+  .studio .studio-undo-row button {
+    min-block-size: 40px;
+    padding-inline: 6px;
+  }
+}
+@media (pointer: coarse) {
+  .studio .studio-undo-row button {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio .studio-undo-row { animation-name: none; }
+  .studio .studio-notice-caret { animation: none; opacity: .85; }
+  .studio .studio-notice-fill.is-indet {
+    animation: none;
+    transform: scaleX(.42);
+    opacity: .72;
+  }
+  .studio .studio-notice-fill.is-det { transition: none; }
+}
+@media (forced-colors: active) {
+  .studio .studio-undo-row { border: 1px solid CanvasText; }
+  .studio .studio-notice-fill { background: Highlight; }
+}
+
 .studio .studio-dialog-actions :is(.lp-btn, .lp-cta) {
   min-block-size: 44px;
   flex-shrink: 0;
