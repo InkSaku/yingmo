@@ -254,6 +254,16 @@ export function extractMarkdownOutline(body) {
   return outline
 }
 
+export function lineOffsetAt(source, position) {
+  let line = 0
+  let lineStart = 0
+  for (let nl = source.indexOf('\n'); nl !== -1 && nl < position; nl = source.indexOf('\n', nl + 1)) {
+    line += 1
+    lineStart = nl + 1
+  }
+  return { line, column: position - lineStart }
+}
+
 // 直接读已经排好的着墨层。另造一份长文会让小数行高的舍入误差逐行累积。
 // Markdown 每个源码行独占一块，行内可能还有多个着墨片段。纯文本共用一个文本节点。
 export function measureTextareaRange(textarea, start, end = start) {
@@ -265,10 +275,10 @@ export function measureTextareaRange(textarea, start, end = start) {
   let root = mirror
   let offset = start
   if (mirror.classList.contains('canvas-ink-layer')) {
-    const before = textarea.value.slice(0, start)
-    root = mirror.children[before.split('\n').length - 1]
+    const pos = lineOffsetAt(textarea.value, start)
+    root = mirror.children[pos.line]
     if (!root) return null
-    offset -= before.lastIndexOf('\n') + 1
+    offset = pos.column
   }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   let node = walker.nextNode()

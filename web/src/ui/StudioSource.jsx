@@ -99,6 +99,7 @@ export function QuickInsertPopover({
 const INK_GROUP_SIZE = 64
 
 function sameLine(a, b) {
+  if (a === b) return true
   return a.kind === b.kind && a.block === b.block && a.edge === b.edge && a.level === b.level
     && a.parts.length === b.parts.length
     && a.parts.every((part, i) => part.kind === b.parts[i].kind && part.text === b.parts[i].text)
@@ -151,8 +152,8 @@ const InkLayer = memo(function InkLayer({ lines, mediaLabels, fileLabels }) {
   )
 })
 
-function useWritingLine(input, writingFont) {
-  const [lineCenter, setLineCenter] = useState(16)
+// 只更新行标和左侧加号两个节点的纵坐标，避免修改祖先自定义属性触发整棵着墨层子树样式重算。
+function useWritingLine(input, writingFont, plain, lineMarkRef, gutterRef) {
   // 跳章、回焦和排版可能在同一帧内连续发生，统一测量最终的选区。
   const frame = useRef(0)
   const revealPending = useRef(false)
@@ -172,15 +173,18 @@ function useWritingLine(input, writingFont) {
       const center = measured.localTop + measured.height / 2
       const width = textarea.clientWidth
       const previous = lastLine.current
+      const rounded = Math.round(center)
       lastLine.current = { width, tip, center, writingFont }
-      setLineCenter(Math.round(center))
+      const cssValue = `${rounded}px`
+      lineMarkRef.current?.style.setProperty('--editor-line-center', cssValue)
+      gutterRef.current?.style.setProperty('--editor-line-center', cssValue)
       if (shouldReveal) {
         revealWritingCaret(textarea, measured)
       } else if (previous?.tip === tip && (previous.width !== width || previous.writingFont !== writingFont)) {
         revealWritingCaret(textarea, measured, previous.center)
       }
     })
-  }, [input, writingFont])
+  }, [input, writingFont, lineMarkRef, gutterRef])
 
   useLayoutEffect(() => {
     const textarea = input.current
@@ -203,9 +207,9 @@ function useWritingLine(input, writingFont) {
       cancelAnimationFrame(frame.current)
       frame.current = 0
     }
-  }, [input, scheduleLine])
+  }, [input, plain, scheduleLine])
 
-  return { lineCenter, scheduleLine }
+  return { scheduleLine }
 }
 
 const NO_FILES = []
@@ -233,13 +237,16 @@ export function StudioSource({
 }) {
   const localInput = useRef(null)
   const insertTrigger = useRef(null)
+  const lineMarkRef = useRef(null)
+  const gutterRef = useRef(null)
+  const inkCache = useRef({ normal: null })
   const input = inputRef || localInput
   const [dragging, setDragging] = useState(false)
-  const { lineCenter, scheduleLine } = useWritingLine(input, writingFont)
   const plain = form.content_format === 'plain'
+  const { scheduleLine } = useWritingLine(input, writingFont, plain, lineMarkRef, gutterRef)
   const bodyInput = useDraftInput(form.body, body => edit({ body }), scheduleCaret)
   const body = bodyInput.value
-  const inkedLines = useMemo(() => (plain ? [] : inkLines(body)), [body, plain])
+  const inkedLines = useMemo(() => (plain ? [] : inkLines(body, inkCache.current)), [body, plain])
   const mediaLabels = useMemo(() => new Map(media.map((item) => [Number(item.id), item.caption || item.alt_text || undefined])), [media])
   const fileLabels = useMemo(() => new Map(files.map((item) => [Number(item.id), item.filename])), [files])
 
@@ -319,10 +326,10 @@ export function StudioSource({
         </div>
       )}
 
-      <div className="canvas-body-stage" style={{ '--editor-line-center': `${lineCenter}px` }}>
-        <span className="editor-line-mark" aria-hidden="true" />
+      <div className="canvas-body-stage">
+        <span ref={lineMarkRef} className="editor-line-mark" aria-hidden="true" />
         {!plain && (
-          <div className="canvas-gutter-handle">
+          <div ref={gutterRef} className="canvas-gutter-handle">
             <button
               ref={insertTrigger}
               type="button"
@@ -374,7 +381,8 @@ export function StudioSource({
             onClick={() => syncCaretTop()}
             onSelect={({ currentTarget }) => {
               const { value, selectionStart, selectionEnd } = currentTarget
-              onMultilineChange(value.slice(selectionStart, selectionEnd).includes('\n'))
+              const nl = selectionStart === selectionEnd ? -1 : value.indexOf('\n', selectionStart)
+              onMultilineChange(nl !== -1 && nl < selectionEnd)
               scheduleLine()
             }}
             onKeyUp={(event) => {
@@ -420,7 +428,6 @@ export function StudioSource({
       <StudioSelectionBubble
         textareaRef={input}
         disabled={plain}
-        value={form.body}
         onFormat={onFormat}
       />
 

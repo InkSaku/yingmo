@@ -36,7 +36,7 @@ const MULTI_LINE = [
   { action: 'math', label: '独立公式', title: '独立公式 ($$)' },
 ]
 
-export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }) {
+export function StudioSelectionBubble({ textareaRef, disabled, onFormat }) {
   const finePointer = useSyncExternalStore(subscribeFinePointer, getFinePointerSnapshot, () => false)
   const [coords, setCoords] = useState(null)
 
@@ -46,20 +46,28 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
     if (!textarea) return undefined
 
     let frame = 0
+    function hide() {
+      if (frame) {
+        cancelAnimationFrame(frame)
+        frame = 0
+      }
+      setCoords(prev => (prev === null ? prev : null))
+    }
+
     function compute() {
       frame = 0
       if (document.activeElement !== textarea) {
-        setCoords(null)
+        hide()
         return
       }
       const { selectionStart, selectionEnd } = textarea
       if (selectionStart === selectionEnd) {
-        setCoords(null)
+        hide()
         return
       }
       const measured = measureTextareaRange(textarea, selectionStart, selectionEnd)
       if (!measured) {
-        setCoords(null)
+        hide()
         return
       }
       const viewportWidth = window.innerWidth || 1024
@@ -69,21 +77,18 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
       const top = placement === 'bottom'
         ? Math.min(window.innerHeight - 56, measured.bottom + 12)
         : Math.max(12, measured.top - 12)
-      const multiline = textarea.value.slice(selectionStart, selectionEnd).includes('\n')
+      const nl = textarea.value.indexOf('\n', selectionStart)
+      const multiline = nl !== -1 && nl < selectionEnd
       setCoords({ left, top, placement, multiline })
     }
 
     function scheduleCompute() {
+      if (document.activeElement !== textarea || textarea.selectionStart === textarea.selectionEnd) {
+        hide()
+        return
+      }
       if (frame) cancelAnimationFrame(frame)
       frame = requestAnimationFrame(compute)
-    }
-
-    function hide() {
-      if (frame) {
-        cancelAnimationFrame(frame)
-        frame = 0
-      }
-      setCoords(null)
     }
 
     function handleKeyDown(event) {
@@ -92,6 +97,7 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
 
     textarea.addEventListener('mouseup', scheduleCompute)
     textarea.addEventListener('keyup', scheduleCompute)
+    textarea.addEventListener('input', scheduleCompute)
     textarea.addEventListener('select', scheduleCompute)
     textarea.addEventListener('blur', hide)
     textarea.addEventListener('keydown', handleKeyDown)
@@ -103,6 +109,7 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
       if (frame) cancelAnimationFrame(frame)
       textarea.removeEventListener('mouseup', scheduleCompute)
       textarea.removeEventListener('keyup', scheduleCompute)
+      textarea.removeEventListener('input', scheduleCompute)
       textarea.removeEventListener('select', scheduleCompute)
       textarea.removeEventListener('blur', hide)
       textarea.removeEventListener('keydown', handleKeyDown)
@@ -110,7 +117,7 @@ export function StudioSelectionBubble({ textareaRef, disabled, value, onFormat }
       window.removeEventListener('scroll', scheduleCompute)
       window.removeEventListener('resize', scheduleCompute)
     }
-  }, [textareaRef, disabled, finePointer, value])
+  }, [textareaRef, disabled, finePointer])
 
   if (disabled || !finePointer || !coords) return null
 

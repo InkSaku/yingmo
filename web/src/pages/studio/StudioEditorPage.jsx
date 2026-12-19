@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useDraftInput } from '../../ui/useDraftInput.js'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useReadingListReturn } from '../../app/readingPosition.js'
@@ -29,7 +29,7 @@ import { StudioCoverInput, StudioCoverTarget } from '../../ui/StudioCoverTarget.
 import { StudioOutlineRail } from '../../ui/StudioOutline.jsx'
 import { useOutlineLocation } from '../../ui/useOutlineLocation.js'
 import { useWritingPosition } from '../../ui/useWritingPosition.js'
-import { followWritingCaret, keyboardInsets, revealWritingCaret } from '../../ui/writingCaret.js'
+import { followWritingCaret, isUnzoomed, keyboardInsets, revealWritingCaret } from '../../ui/writingCaret.js'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
 import { CanvasWaiting } from '../../ui/StudioWaiting.jsx'
@@ -223,8 +223,9 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   const [multiline, setMultiline] = useState(false)
   const mobilePreviewOnly = isNarrow && proofOpen
 
+  const deferredBody = useDeferredValue(form.body)
   const preview = useStudioPreview(form, post, online, proofOpen || (drawer.open && drawer.tab === 'settings'))
-  const linkPreviews = useStudioLinkPreviews(form.body, form.content_format, online)
+  const linkPreviews = useStudioLinkPreviews(deferredBody, form.content_format, online)
   const draft = !post || post.status === 'draft'
   const plain = form.content_format === 'plain'
   const media = useMemo(() => {
@@ -252,15 +253,15 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     ? `还有 ${uploading.total - uploading.current + 1} 个文件正在上传或等待上传，离开后需要重新选择未完成的文件。`
     : notebook.progress ? '笔记还在导入，离开将中断导入。' : ''
   const { leaving, onBack, stay } = useEditorLeave(studio, returnToList, leaveMessage)
-  const stats = useMemo(() => studioDraftStats(form.body), [form.body])
-  const outline = useMemo(() => (plain ? [] : extractMarkdownOutline(form.body)), [form.body, plain])
+  const stats = useMemo(() => studioDraftStats(deferredBody), [deferredBody])
+  const outline = useMemo(() => (plain ? [] : extractMarkdownOutline(deferredBody)), [deferredBody, plain])
 
   const usedBodyMedia = useMemo(() => {
-    if (plain || !form.body) return []
+    if (plain || !deferredBody) return []
     const byId = new Map(photoMedia.map((item) => [Number(item.id), item]))
     const seen = new Set()
     const list = []
-    for (const match of form.body.matchAll(/\[\[ym-media:(\d+)\]\]/g)) {
+    for (const match of deferredBody.matchAll(/\[\[ym-media:(\d+)\]\]/g)) {
       const id = Number(match[1])
       if (seen.has(id)) continue
       const found = byId.get(id)
@@ -270,7 +271,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       }
     }
     return list
-  }, [form.body, photoMedia, plain])
+  }, [deferredBody, photoMedia, plain])
 
   const [allHeadings, setAllHeadings] = useState(false)
   const { reading, followCursor } = useOutlineLocation(bodyRef, outline, cursorOffset, mobilePreviewOnly)
@@ -425,14 +426,15 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     function alignDock() {
       const { keyboard, inset } = keyboardInsets(viewport, window.innerHeight)
       const { height, scale } = viewport
-      const top = scale === 1 ? Math.max(0, viewport.offsetTop) : 0
+      const unzoomed = isUnzoomed(scale)
+      const top = unzoomed ? Math.max(0, viewport.offsetTop) : 0
       const last = previous
       previous = { top, height, scale }
       editor.style.setProperty('--editor-keyboard', keyboard + 'px')
       editor.style.setProperty('--editor-keyboard-inset', inset + 'px')
       editor.style.setProperty('--editor-visible-top', top + 'px')
-      editor.style.setProperty('--editor-visible-height', scale === 1 ? height + 'px' : '100%')
-      editor.toggleAttribute('data-short-viewport', scale === 1 && height < 270)
+      editor.style.setProperty('--editor-visible-height', unzoomed ? height + 'px' : '100%')
+      editor.toggleAttribute('data-short-viewport', unzoomed && height < 270)
 
       const input = bodyRef.current
       if (last && height < last.height && input && input === document.activeElement) {
@@ -1037,6 +1039,9 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       }}
       onCompositionEnd={finishComposition}
       onBlur={finishComposition}
+      onInput={event => {
+        if (composing && event.nativeEvent?.isComposing === false) finishComposition()
+      }}
     >
       <h1 className="ps-sr-only">{draft ? '写文章' : '编辑文章'}</h1>
       <StudioCoverInput ref={coverInputRef} onFiles={uploadCoverFiles} />
@@ -1292,7 +1297,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
               onCursorChange={(offset) => {
                 locatedFromProof.current = null
                 followCursor()
-                setCursorOffset(offset)
+                startTransition(() => setCursorOffset(offset))
               }}
               insertOpen={gutterInsertOpen}
               onInsertOpenChange={setGutterInsertOpen}

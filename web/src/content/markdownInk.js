@@ -27,7 +27,11 @@ function seg(text, kind = '') {
   return text ? [{ text, kind }] : []
 }
 
+const INLINE_HINT = /[`[\]$*_\\!]/
+
 function inline(text) {
+  if (!text) return []
+  if (!INLINE_HINT.test(text)) return [{ text, kind: '' }]
   const parts = []
   let rest = text
   while (rest) {
@@ -68,9 +72,11 @@ function line(kind, parts, extra = {}) {
   return { kind, parts, ...extra }
 }
 
-export function inkLines(source) {
+export function inkLines(source, cache = null) {
   const lines = String(source ?? '').split('\n')
   const result = []
+  const prevNormal = cache?.normal
+  const nextNormal = cache ? new Map() : null
   let fence = null
   let math = false
 
@@ -95,6 +101,13 @@ export function inkLines(source) {
       continue
     }
 
+    const cached = prevNormal?.get(text)
+    if (cached) {
+      result.push(cached)
+      nextNormal.set(text, cached)
+      continue
+    }
+
     const open = text.match(FENCE)
     if (open) {
       const lang = open[3].trim().toLowerCase()
@@ -115,45 +128,47 @@ export function inkLines(source) {
       result.push(line('math', seg(text), { block: 'math', edge: 'both' }))
       continue
     }
+
+    let parsed
     if (MEDIA_LINE.test(text)) {
-      result.push(line('media', seg(text, 'media')))
-      continue
+      parsed = line('media', seg(text, 'media'))
+    } else {
+      const heading = text.match(HEADING)
+      if (heading) {
+        parsed = line('heading', [
+          ...seg(heading[1] + heading[2], 'mark'),
+          ...inline(heading[3]),
+        ], { level: heading[1].length })
+      } else if (RULE.test(text)) {
+        parsed = line('rule', seg(text, 'mark'))
+      } else {
+        const quote = text.match(QUOTE)
+        if (quote) {
+          parsed = line('quote', [...seg(quote[1], 'mark'), ...inline(quote[2])])
+        } else {
+          const list = text.match(LIST)
+          if (list) {
+            parsed = line('list', [
+              ...seg(list[1]),
+              ...seg(list[2], 'bullet'),
+              ...seg(list[3]),
+              ...inline(list[4]),
+            ])
+          } else if (TABLE.test(text)) {
+            parsed = line('table', text.split(/(\|)/).filter(Boolean).map((part) => (
+              { text: part, kind: part === '|' ? 'mark' : '' }
+            )))
+          } else {
+            parsed = line(text.trim() ? 'text' : 'blank', inline(text))
+          }
+        }
+      }
     }
-    const heading = text.match(HEADING)
-    if (heading) {
-      result.push(line('heading', [
-        ...seg(heading[1] + heading[2], 'mark'),
-        ...inline(heading[3]),
-      ], { level: heading[1].length }))
-      continue
-    }
-    if (RULE.test(text)) {
-      result.push(line('rule', seg(text, 'mark')))
-      continue
-    }
-    const quote = text.match(QUOTE)
-    if (quote) {
-      result.push(line('quote', [...seg(quote[1], 'mark'), ...inline(quote[2])]))
-      continue
-    }
-    const list = text.match(LIST)
-    if (list) {
-      result.push(line('list', [
-        ...seg(list[1]),
-        ...seg(list[2], 'bullet'),
-        ...seg(list[3]),
-        ...inline(list[4]),
-      ]))
-      continue
-    }
-    if (TABLE.test(text)) {
-      result.push(line('table', text.split(/(\|)/).filter(Boolean).map((part) => (
-        { text: part, kind: part === '|' ? 'mark' : '' }
-      ))))
-      continue
-    }
-    result.push(line(text.trim() ? 'text' : 'blank', inline(text)))
+    result.push(parsed)
+    nextNormal?.set(text, parsed)
   }
+
+  if (cache) cache.normal = nextNormal
 
   // 给连续的代码、公式、运行结果标出首尾行，好画成一整条底带
   for (let index = 0; index < result.length; index += 1) {

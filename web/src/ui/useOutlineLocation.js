@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { lineOffsetAt } from '../content/markdownEditing.js'
 
 // 只调整目录自己的滚动条。scrollIntoView 还可能把正文和抽屉外层一起滚走。
 export function revealOutlineItem(container, headerHeight = 0) {
@@ -24,7 +25,7 @@ export function useOutlineLocation(bodyRef, outline, cursorOffset, hidden) {
     const lines = input.parentElement.querySelector('.canvas-ink-layer')?.children
     if (!lines?.length) return
     if (cursorLine.current?.outline !== outline || cursorLine.current.offset !== cursorOffset) {
-      const index = input.value.slice(0, cursorOffset).split('\n').length - 1
+      const { line: index } = lineOffsetAt(input.value, cursorOffset)
       cursorLine.current = { outline, offset: cursorOffset, index }
     }
     const caret = lines[cursorLine.current.index]?.getBoundingClientRect()

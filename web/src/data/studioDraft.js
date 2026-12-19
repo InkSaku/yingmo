@@ -146,6 +146,7 @@ export function studioPostChanges(post, form, uploads, { skipInvalidSlug = false
 }
 
 export function hasStudioPostChanges(post, form, uploads, options) {
+  if ((form.body || null) !== (post?.body || null)) return true
   return Object.keys(studioPostChanges(post, form, uploads, options)).length > 0
 }
 

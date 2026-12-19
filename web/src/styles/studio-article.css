@@ -542,7 +542,7 @@
   position: absolute;
   z-index: 1;
   inset-inline-start: -11px;
-  inset-block-start: calc(var(--editor-line-center) - 9px);
+  inset-block-start: calc(var(--editor-line-center, 16px) - 9px);
   inline-size: 2px;
   block-size: 18px;
   background: var(--lp-ink);
@@ -556,7 +556,7 @@
 /* 左侧行内快捷插入钮 + 弹层 */
 .article-editor .canvas-gutter-handle {
   inset-inline-start: -50px;
-  inset-block-start: calc(var(--editor-line-center) - 16px);
+  inset-block-start: calc(var(--editor-line-center, 16px) - 16px);
   transition: none;
 }
 
