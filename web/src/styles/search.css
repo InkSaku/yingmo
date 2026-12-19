@@ -261,7 +261,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-block-size: min(46vh, 308px);
+  max-block-size: min(46vh, 308px, var(--suggest-room, 308px));
   overflow-y: auto;
   overscroll-behavior: contain;
 }

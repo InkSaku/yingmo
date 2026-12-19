@@ -24,6 +24,16 @@ export function searchQueryLength(query) {
   return [...query].length
 }
 
+// 建议只带标题，搜索接口按连续子串匹配。长标题取含原词的片段，按字符计数。
+export function suggestionQuery(title, keyword) {
+  const chars = Array.from(title)
+  if (chars.length <= MAX_SEARCH_LENGTH) return title
+  const match = title.toLowerCase().indexOf(keyword.toLowerCase())
+  const before = match > 0 ? searchQueryLength(title.slice(0, match)) : 0
+  const start = Math.min(before, chars.length - MAX_SEARCH_LENGTH)
+  return chars.slice(start, start + MAX_SEARCH_LENGTH).join('')
+}
+
 export function useSearchResults({ q = '', page = 1, enabled = false } = {}) {
   const [state, setState] = useState(null)
   const [attempt, setAttempt] = useState(0)

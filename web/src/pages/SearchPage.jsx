@@ -5,7 +5,7 @@ import { Header } from '../app/Shell.jsx'
 import { readingListLinkState, restoreReadingPosition, saveReadingPosition, scrollToTop, useFocusAfterPending } from '../app/readingPosition.js'
 import { chineseMonthDayLabel, postTime } from '../data/feedFormat.js'
 import { parsePositiveInt } from '../data/useArchive.js'
-import { searchQueryLength, useSearchResults, useSearchSuggestions } from '../data/useSearch.js'
+import { searchQueryLength, suggestionQuery, useSearchResults, useSearchSuggestions } from '../data/useSearch.js'
 import { useTaxonomyIndex } from '../data/useTaxonomy.js'
 import { entryDisplayTitle, entryExcerpt } from '../ui/BrowseEntry.jsx'
 import { FolioMark } from '../ui/FolioMark.jsx'
@@ -461,6 +461,48 @@ export default function SearchPage() {
   const showDropdown = suggestions.length > 0
 
   useLayoutEffect(() => {
+    const panel = panelRef.current
+    if (!showDropdown || !panel) return
+    const list = panel.querySelector('[role=listbox]')
+    const viewport = window.visualViewport
+    function fit(event) {
+      const top = viewport?.offsetTop ?? 0
+      const bottom = top + (viewport?.height ?? window.innerHeight)
+      const bar = panel.parentElement.getBoundingClientRect()
+      const footer = panel.lastElementChild.offsetHeight
+      // 给纸签上下边距、尾部搜索按钮和至少一整行留地方。主动滚动时不追着输入框跑。
+      let room = bottom - bar.bottom - footer - 28
+      if (room < 44 && event?.type !== 'scroll' && viewport?.scale === 1 && document.activeElement === inputRef.current) {
+        const shift = Math.min(44 - room, bar.top - top - 56)
+        if (shift > 0) {
+          window.scrollBy({ top: shift, behavior: 'instant' })
+          room += shift
+        }
+      }
+      list.style.setProperty('--suggest-room', Math.max(44, Math.floor(room)) + 'px')
+      const current = list.children[activeIndex]
+      if (!current) return
+      const row = current.getBoundingClientRect()
+      const bounds = list.getBoundingClientRect()
+      if (row.bottom > bounds.bottom) list.scrollTop += Math.ceil(row.bottom - bounds.bottom)
+      else if (row.top < bounds.top) list.scrollTop -= Math.ceil(bounds.top - row.top)
+    }
+    fit()
+    viewport?.addEventListener('resize', fit)
+    viewport?.addEventListener('scroll', fit)
+    window.addEventListener('scroll', fit)
+    return () => {
+      viewport?.removeEventListener('resize', fit)
+      viewport?.removeEventListener('scroll', fit)
+      window.removeEventListener('scroll', fit)
+    }
+  }, [activeIndex, showDropdown])
+
+  function chooseSuggestion(title) {
+    runSearch(suggestionQuery(title, trimmedDraft))
+  }
+
+  useLayoutEffect(() => {
     if (shownSearch !== search) return
     pendingReturn.current = savedPosition
     if (!savedPosition) window.scrollTo({ top: 0, behavior: 'instant' })
@@ -594,7 +636,7 @@ export default function SearchPage() {
       setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1))
     } else if (event.key === 'Enter' && activeIndex >= 0 && activeIndex < suggestions.length) {
       event.preventDefault()
-      runSearch(suggestions[activeIndex])
+      chooseSuggestion(suggestions[activeIndex])
     }
   }
 
@@ -707,7 +749,7 @@ export default function SearchPage() {
                     aria-selected={index === activeIndex}
                     className={`search-suggest-item${index === activeIndex ? ' is-active' : ''}`}
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => runSearch(title)}
+                    onClick={() => chooseSuggestion(title)}
                   >
                     <span className="search-suggest-title">
                       <HighlightText text={title} query={trimmedDraft} />
