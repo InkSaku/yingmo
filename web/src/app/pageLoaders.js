@@ -86,11 +86,12 @@ function pageSettled() {
     main
     && !main.classList.contains('status-loading-main')
     && main.getAttribute('aria-busy') !== 'true'
-    && !main.querySelector('[aria-busy="true"]'),
+    && !main.querySelector('[aria-busy="true"]')
+    && (!matchMedia('(max-width: 900px)').matches || !main.querySelector('[data-image-pending]')),
   )
 }
 
-function waitForPageSettled(callback) {
+export function waitForPageSettled(callback) {
   let done = false
   let observer = null
   let settleTimer = 0
@@ -128,7 +129,7 @@ function waitForPageSettled(callback) {
   const root = document.getElementById('root')
   if (root && typeof MutationObserver !== 'undefined') {
     observer = new MutationObserver(check)
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy', 'class'] })
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy', 'class', 'data-image-pending'] })
   }
   maxTimer = window.setTimeout(trigger, READY_MAX_WAIT_MS)
   check()

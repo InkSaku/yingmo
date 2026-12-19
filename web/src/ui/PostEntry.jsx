@@ -22,6 +22,7 @@ import {
   volumeTitle,
   volumeTotalMinutes,
 } from '../data/postsStream.js'
+import { waitForPageSettled } from '../app/pageLoaders.js'
 import { preloadImage } from '../media/imageCache.js'
 import { PublicImage, publicImagePath } from '../media/PublicImage.jsx'
 import { PostsCoverArt } from './PostsCoverArt.jsx'
@@ -110,6 +111,7 @@ function CinemaCoverPlate({ photoPath, photoLoaded, coverSurface, onPhotoError }
     <div
       className="posts-cinema-media latent"
       data-ready={stage.active || unavailable || undefined}
+      data-image-pending={!stage.active && !unavailable ? '' : undefined}
       data-has-photo={stage.active ? 'true' : 'false'}
       aria-hidden="true"
     >
@@ -192,9 +194,12 @@ export function PostsCinemaCover({
   const caption = cleanPlainExcerpt(photo?.alt_text)
 
   useEffect(() => {
-    for (const item of articles) {
-      preloadImage(publicImagePath(realPhotoOf(item)))
+    const preload = () => {
+      for (const item of articles) preloadImage(publicImagePath(realPhotoOf(item)))
     }
+    // 当前封面由 PostsPage 直接取。手机先把带进首屏的列表照片下完。
+    if (matchMedia('(max-width: 900px)').matches) return waitForPageSettled(preload)
+    preload()
   }, [articles])
 
   const displayTitle = article.title || '没有标题的文章'
