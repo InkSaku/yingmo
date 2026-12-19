@@ -17,11 +17,24 @@ export function AppRouter({ children }) {
   const [shown, setShown] = useState(() => ({ action: browserHistory.action, location: browserHistory.location }))
   const [destination, setDestination] = useState(null)
   const notice = useRef(0)
+  const pending = useRef(null)
+  // 异步切页期间旧链接还能点。只合并尚未落定的同址 push，后退、替换与不同锚点照常处理。
+  const [navigator] = useState(() => ({
+    createHref: browserHistory.createHref,
+    encodeLocation: browserHistory.encodeLocation,
+    go: browserHistory.go,
+    replace: browserHistory.replace,
+    push(to, state) {
+      if (pending.current && browserHistory.createURL(to).href === pending.current) return
+      browserHistory.push(to, state)
+    },
+  }))
   const seen = useRef(new Set())
 
   useLayoutEffect(() => {
     let later = 0
     const stop = browserHistory.listen((next) => {
+      pending.current = next.action === 'PUSH' ? window.location.href : null
       const show = () => startTransition(() => setShown(next))
       window.clearTimeout(later)
       window.clearTimeout(notice.current)
@@ -39,14 +52,15 @@ export function AppRouter({ children }) {
   }, [browserHistory])
 
   useLayoutEffect(() => {
+    if (shown.location.key === browserHistory.location.key) pending.current = null
     seen.current.add(shown.location.pathname)
     window.clearTimeout(notice.current)
     setDestination(null)
-  }, [shown])
+  }, [shown, browserHistory])
 
   return (
     <Destination.Provider value={destination}>
-      <Router location={shown.location} navigationType={shown.action} navigator={browserHistory}>
+      <Router location={shown.location} navigationType={shown.action} navigator={navigator}>
         {children}
       </Router>
     </Destination.Provider>
