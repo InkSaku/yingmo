@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useTheme } from '../app/theme.js'
 import { copyText } from '../content/copyText.js'
 import { clockTime, monthDayPair } from '../data/feedFormat.js'
 import { publishedLead, seriesCount } from '../data/studioPublished.js'
@@ -59,6 +60,8 @@ export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }
   const [copied, setCopied] = useState('')
   const doneId = useId()
   const aboutId = useId()
+  const theme = useTheme()
+  const night = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   const isPublic = post.visibility === 'public'
   const updated = result === 'updated'
@@ -192,9 +195,9 @@ export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }
             </div>
           </div>
           {!flat && (
-            <div className="published-face published-front" aria-hidden="true">
+            <div className="published-face published-front" data-night={night || undefined} aria-hidden="true">
               <p className="published-brand">映墨 <i lang="en">Yingmo.</i></p>
-              <PublishedCoverArt />
+              <PublishedCoverArt night={night} />
               <p className="published-title" data-size={titleSize(post.title)}><Phrases text={post.title} /></p>
             </div>
           )}

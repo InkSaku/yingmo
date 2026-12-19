@@ -1,5 +1,10 @@
-// 「过水」，白鹭乘纸船，远处一轮落日。
-export function PublishedCoverArt() {
+// 「山灯」随编辑器一起加载，保存修改时封面只停留 125 毫秒。
+import mountainNight from '../assets/illustration/studio-mountain-night.svg?inline'
+
+export function PublishedCoverArt({ night }) {
+  if (night) return <img className="published-art" src={mountainNight} alt="" />
+
+  // 「过水」，白鹭乘纸船，远处一轮落日。
   return (
     <svg className="published-art" viewBox="0 0 270 184" fill="none" stroke="currentColor"
       strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
