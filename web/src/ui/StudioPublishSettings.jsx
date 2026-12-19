@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useDraftInput } from './useDraftInput.js'
 import { Link } from 'react-router-dom'
 import { createCategory } from '../api/taxonomy.js'
 import { continuationLabel } from '../data/continuations.js'
@@ -151,6 +152,11 @@ export function StudioPublishSettings({
   const outlinePanelId = useId()
   const coverLabelId = useId()
   const categoryLabelId = useId()
+
+  const titleInput = useDraftInput(form.title, value => change('title', value))
+  const summaryInput = useDraftInput(form.summary ?? '', value => change('summary', value))
+  const slugInput = useDraftInput(form.slug, value => change('slug', value))
+  const locationInput = useDraftInput(form.location, value => change('location', value))
 
   const draft = !post || post.status === 'draft'
   const busy = submitting || Boolean(uploader.progress)
@@ -432,9 +438,8 @@ export function StudioPublishSettings({
                     <input
                       type="text"
                       maxLength={240}
-                      value={form.title}
+                      {...titleInput}
                       placeholder="写下标题"
-                      onChange={(event) => change('title', event.target.value)}
                     />
                   </label>
                   <div className="studio-setting-field">
@@ -444,10 +449,9 @@ export function StudioPublishSettings({
                       className="studio-lead-input"
                       rows={3}
                       maxLength={LEAD_MAX}
-                      value={form.summary ?? ''}
+                      {...summaryInput}
                       placeholder="一两句话说这篇写了什么"
                       aria-describedby={`${leadId}-note`}
-                      onChange={(event) => change('summary', event.target.value)}
                     />
                     <p className="studio-lead-meta" id={`${leadId}-note`}>
                       <span>放在文章卷首，也用在文章列表和搜索结果里。留空时从正文开头截取。</span>
@@ -461,12 +465,11 @@ export function StudioPublishSettings({
                       <input
                         type="text"
                         maxLength={180}
-                        value={form.slug}
+                        {...slugInput}
                         autoCapitalize="none"
                         spellCheck={false}
                         autoComplete="off"
                         placeholder={suggestion?.title === title ? suggestion.slug : (draft ? '由标题生成' : undefined)}
-                        onChange={(event) => change('slug', event.target.value)}
                       />
                     </span>
                   </label>
@@ -668,10 +671,9 @@ export function StudioPublishSettings({
                     <span>地点</span>
                     <input
                       type="text"
-                      value={form.location}
+                      {...locationInput}
                       maxLength={255}
                       placeholder="例如：图书馆、海边"
-                      onChange={(event) => change('location', event.target.value)}
                     />
                   </label>
                   <StudioArticleSwitch

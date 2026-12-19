@@ -83,7 +83,10 @@ export function useStudioUpload() {
         try {
           const send = task.target === 'file' ? uploadStudioFile : uploadStudioImage
           const { data } = await send(file, controller.signal)
-          images.push(data)
+          if (!controller.signal.aborted && !disposed.current) {
+            images.push(data)
+            await task.onUploaded?.(data)
+          }
         } catch (failure) {
           if (!controller.signal.aborted && !disposed.current) {
             wave.current.failures.push(`${file.name || (task.target === 'file' ? '文件' : '图片')} · ${failure.message}`)
@@ -103,7 +106,7 @@ export function useStudioUpload() {
     if (!disposed.current) setProgress(null)
   }
 
-  function upload(files, target) {
+  function upload(files, target, onUploaded) {
     if (target === 'cover') {
       const problem = coverFileError(files)
       if (problem) {
@@ -123,7 +126,7 @@ export function useStudioUpload() {
         : current)
     }
     return new Promise((resolve) => {
-      queue.current.push({ files, target, resolve })
+      queue.current.push({ files, target, onUploaded, resolve })
       void drain()
     })
   }

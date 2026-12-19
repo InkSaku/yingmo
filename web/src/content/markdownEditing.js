@@ -289,7 +289,12 @@ export function measureTextareaRange(textarea, start, end = start) {
     node = next
   }
   range.setEnd(node, Math.min(remaining, node.length))
-  const first = range.getClientRects()[0]
+  let first = range.getClientRects()[0]
+  // Chromium 在空行行首可能不给折叠选区矩形。镜像末尾也有换行，量它本身即可定位这一行。
+  if (!first && start === end && node.data[offset] === '\n') {
+    range.setEnd(node, offset + 1)
+    first = range.getClientRects()[0]
+  }
   if (!first) return null
   const { top, bottom, left, width, height } = first
   return {

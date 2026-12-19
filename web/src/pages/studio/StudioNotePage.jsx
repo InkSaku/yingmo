@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useDraftInput } from '../../ui/useDraftInput.js'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useReadingListReturn } from '../../app/readingPosition.js'
 import { ThemeToggle } from '../../app/Shell.jsx'
@@ -70,8 +71,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
   const [scrollFloor, setScrollFloor] = useState(0)
   const [removed, setRemoved] = useState([])
   // 输入法的候选串参与排版，确认后才写入本机稿和自动保存队列。
-  const [markedText, setMarkedText] = useState(null)
-  const composing = markedText !== null
+  const [composing, setComposing] = useState(false)
   const studio = useStudioPost(user.id, postId, assignPost, {
     postType: 'note', pauseAutosave: composing || removed.length > 0, draftKey,
   })
@@ -90,7 +90,6 @@ function NoteEditor({ postId, editorKey, draftKey }) {
   const photoList = useRef(null)
 
   const { post, form, edit, save, loading, loadError, saving, conflict, online, dirty } = studio
-  const displayedBody = markedText ?? form.body
   const photos = notePhotos(post, form, studio.uploads)
   const draft = !post || post.status === 'draft'
   const busy = submitting || composing || pending > 0
@@ -186,6 +185,10 @@ function NoteEditor({ postId, editorKey, draftKey }) {
     setValidation('')
     edit({ [field]: value })
   }
+
+  const bodyInput = useDraftInput(form.body, value => change('body', value), revealCaret)
+  const titleInput = useDraftInput(form.title, value => change('title', value))
+  const locationInput = useDraftInput(form.location, value => change('location', value))
 
   // 整行消失时先保住当前视口，避免浏览器按新页高把照片推到底部。
   useEffect(() => {
@@ -464,31 +467,20 @@ function NoteEditor({ postId, editorKey, draftKey }) {
         </div>
 
         {/* 补充字段的回车不能触发发布。提交操作仅绑定在顶栏按钮上。 */}
-        <form ref={noteForm} className="studio-note-form" onSubmit={event => event.preventDefault()}>
+        <form ref={noteForm} className="studio-note-form" onSubmit={event => event.preventDefault()}
+          onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}>
           <fieldset disabled={submitting}>
             <label htmlFor="note-text" className="ps-sr-only">随记正文</label>
             <div className="studio-note-writing">
-              <div className="canvas-body-mirror" aria-hidden="true">{`${displayedBody}\n\u200b`}</div>
+              <div className="canvas-body-mirror" aria-hidden="true">{`${bodyInput.value}\n\u200b`}</div>
               <textarea
                 ref={text}
                 id="note-text"
                 className="studio-note-input"
-                value={displayedBody}
+                {...bodyInput}
                 aria-invalid={Boolean(validation)}
                 aria-describedby={validation ? 'note-validation' : undefined}
                 placeholder="今天想记下什么？"
-                onCompositionStart={event => setMarkedText(event.currentTarget.value)}
-                onChange={event => {
-                  const value = event.currentTarget.value
-                  if (composing || event.nativeEvent.isComposing) setMarkedText(value)
-                  else change('body', value)
-                  revealCaret()
-                }}
-                onCompositionEnd={event => {
-                  setMarkedText(null)
-                  if (form.body !== event.currentTarget.value) change('body', event.currentTarget.value)
-                  revealCaret()
-                }}
                 onKeyUp={event => {
                   if (composing || event.nativeEvent.isComposing) return
                   if (/^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/.test(event.key)) revealCaret()
@@ -557,8 +549,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
                       <input
                         maxLength={240}
                         placeholder="留空则按日期展示"
-                        value={form.title}
-                        onChange={(event) => change('title', event.currentTarget.value)}
+                        {...titleInput}
                       />
                     </label>
                   </div>
@@ -568,8 +559,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
                     <input
                       maxLength={255}
                       placeholder="例如：图书馆、操场"
-                      value={form.location}
-                      onChange={(event) => change('location', event.currentTarget.value)}
+                      {...locationInput}
                     />
                   </label>
 

@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useDraftInput } from './useDraftInput.js'
 import { htmlToMarkdown } from '../content/htmlToMarkdown.js'
 import { continueMarkdownBlock, markdownShortcut, measureTextareaRange, pasteIntoMarkdown } from '../content/markdownEditing.js'
 import { inkLines } from '../content/markdownInk.js'
@@ -236,7 +237,9 @@ export function StudioSource({
   const [dragging, setDragging] = useState(false)
   const { lineCenter, scheduleLine } = useWritingLine(input, writingFont)
   const plain = form.content_format === 'plain'
-  const inkedLines = useMemo(() => (plain ? [] : inkLines(form.body)), [form.body, plain])
+  const bodyInput = useDraftInput(form.body, body => edit({ body }), scheduleCaret)
+  const body = bodyInput.value
+  const inkedLines = useMemo(() => (plain ? [] : inkLines(body)), [body, plain])
   const mediaLabels = useMemo(() => new Map(media.map((item) => [Number(item.id), item.caption || item.alt_text || undefined])), [media])
   const fileLabels = useMemo(() => new Map(files.map((item) => [Number(item.id), item.filename])), [files])
 
@@ -354,7 +357,7 @@ export function StudioSource({
         >
           {plain ? (
             <div className="canvas-body-mirror" aria-hidden="true">
-              {`${form.body || ''}\n\u200b`}
+              {`${body || ''}\n\u200b`}
             </div>
           ) : (
             <InkLayer lines={inkedLines} mediaLabels={mediaLabels} fileLabels={fileLabels} />
@@ -363,7 +366,7 @@ export function StudioSource({
             ref={input}
             id="studio-source"
             className="canvas-body-input"
-            value={form.body}
+            {...bodyInput}
             placeholder="从第一句话写起"
             spellCheck={false}
             autoCapitalize="none"
@@ -374,11 +377,6 @@ export function StudioSource({
               onMultilineChange(value.slice(selectionStart, selectionEnd).includes('\n'))
               scheduleLine()
             }}
-            onChange={(event) => {
-              edit({ body: event.target.value })
-              scheduleCaret()
-            }}
-            onCompositionEnd={scheduleCaret}
             onKeyUp={(event) => {
               if (/^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/.test(event.key)) scheduleCaret()
             }}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useDraftInput } from '../../ui/useDraftInput.js'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useReadingListReturn } from '../../app/readingPosition.js'
 import { ThemeToggle } from '../../app/Shell.jsx'
@@ -165,8 +166,17 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     void navigate(`/studio/${id}`, { replace: true, state: { studioEditorKey: editorKey, readingList: location.state?.readingList } })
   }, [navigate, editorKey, location.state])
 
-  // 拼音还没选定时先不存到服务器，本机稿照常写。
+  // 本机与服务器都只保留已经选定的字。
   const [composing, setComposing] = useState(false)
+  const composingBody = useRef(false)
+  const resumeInsert = useRef(null)
+  const finishComposition = useCallback(() => {
+    composingBody.current = false
+    setComposing(false)
+    resumeInsert.current?.()
+    resumeInsert.current = null
+  }, [])
+  useEffect(() => () => resumeInsert.current?.(), [])
   const studio = useStudioPost(user.id, postId, assignPost, { pauseAutosave: composing, draftKey: location.state?.draftKey })
   const uploader = useStudioUpload()
   const { post, form, edit, save, flushOfflineDraft, uploads, loading, loadError, retryLoad, saving, dirty, online, conflict } = studio
@@ -235,7 +245,11 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     media.find((photo) => photo.id === cover_media_id) || null, { cover_media_id, cover_illustration },
   ), [media, cover_media_id, cover_illustration])
   const uploadBusy = Boolean(uploader.progress || notebook.progress)
-  const { leaving, onBack, stay } = useEditorLeave(studio, returnToList)
+  const uploading = uploader.progress
+  const leaveMessage = uploading
+    ? `还有 ${uploading.total - uploading.current + 1} 个文件正在上传或等待上传，离开后需要重新选择未完成的文件。`
+    : notebook.progress ? '笔记还在导入，离开将中断导入。' : ''
+  const { leaving, onBack, stay } = useEditorLeave(studio, returnToList, leaveMessage)
   const stats = useMemo(() => studioDraftStats(form.body), [form.body])
   const outline = useMemo(() => (plain ? [] : extractMarkdownOutline(form.body)), [form.body, plain])
 
@@ -313,6 +327,11 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     } catch { /* ignore */ }
   }, [])
 
+  const titleInput = useDraftInput(form.title, value => {
+    setCheckSave(false)
+    edit({ title: value.replace(/[\r\n]+/g, ' ') })
+  })
+
   const resizeTitle = useCallback(() => {
     const element = titleRef.current
     if (!element) return
@@ -327,7 +346,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   useLayoutEffect(() => {
     if (loading || loadError) return
     resizeTitle()
-  }, [loading, loadError, form.title, proofOpen, isNarrow, writingFont, railVisible, resizeTitle])
+  }, [loading, loadError, titleInput.value, proofOpen, isNarrow, writingFont, railVisible, resizeTitle])
 
   const { suggestion, dismiss } = useWritingPosition({
     ownerId: user.id, studio, outline, bodyRef, setCursorOffset,
@@ -511,38 +530,37 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     const textarea = bodyRef.current
     if (!textarea || !chosen.length) return
     setNotice(null)
-    const { value, selectionEnd } = textarea
-    const active = document.activeElement
-    const [images, attachments] = await Promise.all([
-      uploader.upload(chosen.filter(isUploadableImage), 'body'),
-      uploader.upload(chosen.filter((file) => !isUploadableImage(file)), 'file'),
-    ])
-    if (!images.length && !attachments.length) return
-    if (attachments.length) setUploadedFiles((current) => [...current, ...attachments])
-    const placeAt = (body, currentTextarea) => (
-      currentTextarea && document.activeElement === currentTextarea
-        ? currentTextarea.selectionEnd
-        : (body === value ? selectionEnd : body.length)
-    )
-    const currentTextarea = bodyRef.current
-    // 上传要等一会儿；作者此时若在标题或设置里打字，就不把焦点抢回正文。
-    if (currentTextarea && !typingElsewhere(currentTextarea)) {
-      const body = currentTextarea.value
-      const result = insertImagePlaceholders(body, placeAt(body, currentTextarea), images, attachments)
-      edit({}, images)
-      writeBody(result.body)
-      if (active === textarea) selectBodyRange(result, currentTextarea)
-      setNotice({ message: insertedLabel(images, attachments) })
-      return
+    let source = textarea.value
+    let offset = textarea.selectionEnd
+    // 一张完成就插入并写入本机。前一张后面的空行是下一张的位置。
+    async function insert(images, attachments) {
+      // 上传队列串行。等当前选词提交，再把图片写进撤销记录，避免一并存入拼音。
+      if (composingBody.current) await new Promise(resolve => { resumeInsert.current = resolve })
+      const input = bodyRef.current
+      if (!input) return
+      if (attachments.length) setUploadedFiles(current => [...current, ...attachments])
+      const focused = document.activeElement === input
+      const body = input.value
+      const position = body === source ? offset : focused ? input.selectionEnd : body.length
+      const result = insertImagePlaceholders(body, position, images, attachments)
+      source = result.body
+      offset = result.start
+      // 不抢走标题、设置和离开确认框的焦点。
+      if (typingElsewhere(input) || document.querySelector('dialog[open]')) {
+        edit({ body: result.body }, images)
+      } else {
+        edit({}, images)
+        writeBody(result.body)
+        if (focused) selectBodyRange(result, input)
+      }
+      flushOfflineDraft()
     }
-    let result
-    edit(({ body }) => {
-      result = insertImagePlaceholders(body, placeAt(body, bodyRef.current), images, attachments)
-      return { body: result.body }
-    }, images)
-    if (active === textarea) selectBodyRange(result, active)
-    setNotice({ message: insertedLabel(images, attachments) })
-  }, [uploader, edit, writeBody, selectBodyRange])
+    const [images, attachments] = await Promise.all([
+      uploader.upload(chosen.filter(isUploadableImage), 'body', photo => insert([photo], [])),
+      uploader.upload(chosen.filter(file => !isUploadableImage(file)), 'file', file => insert([], [file])),
+    ])
+    if (images.length || attachments.length) setNotice({ message: insertedLabel(images, attachments) })
+  }, [uploader, edit, writeBody, selectBodyRange, flushOfflineDraft])
 
   const uploadCoverFiles = useCallback(async (chosen) => {
     if (uploadBusy) return
@@ -1001,9 +1019,12 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       data-rail={railVisible ? 'shown' : 'hidden'}
       data-zen={zenMode || undefined}
       data-narrow-preview={mobilePreviewOnly || undefined}
-      onCompositionStart={() => setComposing(true)}
-      onCompositionEnd={() => setComposing(false)}
-      onBlur={() => setComposing(false)}
+      onCompositionStart={event => {
+        composingBody.current = event.target === bodyRef.current
+        setComposing(true)
+      }}
+      onCompositionEnd={finishComposition}
+      onBlur={finishComposition}
     >
       <h1 className="ps-sr-only">{draft ? '写文章' : '编辑文章'}</h1>
       <StudioCoverInput ref={coverInputRef} onFiles={uploadCoverFiles} />
@@ -1226,13 +1247,9 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 ref={titleRef}
                 rows={1}
                 maxLength={240}
-                value={form.title}
+                {...titleInput}
                 placeholder="写下标题"
-                data-long={form.title.length > 26 || undefined}
-                onChange={(event) => {
-                  setCheckSave(false)
-                  edit({ title: event.target.value.replace(/[\r\n]+/g, ' ') })
-                }}
+                data-long={titleInput.value.length > 26 || undefined}
                 onKeyDown={(event) => {
                   // Safari 选词的回车在选词结束后才到，只能靠 229 认出来。
                   if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
