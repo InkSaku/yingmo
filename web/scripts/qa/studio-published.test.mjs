@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { audienceChange, publishedLead, seriesCount } from '../../src/data/studioPublished.js'
+import { articleSaveFeedback, audienceChange, publishedLead, seriesCount } from '../../src/data/studioPublished.js'
 
 const lead = (body, extra) => publishedLead({ body, content_format: 'markdown', ...extra })
 
@@ -40,6 +40,26 @@ test('只有已发布的稿子换了可见范围才算公开或收回', () => {
   assert.equal(audienceChange(open, 'public'), null)
   assert.equal(audienceChange({ status: 'draft', visibility: 'private' }, 'public'), null)
   assert.equal(audienceChange(null, 'public'), null)
+})
+
+test('已发布文章手动保存改动才提示更新，切换可见范围优先说明公开或收回', () => {
+  const open = { status: 'published', visibility: 'public' }
+  const kept = { status: 'published', visibility: 'private' }
+  const edit = { mode: 'manual', dirty: true }
+  assert.equal(articleSaveFeedback(open, 'public', edit), 'updated')
+  assert.equal(articleSaveFeedback(kept, 'private', edit), 'updated')
+  assert.equal(articleSaveFeedback(kept, 'public', edit), 'opened')
+  assert.equal(articleSaveFeedback(open, 'private', edit), 'closed')
+  assert.equal(articleSaveFeedback(open, 'public', { mode: 'manual', dirty: false }), null)
+  assert.equal(articleSaveFeedback({ status: 'archived' }, 'public', edit), null)
+})
+
+test('草稿存稿不翻书，首次发布即使已经存过稿也要翻书', () => {
+  for (const draft of [null, { status: 'draft', visibility: 'private' }]) {
+    assert.equal(articleSaveFeedback(draft, 'public', { mode: 'manual', dirty: true }), null)
+    assert.equal(articleSaveFeedback(draft, 'public', { mode: 'auto', dirty: true }), null)
+    assert.equal(articleSaveFeedback(draft, 'public', { mode: 'publish', dirty: false }), 'published')
+  }
 })
 
 test('整串的篇数把自己算进去，没串过就是 0', () => {

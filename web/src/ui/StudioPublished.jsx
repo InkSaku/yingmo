@@ -17,11 +17,22 @@ function titleSize(title) {
   return title.length > 60 ? 'longest' : title.length > 16 ? 'long' : undefined
 }
 
+function PublishedNote({ isPublic, updated, dirty, ordinal, series }) {
+  if (updated && dirty) return '提交后又有改动，记得再保存一次。'
+  if (!isPublic) return '只有你能看到，不会出现在博客上。'
+  if (updated) return '读者现在就能读到新版。'
+  return <>
+    {ordinal && <span>映墨的第 {ordinal} 篇文章，</span>}
+    {series > 0 && <span>同系列 {series} 篇一起公开，</span>}
+    <span>读者现在就能读到。</span>
+  </>
+}
+
 /**
- * 文章第一次发布，或从仅自己改成公开（opened）后的提示：一本小书翻开（D-193、D-194）。
+ * 首次发布、改成公开和保存修改后翻开同一本小书（D-193、D-194、D-202）。
  * onRead 只给仅自己可见的文章用。
  */
-export function StudioPublished({ post, opened = false, onClose, onEdit, onRead }) {
+export function StudioPublished({ post, result, dirty, onClose, onEdit, onRead }) {
   const dialog = useRef(null)
   const book = useRef(null)
   const primary = useRef(null)
@@ -31,12 +42,15 @@ export function StudioPublished({ post, opened = false, onClose, onEdit, onRead 
   const aboutId = useId()
 
   const isPublic = post.visibility === 'public'
-  const ordinal = usePublishedOrdinal(isPublic && !opened)
-  const series = opened ? seriesCount(post) : 0
+  const updated = result === 'updated'
+  const heading = updated ? '已更新' : result === 'opened' ? '已公开' : isPublic ? '已发布' : '已收好'
+  const ordinal = usePublishedOrdinal(isPublic && result === 'published')
+  const series = result === 'opened' ? seriesCount(post) : 0
   const cover = post.cover_media
   const image = useImage(cover?.manage_display_path || cover?.manage_thumbnail_path || null)
   const drawing = Boolean(cover && (cover.is_illustration || cover.is_notebook_diagram))
-  const date = monthDayPair(post.published_at)
+  const timestamp = updated ? post.updated_at : post.published_at
+  const date = monthDayPair(timestamp)
   const lead = publishedLead(post)
   const path = `/posts/${post.slug}`
 
@@ -117,15 +131,11 @@ export function StudioPublished({ post, opened = false, onClose, onEdit, onRead 
           <button type="button" className="published-close" data-book="close" aria-label="关闭" onClick={() => leave(onClose)}>
             <StudioEditorMark name="close" size={18} />
           </button>
-          <h2 className="published-done" id={doneId} data-rise>{opened ? '已公开' : isPublic ? '已发布' : '已收好'}</h2>
+          <h2 className="published-done" id={doneId} data-rise>{heading}</h2>
           <div className="published-about" id={aboutId}>
             <p className="published-name" data-rise>《{post.title}》</p>
             <p className="published-note" data-rise>
-              {isPublic ? <>
-                {ordinal && <span>映墨的第 {ordinal} 篇文章，</span>}
-                {series > 0 && <span>同系列 {series} 篇一起公开，</span>}
-                <span>读者现在就能读到。</span>
-              </> : '只有你能看到，不会出现在博客上。'}
+              <PublishedNote isPublic={isPublic} updated={updated} dirty={dirty} ordinal={ordinal} series={series} />
             </p>
           </div>
           {isPublic && (
@@ -153,9 +163,9 @@ export function StudioPublished({ post, opened = false, onClose, onEdit, onRead 
               {image?.url && <img src={image.url} alt="" decoding="async" />}
             </div>
             <div className="published-imprint" data-book="imprint">
-              {date && <time dateTime={post.published_at}>
+              {date && <time dateTime={timestamp}>
                 <b>{date.month}.{date.day}</b>
-                <small>{date.year}<span>{clockTime(post.published_at)}</span></small>
+                <small>{date.year}<span>{clockTime(timestamp)}</span></small>
               </time>}
               {lead && <p>{lead}</p>}
             </div>

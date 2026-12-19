@@ -12,7 +12,7 @@ import {
   coverWithPendingMark, hasInvalidDraftSlug, studioDraftStats,
 } from '../../data/studioDraft.js'
 import { studioListPath } from '../../data/studioListReturn.js'
-import { audienceChange, seriesCount } from '../../data/studioPublished.js'
+import { articleSaveFeedback, seriesCount } from '../../data/studioPublished.js'
 import { useContinuationDraftStarter } from '../../data/useContinuations.js'
 import { useNotebookImport } from '../../data/useNotebookImport.js'
 import { useStudioPreview } from '../../data/useStudioPreview.js'
@@ -555,16 +555,33 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     ? (hasInvalidDraftSlug(form) ? '文章网址需使用小写字母、数字和连字符。' : '')
     : validateArticle(form, form.slug)
   const validation = checkSave && dirty ? saveProblem : ''
-  // 第一次给读者看是办成了一件事，翻开小书；收回来只说一句（D-193、D-194）。
-  const tellAudience = useCallback((change) => {
-    if (change === 'closed') {
+
+  const closeDrawer = useCallback(() => {
+    setDrawer((prev) => ({ ...prev, open: false }))
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) settingsTriggerRef.current?.focus({ preventScroll: true })
+    })
+  }, [])
+
+  // 顶栏、快捷键和发布设置都等服务器确认后再翻书。
+  const saveArticle = useCallback(async (mode, slug, options) => {
+    if (!await save(mode, slug, options)) return
+    if (drawer.open && (mode === 'publish' || !draft)) closeDrawer()
+    const result = articleSaveFeedback(post, form.visibility, { mode, dirty })
+    if (!result) return
+    setPaletteOpen(false)
+    if (result === 'closed') {
       const series = seriesCount(post)
       setNotice({ message: `${series ? `同系列 ${series} 篇都` : ''}已改为仅自己，读者看不到了。` })
-    } else if (change) {
+    } else {
+      // 原生弹窗关闭时会还焦点。手机上先移出输入框，免得合上书又唤起键盘。
+      if (isNarrow && document.activeElement instanceof HTMLTextAreaElement) {
+        settingsTriggerRef.current?.focus({ preventScroll: true })
+      }
       setNotice(null)
-      setDialog(change)
+      setDialog(result)
     }
-  }, [post])
+  }, [save, drawer.open, draft, closeDrawer, post, form.visibility, dirty, isNarrow])
 
   const saveEdits = useCallback(async () => {
     setCheckSave(Boolean(saveProblem))
@@ -572,9 +589,8 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
       flushOfflineDraft()
       return
     }
-    const change = audienceChange(post, form.visibility)
-    if (await save('manual')) tellAudience(change)
-  }, [saveProblem, save, flushOfflineDraft, post, form.visibility, tellAudience])
+    await saveArticle('manual')
+  }, [saveProblem, flushOfflineDraft, saveArticle])
 
   const openDrawer = useCallback((nextTab = 'settings', section = null) => {
     setCheckSave(false)
@@ -585,13 +601,6 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     setDockMenu(null)
     setDrawer({ open: true, tab: nextTab, section })
   }, [uploader, notebook, starter])
-
-  const closeDrawer = useCallback(() => {
-    setDrawer((prev) => ({ ...prev, open: false }))
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body) settingsTriggerRef.current?.focus({ preventScroll: true })
-    })
-  }, [])
 
   const openContinuation = useCallback(() => {
     setCheckSave(false)
@@ -1552,7 +1561,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         initialSection={drawer.section}
         onTabChange={(nextTab) => setDrawer((prev) => ({ ...prev, tab: nextTab, section: null }))}
         onClose={closeDrawer}
-        onAudience={tellAudience}
+        onSubmit={saveArticle}
         studio={studio}
         preview={preview}
         media={media}
@@ -1586,10 +1595,11 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         onJumpHeading={jumpToHeading}
       />
 
-      {(dialog === 'published' || dialog === 'opened') && (
+      {(dialog === 'published' || dialog === 'opened' || dialog === 'updated') && (
         <StudioPublished
           post={post}
-          opened={dialog === 'opened'}
+          result={dialog}
+          dirty={dirty}
           onClose={() => setDialog(null)}
           onEdit={() => {
             setDialog(null)

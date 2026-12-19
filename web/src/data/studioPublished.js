@@ -40,6 +40,13 @@ export function audienceChange(post, visibility) {
   return visibility === 'public' ? 'opened' : 'closed'
 }
 
+// 取提交时的状态。保存草稿、没有改动时点保存，都不算更新了文章。
+export function articleSaveFeedback(post, visibility, { mode, dirty }) {
+  if (mode === 'publish') return 'published'
+  if (mode !== 'manual' || !dirty || post?.status !== 'published') return null
+  return audienceChange(post, visibility) ?? 'updated'
+}
+
 // 串了前后篇的文章改可见范围，整串一起生效。
 export function seriesCount(post) {
   const others = post?.continuation?.chain_posts?.length ?? 0
