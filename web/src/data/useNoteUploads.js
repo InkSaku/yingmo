@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { createRequestId } from './requestId.js'
 import { uploadStudioImage } from '../api/studio.js'
 import { completeUpload } from './notePhotos.js'
 
@@ -36,7 +37,7 @@ export function useNoteUploads(onPhoto, paused) {
 
   function add(files) {
     if (!queue.length) setCompleted(0)
-    const tasks = files.map(file => ({ key: crypto.randomUUID(), turn: sequence.current++, file, beforeId: null }))
+    const tasks = files.map(file => ({ key: createRequestId(), turn: sequence.current++, file, beforeId: null }))
     setQueue(items => [...items, ...tasks])
   }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createRequestId } from '../../data/requestId.js'
 import { useDraftInput } from '../../ui/useDraftInput.js'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useReadingListReturn } from '../../app/readingPosition.js'
@@ -595,7 +596,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
         <StudioNoteReview key={review} mode={review} studio={studio} photos={photos} submitting={submitting}
           onClose={() => setReview(null)} onEdit={resumeEditing} onRead={() => setReview('read')}
           onConfirm={confirmReview} canSave={canSave && (draft || dirty)}
-          onNew={() => navigate(`${noteStudio}/new`, { state: { draftKey: crypto.randomUUID(), readingList: state?.readingList } })} />
+          onNew={() => navigate(`${noteStudio}/new`, { state: { draftKey: createRequestId(), readingList: state?.readingList } })} />
       )}
       {leaving && <StudioLeaveDialog studio={studio} leaving={leaving} path={listPath} onStay={stay} />}
       {showConflict && <StudioConflict studio={studio} label="随记" onClose={() => setShowConflict(false)}

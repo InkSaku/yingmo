@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createRequestId } from '../../data/requestId.js'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/auth/use-auth.js'
 import { readingListLinkState, restoreReadingPosition, saveReadingPosition, useFocusAfterPending } from '../../app/readingPosition.js'
@@ -173,7 +174,7 @@ function StudioPageInner({ notes }) {
 
   const groupLink = (key) => `${base}?group=${key}${debouncedQuery ? `&q=${encodeURIComponent(debouncedQuery)}` : ''}`
 
-  const [newKey] = useState(() => crypto.randomUUID())
+  const [newKey] = useState(() => createRequestId())
   const [position] = useState(() => window.history.state?.studioRow)
   const returning = position?.owner === user.id && position.path === base + location.search
   const pendingReturn = useRef(returning ? position : null)

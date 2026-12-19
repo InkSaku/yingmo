@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createRequestId } from './requestId.js'
 import {
   createStudioDraft,
   getStudioPost,
@@ -17,7 +18,7 @@ import { confirmWritingPosition, newNotePosition } from './writingPosition.js'
 function newSession(ownerId, postId, postType, draftKey) {
   const storageId = postId ?? (postType === 'note' ? 'new-note' : null)
   const offline = readOfflineDraft(ownerId, storageId, postId ? null : draftKey)
-  const writer = crypto.randomUUID()
+  const writer = createRequestId()
   const key = offline?.data.draftKey || draftKey || writer
   const initialPosition = !postId && postType === 'note' ? newNotePosition(key) : null
   return { ownerId, postId, postType, storageId, offline, writer, draftKey: key, initialPosition }
