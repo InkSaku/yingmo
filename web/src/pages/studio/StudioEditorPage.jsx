@@ -178,6 +178,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   }, [])
   useEffect(() => () => resumeInsert.current?.(), [])
   const studio = useStudioPost(user.id, postId, assignPost, { pauseAutosave: composing, draftKey: location.state?.draftKey })
+  const verifyPublish = Boolean(studio.saveError?.pendingPublication)
   const uploader = useStudioUpload()
   const { post, form, edit, save, flushOfflineDraft, uploads, loading, loadError, retryLoad, saving, dirty, online, conflict } = studio
   const notebook = useNotebookImport({ form, edit })
@@ -596,7 +597,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
   // 顶栏、快捷键和发布设置都等服务器确认后再翻书。
   const saveArticle = useCallback(async (mode, slug, options) => {
     if (!await save(mode, slug, options)) return
-    if (drawer.open && (mode === 'publish' || !draft)) closeDrawer()
+    if (drawer.open && (mode === 'publish' || mode === 'verify' || !draft)) closeDrawer()
     const result = articleSaveFeedback(post, form.visibility, { mode, dirty })
     if (!result) return
     setPaletteOpen(false)
@@ -1147,7 +1148,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 <StudioEditorMark name="settings" />
                 <span>工具</span>
               </button>
-              {draft && dirty && (
+              {draft && dirty && !verifyPublish && (
                 <button
                   type="button"
                   className="lp-btn editor-save-draft"
@@ -1166,12 +1167,12 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
                 data-qa="toggle-drawer"
                 aria-expanded={drawer.open}
                 aria-haspopup="dialog"
-                aria-label="发布设置与大纲"
+                aria-label={verifyPublish ? '核对发布结果' : '发布设置与大纲'}
                 title="发布设置与大纲 (⌘.)"
                 onClick={() => openDrawer('settings')}
               >
                 <span data-qa={draft ? 'open-publish' : undefined}>
-                  {draft ? '发布…' : dirty ? '设置' : '发布设置'}
+                  {verifyPublish ? '核对结果' : draft ? '发布…' : dirty ? '设置' : '发布设置'}
                 </span>
               </button>
               {!draft && dirty && (
@@ -1607,7 +1608,7 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
         onJumpHeading={jumpToHeading}
         writingFont={writingFont}
         onWritingFontChange={changeWritingFont}
-        onSaveDraft={draft && dirty ? saveEdits : undefined}
+        onSaveDraft={draft && dirty && !verifyPublish ? saveEdits : undefined}
         canSaveDraft={online && !saving && !conflict && !uploadBusy}
         saveValidation={validation}
         onOpenContinuation={openContinuation}

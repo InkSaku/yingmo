@@ -155,7 +155,23 @@ export function StudioPublishSettings({
   const chainCount = chainPosts.length
   const laterCount = continuation?.later?.length ?? 0
   const widenPosts = saveError?.code === 'CONTINUATION_WIDEN_CONFIRM' ? (saveError.details?.posts ?? []) : null
-  const submitLabel = draft ? '发布文章' : '保存修改'
+  const verify = Boolean(saveError?.pendingPublication)
+  const duplicateSlug = saveError?.code === 'DUPLICATE_RESOURCE' && /slug|网址/i.test(saveError.message)
+  const message = validation || saveValidation || (duplicateSlug ? '文章网址已被占用，请换一个。' : saveError?.message)
+  const submitLabel = verify ? '核对结果' : draft ? '发布文章' : '保存修改'
+  const invalidTitle = Boolean(validation && !title.trim())
+  const invalidSlug = duplicateSlug || Boolean((validation || saveValidation) && message.includes('网址'))
+  const warningId = useId()
+  const titleField = useRef(null)
+  const slugField = useRef(null)
+  useLayoutEffect(() => {
+    if (!showSettings || submitting || saving || verify) return
+    const input = invalidTitle ? titleField.current : invalidSlug ? slugField.current : null
+    if (input) {
+      input.focus({ preventScroll: true })
+      input.scrollIntoView({ block: 'nearest' })
+    }
+  }, [invalidTitle, invalidSlug, showSettings, submitting, saving, verify])
   const confirmLabel = draft ? '确认公开整串并发布' : '确认公开整串并保存'
   const shownSlug = form.slug.trim() || (suggestion?.title === title ? suggestion.slug : '')
   const destination = form.visibility === 'public'
@@ -265,6 +281,10 @@ export function StudioPublishSettings({
     setSubmitting(true)
     setValidation('')
     try {
+      if (verify) {
+        await onSubmit('verify')
+        return
+      }
       const slug = autoSlug ? await articleSlugFromTitle(title) : form.slug.trim().toLowerCase()
       const reason = validateArticle(form, slug)
       if (reason) {
@@ -426,6 +446,9 @@ export function StudioPublishSettings({
                       type="text"
                       maxLength={240}
                       {...titleInput}
+                      ref={titleField}
+                      aria-invalid={invalidTitle || undefined}
+                      aria-describedby={invalidTitle ? warningId : undefined}
                       placeholder="写下标题"
                     />
                   </label>
@@ -453,6 +476,9 @@ export function StudioPublishSettings({
                         type="text"
                         maxLength={180}
                         {...slugInput}
+                        ref={slugField}
+                        aria-invalid={invalidSlug || undefined}
+                        aria-describedby={invalidSlug ? warningId : undefined}
                         autoCapitalize="none"
                         spellCheck={false}
                         autoComplete="off"
@@ -684,9 +710,6 @@ export function StudioPublishSettings({
                   )}
                 </div>
               )}
-              {!widenPosts && (validation || saveValidation || saveError) && (
-                <State kind="error">{validation || saveValidation || saveError.message}</State>
-              )}
             </div>
           </div>
 
@@ -758,6 +781,9 @@ export function StudioPublishSettings({
 
         {tab === 'settings' && (
           <footer className="studio-drawer-footer">
+            {!widenPosts && message && (
+              <p id={warningId} className="studio-submit-error" role="alert">{message}</p>
+            )}
             {onSaveDraft && (
               <button
                 type="button"
@@ -777,7 +803,7 @@ export function StudioPublishSettings({
               className="lp-cta"
               disabled={busy || saving || conflict || !online}
             >
-              <span>{submitting ? '正在提交…' : (widenPosts ? confirmLabel : submitLabel)}</span>
+              <span>{submitting ? (verify ? '正在核对…' : '正在提交…') : (widenPosts ? confirmLabel : submitLabel)}</span>
               <StudioEditorMark name="right" size={14} />
             </button>
           </footer>

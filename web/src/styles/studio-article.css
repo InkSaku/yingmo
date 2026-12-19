@@ -1193,6 +1193,16 @@
   border-block-start: 1px solid var(--lp-line);
   background: var(--lp-paper);
 }
+.article-editor .studio-submit-error {
+  flex-basis: 100%;
+  margin: 0;
+  max-block-size: min(4.5em, 20dvh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--lp-danger);
+  font-size: 14px;
+  line-height: 1.5;
+}
 .article-editor .studio-drawer .studio-publish-summary,
 .article-editor .studio-drawer .studio-continuation-row {
   padding: 0;

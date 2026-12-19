@@ -1,4 +1,4 @@
-import { api } from './client.js'
+import { api, ApiError } from './client.js'
 
 export const STUDIO_PAGE_SIZE = 12
 
@@ -13,20 +13,38 @@ export async function getStudioPosts(group, postType, { cursor, signal, q = '', 
   return { data, meta: { next_cursor: has_next ? String(page + 1) : null, total, groupTotals: meta.group_totals ?? null } }
 }
 
+// 包括等待会话刷新和读取响应体。停止等待并不能证明服务器没有提交。
+async function withSaveDeadline(send) {
+  const controller = new AbortController()
+  let timer
+  try {
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new ApiError('等待保存结果超时。'))
+        controller.abort()
+      }, 12_000)
+    })
+    return await Promise.race([send(controller.signal), timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export function getStudioPost(id, signal) {
-  return api.get(`/posts/me/${id}`, { signal })
+  const read = signal => api.get(`/posts/me/${id}`, { signal })
+  return signal ? read(signal) : withSaveDeadline(read)
 }
 
 export function createStudioDraft(key, fields, postType = 'article') {
-  return api.post('/posts', { post_type: postType, client_draft_key: key, ...fields })
+  return withSaveDeadline(signal => api.post('/posts', { post_type: postType, client_draft_key: key, ...fields }, { signal }))
 }
 
 export function saveStudioPost(id, fields, autosave) {
-  return api.patch(`/posts/${id}${autosave ? '/autosave' : ''}`, fields)
+  return withSaveDeadline(signal => api.patch(`/posts/${id}${autosave ? '/autosave' : ''}`, fields, { signal }))
 }
 
 export function publishStudioPost(id, fields) {
-  return api.post(`/posts/${id}/publish`, fields)
+  return withSaveDeadline(signal => api.post(`/posts/${id}/publish`, fields, { signal }))
 }
 
 export function deleteStudioPost(id, version) {

@@ -32,7 +32,7 @@ export function studioSaveStatus(studio, validation = '', uploads) {
   if (validation || saveError || (dirty && !online)) {
     const offline = draft ? '已存到本机，联网后会自动补存。' : '已存到本机，联网后请再保存一次。'
     const label = note && dirty ? (!online ? '离线 · 仅存本机' : '保存失败 · 仅存本机')
-      : saveError?.publishing ? '发布未确认'
+      : saveError?.publishing ? (saveError.pendingPublication ? '发布未确认' : '未发布')
       : !dirty ? '保存未确认' : !online ? '离线 · 已存本机' : '未同步 · 已存本机'
     const manualFailure = !draft && dirty && online && isTransientSaveError(saveError)
     const message = manualFailure ? '暂时连不上服务器。修改已存本机，请重试保存以更新线上版本。' : saveError?.message

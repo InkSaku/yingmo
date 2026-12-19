@@ -59,6 +59,7 @@ test('草稿存稿不翻书，首次发布即使已经存过稿也要翻书', ()
     assert.equal(articleSaveFeedback(draft, 'public', { mode: 'manual', dirty: true }), null)
     assert.equal(articleSaveFeedback(draft, 'public', { mode: 'auto', dirty: true }), null)
     assert.equal(articleSaveFeedback(draft, 'public', { mode: 'publish', dirty: false }), 'published')
+    assert.equal(articleSaveFeedback(draft, 'public', { mode: 'verify', dirty: true }), 'published')
   }
 })
 

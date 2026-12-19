@@ -160,7 +160,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
     }
     // 从系统相册或锁屏回来时，页面可能错过了联网事件。
     const resume = () => {
-      if (postType !== 'note' || document.visibilityState !== 'visible') return
+      if (document.visibilityState !== 'visible') return
       if (navigator.onLine) connected()
       else disconnected()
     }
@@ -174,7 +174,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
       document.removeEventListener('visibilitychange', resume)
       window.removeEventListener('pageshow', resume)
     }
-  }, [postType])
+  }, [])
 
   const edit = useCallback((fields, images = []) => {
     const previous = current.current
@@ -288,11 +288,13 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
         if (verify) {
           const { data } = await getStudioPost(post.id)
           if (data.status === 'draft' && data.edit_version === post.edit_version) {
-            setSaveError({ code: 'NOTE_UNPUBLISHED', publishing: true, message: '已核对，随记仍是草稿。确认内容后可以重新发布。' })
+            setSaveError({ code: 'UNPUBLISHED', publishing: true, message: '已核对，仍是草稿。确认内容后可以重新发布。' })
             return false
           }
           setSaveError(null)
-          if (data.status === 'published' && !hasStudioPostChanges(data, pendingPublication.form, pendingPublication.uploads)) {
+          const { form, slug: requestedSlug, uploads } = pendingPublication
+          const desired = requestedSlug === undefined ? form : { ...form, slug: requestedSlug }
+          if (data.status === 'published' && !hasStudioPostChanges(data, desired, uploads)) {
             acknowledge(data, pendingPublication)
             return true
           }
@@ -346,16 +348,15 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
           } catch { /* Keep the local copy and let the author retry loading the server version. */ }
           show({ ...current.current, conflict: true, conflictServer: latestServer })
         } else if (mounted.current) {
-          const note = session.postType === 'note'
-          if (verify || (note && post && mode === 'publish' && isTransientSaveError(error))) {
+          if (verify || (post && mode === 'publish' && (isTransientSaveError(error) || error.code === 'UNEXPECTED_RESPONSE'))) {
             setSaveError({
               publishing: true,
-              pendingPublication: pendingPublication ?? submitted,
-              message: '暂时无法确认是否已发布。请联网后核对结果，无需重复发布。',
+              pendingPublication: pendingPublication ?? { form: submitted.form, uploads: submitted.uploads, slug },
+              message: '可能已发布，请先核对结果，无需重复提交。',
             })
           } else {
             setSaveError(studioSaveFailure(error, {
-              draft: !post || post.status === 'draft', publishing: mode === 'publish' && (!note || Boolean(post)),
+              draft: !post || post.status === 'draft', publishing: mode === 'publish' && Boolean(post),
             }))
           }
         }
@@ -396,7 +397,7 @@ export function useStudioPost(ownerId, postId, onPostAssigned, { postType = 'art
   // 单独更新本机时间戳时，不重启 1.2 秒的服务器自动保存计时。
   useEffect(() => {
     if (pauseAutosave || loading || loadError || !online || !autoSaveable || saving || model.conflict) return
-    if (saveError && saveError.code !== 'NOTE_UNPUBLISHED') return
+    if (saveError && saveError.code !== 'UNPUBLISHED') return
     if (model.post && model.post.status !== 'draft') return
     // 已上传照片尽早绑定到草稿，后续图片无需等整批传完。
     if (postType === 'note') return scheduleNoteAutosave(save, model.uploads.length ? 0 : AUTOSAVE_DELAY)
