@@ -174,7 +174,17 @@ function escapeHtml(input) {
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 }
 
-async function filmstrip(shot, outDir, send, evaluate) {
+async function checkLayout(shot, evaluate, errors) {
+  const sizes = await evaluate('({ viewport: innerWidth, doc: document.documentElement.scrollWidth, body: document.body.scrollWidth })')
+  if (sizes.viewport !== shot.w || Math.max(sizes.doc, sizes.body) > shot.w) {
+    errors.add(shot.name + ' 横向溢出 ' + JSON.stringify(sizes))
+  }
+  const scheme = await evaluate('getComputedStyle(document.documentElement).colorScheme')
+  if (scheme !== shot.colorScheme) errors.add(shot.name + ' 显示主题为 ' + scheme)
+}
+
+// 胶片生成后浏览器显示的是本地拼图，尺寸和主题要在拍每一帧原页面时检查。
+async function filmstrip(shot, outDir, send, evaluate, layoutErrors) {
   const frameCount = shot.frames ?? 11
   const dir = join(outDir, shot.name + '-frames')
   const selector = JSON.stringify(shot.filmstrip)
@@ -189,6 +199,7 @@ async function filmstrip(shot, outDir, send, evaluate) {
       + 'scrollTo(0, el.getBoundingClientRect().top + scrollY + Math.max(0, el.offsetHeight - innerHeight) * '
       + progress + '); })()')
     await sleep(shot.wait ?? 1100)
+    if (layoutErrors) await checkLayout(shot, evaluate, layoutErrors)
     const info = await evaluate('(() => { const el = document.querySelector(' + selector + '); const stage = '
       + 'window.PaperStory?.stages?.().find(item => item.el === el); return stage && { p: stage.p, beat: stage.beat }; })()')
     const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 82 })
@@ -234,7 +245,7 @@ async function takeShots(plan, send, evaluate, errors) {
     }
     if (shot.ready) await waitForView(url, shot.ready, evaluate)
     if (shot.filmstrip) {
-      await filmstrip(shot, plan.outDir, send, evaluate)
+      await filmstrip(shot, plan.outDir, send, evaluate, plan.checkLayout ? errors : null)
     } else {
       if (shot.sel) {
         await evaluate('(() => { const el = document.querySelector(' + JSON.stringify(shot.sel)
@@ -249,14 +260,7 @@ async function takeShots(plan, send, evaluate, errors) {
       }
     }
     await settle(evaluate)
-    if (plan.checkLayout) {
-      const sizes = await evaluate('({ viewport: innerWidth, doc: document.documentElement.scrollWidth, body: document.body.scrollWidth })')
-      if (sizes.viewport !== shot.w || Math.max(sizes.doc, sizes.body) > shot.w) {
-        errors.add(shot.name + ' 横向溢出 ' + JSON.stringify(sizes))
-      }
-      const scheme = await evaluate('getComputedStyle(document.documentElement).colorScheme')
-      if (scheme !== shot.colorScheme) errors.add(shot.name + ' 显示主题为 ' + scheme)
-    }
+    if (plan.checkLayout && !shot.filmstrip) await checkLayout(shot, evaluate, errors)
     if (shot.js) console.log(shot.name, await evaluate(shot.js))
     const { data } = await send('Page.captureScreenshot', { format: 'png' })
     const file = join(plan.outDir, shot.name + '.png')
