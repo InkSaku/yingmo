@@ -215,6 +215,27 @@ export function StudioPublishSettings({
   }, [open])
 
   useLayoutEffect(() => {
+    const body = drawerBody.current
+    if (!open || !body) return
+    // 只滚抽屉正文，保留下面的发布按钮和编辑器原来的阅读位置。
+    function revealField() {
+      const field = document.activeElement
+      if (!body.contains(field) || !field.matches('input, textarea') || !matchMedia('(max-width: 960px)').matches) return
+      const bounds = body.getBoundingClientRect()
+      const rect = field.getBoundingClientRect()
+      if (rect.bottom > bounds.bottom) body.scrollTop += rect.bottom - bounds.bottom + 6
+      else if (rect.top < bounds.top) body.scrollTop += rect.top - bounds.top - 6
+    }
+    const observer = new ResizeObserver(revealField)
+    observer.observe(body)
+    body.addEventListener('focusin', revealField)
+    return () => {
+      observer.disconnect()
+      body.removeEventListener('focusin', revealField)
+    }
+  }, [open])
+
+  useLayoutEffect(() => {
     if (!open) return
     if (showSettings && initialSection === 'cover') {
       coverTarget.current?.focus({ preventScroll: true })

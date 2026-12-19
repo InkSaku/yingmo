@@ -42,3 +42,9 @@ export function revealWritingCaret(textarea, caret, previousCenter) {
   // 浏览器的 scroll 事件晚一帧才到。当场对齐，工具栏不会先闪到正文中间再回来。
   viewport?.dispatchEvent(new Event('scroll'))
 }
+
+export function followWritingCaret(caret, previous, next, barHeight, reserve = 0) {
+  if (!caret || previous.scale !== 1 || next.scale !== 1 || next.height >= previous.height) return false
+  const wasVisible = caret.bottom > previous.top + barHeight && caret.top < previous.top + previous.height - reserve
+  return wasVisible && (caret.top < next.top + barHeight || caret.bottom > next.top + next.height - reserve)
+}

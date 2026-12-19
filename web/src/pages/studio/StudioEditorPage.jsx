@@ -29,7 +29,7 @@ import { StudioCoverInput, StudioCoverTarget } from '../../ui/StudioCoverTarget.
 import { StudioOutlineRail } from '../../ui/StudioOutline.jsx'
 import { useOutlineLocation } from '../../ui/useOutlineLocation.js'
 import { useWritingPosition } from '../../ui/useWritingPosition.js'
-import { keyboardInsets, revealWritingCaret } from '../../ui/writingCaret.js'
+import { followWritingCaret, keyboardInsets, revealWritingCaret } from '../../ui/writingCaret.js'
 import { StudioEditorMark } from '../../ui/StudioEditorMark.jsx'
 import { StudioEmptyState } from '../../ui/StudioEmptyState.jsx'
 import { CanvasWaiting } from '../../ui/StudioWaiting.jsx'
@@ -413,35 +413,45 @@ function StudioEditorSession({ postId, editorKey, pendingNotebook }) {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [loading, loadError])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const editor = editorRef.current
     const viewport = window.visualViewport
     if (!editor || !viewport || !isNarrow) return undefined
-    let frame = 0
+    const bar = editor.querySelector('.canvas-bar')
+    const dock = editor.querySelector('.studio-dock')
+    let previous
     function alignDock() {
       const { keyboard, inset } = keyboardInsets(viewport, window.innerHeight)
+      const { height, scale } = viewport
+      const top = scale === 1 ? Math.max(0, viewport.offsetTop) : 0
+      const last = previous
+      previous = { top, height, scale }
       editor.style.setProperty('--editor-keyboard', keyboard + 'px')
       editor.style.setProperty('--editor-keyboard-inset', inset + 'px')
-    }
-    function resizeViewport() {
-      alignDock()
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const input = bodyRef.current
-        if (input && input === document.activeElement && viewport.scale === 1 && viewport.height < window.innerHeight) {
-          revealWritingCaret(input, measureTextareaRange(input, input.selectionStart))
-        }
-      })
+      editor.style.setProperty('--editor-visible-top', top + 'px')
+      editor.style.setProperty('--editor-visible-height', scale === 1 ? height + 'px' : '100%')
+      editor.toggleAttribute('data-short-viewport', scale === 1 && height < 270)
+
+      const input = bodyRef.current
+      if (last && height < last.height && input && input === document.activeElement) {
+        const caret = measureTextareaRange(input, input.selectionStart)
+        const bottom = Math.min(top + height, dock?.getBoundingClientRect().top ?? Infinity)
+        const reserve = top + height - bottom
+        if (followWritingCaret(caret, last, previous, bar.offsetHeight, reserve)) revealWritingCaret(input, caret)
+      }
     }
     alignDock()
-    viewport.addEventListener('resize', resizeViewport)
+    viewport.addEventListener('resize', alignDock)
     viewport.addEventListener('scroll', alignDock)
+    window.addEventListener('pageshow', alignDock)
     return () => {
-      cancelAnimationFrame(frame)
-      viewport.removeEventListener('resize', resizeViewport)
+      viewport.removeEventListener('resize', alignDock)
       viewport.removeEventListener('scroll', alignDock)
-      editor.style.removeProperty('--editor-keyboard')
-      editor.style.removeProperty('--editor-keyboard-inset')
+      window.removeEventListener('pageshow', alignDock)
+      editor.removeAttribute('data-short-viewport')
+      for (const key of ['keyboard', 'keyboard-inset', 'visible-top', 'visible-height']) {
+        editor.style.removeProperty('--editor-' + key)
+      }
     }
   }, [isNarrow, loading, loadError])
 

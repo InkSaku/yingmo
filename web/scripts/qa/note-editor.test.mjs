@@ -5,7 +5,8 @@ import { completeUpload, photoSlots, insertPhoto, keepNotePhotos } from '../../s
 import { compareNoteText, noteComparison } from '../../src/data/noteComparison.js'
 import { studioPostForm, studioPostChanges } from '../../src/data/studioDraft.js'
 import { studioSaveStatus } from '../../src/data/studioSaveStatus.js'
-import { followNoteCaret, noteInsets } from '../../src/ui/noteViewport.js'
+import { followWritingCaret } from '../../src/ui/writingCaret.js'
+import { noteInsets } from '../../src/ui/noteViewport.js'
 
 const photo = id => ({ id, kind: 'image' })
 const note = (...ids) => ({ post_type: 'note', status: 'draft', bound_media: ids.map(photo), body: '夜里下了一场雨。' })
@@ -101,7 +102,7 @@ test('键盘挤压可见视口时上下分别让位，不重复计算已平移�
 test('只在可见行被键盘或平移后的书眉挡住时跟随光标，不打断翻阅和缩放', () => {
   const full = { top: 0, height: 844, scale: 1 }
   const short = { top: 60, height: 335, scale: 1 }
-  const follow = (y, from = full, to = short) => followNoteCaret({ top: y, bottom: y + 25 }, from, to, 55)
+  const follow = (y, from = full, to = short) => followWritingCaret({ top: y, bottom: y + 25 }, from, to, 55)
   assert.equal(follow(502), true)
   assert.equal(follow(78), true)
   assert.equal(follow(300), false)

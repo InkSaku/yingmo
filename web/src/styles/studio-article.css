@@ -1660,6 +1660,24 @@
 
 @media (max-width: 960px) {
   .article-editor { --editor-page-start: 30px; }
+  .article-editor .canvas-bar { top: var(--editor-visible-top, 0px); }
+  .article-editor .studio-drawer-layer {
+    inset-block: var(--editor-visible-top, 0px) auto;
+    block-size: var(--editor-visible-height, 100%);
+  }
+  .article-editor[data-short-viewport] :is(.studio-drawer-head, .studio-drawer-footer) {
+    padding-block: 2px;
+  }
+  .article-editor[data-short-viewport] .studio-drawer-body { padding-block: 6px; }
+  .article-editor[data-short-viewport] .studio-dock {
+    z-index: 41;
+    bottom: calc(var(--editor-keyboard-inset, 0px) + 4px);
+  }
+  .article-editor[data-short-viewport] .editor-picker[data-placement="colophon"] {
+    inset-block-end: calc(100% + 6px);
+    max-block-size: max(54px, var(--editor-visible-height) - 70px);
+    padding: 4px;
+  }
   .article-editor .canvas-stage[data-proof="closed"] {
     padding-block-end: calc(var(--editor-keyboard, 0px) + max(8.5rem, 6.5rem + env(safe-area-inset-bottom, 0px)));
   }

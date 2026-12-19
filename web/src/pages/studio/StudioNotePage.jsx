@@ -23,8 +23,8 @@ import { StudioNotice } from '../../ui/StudioNotice.jsx'
 import { StudioRevisionsDialog } from '../../ui/StudioRevisionsDialog.jsx'
 import { StudioSaveStatus } from '../../ui/StudioSaveStatus.jsx'
 import { useWritingPosition } from '../../ui/useWritingPosition.js'
-import { followNoteCaret, noteInsets } from '../../ui/noteViewport.js'
-import { revealWritingCaret } from '../../ui/writingCaret.js'
+import { noteInsets } from '../../ui/noteViewport.js'
+import { followWritingCaret, revealWritingCaret } from '../../ui/writingCaret.js'
 import { StudioTagPicker } from '../../ui/StudioTagPicker.jsx'
 
 const noteStudio = '/studio/notes'
@@ -137,7 +137,7 @@ function NoteEditor({ postId, editorKey, draftKey }) {
       // 不追随主动翻阅，只在键盘盖住原本可见的行时补偿。
       if (last && next.height < last.height && document.activeElement === input) {
         const caret = measureNoteCaret(input)
-        if (followNoteCaret(caret, last, next, bar.offsetHeight)) revealWritingCaret(input, caret)
+        if (followWritingCaret(caret, last, next, bar.offsetHeight)) revealWritingCaret(input, caret)
       }
     }
     update()

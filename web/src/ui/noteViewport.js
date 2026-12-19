@@ -6,9 +6,3 @@ export function noteInsets(viewport, layoutHeight) {
   const keyboard = Math.max(0, layoutHeight - viewport.height)
   return { top, bottom: Math.max(0, keyboard - top), keyboard }
 }
-
-export function followNoteCaret(caret, previous, next, barHeight) {
-  if (!caret || previous.scale !== 1 || next.scale !== 1 || next.height >= previous.height) return false
-  const wasVisible = caret.bottom > previous.top + barHeight && caret.top < previous.top + previous.height
-  return wasVisible && (caret.top < next.top + barHeight || caret.bottom > next.top + next.height)
-}
